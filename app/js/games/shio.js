@@ -129,6 +129,44 @@ function shioCpu(game, s, rules) {
 
 let ui = { key: null, act: PUT }; // 選んでいる手の種類（通信で描き直されても消えないよう外に持つ）
 
+/* ---------- 潮が上がる瞬間（2026-11-30 の UI・UX の15回目。本人が選んだ案） ----------
+   潮が上がった手（局面に gain がある手）を新しく受け取ったとき: 盤のふちから波が寄せ、この潮で沈んだマスが外の輪から順に水に変わり、
+   流される石は盤の外の向きへ流れ、陸に残った石から「+1」が持ち主の点の数字（info の data-roll）へ飛ぶ。点の数字は「+1」が着くころまで待ってから回る。
+   Claude の判断: 時間は下の riseTimes（沈むのは外の輪から 0.12秒おき、「+1」は 0.9秒から。石が多いときは間を詰めて 0.6秒のうちに全部飛ばす）。
+   決着の手（最後の潮）では、判子と勝ち負けの音を「+1」が全部着くまで待たせる（盤の data-end-hold。main.js の render）。
+   動きを減らす設定の端末では出さない（色はすぐ変わり、点もすぐ変わる）。掘って沈めた手（潮は上がらない）は今までどおり石が流れるだけ。 */
+let riseShown = null; // 潮が上がる動きを出した手（種:手の数）
+const ringOf = (c) => { const r = Math.floor(c / N), k = c % N; return Math.min(r, k, N - 1 - r, N - 1 - k); };
+function riseTimes(s) {
+  const n = s.stones.filter((q) => q !== null).length;
+  const step = n ? Math.min(80, 600 / n) : 0;
+  return { sink: (c) => 200 + ringOf(c) * 120, fly: (k) => 900 + k * step, land: 1550, end: 900 + 600 + 650 + 150 };
+}
+// 陸に残った石から「+1」を、状態の欄のその人の点の数字へ飛ばす（描き直しが済んでから測る。CLAUDE.md の「描き直しの途中で測らない」）
+function flyGain(from, q, cls) {
+  if (!from.isConnected) return;
+  const to = document.querySelector(`[data-roll="sio${q}"]`);
+  const a = from.getBoundingClientRect();
+  const b = to?.getBoundingClientRect();
+  if (!b?.width || !a.width) return;
+  const f = document.createElement('span');
+  f.className = `sio-plus ${cls}`;
+  f.textContent = '+1';
+  f.setAttribute('aria-hidden', 'true');
+  document.body.append(f);
+  const x = a.left + a.width / 2 - f.offsetWidth / 2;
+  const y = a.top + a.height / 2 - f.offsetHeight / 2;
+  Object.assign(f.style, { left: x + 'px', top: y + 'px' });
+  const dx = b.left + b.width / 2 - (x + f.offsetWidth / 2);
+  const dy = b.top + b.height / 2 - (y + f.offsetHeight / 2);
+  const anim = f.animate([
+    { transform: 'translate(0, 0) scale(.6)', opacity: 0 },
+    { transform: 'translate(0, -14px) scale(1.1)', opacity: 1, offset: 0.25 },
+    { transform: `translate(${dx}px, ${dy}px) scale(.8)`, opacity: 0.9 },
+  ], { duration: 650, easing: 'cubic-bezier(.5, 0, .6, 1)' });
+  anim.onfinish = anim.oncancel = () => f.remove();
+}
+
 export default {
   id: 'shio',
   name: '満ち潮の島',
@@ -203,8 +241,17 @@ export default {
     const cnt = countOf(s);
     const R = roundsOf(s.n);
     const over = s.tide >= R;
-    let html = cnt.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="sio${p}" data-v="${s.pts[p]}">${s.pts[p]}</span>点</b><small>（石${x.k}）</small>`).join('　');
-    if (s.gave !== undefined) { /* 参りましたで終わった */ } else html += over ? '<br>潮が満ちきった' : `<br><span class="sio-tide">🌊 潮 ${s.tide}　あと${R - s.tide}回上がる（高さ ${R + 1} 以上なら最後まで残る）</span>`;
+    // data-roll-wait: 潮が上がった手では、render の「+1」が点へ飛んで着くころまで点の数字を回さずに待つ（main.js の rollNums。riseTimes）
+    const wait = s.gain ? ` data-roll-wait="${riseTimes(s).land}"` : '';
+    let html = cnt.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="sio${p}" data-v="${s.pts[p]}"${wait}>${s.pts[p]}</span>点</b><small>（石${x.k}）</small>`).join('　');
+    // 潮の目盛り（2026-11-30 の UI・UX の15回目）: 「潮 3　あと4回上がる（高さ 8 以上なら最後まで残る）」の一行を、R 個の目盛りの帯にした。
+    // 上がった目盛りは青、いま上がったばかりの1つは .now（render が水の満ちる動きを付ける）。右の端に「◯〜 残る」（この高さ以上のマスは最後まで沈まない）
+    if (s.gave !== undefined) { /* 参りましたで終わった */ } else if (over) html += '<br>潮が満ちきった';
+    else {
+      const seg = Array.from({ length: R }, (_, k) => `<i class="${k < s.tide ? 'on' : ''}${s.gain && k === s.tide - 1 ? ' now' : ''}"></i>`).join('');
+      html += `<br><span class="sio-tide" role="img" aria-label="潮 ${s.tide}　あと${R - s.tide}回上がる（高さ ${R + 1} 以上なら最後まで残る）">`
+        + `<b aria-hidden="true">🌊 <span data-roll="sioT" data-v="${s.tide}">${s.tide}</span></b><span class="sio-seg" aria-hidden="true">${seg}<em>${R + 1}〜 残る</em></span></span>`;
+    }
     if (over) {
       const res = this.result(s);
       const w = res.winner;
@@ -244,6 +291,18 @@ export default {
     const grid = document.createElement('div');
     grid.className = 'sio-grid';
     const washedAt = new Map((o.fresh ? s.washed ?? [] : []).map((w) => [w.c, w.q]));
+    // 潮が上がる瞬間（上の riseTimes の節）。同じ手で描き直したとき（置く・盛る・掘るを選び直した など。o.fresh のまま）は2回出さない。
+    // 波は盤の ::after に描く（盤に子を足すと、main.js の ghostOne が押せない形の盤と並びを比べられなくなる）
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const riseKey = `${s.seed}:${s.ply}`;
+    const rise = !!(o.fresh && s.gain && !quiet && riseShown !== riseKey);
+    if (rise) riseShown = riseKey;
+    const T = riseTimes(s);
+    const gainFrom = []; // 「+1」を飛ばす石
+    if (rise) {
+      grid.classList.add('rise');
+      if (this.result(s)) grid.dataset.endHold = String(T.end); // 最後の潮: 判子と勝ち負けの音は「+1」が着いてから
+    }
     for (let c = 0; c < CELLS; c++) {
       const life = s.h[c] - s.tide; // あと何回上がったら沈むか（0 以下は海）
       const legal = can && (ui.act === PUT ? s.stones[c] === null && life > 0 : ui.act === UP ? s.h[c] < MAX_H : s.h[c] > 0);
@@ -251,6 +310,7 @@ export default {
       e.className = 'sio-cell ' + (life <= 0 ? `sea d${Math.min(3, -life)}` : `land l${Math.min(5, life)}`) + (s.h[c] > roundsOf(s.n) ? ' safe' : '');
       if (s.last?.c === c) e.classList.add('last');
       if (o.fresh && s.last?.c === c && s.last.a !== PUT) e.classList.add(s.last.a === UP ? 'up' : 'dig');
+      if (rise && s.h[c] === s.tide) { e.classList.add('sink'); e.style.setProperty('--dl', T.sink(c) + 'ms'); } // この潮で沈んだマス
       const hn = document.createElement('small');
       hn.className = 'sio-h';
       hn.textContent = String(s.h[c]);
@@ -265,10 +325,17 @@ export default {
         st.className = `sio-stone p${col(q)}` + (o.fresh && s.last?.a === PUT && s.last.c === c ? ' pop' : '');
         if (s.last?.a === PUT && s.last.c === c) st.dataset.last = '';
         slot.append(st);
+        if (rise) gainFrom.push([st, q]);
       } else if (washedAt.has(c)) {
         const st = document.createElement('span');
         st.className = `sio-stone p${col(washedAt.get(c))} wash`;
         st.setAttribute('aria-hidden', 'true');
+        if (rise) { // 潮で流される石は、マスが水に変わるときに盤の外の向きへ流れる
+          const r = Math.floor(c / N) - (N - 1) / 2, k = (c % N) - (N - 1) / 2;
+          st.style.setProperty('--dl', T.sink(c) + 'ms');
+          st.style.setProperty('--wx', `${k * 22 || 18}%`);
+          st.style.setProperty('--wy', `${r * 22 || 30}%`);
+        }
         slot.append(st);
       }
       e.setAttribute('aria-label', `高さ${s.h[c]}${life <= 0 ? '（海）' : ''}${q !== null ? `・${this.players[col(q)]}の石` : ''}`);
@@ -280,5 +347,10 @@ export default {
     }
     grid.style.setProperty('--pt', `var(--p${col(p)})`);
     root.append(grid);
+    if (rise) {
+      gainFrom.forEach(([st, q], k) => setTimeout(() => flyGain(st, q, 'p' + col(q)), T.fly(k)));
+      // 潮の目盛りの、いま上がった1つに水が下から満ちる（info の .now。状態の欄は描き直しのたびに作り直すので、動きは CSS でなくここで1回だけ付ける）
+      setTimeout(() => document.querySelector('.sio-seg i.now')?.animate([{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 700, easing: 'cubic-bezier(.3, .8, .4, 1)' }), 150);
+    }
   },
 };

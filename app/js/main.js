@@ -4061,7 +4061,9 @@ function rollNums(root) {
     if (!r) { rolls.set(key, { from: v, to: v, t: 0, ms: 0 }); continue; }
     if (r.to !== v) {
       const cur = rollAt(r, now);
-      Object.assign(r, { from: cur, to: v, t: now, ms: quiet ? 0 : 'comma' in e.dataset ? 900 : 500, d: v - cur, done: quiet });
+      // data-roll-wait（ミリ秒）: 盤の演出（満ち潮の島の「+1」が点へ飛ぶ）が着くまで、前の数のまま待ってから回す（2026-11-30 の UI・UX の15回目）
+      const wait = quiet ? 0 : Number(e.dataset.rollWait) || 0;
+      Object.assign(r, { from: cur, to: v, t: now + wait, ms: quiet ? 0 : 'comma' in e.dataset ? 900 : 500, d: v - cur, done: quiet });
     }
     if (rollAt(r, now) !== v) {
       e.textContent = rollText(rollAt(r, now), e);
@@ -4081,6 +4083,7 @@ function rollNums(root) {
 }
 function rollAt(r, now) {
   if (!r.ms || now - r.t >= r.ms) return r.to;
+  if (now < r.t) return r.from; // data-roll-wait で待っている間
   const k = (now - r.t) / r.ms;
   return Math.round(r.from + (r.to - r.from) * (1 - (1 - k) ** 3));
 }

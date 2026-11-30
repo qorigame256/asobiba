@@ -3840,7 +3840,16 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes fc-after { from { opacity: 0; } to { opacity: 1; } }
 .ht-table.flip-rows td { animation: fc-row .45s ease-out both; animation-delay: var(--fd, 0ms); }
 @keyframes fc-row { 0% { transform: rotateX(0); background: #2f6fb3; color: transparent; } 49.9% { transform: rotateX(90deg); background: #2f6fb3; color: transparent; } 50% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
-@media (prefers-reduced-motion: reduce) { .flip-card .fc-face, .flip-card.dup .fc-in, .flip-after, .ht-table.flip-rows td { animation: none; } .flip-card .fc-back { display: none; } }
+/* 親の札を最後に開く（以心伝心の親に合わせる。2026-11-30 の UI・UX の15回目。ishin.js の oyaRow）: 親の札は --fo まで伏せたまま、ほかの札が返ったあと小さく揺れて待つ。
+   寄せ終わったら、親と同じ答えの札（と親）は金色に光り、ちがう札は薄くなる */
+.ishin .flip-card.oya-card .fc-face { animation-delay: var(--fo, 0ms); }
+.ishin .flip-card.oya-card .fc-front { border-color: #d7a520; }
+.ishin .flip-card.oya-card .fc-in { animation: fc-wig .45s ease-in-out; animation-delay: calc(var(--fd, 0ms) + 450ms); }
+.ishin .flip-card.oya-match .fc-front { box-shadow: 0 0 0 3px #ffe08a, 0 0 10px 2px rgba(255, 200, 40, .8); }
+.ishin .flip-card.oya-miss { opacity: .45; transition: opacity .3s; }
+.ishin .flip-row.oya-done .fc-face, .ishin .flip-row.oya-done .fc-in { animation: none; }
+.ishin .flip-row.oya-done .fc-back { display: none; }
+@media (prefers-reduced-motion: reduce) { .flip-card .fc-face, .flip-card.dup .fc-in, .ishin .flip-card.oya-card .fc-in, .flip-after, .ht-table.flip-rows td { animation: none; } .flip-card .fc-back { display: none; } }
 /* 長押しで大きく見る（2026-11-16 の UI・UX の7回目。main.js の「長押しで大きく見る」） */
 .press-big { position: fixed; z-index: 60; pointer-events: none; animation: press-big .14s ease-out; box-shadow: 0 0 0 3px #fff, 0 6px 18px rgba(0, 0, 0, .35); }
 .press-big.mj-tile { --tw: 72px; border-radius: 6px; }
@@ -4236,6 +4245,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .kw-up::after { content: counter(kwn); }
 @keyframes kw-up { from { --kwn: var(--from); } }
 .kw-plus { display: inline-block; margin-left: 3px; color: var(--red-ink, #c0392b); animation: kw-plus .35s ease-out .7s both; }
+.kw-plus.kw-minus { color: #2e9a52; } /* 矢印の盤で、回した矢印のおかげで近くなった（2026-11-30 の UI・UX の15回目） */
 @keyframes kw-plus { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .kw-up, .kw-plus { animation: none; } }
 .kw .kw-goal { position: absolute; background: var(--pc); border-radius: 3px; }
@@ -4419,7 +4429,10 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board .yj-bar button.btn.go { background: var(--accent); border: 1.5px solid var(--accent); color: #fff; }
 .board .yj-bar button.btn.go:disabled { opacity: .45; }
 .yj-left { opacity: .8; }
-@media (prefers-reduced-motion: reduce) { .yj-arr { transition: none; } .yj-arr.spin { animation: none; } }
+/* 回された矢印で組み変わった自分の近道が、足元から順に光る（2026-11-30 の UI・UX の15回目。yajirushi.js の relit） */
+.board .yj-cell.relit { animation: yj-relit .5s ease-out var(--dl, 0ms) backwards; }
+@keyframes yj-relit { from { background: #8f9bb0; } 45% { background: #dfe7f4; } }
+@media (prefers-reduced-motion: reduce) { .yj-arr { transition: none; } .yj-arr.spin, .board .yj-cell.relit { animation: none; } }
 
 /* ---------- 三すくみの駒（sukumi.js。2026-11-30） ---------- */
 /* 6×6 の明るい木の盤に、席の色の丸い駒。中の絵（✊✌️✋）は手。上下の段には、そこをゴールにする人の色の線。盤の地は直に書く */
@@ -4440,6 +4453,11 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* 伏せ駒（詳細設定 fuse）: 相手の伏せた駒は手を出さず「？」、自分のまだ伏せてある駒は点線の縁 */
 .sk-piece.hid { color: #fff; font-weight: 900; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .sk-piece.veil { border-style: dashed; }
+/* ぶつかりの動き（2026-11-30 の UI・UX の15回目。sukumi.js の clashFx）: 盤から消えた駒の写し（マスに重ねる）と、ぶつかったマスの上に出る「ポン！」「あいこ」 */
+.sk-piece.sk-ghost { position: absolute; inset: 10%; width: auto; height: auto; pointer-events: none; }
+.sk-bang { position: absolute; z-index: 5; left: 50%; top: -14%; translate: -50% 0; padding: 0 6px; border: 2px solid #b3261e; border-radius: 99px; background: #fff; color: #b3261e;
+  font-size: .78rem; font-weight: 900; line-height: 1.5; white-space: nowrap; pointer-events: none; animation: sk-bang .8s ease-out both; }
+@keyframes sk-bang { 0% { opacity: 0; transform: scale(.5); } 30% { opacity: 1; transform: scale(1.15); } 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .sk-piece.morph { animation: sk-morph .5s ease-out; }
 @keyframes sk-morph { 0% { transform: rotateY(90deg) scale(1.2); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sk-piece.morph { animation: none; } .sk-piece { transition: none; } }
@@ -4477,10 +4495,26 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sio-stone.pop { animation: sio-pop .3s ease-out; }
 @keyframes sio-pop { from { transform: scale(.4); opacity: .3; } }
 .sio-stone.wash { animation: sio-wash .9s ease-in forwards; }
-@keyframes sio-wash { to { transform: translate(30%, 40%) scale(.5) rotate(40deg); opacity: 0; } }
+@keyframes sio-wash { to { transform: translate(var(--wx, 30%), var(--wy, 40%)) scale(.5) rotate(40deg); opacity: 0; } }
 .board .sio-cell.up { animation: sio-up .45s ease-out; }
 @keyframes sio-up { 30% { transform: translateY(-4px); filter: brightness(1.25); } }
 .board .sio-cell.dig { animation: sio-dig .45s ease-out; }
 @keyframes sio-dig { 30% { transform: translateY(3px); filter: brightness(.8); } }
-.sio-tide { white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .sio-stone.pop, .board .sio-cell.up, .board .sio-cell.dig { animation: none; } .sio-stone.wash { animation: none; opacity: 0; } .board .sio-cell { transition: none; } }
+/* 潮が上がる瞬間（2026-11-30 の UI・UX の15回目。shio.js の riseTimes の節）: 盤のふちから波が寄せ（::after。盤に子を足さない）、この潮で沈んだマスが --dl だけ待ってから砂浜の色から水に変わり、
+   流される石は --wx・--wy の向き（盤の外向き）へ流れる。「+1」は body に置いて飛ばす（.sio-plus） */
+.sio .sio-grid { position: relative; }
+.sio .sio-grid.rise::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; animation: sio-wave .9s ease-in-out; }
+@keyframes sio-wave { from, to { box-shadow: inset 0 0 0 0 rgba(150, 210, 245, 0); } 50% { box-shadow: inset 0 0 0 clamp(18px, 7vw, 34px) rgba(150, 210, 245, .55); } }
+.board .sio-cell.sink { animation: sio-sink .45s ease-in var(--dl, 0ms) backwards; }
+@keyframes sio-sink { from { background-color: #efdca6; box-shadow: inset 0 -3px 0 #7cc0e6; } }
+.sio-stone.wash { animation-delay: var(--dl, 0ms); animation-fill-mode: both; }
+.sio-plus { position: fixed; z-index: 60; pointer-events: none; padding: 0 6px; border-radius: 99px; font-size: .8rem; font-weight: 900; line-height: 1.5; color: #fff; background: var(--pc); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.sio-plus.p0 { --pc: var(--p0); } .sio-plus.p1 { --pc: var(--p1); } .sio-plus.p2 { --pc: var(--p2); } .sio-plus.p3 { --pc: var(--p3); }
+/* 潮の目盛り（同じ15回目。info）: 上がった目盛りは水の色、まだの目盛りは字の色を薄く（暗い色の組でも見えるように）。右の端は「この高さ以上は最後まで残る」 */
+.sio-tide { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sio-seg { display: inline-flex; align-items: center; gap: 2px; }
+.sio-seg i { width: 14px; height: 12px; border-radius: 3px; background: color-mix(in srgb, currentColor 16%, transparent); }
+.sio-seg i.on { background: #4a90c0; }
+.sio-seg i.now { background: linear-gradient(#7cc0e6, #4a90c0); }
+.sio-seg em { margin-left: 3px; padding: 0 5px; border-radius: 3px; font-style: normal; font-size: .72rem; font-weight: 800; line-height: 12px; height: 12px; color: #fff; background: #6aa24c; }
+@media (prefers-reduced-motion: reduce) { .sio-stone.pop, .board .sio-cell.up, .board .sio-cell.dig, .board .sio-cell.sink, .sio .sio-grid.rise::after { animation: none; } .sio-stone.wash { animation: none; opacity: 0; } .board .sio-cell { transition: none; } }

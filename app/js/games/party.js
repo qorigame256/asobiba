@@ -505,8 +505,8 @@ export function voteArrows(box, chips, votes, key, fresh) {
 // flipTimes(root, key, fresh) が始めた時刻を key ごとに覚え（描き直しても続きから。読み込み直し・あとから見た人には返し終わった形）、
 // root に CSS の変数 --fd（札が返り始めるまで）・--fa（結果を出すまで）を置く。返す物は flipCard で作り、あとで出す物には class="flip-after" を付ける。
 // 秒数は Claude の判断（伏せたまま見せる 0.35秒・返すのに 0.45秒）。動きを減らす設定の端末では style.css が止める
-const FLIP_WAIT = 350;
-const FLIP_TURN = 450;
+export const FLIP_WAIT = 350;
+export const FLIP_TURN = 450;
 export const FLIP_AFTER = FLIP_WAIT + FLIP_TURN; // 結果を出すまで（点数の札の gainDelay に渡す）
 const flipAt = new Map();
 export function flipTimes(root, key, fresh) {

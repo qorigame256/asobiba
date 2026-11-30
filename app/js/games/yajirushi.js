@@ -78,6 +78,12 @@ export function distOf(s, p, prev) {
     }
   }
 }
+// 直前に回した矢印を回す前に戻した向きの並び（直前の手が回す手のときだけ使う。右回りに 90° なので、1つ左回りに戻す）
+function unrotated(s) {
+  const a = s.arrows.slice();
+  a[s.last.c] = (a[s.last.c] + 3) % 4;
+  return a;
+}
 // 席 p のいちばん近い道のマス（足元から順。ゴールのマスは入れない）
 export function pathOf(s, p) {
   const prev = new Array(CELLS).fill(-1);
@@ -107,6 +113,7 @@ function cpuMoves(s) {
 }
 
 let ui = { key: null };
+let relitShown = null; // 組み変わった道を光らせた手（種:手の数）
 
 export default {
   id: 'yajirushi',
@@ -162,8 +169,18 @@ export default {
   sound(a, b, m) { return m === GO ? 'place' : 'line'; },
 
   info(s) {
-    const d = (p) => { const x = distOf(s, p).d; return Number.isFinite(x) ? x : '−'; };
     const over = !!s.won || s.gave !== undefined;
+    // 回した矢印の効き目（2026-11-30 の UI・UX の15回目。本人が選んだ案。かべ置きレースの壁の効き目と同じ形）: 直前の手が矢印を回す手で、
+    // それで「ゴールまで」が変わった人は、数字が前の数から数え上がり（下がり）、横に「+1」（遠くなった）・「−1」（近くなった）が出る（次の手まで）。
+    // 数え上がりは style.css の .kw-up（数は ::after に出すので、読み上げ用に aria-label を付ける）
+    const before = s.last?.t === 'rot' ? { ...s, arrows: unrotated(s) } : null;
+    const d = (p) => {
+      const x = distOf(s, p).d;
+      if (!Number.isFinite(x)) return '−';
+      const was = before && !over ? distOf(before, p).d : x;
+      if (!Number.isFinite(was) || was === x) return x;
+      return `<span class="kw-up" style="--from:${was};--to:${x}" aria-label="${x}"></span><b class="kw-plus${x < was ? ' kw-minus' : ''}">${x > was ? '+' : '−'}${Math.abs(x - was)}</b>`;
+    };
     let html = [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b> ゴールまで あと${d(p)}回`).join('　');
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
     else if (!over) html += `<br><small class="yj-left">あと${MAX_PLY - s.ply}手で引き分け</small>`;
@@ -181,7 +198,11 @@ export default {
     const cellAt = (k) => (bottom === 0 ? k : CELLS - 1 - k); // 画面の k 番目のマス
     const turnArr = bottom === 0 ? 0 : 2; // 画面での矢印の向きのずらし
     const dest = can ? goDest(s, p) : -1;
-    const pathMe = can ? new Set(pathOf(s, p)) : new Set();
+    const pathList = can ? pathOf(s, p) : [];
+    const pathMe = new Set(pathList);
+    // 回された矢印で自分の近道が組み変わったら、新しい道を足元から順に光らせる（同じ15回目。上の info の「+1」と同じ手）。同じ手で描き直したときは2回出さない
+    const relit = o.fresh && can && s.last?.t === 'rot' && relitShown !== `${s.seed}:${s.ply}` && pathOf({ ...s, arrows: unrotated(s) }, p).join() !== pathList.join();
+    if (relit) relitShown = `${s.seed}:${s.ply}`;
 
     root.innerHTML = '';
     root.className = 'board yj';
@@ -203,6 +224,7 @@ export default {
       cell.className = 'yj-cell';
       if (s.last && ((s.last.t === 'rot' && s.last.c === c) || (s.last.t === 'go' && (s.last.f === c || s.last.d === c)))) cell.classList.add('last');
       if (pathMe.has(c)) cell.classList.add('path');
+      if (relit && pathMe.has(c)) { cell.classList.add('relit'); cell.style.setProperty('--dl', `${300 + pathList.indexOf(c) * 90}ms`); }
       if (c === dest) cell.classList.add('dest');
       if (s.won?.cells?.includes(c)) cell.classList.add('win');
       const arr = document.createElement('span');

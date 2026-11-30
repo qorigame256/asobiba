@@ -110,6 +110,107 @@ export function score(s, p) {
 }
 
 let ui = { key: null, from: null }; // 選んでいる駒（通信で描き直されても消えないよう外に持つ）
+let clashShown = null; // ぶつかりの動きを出した手（種:手の数）
+
+/* ---------- ぶつかりの動き（2026-11-30 の UI・UX の15回目。本人が選んだ案） ----------
+   駒を取る手・伏せた駒に仕掛けた手を新しく受け取ったとき、2つの手が「ポン！」とぶつかり、負けた駒が割れて落ち、勝った駒が相手の手に化ける。
+   伏せた駒は「？」がくるっと開いてから勝ち負けが出る。あいこは「あいこ」と出て、仕掛けた駒が少し近づいて戻る。
+   Claude の判断:
+   - ぶつかるのは、駒が滑ってくる動き（main.js の flyPlay。0.3秒）が着くころ（HIT）。盤から消えた駒は、マスに重ねた写し（.sk-ghost）で見せ、割れたら消す。
+   - 仕掛けた駒は、滑ってくる間だけ前の手（伏せた駒を取ったときは last.fight.a、ふつうに取ったときは取られた手に勝つ手）を出し、ぶつかってから今の手に化ける。
+   - 伏せ駒で、この画面の人から見て相手の駒は「？」で始めて開く（局面に一つ前の開き具合を持たないので、前から開いていた駒でも一瞬「？」に見える）。
+   - 動かす向きは、測らずにマスの並びから決める（描き直しの途中で測らないため。駒はマスの 80%、マスの間は駒の大きさの約 131%）。
+   - 動きを減らす設定の端末では出さず、今までの裏返る動き（.morph）も出さない（render の fx）。 */
+const HIT = 280;
+function clashFx(s, cellEl, fxPiece, viewer, bottom) {
+  const L = s.last;
+  const fg = L.fight;
+  const tc = cellEl[L.d];
+  const fc = cellEl[L.f];
+  if (!tc || !fc) return;
+  const blind = (q) => !!s.fuse && Number.isInteger(viewer) && viewer !== q;
+  const scr = (i) => { const k = bottom === 0 ? i : CELLS - 1 - i; return [Math.floor(k / N), k % N]; };
+  const [r0, c0] = scr(L.f);
+  const [r1, c1] = scr(L.d);
+  const half = `translate(${((c1 - c0) * 131 * 0.55).toFixed(0)}%, ${((r1 - r0) * 131 * 0.55).toFixed(0)}%)`;
+  const ghost = (at, v, hidden) => {
+    const g = document.createElement('span');
+    g.className = `sk-piece sk-ghost p${col(ownerOf(v))}` + (hidden ? ' hid' : '');
+    g.textContent = hidden ? '？' : HAND[handOf(v)];
+    g.setAttribute('aria-hidden', 'true');
+    at.prepend(g); // 本物の駒より下に描く（取った駒が上から滑ってくる）
+    return g;
+  };
+  // 駒をくるっと回して字を変える（base: 写しを動かしている途中の位置）
+  const turnTo = (pc, txt, delay, base = '') => setTimeout(() => {
+    if (!pc.isConnected) return;
+    const a = pc.animate([{ transform: `${base} rotateY(0)` }, { transform: `${base} rotateY(90deg)` }], { duration: 120, fill: 'forwards' });
+    a.onfinish = () => {
+      pc.classList.remove('hid');
+      pc.textContent = txt;
+      pc.animate([{ transform: `${base} rotateY(90deg) scale(1.15)` }, { transform: `${base} rotateY(0) scale(1)` }], { duration: 220, fill: base ? 'forwards' : 'none' });
+      a.cancel();
+    };
+  }, delay);
+  const bang = (txt) => setTimeout(() => {
+    if (!tc.isConnected) return;
+    const b = document.createElement('span');
+    b.className = 'sk-bang';
+    b.textContent = txt;
+    b.setAttribute('aria-hidden', 'true');
+    tc.append(b);
+    setTimeout(() => b.remove(), 850);
+  }, HIT);
+  const breakUp = (g, base = '') => setTimeout(() => {
+    if (!g.isConnected) return;
+    g.getAnimations().forEach((x) => x.cancel());
+    const a = g.animate([
+      { transform: `${base} rotate(0)`, opacity: 1, clipPath: 'polygon(0 0, 100% 0, 100% 100%, 0 100%)' },
+      { transform: `${base} translateY(45%) rotate(28deg) scale(.7)`, opacity: 0, clipPath: 'polygon(0 0, 62% 0, 38% 100%, 0 100%)' },
+    ], { duration: 600, easing: 'ease-in', fill: 'forwards' });
+    a.onfinish = a.oncancel = () => g.remove();
+  }, HIT + 20);
+
+  if (L.took !== null && (!fg || fg.r === 'win')) {
+    // 取った: 取られた駒の写しが行き先のマスに残り、滑ってきた駒とぶつかって割れる
+    const hidden = !!fg && blind(ownerOf(L.took));
+    const g = ghost(tc, L.took, hidden);
+    if (hidden) turnTo(g, HAND[handOf(L.took)], 60);
+    bang('ポン！');
+    breakUp(g);
+    const me = fxPiece[L.d];
+    if (me && !me.hid) {
+      me.pc.textContent = HAND[fg ? fg.a : (handOf(L.took) + 2) % 3];
+      turnTo(me.pc, HAND[handOf(s.board[L.d])], HIT + 80);
+    }
+  } else if (fg?.r === 'lose') {
+    // 仕掛けて取られた: 仕掛けた駒の写しが元のマスから半分近づき、ぶつかって割れる。守った駒は開いてから、仕掛けた駒の手に化ける
+    const qa = 1 - ownerOf(s.board[L.d]);
+    const hiddenA = blind(qa);
+    const g = ghost(fc, qa * 3 + fg.a, hiddenA);
+    g.animate([{ transform: 'none' }, { transform: half }], { duration: HIT, easing: 'ease-in', fill: 'forwards' });
+    if (hiddenA) turnTo(g, HAND[fg.a], 60, half);
+    bang('ポン！');
+    breakUp(g, half);
+    const def = fxPiece[L.d];
+    if (def) {
+      const hiddenD = blind(1 - qa);
+      def.pc.textContent = hiddenD ? '？' : HAND[fg.t];
+      if (hiddenD) { def.pc.classList.add('hid'); turnTo(def.pc, HAND[fg.t], 60); }
+      turnTo(def.pc, HAND[fg.a], HIT + 200);
+    }
+  } else if (fg?.r === 'tie') {
+    // あいこ: 仕掛けた駒が半分近づいて戻り、両方開いたまま
+    const at = fxPiece[L.f];
+    const def = fxPiece[L.d];
+    if (at) {
+      at.pc.animate([{ transform: 'none' }, { transform: half, offset: 0.5 }, { transform: 'none' }], { duration: HIT * 2, easing: 'ease-in-out' });
+      if (blind(ownerOf(s.board[L.f]))) { at.pc.textContent = '？'; at.pc.classList.add('hid'); turnTo(at.pc, HAND[fg.a], 60); }
+    }
+    if (def && blind(ownerOf(s.board[L.d]))) { def.pc.textContent = '？'; def.pc.classList.add('hid'); turnTo(def.pc, HAND[fg.t], 60); }
+    bang('あいこ');
+  }
+}
 
 export default {
   id: 'sukumi',
@@ -253,6 +354,14 @@ export default {
     const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0;
     const cellAt = (k) => (bottom === 0 ? k : CELLS - 1 - k);
 
+    // ぶつかりの動き（下の clashFx）。同じ手で描き直したとき（駒を選んだ など。o.fresh のまま）は2回出さない
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fxKey = `${s.seed}:${s.ply}`;
+    const fx = !!(o.fresh && !quiet && s.last && (s.last.took !== null || s.last.fight) && clashShown !== fxKey);
+    if (fx) clashShown = fxKey;
+    const cellEl = {};
+    const fxPiece = {};
+
     root.innerHTML = '';
     root.className = 'board sk';
     const grid = document.createElement('div');
@@ -280,14 +389,16 @@ export default {
         if (moved) {
           Object.assign(pc.dataset, { flyFrom: `sq:${s.last.f}`, flySlide: '' });
           pc.dataset.last = 'still'; // 決め手のスロー（main.js の slowFinish）
-          if (o.fresh && s.last.took !== null) pc.classList.add('morph'); // 取って手が変わった
+          if (o.fresh && s.last.took !== null && !fx) pc.classList.add('morph'); // 取って手が変わった
         } else if (o.fresh && s.last?.fight && (s.last.d === i || s.last.f === i)) {
-          pc.classList.add('morph'); // 伏せた駒とぶつかって開いた（あいこ・仕掛けて取られた）
+          if (!fx) pc.classList.add('morph'); // 伏せた駒とぶつかって開いた（あいこ・仕掛けて取られた）
           if (s.last.d === i) pc.dataset.last = 'still';
         }
+        if (fx && (s.last.d === i || s.last.f === i)) fxPiece[i] = { pc, hid };
         cell.setAttribute('aria-label', hid ? `${this.players[col(q)]}の伏せた駒` : `${this.players[col(q)]}の${HAND_NAME[handOf(v)]}`);
         cell.append(pc);
       }
+      cellEl[i] = cell;
       if (isTarget || isMovable) {
         cell.type = 'button';
         if (v === null) cell.setAttribute('aria-label', `${Math.floor(i / N) + 1}段目 ${i % N + 1}列目へ動かす`);
@@ -305,6 +416,7 @@ export default {
     grid.style.setProperty('--gt', `var(--p${col(bottom)})`); // 上の段は下の人のゴール
     grid.style.setProperty('--gb', `var(--p${col(1 - bottom)})`);
     root.append(grid);
+    if (fx) clashFx(s, cellEl, fxPiece, viewer, bottom);
     o.peek?.({ f: ui.from, d: null, a: null }); // 相手の迷いが見える: いまの選びを知らせる
   },
 };

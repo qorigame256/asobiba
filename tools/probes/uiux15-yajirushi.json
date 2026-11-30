@@ -1,0 +1,22 @@
+[
+  {"wait": 2500},
+  {"click": "#board .yj-grid > :nth-child(18)"},
+  {"wait": 500},
+  {"eval": "document.querySelector('#status .kw-plus')?.parentElement.innerText || 'なし'", "as": "a1"},
+  {"shot": "a1"},
+  {"wait": 1400},
+  {"eval": "[document.querySelector('#status .kw-plus')?.parentElement.innerText || 'なし', document.querySelectorAll('#board .relit').length]", "as": "b1"},
+  {"shot": "b1"},
+  {"click": "#board .yj-grid > :nth-child(25)"},
+  {"wait": 500},
+  {"eval": "document.querySelector('#status .kw-plus')?.parentElement.innerText || 'なし'", "as": "a2"},
+  {"shot": "a2"},
+  {"wait": 1400},
+  {"eval": "[document.querySelector('#status .kw-plus')?.parentElement.innerText || 'なし', document.querySelectorAll('#board .relit').length]", "as": "b2"},
+  {"click": "#board .yj-grid > :nth-child(32)"},
+  {"wait": 500},
+  {"eval": "document.querySelector('#status .kw-plus')?.parentElement.innerText || 'なし'", "as": "a3"},
+  {"shot": "a3"},
+  {"wait": 1400},
+  {"eval": "[document.querySelector('#status .kw-plus')?.parentElement.innerText || 'なし', document.querySelectorAll('#board .relit').length]", "as": "b3"}
+]

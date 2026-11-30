@@ -22,7 +22,7 @@
 export const oyaOf = (s, q = s.q) => (s.rules.oya === true && q >= 0 ? q % s.n : null);
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { flipTimes, flipCard, FLIP_AFTER, since, kana, scoreChips, leaders, winnersText, timeBar } from './party.js';
+import { flipTimes, flipCard, FLIP_AFTER, FLIP_WAIT, FLIP_TURN, since, kana, scoreChips, leaders, winnersText, timeBar } from './party.js';
 import { TOPICS } from './ishin-data.js';
 import { shown as filtered } from '../filter.js';
 
@@ -32,6 +32,46 @@ const SHOWN_MS = 6000; // 答えを見比べる時間
 const GRACE_MS = 1500;
 const MAX_TEXT = 20;
 const CPU_PICK = [0.45, 0.25, 0.15]; // CPU がよくある答えの1つ目・2つ目・3つ目を選ぶ見込み（残りは等分）
+
+// 親の札を最後に開く（2026-11-30 の UI・UX の15回目。本人が選んだ案）: 「親に合わせる」で答えを見せるとき、親以外の札がいつもどおり一斉に返り、
+// 親の札だけ OYA_WAIT 遅れて（待つ間は小さく揺れて）返る。返ったら、親と同じ答えの札が親の札のとなりへ寄って光り、ちがう札は薄くなる。点とまとまりはそのあと。
+// Claude の判断: 並べ替えるのは札の段の中だけ（親・同じ答えの人・ほかの人の順）。寄せ終わった時刻より後に描き直したとき・動きを減らす設定の端末では、寄せた形ですぐ出す。
+// 時刻は party.js の flipTimes が覚えている返し始めの時刻から数える（描き直しても続きから）。
+const OYA_WAIT = 900;
+const OYA_GATHER = 450;
+function oyaRow(row, s, oya, topic, root) {
+  const cards = [...row.children];
+  const card = cards[oya];
+  if (!card) return;
+  card.classList.add('oya-card');
+  const nm = card.querySelector('.fc-name');
+  nm.textContent = '👑 ' + nm.textContent;
+  const key = s.last.top[0];
+  const same = key === undefined ? [] : cards.filter((c, p) => p !== oya && s.said[p] && groupKey(topic, s.said[p]) === key);
+  const rest = cards.filter((c, p) => p !== oya && !same.includes(c));
+  const settle = () => {
+    if (same.length) card.classList.add('oya-match');
+    same.forEach((c) => c.classList.add('oya-match'));
+    rest.forEach((c) => c.classList.add('oya-miss'));
+    row.classList.add('oya-done'); // 並べ替えると札の返る動きが始めからやり直しになるので、返し終わった形で止める（style.css）
+    row.append(card, ...same, ...rest);
+  };
+  const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const t = FLIP_WAIT - (parseFloat(root.style.getPropertyValue('--fd')) || 0); // 返し始めてからの時間
+  const at = FLIP_WAIT + OYA_WAIT + FLIP_TURN; // 親の札が返り終わる時刻
+  if (quiet || t >= at) { settle(); return; }
+  setTimeout(() => {
+    if (!row.isConnected) return;
+    const before = new Map(cards.map((c) => [c, c.getBoundingClientRect()]));
+    settle();
+    for (const c of cards) {
+      const a = before.get(c);
+      const b = c.getBoundingClientRect();
+      if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) < 1) continue;
+      c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }], { duration: OYA_GATHER, easing: 'cubic-bezier(.3, 1.3, .5, 1)' });
+    }
+  }, at - t);
+}
 
 const limitOf = (s) => Number(s.rules.time) * 1000;
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 10);
@@ -194,7 +234,14 @@ export default {
       return mark + (s.last.pts[p] ? '<span class="pt-ok flip-after">○ +1</span>' : '<span class="pt-ng flip-after">―</span>'); // 札が返ってから出す（一斉に裏返す。2026-11-16）
     };
     if (shownPhase) flipTimes(root, qKey(s) + ':shown', o.fresh); // 描き直しで札の段を作り直すときも、続きの時間で
-    const chips = scoreChips(o, s.scores, { won, extra, steady: true, gainDelay: shownPhase ? FLIP_AFTER : 0 });
+    // 親に合わせる: 親の札だけ OYA_WAIT 遅れて返り、点とまとまりは親の札が寄せ終わってから出す（下の oyaRow）
+    const oyaLate = shownPhase && oya !== null && !!s.last;
+    if (oyaLate) {
+      const fd = parseFloat(root.style.getPropertyValue('--fd')) || 0;
+      root.style.setProperty('--fo', `${fd + OYA_WAIT}ms`);
+      root.style.setProperty('--fa', `${fd + OYA_WAIT + FLIP_TURN + OYA_GATHER}ms`);
+    }
+    const chips = scoreChips(o, s.scores, { won, extra, steady: true, gainDelay: shownPhase ? FLIP_AFTER + (oyaLate ? OYA_WAIT + OYA_GATHER : 0) : 0 });
     if (ui?.mount === mount && root.contains(ui.wrap)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
@@ -240,6 +287,7 @@ export default {
       const row = document.createElement('div');
       row.className = 'flip-row';
       s.said.forEach((x, p) => row.append(flipCard(x ? filtered(x, o.hidden?.[p]) : '―', p === me ? 'あなた' : o.names?.[p] ?? '')));
+      if (oyaLate) oyaRow(row, s, oya, topic, root);
       const groups = this.answers(s, me, o, topic);
       groups.classList.add('flip-after');
       card.append(row, groups);
