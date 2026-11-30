@@ -1,0 +1,35 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "native/www",
+    "tools/app-sweep.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": ["node", "tools/app-sweep.mjs", "tictactoe", "connect4", "--no-build", "--jobs", "2"],
+  "failPattern": "^NG  ([a-z0-9_]+)",
+  "ranPattern": "^(OK |NG ) ",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "マルバツの描き方で例外を投げる（アプリ版の写し native/www を壊す。先に tools/build-native.mjs で作っておく）",
+      "file": "native/www/js/games/tictactoe.js",
+      "old": "    if (s.big) { renderBig(root, s, o); return; }",
+      "new": "    if (s.big || true) { throw new Error('わざと壊した'); }",
+      "expect": ["tictactoe"]
+    },
+    {
+      "name": "アプリ版と見分けられない（合言葉なしで部屋を作れなくなる）",
+      "file": "native/www/js/platform.js",
+      "old": "!!window.Capacitor?.isNativePlatform?.();",
+      "new": "!!window.Capacitor?.isNativePlatform?.() && false;",
+      "expect": ["tictactoe", "connect4"]
+    }
+  ]
+}

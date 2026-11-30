@@ -3,7 +3,7 @@
 App Store 版（`native/`。Capacitor 8.5.2）を Mac で組み立て、本人の iPhone に入れて確かめるための手順。
 読むのは **本人** と **Mac の Claude**。Mac の Claude には Windows 側の Claude の決まり（`~/.claude`）が無いので、要ることは 8章に書いた。
 
-- 作りと Apple の決まりの注意は `.claude/rules/appstore.md`、何を作るかの本人の決定は `CLAUDE.md` の「App Store 版」。**Mac の Claude は先にこの2つを読む。**
+- 何を作るかの本人の決定・作り・Apple の決まりの注意は `.claude/rules/appstore.md`（本人の決定は「本人が決めたこと」の節）、ウェブ版にも効く決まりは `CLAUDE.md` の「本人が決めたこと」の「App Store 版」。**Mac の Claude は先にこの2つを読む。**
 - この手順は 2026-10-17 に書いた。**まだ一度も Mac で通していない。** Xcode や macOS の画面の名前が違っていたら画面が正で、この手順書を直す。
 - Apple Developer Program（有料）にはまだ入っていない。**無料の Apple ID で自分の iPhone に入れる段階**（App Store への提出・TestFlight はできない）。
 
@@ -298,7 +298,7 @@ npx cap sync ios
 - **判断を本人に聞くときは、問いごとに推奨と理由を1つ付ける。** 好み・方針に関わることは推測で決めない。
 - **公開リポジトリ。** コード・書類・コミットのメッセージに、個人情報（Mac のユーザー名・`/Users/…` のパス・Apple ID・Team ID・端末の名前）を書かない。6.1 の「記録に入れないもの」も守る。
 - **GitHub へ送らない**（`git push` しない）。戻し方は 6章。記録は `git add <ファイル名>` で名前を挙げる（`git add .` や `-A` を使わない）。
-- 自動の確認は `node tools/test-logic.mjs`（数秒）。麻雀の対照表の突き合わせは Mac には表が無いので飛ばされる（正常）。
+- 自動の確認は `node tools/test-logic.mjs`（全部で1〜2分。作業の途中は `QUICK=1 node tools/test-logic.mjs` の軽い流し方でよく、最後の行が `QUICK OK`。記録の前は付けずに流して `ALL OK`）。麻雀の対照表の突き合わせは Mac には表が無いので飛ばされる（正常）。
 - 作業の最後に「次に何をするか」を1〜3行で書く。
 - 手順書と画面が食い違ったら画面が正。違っていた所は `結果.md` に書けば、Windows の Claude がこの手順書を直す（Mac で直してもよい。6.1 の決まりどおり記録して戻す）。
 
