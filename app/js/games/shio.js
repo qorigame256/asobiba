@@ -1,0 +1,284 @@
+// 満ち潮の島（2026-11-30 本人が選んだ、Claude が考えた独自ルール。分かれ目は本人が Claude の推奨どおりに答えた）。2〜4人（詳細設定「人数」）。
+// 高さの違うマスの島。自分の番に「石を1つ置く」か「どこか1マスの土を1段盛る・1段掘る」。全員が1回ずつ打つたびに潮が1段上がり、
+// 水につかった石は流される。潮が上がるたびに、陸に残った自分の石の数だけ点が入り、点の合計で勝ち負けを決める。
+//
+// 本人の答え（2026-11-30。.claude/rules/board-games.md）: 土はどこでも掘れる（ほかの人の石の下も）。点は潮が上がるたびに陸の石の数を足す。周ごとに始める人を回す。
+//   島のまん中を低い入り江にし、潮の回数を人数ごとに変えて席の偏りを減らす（引き分けが多いのは受け入れる）。
+// Claude の判断:
+//   - 盤は 7×7。始めの高さはまん中の入り江（2）を囲む輪がいちばん高く、外へ下がる（BASE）。対局の種で ±1 ずらす（盤を 90° 回しても同じになる形にして、どの席にも同じ島にする）。
+//     まん中がいちばん高い島では、最初に打つ人がまん中を取ってほぼ勝った（ふつうどうし2人で 56勝1敗）。
+//   - 潮は 0 から始まり、全員が1回ずつ打つたびに1段上がる。roundsOf(人数) 回上がったら終わり。高さが潮以下のマスは海。
+//     回数は 2人7・3人8・4人6。まん中が低い島では「最後の周で最後に打つ人」が勝ち越し、その席が回数で入れ替わるので、偏りがいちばん小さい回数を選んだ
+//     （ふつうどうし300局: 2人 101・93・引き分け106、3人 91・91・55・63、4人 83・58・43・64・52）。
+//   - 石は陸（高さが潮より高い）の、石の無いマスに置ける。1マスに石は1つ。石の数に上限は無い（上限・置ける高さの下限を試したが偏りは減らなかった）。
+//   - 盛る・掘るは1段ずつ。高さは 0〜MAX_H。海のマスも盛れる（陸にできる）。
+//   - 掘って海になったマスの石は、その場で流される（潮が上がったときと同じ）。
+//   - 点が並んだら、残った石の数、それも並んだら残った石の高さの合計で比べ、それも並んだら引き分け。
+//
+// 局面: { n, h: マスごとの高さ, stones: マスごとの石の持ち主の席（無ければ null）, pts: 席ごとの点, tide, first: この周に最初に打つ席, turn, ply, last,
+//   washed: 直前の手で流された石 [{ c, q }], gain: 直前の手で潮が上がったときに入った点（上がらなかった手には無い）, seed }。
+//   last = { a: 手の種類, c: マス, q: 打った人 }。
+// 手 = 種類 * 49 + マス（種類 0 置く・1 盛る・2 掘る。マス = 段*7+列。段0が一番上）。
+
+import { CPU_SETTING, TAP_PEEK_SETTING, mulberry32, col } from './util.js';
+
+const N = 7;
+const CELLS = N * N;
+const ROUNDS = { 2: 7, 3: 8, 4: 6 };
+export const roundsOf = (n) => ROUNDS[n] ?? 7;
+export const MAX_H = 12;
+export const PUT = 0;
+export const UP = 1;
+export const DIG = 2;
+export const BASE = [2, 9, 7, 4]; // まん中からの離れ（チェビシェフ距離 0〜3）ごとの始めの高さ
+
+// 始めの高さ。左上の 4×4 の区画（まん中の段と列を含む）の分だけ種から決め、ほかは 90° ずつ回して写す
+export function startHeights(seed) {
+  const rnd = mulberry32(seed >>> 0);
+  const h = new Array(CELLS).fill(0);
+  const m = (N - 1) / 2;
+  const rot = (r, c) => [c, N - 1 - r];
+  for (let r = 0; r <= m; r++) {
+    for (let c = 0; c < m; c++) {
+      const d = Math.max(Math.abs(r - m), Math.abs(c - m));
+      const v = Math.max(1, BASE[d] + Math.floor(rnd() * 3) - 1);
+      let rr = r;
+      let cc = c;
+      for (let k = 0; k < 4; k++) { h[rr * N + cc] = v; [rr, cc] = rot(rr, cc); }
+    }
+  }
+  h[m * N + m] = BASE[0];
+  return h;
+}
+
+export const isLand = (s, c) => s.h[c] > s.tide;
+// 打てる手
+export function movesOf(s) {
+  const out = [];
+  for (let c = 0; c < CELLS; c++) {
+    if (s.stones[c] === null && isLand(s, c)) out.push(PUT * CELLS + c);
+    if (s.h[c] < MAX_H) out.push(UP * CELLS + c);
+    if (s.h[c] > 0) out.push(DIG * CELLS + c);
+  }
+  return out;
+}
+
+// 席ごとの { 石の数, 高さの合計 }
+export function countOf(s) {
+  const out = Array.from({ length: s.n }, () => ({ k: 0, sum: 0 }));
+  s.stones.forEach((q, c) => { if (q !== null) { out[q].k++; out[q].sum += s.h[c]; } });
+  return out;
+}
+
+/* ---------- CPU ---------- */
+
+// 席 p の値打ち: いまの点に、自分の石がいまの高さのままこれから入れる点を足す（高さ h の石は、潮が h−1 になるまで残る）。
+// 次の潮で流されそうな石（潮より1段だけ高い）は、盛り直さないと点にならないので割り引く
+const W_EDGE = 0.5;
+const W_STONE = 0.9;
+function worth(s, p) {
+  const R = roundsOf(s.n);
+  let v = s.pts[p];
+  s.stones.forEach((q, c) => {
+    if (q !== p) return;
+    const k = Math.max(0, Math.min(s.h[c] - 1, R) - s.tide);
+    v += k * (s.h[c] - s.tide <= 1 ? W_EDGE : W_STONE);
+  });
+  return v;
+}
+const values = (s) => Array.from({ length: s.n }, (_, q) => worth(s, q));
+const margin = (vs, p) => vs[p] - Math.max(...vs.filter((_, q) => q !== p));
+
+const LEVEL = { weak: { slip: 0.45, own: true }, normal: { slip: 0.3, top: 6 }, strong: { slip: 0, look: 12 } };
+function shioCpu(game, s, rules) {
+  const lv = LEVEL[rules?.cpu] ?? LEVEL.weak;
+  const p = s.turn;
+  const moves = movesOf(s);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  if (!lv.top && Math.random() < lv.slip) return pick(moves);
+  const valOf = (t) => (lv.own ? worth(t, p) : margin(values(t), p));
+  const rated = moves.map((m) => ({ m, v: valOf(game.apply(s, m)) })).sort((a, b) => b.v - a.v);
+  if (lv.top && Math.random() < lv.slip) return pick(rated.slice(0, lv.top)).m;
+  if (lv.look) {
+    // 良い方から look 個について、次の人がその人にいちばん良い手を返したあとの値打ちで選ぶ
+    let bestV = -Infinity;
+    let top = [];
+    for (const { m } of rated.slice(0, lv.look)) {
+      const t = game.apply(s, m);
+      let v;
+      if (game.result(t)) v = valOf(t);
+      else {
+        const q = t.turn;
+        let qBest = -Infinity;
+        v = Infinity;
+        for (const m2 of movesOf(t)) {
+          const u = game.apply(t, m2);
+          const vs = values(u);
+          const qv = margin(vs, q);
+          const mine = margin(vs, p);
+          if (qv > qBest || (qv === qBest && mine < v)) { qBest = qv; v = mine; }
+        }
+      }
+      if (v > bestV + 1e-9) { bestV = v; top = [m]; } else if (Math.abs(v - bestV) <= 1e-9) top.push(m);
+    }
+    return pick(top);
+  }
+  const topV = rated[0].v;
+  return pick(rated.filter((r) => r.v >= topV - 1e-9)).m;
+}
+
+let ui = { key: null, act: PUT }; // 選んでいる手の種類（通信で描き直されても消えないよう外に持つ）
+
+export default {
+  id: 'shio',
+  name: '満ち潮の島',
+  icon: '🌊',
+  desc: '石を置くか、土を盛る・掘るか。潮が上がるたびに、陸に残った石の数だけ点が入る。点の多い人の勝ち。2〜4人',
+  ready: true,
+  keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）
+  players: ['赤', '青', '緑', '紫'],
+  seatCount(rules) { return rules?.players ?? 2; },
+  settings: [
+    { key: 'players', label: '人数', desc: '順番に打つ人数', def: 2, choices: [[2, '2人'], [3, '3人'], [4, '4人']] },
+    TAP_PEEK_SETTING,
+    CPU_SETTING,
+  ],
+
+  cpu(s, p, rules) { return shioCpu(this, s, rules); },
+
+  init({ rules = {}, seed = 0 } = {}) {
+    const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;
+    return { n, h: startHeights(seed), stones: new Array(CELLS).fill(null), pts: new Array(n).fill(0), tide: 0, first: 0, turn: 0, ply: 0, last: null, washed: [], seed };
+  },
+
+  turn(s) { return s.turn; },
+
+  apply(s0, m) {
+    if (!Number.isInteger(m) || m < 0 || m >= 3 * CELLS || s0.tide >= roundsOf(s0.n)) return null;
+    const a = Math.floor(m / CELLS);
+    const c = m % CELLS;
+    const p = s0.turn;
+    const s = { ...s0, h: s0.h.slice(), stones: s0.stones.slice(), washed: [] };
+    if (a === PUT) {
+      if (s.stones[c] !== null || !isLand(s, c)) return null;
+      s.stones[c] = p;
+    } else if (a === UP) {
+      if (s.h[c] >= MAX_H) return null;
+      s.h[c]++;
+    } else {
+      if (s.h[c] <= 0) return null;
+      s.h[c]--;
+    }
+    s.ply = s0.ply + 1;
+    s.turn = (p + 1) % s.n;
+    if (s.turn === s0.first) { // 全員が1回ずつ打ったら潮が上がり、次の周は次の人から
+      s.tide = s0.tide + 1;
+      s.first = (s0.first + 1) % s.n;
+      s.turn = s.first;
+    }
+    // 海になったマスの石は流される
+    for (let x = 0; x < CELLS; x++) if (s.stones[x] !== null && !isLand(s, x)) { s.washed.push({ c: x, q: s.stones[x] }); s.stones[x] = null; }
+    // 潮が上がったら、流されずに陸に残った石の数だけ、その持ち主に点
+    if (s.tide !== s0.tide) { s.pts = s0.pts.slice(); s.stones.forEach((q) => { if (q !== null) s.pts[q]++; }); s.gain = s.pts.map((v, q) => v - s0.pts[q]); } else delete s.gain;
+    s.last = { a, c, q: p };
+    return s;
+  },
+
+  result(s) {
+    if (s.tide < roundsOf(s.n)) return null;
+    const cnt = countOf(s);
+    // 強さ: 点、並んだら残った石の数、それも並んだら残った石の高さの合計（石は49個まで・高さの合計は600まで）
+    const key = cnt.map((x, q) => s.pts[q] * 100000 + x.k * 1000 + x.sum);
+    const top = Math.max(...key);
+    const winners = key.map((v, p) => (v === top ? p : -1)).filter((p) => p >= 0);
+    return { winner: winners.length === 1 ? winners[0] : null, cells: [], scores: key, counts: cnt }; // scores: 成績表の順位で点（3〜4人）
+  },
+
+  sound(a, b) {
+    if (b.washed?.length) return 'drop';
+    return b.last?.a === PUT ? 'stone' : 'place';
+  },
+
+  info(s) {
+    const cnt = countOf(s);
+    const R = roundsOf(s.n);
+    const over = s.tide >= R;
+    let html = cnt.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="sio${p}" data-v="${s.pts[p]}">${s.pts[p]}</span>点</b><small>（石${x.k}）</small>`).join('　');
+    if (s.gave !== undefined) { /* 参りましたで終わった */ } else html += over ? '<br>潮が満ちきった' : `<br><span class="sio-tide">🌊 潮 ${s.tide}　あと${R - s.tide}回上がる（高さ ${R + 1} 以上なら最後まで残る）</span>`;
+    if (over) {
+      const res = this.result(s);
+      const w = res.winner;
+      if (w !== null && s.gave === undefined && s.pts.some((v, q) => q !== w && v === s.pts[w])) {
+        html += cnt.some((x, q) => q !== w && s.pts[q] === s.pts[w] && x.k === cnt[w].k) ? '<br><small>点と石の数が並んだので、石の高さの合計で決めた</small>' : '<br><small>点が並んだので、残った石の数で決めた</small>';
+      }
+    }
+    if (s.gain) html += `<br><small>潮が上がった: ${s.gain.map((g, q) => `${this.players[col(q)]} +${g}`).join('　')}</small>`;
+    if (s.washed?.length) html += `<br><small>${s.washed.length}個の石が流された</small>`;
+    return html;
+  },
+
+  render(root, s, o) {
+    const over = !!this.result(s) || s.gave !== undefined;
+    const can = o.canMove && !over;
+    const key = `${s.seed}:${s.ply}`;
+    if (ui.key !== key) ui = { key, act: ui.act ?? PUT };
+    const p = s.turn;
+
+    root.innerHTML = '';
+    root.className = 'board sio';
+    // 手の種類を選ぶ（置く・盛る・掘る）。段は押せないときも空で置く（2回押して置く・相手の迷いの薄い石は、押せない形で描いた盤と同じ並びで比べるため。main.js の ghostOne）
+    const bar = document.createElement('div');
+    bar.className = 'sio-bar';
+    root.append(bar);
+    if (can) {
+      [[PUT, '⚫ 石を置く'], [UP, '⛰️ 盛る'], [DIG, '⛏️ 掘る']].forEach(([a, label]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn secondary' + (ui.act === a ? ' on' : '');
+        b.textContent = label;
+        b.setAttribute('aria-pressed', ui.act === a ? 'true' : 'false');
+        b.onclick = () => { ui = { ...ui, act: a }; this.render(root, s, o); };
+        bar.append(b);
+      });
+    }
+    const grid = document.createElement('div');
+    grid.className = 'sio-grid';
+    const washedAt = new Map((o.fresh ? s.washed ?? [] : []).map((w) => [w.c, w.q]));
+    for (let c = 0; c < CELLS; c++) {
+      const life = s.h[c] - s.tide; // あと何回上がったら沈むか（0 以下は海）
+      const legal = can && (ui.act === PUT ? s.stones[c] === null && life > 0 : ui.act === UP ? s.h[c] < MAX_H : s.h[c] > 0);
+      const e = document.createElement(legal ? 'button' : 'div');
+      e.className = 'sio-cell ' + (life <= 0 ? `sea d${Math.min(3, -life)}` : `land l${Math.min(5, life)}`) + (s.h[c] > roundsOf(s.n) ? ' safe' : '');
+      if (s.last?.c === c) e.classList.add('last');
+      if (o.fresh && s.last?.c === c && s.last.a !== PUT) e.classList.add(s.last.a === UP ? 'up' : 'dig');
+      const hn = document.createElement('small');
+      hn.className = 'sio-h';
+      hn.textContent = String(s.h[c]);
+      e.append(hn);
+      // 石の入れ物はいつも置く（空の入れ物に石が入るのを、上の ghostOne が薄い石として写す）
+      const slot = document.createElement('span');
+      slot.className = 'sio-slot';
+      e.append(slot);
+      const q = s.stones[c];
+      if (q !== null) {
+        const st = document.createElement('span');
+        st.className = `sio-stone p${col(q)}` + (o.fresh && s.last?.a === PUT && s.last.c === c ? ' pop' : '');
+        if (s.last?.a === PUT && s.last.c === c) st.dataset.last = '';
+        slot.append(st);
+      } else if (washedAt.has(c)) {
+        const st = document.createElement('span');
+        st.className = `sio-stone p${col(washedAt.get(c))} wash`;
+        st.setAttribute('aria-hidden', 'true');
+        slot.append(st);
+      }
+      e.setAttribute('aria-label', `高さ${s.h[c]}${life <= 0 ? '（海）' : ''}${q !== null ? `・${this.players[col(q)]}の石` : ''}`);
+      if (legal) {
+        e.type = 'button';
+        e.onclick = () => o.onMove(ui.act * CELLS + c);
+      }
+      grid.append(e);
+    }
+    grid.style.setProperty('--pt', `var(--p${col(p)})`);
+    root.append(grid);
+  },
+};

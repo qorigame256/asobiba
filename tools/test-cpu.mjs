@@ -200,7 +200,7 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
 {
   const { gomoku: G, dots: D } = GAMES;
   const play = (g, rules, levels) => {
-    let x = g.init(rules.gold || rules.blocks ? { rules, seed: Math.floor(Math.random() * 1e9) } : { rules }); // 金の四角・五目並べのじゃま石は対局ごとに場所を変える
+    let x = g.init(rules.gold || rules.blocks || g.id === 'shio' ? { rules, seed: Math.floor(Math.random() * 1e9) } : { rules }); // 金の四角・五目並べのじゃま石・満ち潮の島の高さは対局ごとに変える
     let guard = 0;
     while (!g.result(x)) {
       const p = g.turn(x);
@@ -250,7 +250,10 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
     // 矢印の盤（2026-11-30）。実測で強い方の勝ち・負け・引き分け: ふつう-よわい 18・0・2（20局）、つよい-ふつう 10・0・0（10局）。1局およそ70手
     [GAMES.yajirushi, {}, 2, [20, 10], 'yajirushi'],
     // 三すくみの駒（2026-11-30）。実測で強い方の勝ち・負け: ふつう-よわい 24・6（30局）、つよい（3手読み）-ふつう 19・1（20局）。つよいは4手読みで1手が最長1秒ほどなので局数を少なく
-    [GAMES.sukumi, {}, 2, [30, 10], 'sukumi']]) {
+    [GAMES.sukumi, {}, 2, [30, 10], 'sukumi'],
+    // 満ち潮の島（2026-11-30）。実測で強い方の勝ち・負け: 2人 ふつう-よわい 191・5（200局）、つよい-ふつう 101・41（200局。引き分け58）、
+    // 3人（1番手が強い方・60局）ふつう-よわい 56・2・つよい-よわい 59・1、4人 57・3・53・5。つよいどうし・ふつうどうしは点がほぼ並び、引き分けが2〜4割
+    [GAMES.shio, {}, 2, [30, 80], 'shio'], [GAMES.shio, { players: 3 }, 3, 30, 'shio-3'], [GAMES.shio, { players: 4 }, 4, 30, 'shio-4']]) {
     // 3人以上の点と線は、つよいとふつうの差が小さい（適当に引く1割だけ）ので、よわいとの差だけを見る
     for (const [i, [a, b]] of (n === 2 ? [['normal', 'weak'], ['strong', 'normal']] : [['normal', 'weak'], ['strong', 'weak']]).entries()) {
       const games = Array.isArray(counts) ? counts[i] : counts;

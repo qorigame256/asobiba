@@ -1,0 +1,15 @@
+[
+  {"wait": 2500},
+  {"shot": "start"},
+  {"click": "#board .sio-grid > :nth-child(17)"},
+  {"wait": 3500},
+  {"shot": "after-put"},
+  {"click": "#board .sio-bar button:nth-child(3)"},
+  {"wait": 300},
+  {"click": "#board .sio-grid > :nth-child(9)"},
+  {"wait": 3500},
+  {"shot": "after-dig"},
+  {"eval": "[...document.querySelectorAll('#board .sio-stone')].length", "as": "stones"},
+  {"eval": "document.querySelector('#status')?.innerText", "as": "status"},
+  {"eval": "document.querySelector('#info')?.innerText ?? document.querySelector('.info')?.innerText", "as": "info"}
+]

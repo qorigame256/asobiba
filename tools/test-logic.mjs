@@ -14014,6 +14014,70 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   console.log('sukumi OK');
 }
 
+// 満ち潮の島（2026-11-30。shio.js）
+{
+  const SI = GAMES.shio;
+  const { startHeights, roundsOf, MAX_H, PUT, UP, DIG, BASE } = await import('../app/js/games/shio.js');
+  const mv = (a, c) => a * 49 + c;
+  // 島: 90° 回しても同じ・まん中は入り江・種で決まる
+  for (const seed of [0, 1, 12345, 987654321]) {
+    const h = startHeights(seed);
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) assert.equal(h[r * 7 + c], h[c * 7 + (6 - r)], '満ち潮の島: 島は 90° 回しても同じ（どの席にも同じ島）');
+    assert.equal(h[24], BASE[0], '満ち潮の島: まん中は低い入り江');
+    assert.ok([16, 17, 18, 23, 25, 30, 31, 32].every((c) => h[c] >= BASE[1] - 1 && h[c] > h[24]), '満ち潮の島: まん中を囲む輪がいちばん高い');
+    assert.deepEqual(startHeights(seed), h, '満ち潮の島: 同じ種なら同じ島');
+  }
+  assert.deepEqual([roundsOf(2), roundsOf(3), roundsOf(4)], [7, 8, 6], '満ち潮の島: 潮の回数は 2人7・3人8・4人6');
+  // 置く・盛る・掘る
+  const base = (n = 2) => { const s = SI.init({ rules: { players: n }, seed: 7 }); return { ...s, h: new Array(49).fill(3) }; };
+  const s0 = base();
+  const put = SI.apply(s0, mv(PUT, 10));
+  assert.equal(put?.stones[10], 0, '満ち潮の島: 陸に石を置ける');
+  assert.equal(SI.apply(put, mv(PUT, 10)), null, '満ち潮の島: 石のあるマスには置けない');
+  assert.equal(SI.apply({ ...s0, h: Object.assign(s0.h.slice(), { 10: 0 }) }, mv(PUT, 10)), null, '満ち潮の島: 海（高さが潮以下）には置けない');
+  assert.equal(SI.apply({ ...s0, h: Object.assign(s0.h.slice(), { 10: MAX_H }) }, mv(UP, 10)), null, `満ち潮の島: 高さ ${MAX_H} より上には盛れない`);
+  assert.equal(SI.apply({ ...s0, h: Object.assign(s0.h.slice(), { 10: 0 }) }, mv(DIG, 10)), null, '満ち潮の島: 高さ 0 より下には掘れない');
+  assert.equal(SI.apply({ ...s0, h: Object.assign(s0.h.slice(), { 10: 0 }) }, mv(UP, 10))?.h[10], 1, '満ち潮の島: 海のマスも盛れる');
+  // ほかの人の石の下も掘れ、海になったらその場で流される
+  // 周の途中（1番手の番。潮は上がらない）に、2番手の石の下（高さ1）を掘る
+  const low = { ...s0, h: Object.assign(s0.h.slice(), { 10: 1 }), stones: Object.assign(s0.stones.slice(), { 10: 1 }) };
+  const dug = SI.apply(low, mv(DIG, 10));
+  assert.deepEqual([dug?.tide, dug?.stones[10], dug?.washed], [0, null, [{ c: 10, q: 1 }]], '満ち潮の島: ほかの人の石の下を掘って海にすると、その場で流される');
+  // 潮と点: 全員が1回ずつ打つと潮が上がり、陸に残った石の数だけ点。周ごとに始める人を回す
+  let t = SI.apply(SI.apply(s0, mv(PUT, 1)), mv(PUT, 2));
+  assert.deepEqual([t.tide, t.pts, t.gain, t.turn], [1, [1, 1], [1, 1], 1], '満ち潮の島: 2人が打つと潮が上がって石の数だけ点・次の周は2番手から');
+  t = { ...t, h: Object.assign(t.h.slice(), { 2: 2 }) }; // 2番手の石は次の潮で沈む高さ
+  t = SI.apply(SI.apply(t, mv(UP, 30)), mv(UP, 31));
+  assert.deepEqual([t.tide, t.pts, t.stones[2], t.turn], [2, [2, 1], null, 0], '満ち潮の島: 潮で沈んだ石は流され、点にならない');
+  const order = [];
+  let u = SI.init({ rules: { players: 3 }, seed: 3 });
+  for (let i = 0; i < 9; i++) { order.push(u.turn); u = SI.apply(u, mv(UP, i)); }
+  assert.deepEqual(order, [0, 1, 2, 1, 2, 0, 2, 0, 1], '満ち潮の島: 3人の順番は周ごとに始める人が回る');
+  // 終わりと勝ち負け: 点 → 石の数 → 石の高さの合計
+  for (const n of [2, 3, 4]) {
+    let x = base(n);
+    for (let i = 0; i < n * roundsOf(n) - 1; i++) { assert.equal(SI.result(x), null, `満ち潮の島: ${n}人は潮が満ちきるまで続く`); x = SI.apply(x, mv(UP, i)); }
+    x = SI.apply(x, mv(UP, 48));
+    assert.ok(SI.result(x) && x.tide === roundsOf(n) && SI.apply(x, mv(UP, 0)) === null, `満ち潮の島: ${n}人は潮が ${roundsOf(n)} 回上がったら終わり`);
+  }
+  const fin = (pts, stones, h) => ({ ...base(), tide: 7, pts, stones: Object.assign(new Array(49).fill(null), stones), h: Object.assign(new Array(49).fill(9), h) });
+  assert.equal(SI.result(fin([5, 4], {}, {})).winner, 0, '満ち潮の島: 点の多い人の勝ち');
+  assert.equal(SI.result(fin([5, 5], { 0: 1 }, {})).winner, 1, '満ち潮の島: 点が並んだら残った石の多い人');
+  assert.equal(SI.result(fin([5, 5], { 0: 0, 1: 1 }, { 1: 11 })).winner, 1, '満ち潮の島: 石の数も並んだら石の高さの合計');
+  assert.equal(SI.result(fin([5, 5], { 0: 0, 1: 1 }, {})).winner, null, '満ち潮の島: 全部並んだら引き分け');
+  // CPU どうしが最後まで（人数ごと・強さごと）
+  for (const n of [2, 3, 4]) for (const lv of ['weak', 'normal', 'strong']) {
+    if (QUICK && lv === 'strong' && n > 2) continue;
+    let x = SI.init({ rules: { players: n }, seed: n * 31 });
+    for (let i = 0; !SI.result(x); i++) {
+      const nx = SI.apply(x, SI.cpu(x, x.turn, { players: n, cpu: lv }));
+      assert.ok(nx && i < n * roundsOf(n), `満ち潮の島: CPU（${lv}）どうしが ${n}人で最後まで`);
+      x = nx;
+    }
+  }
+  console.log('shio OK');
+}
+
 // 2026-11-27 の49回目の案: 重さの手番の待つ・灯りの陣取りの隠し灯り・多数決の陣地の一斉に置く・色うつり四目の自分の色は動かせない
 {
   const OM = GAMES.omosa;

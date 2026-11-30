@@ -3582,17 +3582,17 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 
 /* 色に形を添える（2026-11-11。main.js の setView・html の .shapes）: 3〜4人の盤（main.js が board に data-seats を付ける）で、人ごとの石に ● ▲ ■ ◆ を重ねる（点と線の陣地は「赤」などの字が入っているので重ねない。マルバツは印が人ごとに違う）。
    色そのものは変えない。順番の帯の印にも添える。石の ::after は「最後の手」の印に使っているので ::before に描く */
-.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone):is(.p0, .p1, .p2, .p3)::before {
+.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone, .sio-stone):is(.p0, .p1, .p2, .p3)::before {
   position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
   font-size: clamp(9px, 3vw, 17px); line-height: 1; color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000; opacity: .85;
 }
 .shapes .board:is([data-seats="3"], [data-seats="4"]) .rv-disc { position: relative; }
 /* 灯りの陣取りの灯り・多数決の陣地の石（2026-11-27 の Codex の点検で足した）。落ちてきて当たる灯り・はじかれる石は absolute のまま */
-.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.ak-lamp:not(.ak-hit), .tsu-stone:not(.tsu-burst)) { position: relative; }
-.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone).p0::before { content: "●"; }
-.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone).p1::before { content: "▲"; }
-.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone).p2::before { content: "■"; }
-.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone).p3::before { content: "◆"; }
+.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.ak-lamp:not(.ak-hit), .tsu-stone:not(.tsu-burst), .sio-stone) { position: relative; }
+.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone, .sio-stone).p0::before { content: "●"; }
+.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone, .sio-stone).p1::before { content: "▲"; }
+.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone, .sio-stone).p2::before { content: "■"; }
+.shapes .board:is([data-seats="3"], [data-seats="4"]) :is(.c4-disc, .rv-disc, .gm-stone, .cb-disc, .ak-lamp, .tsu-stone, .sio-stone).p3::before { content: "◆"; }
 .shapes .turn-band.seats34 .turn-mark[data-p]::after { font-size: .8rem; margin-left: 2px; vertical-align: middle; }
 .shapes .turn-band.seats34 .turn-mark[data-p="0"]::after { content: "●"; }
 .shapes .turn-band.seats34 .turn-mark[data-p="1"]::after { content: "▲"; }
@@ -4431,3 +4431,44 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sk-piece.morph { animation: sk-morph .5s ease-out; }
 @keyframes sk-morph { 0% { transform: rotateY(90deg) scale(1.2); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sk-piece.morph { animation: none; } .sk-piece { transition: none; } }
+
+/* ---------- 満ち潮の島（shio.js。2026-11-30） ---------- */
+/* 海の上の島。陸は「あと何回の潮で沈むか」（l1〜l5）で、沈みそうな砂浜から高台の緑へ。海は深さ（d0〜d3）で濃くなる。最後まで沈まない高さのマスは縁を白く光らせる。
+   盤の地・陸と海の色はどの色の組でも同じ色を直に書く（字の色も直に書く） */
+.sio .p0, .sio-stone.p0 { --pc: var(--p0); } .sio .p1, .sio-stone.p1 { --pc: var(--p1); } .sio .p2, .sio-stone.p2 { --pc: var(--p2); } .sio .p3, .sio-stone.p3 { --pc: var(--p3); }
+.sio .sio-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 0; margin-bottom: 8px; }
+.sio .sio-bar:empty { display: none; }
+.board .sio-bar button.btn.on { background: var(--accent); border: 1.5px solid var(--accent); color: #fff; }
+.sio .sio-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; width: var(--board); aspect-ratio: 1; margin: 0 auto; padding: 7px; box-sizing: border-box;
+  background: linear-gradient(160deg, #2f6f9a, #1d4f78); border-radius: 12px; touch-action: manipulation; }
+.board .sio-cell { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; border-radius: 6px; transition: background-color .35s; }
+.board .sio-cell.sea.d0 { background: #5aa3cf; }
+.board .sio-cell.sea.d1 { background: #4a90c0; }
+.board .sio-cell.sea.d2 { background: #3a7cae; }
+.board .sio-cell.sea.d3 { background: #2c6a9c; }
+.board .sio-cell.land.l1 { background: #efdca6; box-shadow: inset 0 -3px 0 #7cc0e6; } /* 次の潮で沈む: 波打ちぎわ */
+.board .sio-cell.land.l2 { background: #e3c98a; }
+.board .sio-cell.land.l3 { background: #b9cf7a; }
+.board .sio-cell.land.l4 { background: #8dbb62; }
+.board .sio-cell.land.l5 { background: #6aa24c; }
+.board .sio-cell.land.safe { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .75); }
+.board button.sio-cell { cursor: pointer; }
+.board button.sio-cell:hover { filter: brightness(1.1); }
+.board .sio-cell.last { outline: 2px solid #ffe08a; outline-offset: -2px; }
+.sio-h { position: absolute; left: 3px; top: 1px; font-size: clamp(.55rem, 2.4vw, .72rem); line-height: 1; color: #2b3a2a; opacity: .75; pointer-events: none; }
+.sio-cell.sea .sio-h { color: #e6f3fb; }
+.sio-slot { display: grid; place-items: center; width: 74%; height: 74%; pointer-events: none; }
+.sio-slot:empty { display: block; }
+.sio-stone { position: relative; width: 100%; height: 100%; border-radius: 50%; box-sizing: border-box;
+  background: radial-gradient(circle at 38% 32%, color-mix(in srgb, var(--pc) 55%, #fff) 0 12%, var(--pc) 48%, color-mix(in srgb, var(--pc) 70%, #000) 100%);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, .4); }
+.sio-stone.pop { animation: sio-pop .3s ease-out; }
+@keyframes sio-pop { from { transform: scale(.4); opacity: .3; } }
+.sio-stone.wash { animation: sio-wash .9s ease-in forwards; }
+@keyframes sio-wash { to { transform: translate(30%, 40%) scale(.5) rotate(40deg); opacity: 0; } }
+.board .sio-cell.up { animation: sio-up .45s ease-out; }
+@keyframes sio-up { 30% { transform: translateY(-4px); filter: brightness(1.25); } }
+.board .sio-cell.dig { animation: sio-dig .45s ease-out; }
+@keyframes sio-dig { 30% { transform: translateY(3px); filter: brightness(.8); } }
+.sio-tide { white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .sio-stone.pop, .board .sio-cell.up, .board .sio-cell.dig { animation: none; } .sio-stone.wash { animation: none; opacity: 0; } .board .sio-cell { transition: none; } }

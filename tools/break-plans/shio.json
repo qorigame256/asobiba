@@ -1,0 +1,107 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "満ち潮の島: 島を 180° にしか写さない",
+      "file": "app/js/games/shio.js",
+      "old": "for (let k = 0; k < 4; k++) { h[rr * N + cc] = v; [rr, cc] = rot(rr, cc); }",
+      "new": "for (let k = 0; k < 4; k++) { if (k % 2 === 0) h[rr * N + cc] = v; [rr, cc] = rot(rr, cc); }",
+      "expect": [
+        "満ち潮の島: 島は 90° 回しても同じ（どの席にも同じ島）"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 2人も潮が8回",
+      "file": "app/js/games/shio.js",
+      "old": "const ROUNDS = { 2: 7, 3: 8, 4: 6 };",
+      "new": "const ROUNDS = { 2: 8, 3: 8, 4: 6 };",
+      "expect": [
+        "満ち潮の島: 潮の回数は 2人7・3人8・4人6"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 海にも置ける",
+      "file": "app/js/games/shio.js",
+      "old": "      if (s.stones[c] !== null || !isLand(s, c)) return null;",
+      "new": "      if (s.stones[c] !== null) return null;",
+      "expect": [
+        "満ち潮の島: 海（高さが潮以下）には置けない"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 高さの上限を越えて盛れる",
+      "file": "app/js/games/shio.js",
+      "old": "      if (s.h[c] >= MAX_H) return null;",
+      "new": "      if (s.h[c] > MAX_H) return null;",
+      "expect": [
+        "満ち潮の島: 高さ 12 より上には盛れない"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 掘って海にしても潮が上がるまで流れない",
+      "file": "app/js/games/shio.js",
+      "old": "    for (let x = 0; x < CELLS; x++) if (s.stones[x] !== null && !isLand(s, x))",
+      "new": "    if (s.tide !== s0.tide) for (let x = 0; x < CELLS; x++) if (s.stones[x] !== null && !isLand(s, x))",
+      "expect": [
+        "満ち潮の島: ほかの人の石の下を掘って海にすると、その場で流される"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 流された石にも点が入る",
+      "file": "app/js/games/shio.js",
+      "old": "s.pts = s0.pts.slice(); s.stones.forEach(",
+      "new": "s.pts = s0.pts.slice(); s.washed.forEach((w) => { s.pts[w.q]++; }); s.stones.forEach(",
+      "expect": [
+        "満ち潮の島: 潮で沈んだ石は流され、点にならない"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 始める人を回さない",
+      "file": "app/js/games/shio.js",
+      "old": "      s.first = (s0.first + 1) % s.n;",
+      "new": "      s.first = s0.first;",
+      "expect": [
+        "満ち潮の島: 2人が打つと潮が上がって石の数だけ点・次の周は2番手から"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 石の高さの合計を比べない",
+      "file": "app/js/games/shio.js",
+      "old": "s.pts[q] * 100000 + x.k * 1000 + x.sum);",
+      "new": "s.pts[q] * 100000 + x.k * 1000);",
+      "expect": [
+        "満ち潮の島: 石の数も並んだら石の高さの合計"
+      ]
+    }
+  ]
+}
