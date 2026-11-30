@@ -82,7 +82,7 @@ export const CPU_SETTING = {
 // CPU はホストの端末だけで動くので Math.random を使ってよい。
 const WIN = 1e6;
 // s を who の番から depth 手先まで読んだ who から見た点数（boardCpu と boardJudge が使う）
-function negamax(game, legal, score, s, depth, alpha, beta, who) {
+export function negamax(game, legal, score, s, depth, alpha, beta, who) {
   const res = game.result(s);
   if (res) return res.winner === null ? 0 : res.winner === who ? WIN + depth : -WIN - depth;
   if (depth === 0) return score(s, who);

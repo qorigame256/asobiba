@@ -6000,6 +6000,44 @@ assert.ok(sonarUsed >= 40, 'CPU もソナーを使う: ' + sonarUsed);
 }
 console.log('kaisen OK');
 
+// 海戦ゲームの船を動かす（2026-11-30 の50回目の案。kaisen.js の move）
+{
+  const KS = GAMES.kaisen;
+  const { MOVES } = await import('../app/js/games/kaisen.js');
+  const F = [[0, 0, false], [2, 0, false], [4, 0, false], [6, 0, false], [8, 0, false]];
+  const T = [[0, 0, false], [1, 0, false], [2, 0, false], [3, 0, false], [4, 0, false]]; // くっつけて並べた形
+  assert.equal(KS.init({ rules: {} }).shift, undefined, '船を動かす: なしの局面は今までと同じ形');
+  assert.equal(KS.init({ rules: { move: 'on', players: 3 } }).shift, undefined, '船を動かす: 3人では使わない');
+  const ready = (a, b, rules = {}) => KS.apply(KS.apply(KS.init({ rules: { move: 'on', ...rules } }), { t: 'place', ships: a }), { t: 'place', ships: b });
+  const s = ready(F, F);
+  assert.deepEqual(s.shift, [MOVES, MOVES]);
+  const m = KS.apply(s, { t: 'move', k: 4, d: 2 }); // 1番手の2マスの船（8段目）を下へ
+  assert.deepEqual([m.grid[0][90], m.grid[0][91], m.grid[0][80], m.turn, m.shift], [4, 4, -1, 1, [MOVES - 1, MOVES]], '船を動かす: 1マス動いて相手の番・残りが減る');
+  const m2 = KS.apply(m, { t: 'move', k: 4, d: 2 });
+  assert.deepEqual([m2.grid[0], m2.grid[1][90], m2.shift], [m.grid[0], 4, [MOVES - 1, MOVES - 1]], '船を動かす: 動くのは番の人の船');
+  assert.equal(KS.apply(s, { t: 'move', k: 0, d: 0 }), null, '船を動かす: 盤の外へは動かせない');
+  assert.equal(KS.apply(ready(T, F), { t: 'move', k: 1, d: 0 }), null, '船を動かす: ほかの船と重なる所へは動かせない');
+  const shotBelow = { ...s, shots: [s.shots[0], s.shots[1].map((x, i) => x || i === 90)] };
+  assert.equal(KS.apply(shotBelow, { t: 'move', k: 4, d: 2 }), null, '船を動かす: 相手がもう撃ったマスへは動かせない');
+  const hitShip = { ...s, shots: [s.shots[0], s.shots[1].map((x, i) => x || i === 81)] };
+  assert.equal(KS.apply(hitShip, { t: 'move', k: 4, d: 2 }), null, '船を動かす: 当たった船は動かせない');
+  assert.equal(KS.apply({ ...s, shift: [0, MOVES] }, { t: 'move', k: 4, d: 2 }), null, '船を動かす: 回数を使い切ったら動かせない');
+  assert.equal(KS.apply(ready(F, F, { apart: 'on' }), { t: 'move', k: 0, d: 2 }), null, '船を動かす: 船をくっつけないでは、となり合う所へ動かせない');
+  assert.ok(KS.info(m).includes('動かした') && !KS.info(m).includes('マスの船'), '船を動かす: 相手にはどの船かを出さない');
+  for (const lv of ['normal', 'strong']) {
+    let x = KS.init({ rules: { move: 'on' } });
+    let moved = 0;
+    for (let i = 0; !KS.result(x); i++) {
+      const nx = KS.apply(x, KS.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < 400, `船を動かす: CPU（${lv}）どうしが最後まで`);
+      if (nx.last?.moved) moved++;
+      x = nx;
+    }
+    assert.ok(moved <= MOVES * 2, '船を動かす: 動かすのは1人3回まで');
+  }
+  console.log('kaisen move OK');
+}
+
 // ---------- 弾幕回避 ----------
 {
   const D = GAMES.danmaku;
@@ -6818,6 +6856,32 @@ for (const id of GAME_ORDER) {
     performance.now = realNow;
   }
   console.log('ishin OK');
+}
+
+// 以心伝心の親に合わせる（2026-11-30 の50回目の案。ishin.js の oya）
+{
+  const I = GAMES.ishin;
+  const { tallyOya, oyaOf } = await import('../app/js/games/ishin.js');
+  const { TOPICS } = await import('../app/js/games/ishin-data.js');
+  const apple = TOPICS.find((t) => t[0] === '赤い果物といえば？');
+  assert.deepEqual(tallyOya(apple, ['りんご', '林檎', 'いちご'], 0).pts, [1, 1, 0], '親に合わせる: 親と同じ答えの人と親に1点');
+  assert.deepEqual(tallyOya(apple, ['りんご', 'いちご', '苺'], 0).pts, [0, 0, 0], '親に合わせる: 多い答えでも親とちがえば0点');
+  assert.deepEqual(tallyOya(apple, ['', 'いちご', 'いちご'], 0).pts, [0, 0, 0], '親に合わせる: 親が書かなければだれも点なし');
+  assert.deepEqual(tallyOya(apple, ['りんご', 'りんご', 'りんご', 'いちご'], 1).pts, [1, 1, 1, 0], '親に合わせる: 親の点はそろった人数に関係なく1点');
+  let s = I.init(3, 9, { rules: { oya: true } });
+  s = I.apply(s, { p: -1, t: 'next' });
+  assert.equal(oyaOf(s), 0, '親に合わせる: 第1問の親は席0');
+  for (const [p, text] of [[0, 'ねこ'], [1, 'いぬ'], [2, 'いぬ']]) s = I.apply(s, { p, t: 'ans', q: 0, text });
+  s = I.apply(s, { p: -1, t: 'close' });
+  assert.deepEqual(s.scores, [0, 0, 0], '親に合わせる: 親とそろわなければ、ほかの2人がそろっても0点');
+  s = I.apply(s, { p: -1, t: 'next' });
+  assert.equal(oyaOf(s), 1, '親に合わせる: 親は順番に回る');
+  for (const [p, text] of [[0, 'ねこ'], [1, 'いぬ'], [2, 'イヌ']]) s = I.apply(s, { p, t: 'ans', q: 1, text });
+  s = I.apply(s, { p: -1, t: 'close' });
+  assert.deepEqual(s.scores, [0, 1, 1]);
+  let plain = I.apply(I.init(3, 9, { rules: {} }), { p: -1, t: 'next' });
+  assert.equal(oyaOf(plain), null, '親に合わせる: なしでは親がいない');
+  console.log('ishin oya OK');
 }
 
 // 2026-10-28 の5つ（ことわざかるた・あっち向いてホイ・だるまさんがころんだ・15パズル早解き・ナンプレ早解き）
@@ -13834,6 +13898,42 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   console.log('tasuu OK');
 }
 
+// 多数決の陣地の大きな石（2026-11-30 の50回目の案。tasuu.js の big）
+{
+  const TS = GAMES.tasuu;
+  const { BIG, ownerOf, bigsAt, scoresOf } = await import('../app/js/games/tasuu.js');
+  assert.equal(TS.init({ rules: { players: 2 }, seed: 1 }).big, undefined, '大きな石: なしの局面は今までと同じ形');
+  assert.equal(TS.init({ rules: { players: 2, big: true, together: true }, seed: 1 }).big, undefined, '大きな石: 一斉に置くでは使えない');
+  let s = TS.init({ rules: { players: 2, big: true }, seed: 1 });
+  assert.deepEqual(s.big, [null, null]);
+  s = TS.apply(s, BIG + 2);
+  assert.deepEqual([s.zones[2], s.big[0], s.turn, s.moves], [[0], { z: 2, k: 0 }, 1, 1], '大きな石: 置き場は1つ分・どこに置いたかを覚える');
+  s = TS.apply(s, BIG + 2);
+  assert.deepEqual(s.big[1], { z: 2, k: 1 });
+  assert.equal(TS.apply(s, BIG + 1), null, '大きな石: 1人1回だけ');
+  assert.equal(TS.apply(s, BIG + 9), null, '大きな石: 無い陣地には置けない');
+  // 数え方: 大きな石は2つと数える
+  assert.equal(ownerOf(3, [0, 1, 1, 0, 2], false, [0]), 0, '大きな石: 2つと数えるので 3対2 で取る');
+  assert.equal(ownerOf(3, [0, 1, 1, 0, 2], false), -1, '大きな石がなければ 2対2 で並ぶ');
+  assert.equal(ownerOf(2, [0, 1, 1, 1, 0], false, [0]), -1, '大きな石: 3対3 で並んだらだれも取らない');
+  const full = { ...TS.init({ rules: { players: 2, big: true }, seed: 1 }), zones: [[0, 1, 1, 1, 0], [], [], [], []], big: [{ z: 0, k: 0 }, null], moves: 5 };
+  assert.deepEqual([bigsAt(full, 0), bigsAt(full, 1), scoresOf(full)], [[0], [], [0, 4]], '大きな石: 並んだ陣地はだれの点にもならない（おまけ点だけ）');
+  assert.equal(TS.apply(full, BIG), null, '大きな石: 埋まった陣地には置けない');
+  assert.equal(TS.judge(s), null, '大きな石: 形勢は数えない');
+  const lastTurn = { ...TS.init({ rules: { players: 2, big: true }, seed: 1 }), zones: [[0, 1, 0, 1, 0], [1, 0, 1, 0, 1], [0, 1, 0, 1, 0], [1, 0, 1, 0, 1], [0, 1, 1, 0]], big: [null, { z: 0, k: 1 }], moves: 24 };
+  for (let k = 0; k < 5; k++) assert.equal(TS.cpu(lastTurn, 0, { cpu: 'weak' }), BIG + 4, '大きな石: CPU は自分の最後の番で大きな石が残っていたら必ず使う');
+  for (const [np, lv] of [[2, 'normal'], [3, 'strong'], [4, 'weak']]) {
+    let x = TS.init({ rules: { players: np, big: true }, seed: 5 });
+    for (let i = 0; !TS.result(x); i++) {
+      const nx = TS.apply(x, TS.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < 30, `大きな石: CPU（${np}人・${lv}）どうしが最後まで`);
+      x = nx;
+    }
+    assert.equal(x.big.filter(Boolean).length, np, `大きな石: CPU（${np}人）はみんな大きな石を使い切る`);
+  }
+  console.log('tasuu big OK');
+}
+
 // 色うつり四目（2026-11-27。utsuri.js）
 {
   const UT = GAMES.utsuri;
@@ -14012,6 +14112,62 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   }
   assert.equal(SK.result(SK.apply(reach, SK.cpu(reach, 0, { cpu: 'strong' })))?.winner, 0, '三すくみの駒: CPU（つよい）は勝てる手を打つ');
   console.log('sukumi OK');
+}
+
+// 三すくみの駒の伏せ駒（2026-11-30 の50回目の案。sukumi.js の fuse）
+{
+  const SK = GAMES.sukumi;
+  const { movesOf, hiddenTo, guessView, fuseRows } = await import('../app/js/games/sukumi.js');
+  const { mulberry32 } = await import('../app/js/games/util.js');
+  const at = (r, c) => r * 6 + c;
+  const mv = (f, d) => f * 36 + d;
+  const plain = SK.init({ rules: {}, seed: 7 });
+  assert.deepEqual([plain.fuse, plain.shown, plain.board], [undefined, undefined, SK.init({}).board], '伏せ駒: なしの局面は今までと同じ形・同じ並び');
+  const f0 = SK.init({ rules: { fuse: true }, seed: 7 });
+  assert.deepEqual([f0.board.slice(30), f0.board.slice(0, 6).reverse().map((v) => v - 3)], fuseRows(7), '伏せ駒: 並びは種から（2番手は点対称に置く）');
+  assert.deepEqual(f0.board.slice(30).sort(), [0, 0, 1, 1, 2, 2], '伏せ駒: グー・チョキ・パー2つずつのまま');
+  assert.ok([1, 2, 3, 4, 5, 6, 7, 8].some((sd) => SK.init({ rules: { fuse: true }, seed: sd }).board.slice(30).join() !== '0,1,2,0,1,2'), '伏せ駒: 並びが対局ごとにまざる');
+  assert.ok(hiddenTo(f0, at(0, 0), 0) && !hiddenTo(f0, at(0, 0), 1) && !hiddenTo(f0, at(0, 0), null) && !hiddenTo(f0, at(5, 0), 0), '伏せ駒: 相手の伏せた駒だけ手が見えない（自分の駒と観戦は見える）');
+  const only = (list, turn = 0) => { const b = Array(36).fill(null); for (const [i, v] of list) b[i] = v; return { ...f0, board: b, turn, shown: Array(36).fill(false) }; };
+  // 1番手のグー（3,3）のまわりに、2番手の伏せた パー・グー・チョキ
+  const s1 = only([[at(3, 3), 0], [at(2, 3), 5], [at(2, 2), 3], [at(2, 4), 4], [at(5, 5), 0], [at(0, 5), 3]]);
+  assert.ok(movesOf(s1.board, 0, s1.shown).includes(mv(at(3, 3), at(2, 3))), '伏せ駒: 負ける手の伏せた駒へも仕掛けられる');
+  assert.ok(!movesOf(s1.board, 0).includes(mv(at(3, 3), at(2, 3))), '伏せ駒なしでは負ける手の駒へは動けない');
+  const lose = SK.apply(s1, mv(at(3, 3), at(2, 3)));
+  assert.deepEqual([lose.board[at(3, 3)], lose.board[at(2, 3)], lose.shown[at(2, 3)], lose.last.fight.r, lose.turn], [null, 3, true, 'lose', 1], '伏せ駒: 負ける手で仕掛けたら取られ、守った駒が仕掛けた手（グー）に変わって開く');
+  const tie = SK.apply(s1, mv(at(3, 3), at(2, 2)));
+  assert.deepEqual([tie.board[at(3, 3)], tie.board[at(2, 2)], tie.shown[at(3, 3)], tie.shown[at(2, 2)], tie.last.fight.r, tie.turn], [0, 3, true, true, 'tie', 1], '伏せ駒: あいこならどちらも動かず両方開き、相手の番');
+  const win = SK.apply(s1, mv(at(3, 3), at(2, 4)));
+  assert.deepEqual([win.board[at(3, 3)], win.board[at(2, 4)], win.shown[at(2, 4)], win.last.fight.r], [null, 1, true, 'win'], '伏せ駒: 勝てる手なら取って進み、取った手で開く');
+  const open = { ...s1, shown: s1.shown.map((x, i) => x || i === at(2, 3)) };
+  assert.ok(!movesOf(open.board, 0, open.shown).includes(mv(at(3, 3), at(2, 3))), '伏せ駒: 開いた相手の駒へは、勝てる手のときだけ');
+  const walk = SK.apply(tie, mv(at(2, 2), at(1, 1)));
+  assert.deepEqual([walk.shown[at(1, 1)], walk.shown[at(2, 2)]], [true, false], '伏せ駒: 開いた駒は、開いた印を持ったまま動く');
+  assert.ok(SK.info(lose).includes('取られた') && SK.info(tie).includes('あいこ'), '伏せ駒: ぶつかった結果を出す');
+  const last1 = only([[at(3, 3), 0], [at(2, 3), 5], [at(0, 0), 3]]);
+  assert.deepEqual([SK.result(SK.apply(last1, mv(at(3, 3), at(2, 3))))?.winner, !!SK.result(SK.apply(last1, mv(at(3, 3), at(2, 3))))?.all], [1, true], '伏せ駒: 最後の駒で仕掛けて取られたら負け');
+  assert.equal(SK.judge(f0), null, '伏せ駒: 形勢は数えない');
+  // CPU は伏せた駒の手を見ない: 伏せた駒の並びだけがちがう局面で、同じ乱数なら同じ手
+  const swap = { ...s1, board: s1.board.map((v, i) => (i === at(2, 3) ? 3 : i === at(2, 2) ? 5 : v)) };
+  for (const lv of ['normal', 'strong']) {
+    const realRandom = Math.random;
+    try {
+      Math.random = mulberry32(11); const a = SK.cpu(s1, 0, { cpu: lv });
+      Math.random = mulberry32(11); const b = SK.cpu(swap, 0, { cpu: lv });
+      assert.equal(a, b, `伏せ駒: CPU（${lv}）は伏せた駒の手を知らずに選ぶ`);
+    } finally { Math.random = realRandom; }
+  }
+  const gv = guessView(f0, 0, mulberry32(3));
+  assert.deepEqual([gv.board.slice(30), gv.board.slice(0, 6).sort()], [f0.board.slice(30), f0.board.slice(0, 6).sort()], '伏せ駒: CPU の見立ては相手の伏せた手の内訳のままで、自分の駒は変えない');
+  for (const lv of ['weak', 'normal', 'strong']) {
+    let x = SK.init({ rules: { fuse: true }, seed: 21 });
+    for (let i = 0; !SK.result(x); i++) {
+      const nx = SK.apply(x, SK.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < 100, `伏せ駒: CPU（${lv}）どうしが最後まで`);
+      x = nx;
+    }
+  }
+  console.log('sukumi fuse OK');
 }
 
 // 満ち潮の島（2026-11-30。shio.js）

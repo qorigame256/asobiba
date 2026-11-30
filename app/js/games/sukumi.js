@@ -12,8 +12,20 @@
 //
 // 局面: { board: マスごとの駒（null 空き・席*3+手。手は 0 グー・1 チョキ・2 パー）, turn, ply, last: { f, d, took: 取った駒 か null }, won, seed }。
 // 手 = 動かす駒のマス * 36 + 行き先のマス（マス = 段*6+列。段0が一番上）。
+//
+// 「伏せ駒」（2026-11-30 の50回目の案。本人が選んだ。詳細設定 fuse、最初は なし）: 相手の駒の手が見えず、ぶつかったときに初めて開く。
+// Claude の判断:
+//   - ありのときだけ局面に fuse: true と shown（マスごとに、その駒の手がもう両方に見えているか）を持つ（なしなら今までと同じ局面）。
+//   - 並びは対局の種から、各自の一番端の段の中でまぜる（決まった並びのままだと伏せても分かるため）。全員の端末が手を知っている簡易の隠し方。
+//   - まだ伏せてある相手の駒へは、手に関係なく仕掛けられる。開いている相手の駒へは、今までどおり勝てる手のときだけ。
+//   - 伏せた駒に仕掛けたら両方の手を比べる。仕掛けた方が勝てば今までどおり取って進み、負けたら仕掛けた駒が取られる（守った駒はその場で、取った駒の手に変わる）。
+//     あいこなら どちらも動かず、両方の手が開く（last.fight に { a: 仕掛けた手, t: 守った手, r: 'win' | 'lose' | 'tie' }）。取って手が変わった駒も開いたまま。
+//   - 伏せた駒の手の内訳は、開いた手を数えれば分かる（伏せた駒はまだ一度もぶつかっていないので、最初の手のまま）。CPU はこの内訳だけを使い、
+//     どの駒がどの手かは知らないまま、伏せた駒の手をくじで割り振った局面を数通り読んで多数決で選ぶ（cpuFuse）。
+//   - 形勢（judge）は決着まで数えない（本当の手で読むと、伏せた駒が分かってしまうため）。
+//   - 同じ画面の対局は詳細設定が無いので、伏せ駒にはならない。観戦の人には全部の手が見える（灯りの陣取りの隠し灯りと同じ）。
 
-import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged, col } from './util.js';
+import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged, col, mulberry32, shuffle, negamax } from './util.js';
 
 const N = 6;
 const CELLS = N * N;
@@ -27,17 +39,24 @@ const goalRow = (p) => (p === 0 ? 0 : N - 1);
 export const ownerOf = (v) => (v === null ? -1 : Math.floor(v / 3));
 export const handOf = (v) => v % 3;
 
-export function startBoard() {
+// rows: 伏せ駒のときの各自の並び（[1番手の左から, 2番手の左から]）。無ければ決まった並び
+export function startBoard(rows = null) {
   const b = Array(CELLS).fill(null);
   ROW0.forEach((t, c) => {
-    b[(N - 1) * N + c] = t; // 1番手（席0）
-    b[CELLS - 1 - ((N - 1) * N + c)] = 3 + t; // 2番手（席1）。点対称
+    b[(N - 1) * N + c] = rows ? rows[0][c] : t; // 1番手（席0）
+    b[CELLS - 1 - ((N - 1) * N + c)] = 3 + (rows ? rows[1][c] : t); // 2番手（席1）。点対称
   });
   return b;
 }
 
-// 席 p が打てる手
-export function movesOf(b, p) {
+// 伏せ駒の並び: 種から各自の6個をまぜる
+export function fuseRows(seed) {
+  const rng = mulberry32((seed >>> 0) ^ 0x5c3a91);
+  return [shuffle(ROW0, rng), shuffle(ROW0, rng)];
+}
+
+// 席 p が打てる手。shown（伏せ駒のときだけ）が渡されたら、まだ伏せてある相手の駒へは手に関係なく仕掛けられる
+export function movesOf(b, p, shown = null) {
   const out = [];
   for (let f = 0; f < CELLS; f++) {
     const v = b[f];
@@ -50,10 +69,25 @@ export function movesOf(b, p) {
       if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
       const d = rr * N + cc;
       const w = b[d];
-      if (w === null || (ownerOf(w) !== p && beats(handOf(v), handOf(w)))) out.push(f * CELLS + d);
+      if (w === null || (ownerOf(w) !== p && ((shown && !shown[d]) || beats(handOf(v), handOf(w))))) out.push(f * CELLS + d);
     }
   }
   return out;
+}
+const legalOf = (s, p = s.turn) => movesOf(s.board, p, s.fuse ? s.shown : null);
+
+// 席 viewer から、その駒の手が見えないか（伏せ駒で、相手の駒で、まだ開いていない）
+export const hiddenTo = (s, i, viewer) => !!s.fuse && Number.isInteger(viewer) && !s.shown[i] && s.board[i] !== null && ownerOf(s.board[i]) !== viewer;
+
+// CPU の伏せ駒: 相手の伏せた駒の手を、伏せた手の内訳のまま、くじで割り振り直した局面
+export function guessView(s, p, rng = Math.random) {
+  const idx = [];
+  for (let i = 0; i < CELLS; i++) if (hiddenTo(s, i, p)) idx.push(i);
+  if (!idx.length) return s;
+  const hands = shuffle(idx.map((i) => handOf(s.board[i])).sort(), rng); // 並べ替えてから混ぜる（本当の並びが混ぜ方に響かないように）
+  const board = s.board.slice();
+  idx.forEach((i, k) => { board[i] = (1 - p) * 3 + hands[k]; });
+  return { ...s, board };
 }
 
 /* ---------- CPU ---------- */
@@ -86,20 +120,56 @@ export default {
   flip: true, // 盤の向きを変える（⇅）ボタンを出す（main.js）
   keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）
   players: ['赤', '青'],
-  settings: [PEEK_SETTING, CPU_SETTING],
+  settings: [
+    { key: 'fuse', label: '伏せ駒', desc: '相手の駒がグー・チョキ・パーのどれか見えない。伏せた駒には手に関係なく仕掛けられ、ぶつかったときに開く。負ける手で仕掛けると逆に取られる', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    PEEK_SETTING,
+    CPU_SETTING,
+  ],
 
   // CPU: 読む深さで強さを変える。実測（2026-11-30。強い方の勝ち・負け・引き分け）: ふつう-よわい 24・6・0（30局）、つよい（3手読み）-ふつう 19・1・0（20局）。
   //   同じ強さどうしは先に動く1番手が勝ちやすい（ふつう 27・13、3手読みのつよい 15・5、4手読みのつよい 12・8）ので、つよいは4手読み（1手の最長 約1秒）にした
   cpu(s, p, rules) {
-    return boardCpu(this, s, rules, (x) => movesOf(x.board, x.turn), score, {
+    if (s.fuse) return this.cpuFuse(s, p, rules);
+    return boardCpu(this, s, rules, (x) => legalOf(x), score, {
       depth: { weak: 1, normal: 2, strong: 4 }, mistake: { weak: 0.35, normal: 0.1, strong: 0 },
     });
   },
+  // 伏せ駒の CPU: 相手の伏せた駒の手をくじで割り振った局面を SAMPLES 通り作り、手ごとに読んだ点数を足して、合計がいちばん高い手にする。
+  //   勝ち負けの点はそのままだと大きすぎて「少しでも負ける見込みのある手」を全部避けるので、駒20個ぶん（±2000）に縮めて足す。
+  //   読みは何通りぶんもかかるので、つよいは3手読み（1手の最長 約0.25秒）。ふつうを2手読みにすると よわい に勝ち越さなかった（30局ずつ 13・17、18・12）ので、
+  //   ふつうも3手読みにして、ときどき適当に打つ割合で弱めた。実測（2026-11-30。強い方の勝ち・負け）: ふつう-よわい 28・12、31・9（40局ずつ）、つよい-ふつう 21・9、20・10（30局ずつ）
+  cpuFuse(s, p, rules) {
+    const SAMPLES = 6;
+    const depth = { weak: 1, normal: 3, strong: 3 };
+    const mistake = { weak: 0.35, normal: 0.2, strong: 0 };
+    const lv = depth[rules?.cpu] !== undefined ? rules.cpu : 'weak';
+    const moves = legalOf(s);
+    if (moves.length === 1) return moves[0];
+    if (Math.random() < mistake[lv]) return moves[Math.floor(Math.random() * moves.length)];
+    const legal = (x) => legalOf(x);
+    const sum = moves.map(() => 0);
+    for (let k = 0; k < SAMPLES; k++) {
+      const view = guessView(s, p);
+      moves.forEach((m, i) => {
+        const child = this.apply(view, m);
+        const next = this.result(child) ? p : this.turn(child);
+        const d = depth[lv] - 1;
+        const v = next === p ? negamax(this, legal, score, child, d, -Infinity, Infinity, p) : -negamax(this, legal, score, child, d, -Infinity, Infinity, next);
+        sum[i] += Math.abs(v) >= 1e5 ? Math.sign(v) * 2000 : v;
+      });
+    }
+    const top = Math.max(...sum);
+    const best = moves.filter((m, i) => sum[i] === top);
+    return best[Math.floor(Math.random() * best.length)];
+  },
 
-  judge(s) { return boardJudge(this, s, (x) => movesOf(x.board, x.turn), score, 2, 120); },
+  // 伏せ駒では決着まで数えない（本当の手で読むと、伏せた駒が分かってしまうため）
+  judge(s) { return s.fuse && !this.result(s) ? null : boardJudge(this, s, (x) => legalOf(x), score, 2, 120); },
 
-  init({ seed = 0 } = {}) {
-    return { board: startBoard(), turn: 0, ply: 0, last: null, won: null, seed }; // seed は選んでいる駒（ui）を対局ごとに分けるためだけ（ルールには使わない）
+  init({ rules = {}, seed = 0 } = {}) {
+    // seed は選んでいる駒（ui）を対局ごとに分けるため（伏せ駒のときは並びをまぜるのにも使う）
+    if (rules.fuse !== true) return { board: startBoard(), turn: 0, ply: 0, last: null, won: null, seed };
+    return { board: startBoard(fuseRows(seed)), turn: 0, ply: 0, last: null, won: null, seed, fuse: true, shown: Array(CELLS).fill(false) };
   },
 
   turn(s) { return s.turn; },
@@ -107,20 +177,46 @@ export default {
   apply(s, m) {
     if (s.won || !Number.isInteger(m) || m < 0 || m >= CELLS * CELLS) return null;
     const p = s.turn;
-    if (!movesOf(s.board, p).includes(m)) return null;
+    if (!legalOf(s, p).includes(m)) return null;
     const f = Math.floor(m / CELLS);
     const d = m % CELLS;
     const board = s.board.slice();
+    const shown = s.fuse ? s.shown.slice() : null;
     const took = board[d];
-    board[d] = took === null ? board[f] : p * 3 + handOf(took); // 取ったら、取られた駒の手に変わる
-    board[f] = null;
+    const a = handOf(board[f]);
+    const blind = took !== null && s.fuse && !s.shown[d]; // 伏せた駒に仕掛けた
+    const t = took === null ? null : handOf(took);
+    const r = took === null ? null : beats(a, t) ? 'win' : beats(t, a) ? 'lose' : 'tie';
+    let moved = true;
+    let lost = null; // 仕掛けて取られた駒
+    if (r === 'lose') { // 守った駒がその場で、仕掛けた駒の手に変わる
+      board[d] = (1 - p) * 3 + a;
+      lost = board[f];
+      board[f] = null;
+      moved = false;
+    } else if (r === 'tie') {
+      moved = false;
+    } else {
+      board[d] = took === null ? board[f] : p * 3 + t; // 取ったら、取られた駒の手に変わる
+      board[f] = null;
+    }
+    if (shown) {
+      if (moved) { shown[d] = took !== null || shown[f]; shown[f] = false; } // 取った駒は開く（手は取られた駒の手で、両方に見えていた）
+      else { shown[d] = true; shown[f] = r === 'tie'; } // あいこは両方開く。負けたら仕掛けた駒は盤から消える
+    }
     const ply = s.ply + 1;
+    const has = (q) => board.some((v) => v !== null && ownerOf(v) === q);
     let won = null;
-    if (Math.floor(d / N) === goalRow(p)) won = { winner: p, cells: [d], reach: true };
-    else if (!board.some((v) => v !== null && ownerOf(v) === 1 - p)) won = { winner: p, cells: [d], all: true };
-    else if (!movesOf(board, 1 - p).length) won = { winner: p, cells: [], stuck: true };
+    if (moved && Math.floor(d / N) === goalRow(p)) won = { winner: p, cells: [d], reach: true };
+    else if (!has(1 - p)) won = { winner: p, cells: [d], all: true };
+    else if (!has(p)) won = { winner: 1 - p, cells: [d], all: true };
+    else if (!movesOf(board, 1 - p, shown).length) won = { winner: p, cells: [], stuck: true };
     else if (ply >= MAX_PLY) won = { winner: null, long: true, cells: [] };
-    return { ...s, board, turn: 1 - p, ply, last: { f, d, took }, won };
+    const last = { f, d, took: r === 'lose' ? lost : r === 'tie' ? null : took };
+    if (blind) last.fight = { a, t, r };
+    const next = { ...s, board, turn: 1 - p, ply, last, won };
+    if (shown) next.shown = shown;
+    return next;
   },
 
   result(s) { return s.won; },
@@ -130,6 +226,13 @@ export default {
   info(s) {
     const n = (p) => s.board.filter((v) => v !== null && ownerOf(v) === p).length;
     let html = [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]} ${n(p)}個</b>`).join('　−　');
+    const fg = s.last?.fight;
+    if (fg) {
+      const p = 1 - s.turn; // 仕掛けた人
+      const A = `${this.players[col(p)]}の${HAND[fg.a]}`;
+      const B = `${this.players[col(1 - p)]}の${HAND[fg.t]}`;
+      html += `<br>${fg.r === 'win' ? `${A}が伏せた${B}を取った` : fg.r === 'lose' ? `${A}が仕掛けて、伏せていた${B}に取られた` : `${A}と伏せていた${B}はあいこ（動かない）`}`;
+    }
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
     else if (s.won?.stuck) html += `<br>${this.players[col(1 - s.won.winner)]}は動かせる駒が無くなった`;
     return html;
@@ -141,7 +244,9 @@ export default {
     const key = `${s.seed}:${s.ply}:${o.me}`; // 種を入れないと、始め直した対局に前に選んだ駒が残る
     if (ui.key !== key) ui = { key, from: null };
     const can = o.canMove && !over;
-    const legal = can ? movesOf(s.board, s.turn) : [];
+    const legal = can ? legalOf(s) : [];
+    const viewer = over || !Number.isInteger(o.me) ? null : o.me; // 伏せ駒: この画面から手が見えない駒（決着したら全部開く。観戦は全部見える）
+    const moveSlid = s.last && !(s.last.fight && s.last.fight.r !== 'win'); // あいこ・仕掛けて取られたときは、駒は動いていない
     const movable = new Set(legal.map((m) => Math.floor(m / CELLS)));
     const targets = new Set(ui.from === null ? [] : legal.filter((m) => Math.floor(m / CELLS) === ui.from).map((m) => m % CELLS));
     // 自分の辺が下に来るように（観戦と同じ画面の対局では1番手が下。⇅ を押したときは o.view の人）
@@ -166,16 +271,21 @@ export default {
       if (v !== null) {
         const q = ownerOf(v);
         const pc = document.createElement('span');
-        pc.className = `sk-piece p${col(q)}` + (s.won?.cells?.includes(i) ? ' win' : '');
-        pc.textContent = HAND[handOf(v)];
-        const moved = s.last && s.last.d === i;
+        const hid = hiddenTo(s, i, viewer);
+        const veiled = !!s.fuse && !over && !s.shown[i]; // まだ伏せてある駒（自分の駒は手を出し、点線の縁で「相手には見えていない」と見せる）
+        pc.className = `sk-piece p${col(q)}` + (s.won?.cells?.includes(i) ? ' win' : '') + (hid ? ' hid' : veiled ? ' veil' : '');
+        pc.textContent = hid ? '？' : HAND[handOf(v)];
+        const moved = moveSlid && s.last.d === i;
         pc.dataset.fly = moved ? `mv:${s.ply}` : `sq:${i}`;
         if (moved) {
           Object.assign(pc.dataset, { flyFrom: `sq:${s.last.f}`, flySlide: '' });
           pc.dataset.last = 'still'; // 決め手のスロー（main.js の slowFinish）
           if (o.fresh && s.last.took !== null) pc.classList.add('morph'); // 取って手が変わった
+        } else if (o.fresh && s.last?.fight && (s.last.d === i || s.last.f === i)) {
+          pc.classList.add('morph'); // 伏せた駒とぶつかって開いた（あいこ・仕掛けて取られた）
+          if (s.last.d === i) pc.dataset.last = 'still';
         }
-        cell.setAttribute('aria-label', `${this.players[col(q)]}の${HAND_NAME[handOf(v)]}`);
+        cell.setAttribute('aria-label', hid ? `${this.players[col(q)]}の伏せた駒` : `${this.players[col(q)]}の${HAND_NAME[handOf(v)]}`);
         cell.append(pc);
       }
       if (isTarget || isMovable) {

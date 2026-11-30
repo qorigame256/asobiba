@@ -32,6 +32,12 @@
 //   ヒット数が必ず多くなり、今までと同じ結果になるため。本人が承認）。ヒット数では局面に hitN（席ごとの数）を持ち、撃った人に、当たった海のうち
 //   まだだれも当てていないマスの数だけ足す（ほかの人が当てたあとのマスに当たっても数えない。Claude の判断）。終わりは今までどおり最後の1人になったとき。
 //   勝ち負けは resultHits（ヒット数の多い順。1位が2人以上なら引き分け）。生き残りのときは局面に hitN を持たないので、前と全く同じ形。
+// 詳細設定「船を動かす」（2026-11-30 の50回目の案。本人が選んだ。key は move、最初は なし）: 撃つ代わりに、まだ1発も当たっていない自分の船を1隻、上下左右へ1マスずらせる。
+//   Claude の判断: 2人だけ（ソナーと同じ）。1人3回まで（MOVES。回数を決めないと、逃げてばかりで撃たない番が続けられるため）。使ったら相手の番。
+//   相手がもう撃ったマス（はずれのマス）へは動かせない（動かした先で、前の弾が急に当たりに変わらないように）。盤の外・ほかの船と重なる所・
+//   船をくっつけないでは となり合う所へも動かせない。相手には「船を1隻動かした」とだけ出し、どの船かは出さない（局面には入っている簡易の隠し方）。
+//   ありのときだけ局面に shift（席ごとの残りの回数）を持つ（なしなら前と全く同じ形）。
+//   手 { t: 'move', k: 船の番号, d: 向き（0 上・1 右・2 下・3 左） }。CPU は自分の船と相手が撃ったマスだけを見て、まわりに弾が集まってきた船を逃がす（moveCpu）。
 
 import { CPU_SETTING, esc } from './util.js';
 
@@ -125,6 +131,74 @@ const hitsOf = (s, p) => s.shots[p].filter((x, i) => x && s.grid[1 - p][i] >= 0)
 export function salvoCount(s, p) {
   const left = fleetOf(sizeOf(s)).length - sunkList(s, 1 - p).length;
   return Math.min(left, s.shots[p].filter((x) => !x).length);
+}
+
+/* ---------- 船を動かす ---------- */
+
+export const MOVES = 3; // 1人が船を動かせる回数
+export const DIRS = [[-1, 0], [0, 1], [1, 0], [0, -1]]; // 上・右・下・左
+const ARROW = ['↑', '→', '↓', '←'];
+// p の船 k のマスの一覧
+const cellsOf = (grid, k) => grid.map((g, i) => (g === k ? i : -1)).filter((i) => i >= 0);
+// p の船 k を向き d へ1マス動かした並び（動かせなければ null）
+export function shiftGrid(s, p, k, d) {
+  const N = sizeOf(s);
+  const grid = s.grid[p];
+  if (!grid || !Number.isInteger(k) || !Number.isInteger(d) || !DIRS[d]) return null;
+  const cells = cellsOf(grid, k);
+  if (!cells.length || cells.some((i) => s.shots[1 - p][i])) return null; // 1発でも当たった船は動かせない
+  const [dr, dc] = DIRS[d];
+  const g = grid.map((x) => (x === k ? -1 : x));
+  for (const i of cells) {
+    const r = Math.floor(i / N) + dr;
+    const c = (i % N) + dc;
+    if (r < 0 || r >= N || c < 0 || c >= N) return null;
+    const j = r * N + c;
+    if (g[j] !== -1 || s.shots[1 - p][j]) return null; // ほかの船・相手がもう撃ったマスへは動かせない
+    g[j] = k;
+  }
+  if (s.apart && touching(g, N)) return null;
+  return g;
+}
+// p が動かせる手の一覧
+export const shiftMoves = (s, p) => {
+  if (!s.shift || !(s.shift[p] > 0) || !s.grid[p]) return [];
+  const out = [];
+  fleetOf(sizeOf(s)).forEach((_, k) => DIRS.forEach((_, d) => { if (shiftGrid(s, p, k, d)) out.push({ t: 'move', k, d }); }));
+  return out;
+};
+
+// CPU が船を動かすか: 自分の船のまわり（上下左右）に、相手が撃ったマスがいくつあるか（多いほど狙われている）を数え、
+// 一番多い船が ふつう 4つ・つよい 3つ以上なら、その数が一番減る向きへ動かす（減らなければ動かさない）。よわいは動かさない。どれも自分の船と相手が撃ったマスしか見ない。
+// 動かすと1発撃てない分だけ遅れるので、すぐ動かすと弱くなる（ふつう 3つ・つよい 2つでは、ふつう-よわい 142・158（300局）と、動かさないときの 167・133 より弱かった）。
+// 4つ・3つの実測（2026-11-30）: ふつう-よわい 169・131、よわい-ふつう 122・178（300局ずつ）、つよい-ふつう 159・41、ふつう-つよい 43・157（200局ずつ）。1局に動かすのは 0.5〜1.5回
+function moveCpu(s, p, rules) {
+  const level = rules?.cpu === 'strong' ? 'strong' : rules?.cpu === 'normal' ? 'normal' : 'weak';
+  if (level === 'weak' || !s.shift || !(s.shift[p] > 0)) return null;
+  const N = sizeOf(s);
+  const shot = s.shots[1 - p];
+  const heat = (grid, k) => {
+    const near = new Set();
+    for (const i of cellsOf(grid, k)) {
+      const r = Math.floor(i / N);
+      const c = i % N;
+      for (const [dr, dc] of DIRS) {
+        const rr = r + dr;
+        const cc = c + dc;
+        if (rr >= 0 && rr < N && cc >= 0 && cc < N && shot[rr * N + cc] && grid[rr * N + cc] !== k) near.add(rr * N + cc);
+      }
+    }
+    return near.size;
+  };
+  const need = level === 'strong' ? 3 : 4;
+  let best = null;
+  for (const m of shiftMoves(s, p)) {
+    const now = heat(s.grid[p], m.k);
+    if (now < need) continue;
+    const gain = now - heat(shiftGrid(s, p, m.k, m.d), m.k);
+    if (gain > 0 && (!best || gain > best.gain || (gain === best.gain && now > best.now))) best = { m, gain, now };
+  }
+  return best ? best.m : null;
 }
 
 /* ---------- CPU ---------- */
@@ -419,6 +493,7 @@ let ksMemo = { key: null, cells: new Set(), on: false };
 let sonarMode = null; // ソナーで調べる所を選んでいる途中なら「手の数:自分の番号」（描き直しで消えないよう外に持つ）
 let fxKey = null; // 着弾の動きを付けた手（同じ手で描き直したとき、推理のメモの付け外しなど、もう一度落とさない）
 let salvoSel = { key: null, cells: [] }; // サルボで選んでいる途中のマス（この端末だけ。手の一覧に入れない。key は「手の数:自分の番号」）
+let shiftMode = { key: null, k: null }; // 船を動かす: 動かす船を選んでいる途中なら key に「手の数:自分の番号」、k に選んだ船の番号
 
 const game = {
   id: 'kaisen',
@@ -438,6 +513,7 @@ const game = {
     { key: 'size', label: '海の広さ', desc: '8×8 は船が4隻（4・3・3・2マス）で、早く終わる', def: 10, choices: [[10, '10×10（船5隻）'], [8, '8×8（船4隻）']] },
     { key: 'apart', label: '船をくっつけない', desc: '船どうしを、ななめも含めてとなりに置けない（よくある決まり）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     { key: 'salvo', label: 'サルボ', desc: '1回の番で、自分の残っている船の数だけマスを選んでまとめて撃つ（「当たったらもう一度」は効かない）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
+    { key: 'move', label: '船を動かす', desc: `2人のときだけ。撃つ代わりに、まだ当たっていない自分の船を1隻、上下左右へ1マスずらせる（1人${MOVES}回まで。相手がもう撃ったマスへは動かせない）`, def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     { key: 'win', label: '勝ち方', desc: '3人・4人のときだけ。ヒット数では最後の1人になるまで続け、ほかの人の海に当てたマスが一番多い人の勝ち（だれかがもう当てたマスは数えない）', def: 'survive', choices: [['survive', '生き残り'], ['hits', 'ヒット数']] },
   ],
 
@@ -449,7 +525,8 @@ const game = {
       return { np: k, size: n, salvo: false, again: false, apart: rules.apart === 'on', sonarOn: false, sonar: each(() => null), phase: 'place', turn: 0, grid: each(() => null), shots: each(() => Array(n * n).fill(false)), out: each(() => false), outAt: each(() => 0), last: null, won: null, count: 0, ...(rules.win === 'hits' ? { hitN: each(() => 0) } : {}) };
     }
     const salvo = rules.salvo === 'on';
-    return { size: n, salvo, again: rules.again === 'on' && !salvo, apart: rules.apart === 'on', sonarOn: rules.sonar === 'on', sonar: [null, null], phase: 'place', turn: 0, grid: [null, null], shots: [Array(n * n).fill(false), Array(n * n).fill(false)], last: null, won: null, count: 0 };
+    const s = { size: n, salvo, again: rules.again === 'on' && !salvo, apart: rules.apart === 'on', sonarOn: rules.sonar === 'on', sonar: [null, null], phase: 'place', turn: 0, grid: [null, null], shots: [Array(n * n).fill(false), Array(n * n).fill(false)], last: null, won: null, count: 0 };
+    return rules.move === 'on' ? { ...s, shift: [MOVES, MOVES] } : s;
   },
 
   turn(s) { return s.turn; },
@@ -477,6 +554,16 @@ const game = {
       const sonar = s.sonar.slice();
       sonar[p] = { c: m.c, n, cells };
       return { ...s, sonar, turn: 1 - p, count: s.count + 1, last: { p, sonar: m.c, n } };
+    }
+    if (m && m.t === 'move') {
+      if (!s.shift || !(s.shift[p] > 0)) return null;
+      const g = shiftGrid(s, p, m.k, m.d);
+      if (!g) return null;
+      const grid = s.grid.slice();
+      grid[p] = g;
+      const shift = s.shift.slice();
+      shift[p] -= 1;
+      return { ...s, grid, shift, turn: 1 - p, count: s.count + 1, last: { p, moved: true, k: m.k, d: m.d } };
     }
     if (m && m.t === 'salvo') {
       // サルボ: 撃つ数ちょうど・重ならない・まだ撃っていないマスだけ。何手目か（n）が合わない手（同じ手が2回届いたときなど）は反則
@@ -520,12 +607,12 @@ const game = {
   cpu(s, p, rules) {
     if (np(s) > 2) return cpu3(s, p, rules);
     if (s.phase === 'place') return { t: 'place', ships: randomShips(sizeOf(s), !!s.apart) };
-    return s.salvo ? salvoCpu(s, p, rules) : kaisenCpu(s, p, rules);
+    return moveCpu(s, p, rules) ?? (s.salvo ? salvoCpu(s, p, rules) : kaisenCpu(s, p, rules));
   },
 
   sound(a, b) {
     const l = b.last;
-    if (!l || l.placed) return 'place';
+    if (!l || l.placed || l.moved) return 'place';
     if (l.sonar !== undefined) return 'question';
     if (Array.isArray(l.hits)) return l.sunks.length ? 'punch' : l.hits.length ? 'hit' : 'pop'; // 3人（サルボの hits は当たった数なので、ここに入れない。入れると当たっても外れの音になる）
     return l.sunk !== null ? 'punch' : l.hit ? 'hit' : 'pop';
@@ -537,6 +624,7 @@ const game = {
     if (!l || l.placed || s.won !== null || s.gave !== undefined) return '';
     const who = `<b class="pl p${l.p}">${game.players[l.p]}</b>`;
     if (l.sonar !== undefined) return `${who}がソナーを使った: まだ撃っていないマスのうち、船のマスが<b>${l.n}つ</b>`;
+    if (l.moved) return `${who}が船を1隻<b>動かした</b>（のこり ${s.shift[l.p]}回）`;
     if (l.salvo) {
       const n = l.salvo.length;
       const sunk = l.sunks.length ? `。${l.sunks.map((k) => shipName(fleetOf(sizeOf(s))[k])).join('と')}を沈めた！` : '';
@@ -608,7 +696,8 @@ const game = {
     status.className = 'cc-log';
     if (me !== null) {
       const left = (p) => fleetOf(sizeOf(s)).length - sunkList(s, p).length;
-      status.textContent = `残りの船: あなた ${left(1 - me)}隻 ／ 相手 ${left(me)}隻` + (s.salvo && !over ? `（サルボ: 1回に ${salvoCount(s, me)}発）` : '');
+      status.textContent = `残りの船: あなた ${left(1 - me)}隻 ／ 相手 ${left(me)}隻` + (s.salvo && !over ? `（サルボ: 1回に ${salvoCount(s, me)}発）` : '')
+        + (s.shift && !over ? `　船を動かせる回数: あなた ${s.shift[me]} ／ 相手 ${s.shift[1 - me]}` : '');
     }
     root.append(status);
 
@@ -619,7 +708,11 @@ const game = {
       return;
     }
     const canSonar = o.canMove && s.sonarOn && !s.sonar[me];
-    const aiming = canSonar && sonarMode === `${s.count}:${me}`;
+    const canShift = o.canMove && !!s.shift && s.shift[me] > 0 && shiftMoves(s, me).length > 0;
+    const shifting = canShift && shiftMode.key === `${s.count}:${me}`;
+    if (!shifting && shiftMode.key) shiftMode = { key: null, k: null };
+    if (shifting && sonarMode) sonarMode = null;
+    const aiming = !shifting && canSonar && sonarMode === `${s.count}:${me}`;
     // サルボ: 押すと選ぶ・もう一度押すと外す。決まった数を選ぶと「撃つ」が押せる
     const salvo = o.canMove && s.salvo;
     const want = salvo ? salvoCount(s, me) : 0;
@@ -641,8 +734,8 @@ const game = {
     if (ksMemo.key !== mk) ksMemo = { key: mk, cells: new Set(), on: false };
     const memoOn = ksMemo.on && !over && !aiming;
     const noteCell = (i) => { if (ksMemo.cells.has(i)) ksMemo.cells.delete(i); else ksMemo.cells.add(i); draw(); };
-    const shoot = memoOn ? noteCell : aiming ? (i) => { sonarMode = null; o.onMove({ t: 'sonar', c: i }); } : salvo ? toggle : o.canMove ? (i) => o.onMove(i) : null;
-    root.append(sea(s, 1 - me, { title: memoOn ? `${foe} — 「ここには無い」と思うマスを押して × を付ける（もう一度で消す）` : title, showShips: over, onShoot: shoot, aiming, picked, memo: over ? null : ksMemo.cells }));
+    const shoot = shifting ? null : memoOn ? noteCell : aiming ? (i) => { sonarMode = null; o.onMove({ t: 'sonar', c: i }); } : salvo ? toggle : o.canMove ? (i) => o.onMove(i) : null;
+    root.append(sea(s, 1 - me, { title: shifting ? foe : memoOn ? `${foe} — 「ここには無い」と思うマスを押して × を付ける（もう一度で消す）` : title, showShips: over, onShoot: shoot, aiming, picked, memo: over ? null : ksMemo.cells }));
     if (!over) {
       const row = document.createElement('div');
       row.className = 'cc-actions ks-acts';
@@ -655,7 +748,7 @@ const game = {
       row.append(b);
       root.append(row);
     }
-    if (salvo || canSonar) {
+    if (salvo || canSonar || canShift) {
       const acts = document.createElement('div');
       acts.className = 'cc-actions ks-acts';
       const btn = (text, cls, fn, disabled = false) => {
@@ -667,6 +760,17 @@ const game = {
         b.onclick = fn;
         acts.append(b);
       };
+      if (shifting) {
+        // 動かす船を選んだら、動かせる向きだけ押せる
+        const k = shiftMode.k;
+        DIRS.forEach((_, d) => btn(ARROW[d], 'secondary ks-dir', () => { shiftMode = { key: null, k: null }; o.onMove({ t: 'move', k, d }); }, k === null || !shiftGrid(s, me, k, d)));
+        btn('やめて撃つ', 'ghost', () => { shiftMode = { key: null, k: null }; draw(); });
+        root.append(acts);
+        const movable = new Set(shiftMoves(s, me).map((m) => m.k));
+        root.append(sea(s, me, { title: k === null ? 'あなたの海 — 動かす船を選ぶ（まだ当たっていない船だけ）' : 'あなたの海 — 動かす向きを上の矢印で選ぶ', showShips: true, pick: { movable, sel: k, onPick: (j) => { shiftMode = { ...shiftMode, k: j }; draw(); } } }));
+        return;
+      }
+      if (canShift) btn(`🚢 船を動かす（のこり${s.shift[me]}回）`, 'secondary', () => { shiftMode = { key: `${s.count}:${me}`, k: null }; sonarMode = null; draw(); });
       if (salvo && !aiming) {
         btn(`🎯 撃つ（${picked.length}/${want}）`, 'primary', () => {
           if (picked.length !== want) return;
@@ -684,7 +788,8 @@ const game = {
 };
 
 // 海の盤。owner の海に、相手（1 - owner）が撃ったあとを出す
-function sea(s, owner, { title, showShips, onShoot = null, small = false, aiming = false, picked = [], memo = null }) {
+// pick（船を動かすで船を選ぶとき）: { movable: 動かせる船の番号の Set, sel: 選んだ船, onPick(船の番号) }
+function sea(s, owner, { title, showShips, onShoot = null, small = false, aiming = false, picked = [], memo = null, pick = null }) {
   const box = document.createElement('div');
   box.className = 'ks-sea' + (small ? ' small' : '');
   const head = document.createElement('div');
@@ -703,9 +808,18 @@ function sea(s, owner, { title, showShips, onShoot = null, small = false, aiming
     const shot = s.shots[shooter][i];
     const k = ships ? ships[i] : -1;
     const can = onShoot && (aiming || !shot);
-    const cell = document.createElement(can ? 'button' : 'div');
+    const pickable = !!pick && k >= 0 && pick.movable.has(k);
+    const cell = document.createElement(can || pickable ? 'button' : 'div');
     let cls = 'ks-cell';
-    if (k >= 0 && (showShips || sunk.has(k))) cls += ' ship' + (sunk.has(k) ? ' sunk' : '');
+    if (k >= 0 && (showShips || sunk.has(k))) cls += ' ship' + (sunk.has(k) ? ' sunk' : '') + (pick && k === pick.sel ? ' on' : '');
+    // 船を動かした人の海: 動かした船を縁取る（次の手まで。相手の画面では船を出さないので見えない）
+    if (k >= 0 && showShips && s.last?.moved && s.last.p === owner && s.last.k === k) cls += ' moved';
+    if (pickable) {
+      cell.type = 'button';
+      cls += ' playable';
+      cell.onclick = () => pick.onPick(k);
+      cell.setAttribute('aria-label', `${shipName(fleetOf(N)[k])}を選ぶ`);
+    }
     if (shot) cls += k >= 0 ? ' hit' : ' miss';
     if (s.last && !s.last.placed && (s.last.cell === i || s.last.sonar === i || s.last.salvo?.includes(i)) && s.last.p === shooter) cls += ' last';
     if (zone?.has(i)) cls += ' sonar';

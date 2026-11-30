@@ -1,0 +1,174 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs", "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "伏せ駒: 負ける手の伏せた駒へは仕掛けられない",
+      "file": "app/js/games/sukumi.js",
+      "old": "((shown && !shown[d]) || beats(",
+      "new": "((shown && false) || beats(",
+      "expect": ["伏せ駒: 負ける手の伏せた駒へも仕掛けられる"]
+    },
+    {
+      "name": "伏せ駒: 負ける手で仕掛けても取られない",
+      "file": "app/js/games/sukumi.js",
+      "old": "if (r === 'lose') {",
+      "new": "if (r === 'lose' && false) {",
+      "expect": ["伏せ駒: 負ける手で仕掛けたら取られ、守った駒が仕掛けた手（グー）に変わって開く"]
+    },
+    {
+      "name": "伏せ駒: あいこを勝ちにする",
+      "file": "app/js/games/sukumi.js",
+      "old": "beats(t, a) ? 'lose' : 'tie';",
+      "new": "beats(t, a) ? 'lose' : 'win';",
+      "expect": ["伏せ駒: あいこならどちらも動かず両方開き、相手の番"]
+    },
+    {
+      "name": "伏せ駒: 並びをまぜない",
+      "file": "app/js/games/sukumi.js",
+      "old": "return [shuffle(ROW0, rng), shuffle(ROW0, rng)];",
+      "new": "return [ROW0.slice(), ROW0.slice()];",
+      "expect": ["伏せ駒: 並びが対局ごとにまざる"]
+    },
+    {
+      "name": "伏せ駒: 相手の駒の手も見える",
+      "file": "app/js/games/sukumi.js",
+      "old": "ownerOf(s.board[i]) !== viewer;",
+      "new": "ownerOf(s.board[i]) !== viewer && false;",
+      "expect": ["伏せ駒: 相手の伏せた駒だけ手が見えない（自分の駒と観戦は見える）"]
+    },
+    {
+      "name": "伏せ駒: CPU が伏せた駒の本当の手で読む",
+      "file": "app/js/games/sukumi.js",
+      "old": "  if (!idx.length) return s;\n  const hands",
+      "new": "  if (idx.length) return s;\n  const hands",
+      "expect": ["伏せ駒: CPU（normal）は伏せた駒の手を知らずに選ぶ"]
+    },
+    {
+      "name": "伏せ駒: 形勢を本当の手で数える",
+      "file": "app/js/games/sukumi.js",
+      "old": "judge(s) { return s.fuse && !this.result(s) ? null :",
+      "new": "judge(s) { return false ? null :",
+      "expect": ["伏せ駒: 形勢は数えない"]
+    },
+    {
+      "name": "船を動かす: 相手が撃ったマスへも動ける",
+      "file": "app/js/games/kaisen.js",
+      "old": "if (g[j] !== -1 || s.shots[1 - p][j]) return null;",
+      "new": "if (g[j] !== -1) return null;",
+      "expect": ["船を動かす: 相手がもう撃ったマスへは動かせない"]
+    },
+    {
+      "name": "船を動かす: 当たった船も動かせる",
+      "file": "app/js/games/kaisen.js",
+      "old": "if (!cells.length || cells.some((i) => s.shots[1 - p][i])) return null;",
+      "new": "if (!cells.length) return null;",
+      "expect": ["船を動かす: 当たった船は動かせない"]
+    },
+    {
+      "name": "船を動かす: 回数が減らない",
+      "file": "app/js/games/kaisen.js",
+      "old": "shift[p] -= 1;",
+      "new": "shift[p] -= 0;",
+      "expect": ["船を動かす: 1マス動いて相手の番・残りが減る"]
+    },
+    {
+      "name": "船を動かす: 船をくっつけないを見ない",
+      "file": "app/js/games/kaisen.js",
+      "old": "if (s.apart && touching(g, N)) return null;",
+      "new": "if (false) return null;",
+      "expect": ["船を動かす: 船をくっつけないでは、となり合う所へ動かせない"]
+    },
+    {
+      "name": "船を動かす: 相手にどの船かを出す",
+      "file": "app/js/games/kaisen.js",
+      "old": "が船を1隻<b>動かした</b>",
+      "new": "が${shipName(2)}を<b>動かした</b>",
+      "expect": ["船を動かす: 相手にはどの船かを出さない"]
+    },
+    {
+      "name": "大きな石: 2つと数えない",
+      "file": "app/js/games/tasuu.js",
+      "old": "if (plus) for (const p of plus) c[p]++;",
+      "new": "if (plus) for (const p of plus) c[p] += 0;",
+      "expect": ["大きな石: 2つと数えるので 3対2 で取る"]
+    },
+    {
+      "name": "大きな石: 何回でも使える",
+      "file": "app/js/games/tasuu.js",
+      "old": "const bigLeft = (s, p = s.turn) => !!s.big && s.big[p] === null;",
+      "new": "const bigLeft = (s, p = s.turn) => !!s.big && s.big[p] !== undefined;",
+      "expect": ["大きな石: 1人1回だけ"]
+    },
+    {
+      "name": "大きな石: 一斉に置くでも持つ",
+      "file": "app/js/games/tasuu.js",
+      "old": "if (rules.together === true) return { ...s, bonus",
+      "new": "if (rules.together === true) return { big: rules.big === true ? new Array(n).fill(null) : undefined, ...s, bonus",
+      "expect": ["大きな石: 一斉に置くでは使えない"]
+    },
+    {
+      "name": "大きな石: CPU が最後の番でも使わない",
+      "file": "app/js/games/tasuu.js",
+      "old": "if (bigLeft(s) && Math.ceil(rest / s.n) <= 1)",
+      "new": "if (false)",
+      "expect": ["大きな石: CPU は自分の最後の番で大きな石が残っていたら必ず使う"]
+    },
+    {
+      "name": "親に合わせる: 親を見ずに多い答えで数える",
+      "file": "app/js/games/ishin.js",
+      "old": "(oyaOf(s, q) === null ? tally(",
+      "new": "(true ? tally(",
+      "expect": ["親に合わせる: 親とそろわなければ、ほかの2人がそろっても0点"]
+    },
+    {
+      "name": "親に合わせる: 親が回らない",
+      "file": "app/js/games/ishin.js",
+      "old": "q >= 0 ? q % s.n : null",
+      "new": "q >= 0 ? 0 : null",
+      "expect": ["親に合わせる: 親は順番に回る"]
+    },
+    {
+      "name": "親に合わせる: 親の点がそろった人数ぶん",
+      "file": "app/js/games/ishin.js",
+      "old": "(p === oya ? (hit ? 1 : 0)",
+      "new": "(p === oya ? same.filter(Boolean).length",
+      "expect": ["親に合わせる: 親の点はそろった人数に関係なく1点"]
+    },
+    {
+      "name": "親に合わせる: 親が書かなくても数える",
+      "file": "app/js/games/ishin.js",
+      "old": "const key = groupKey(topic, said[oya] ?? '');",
+      "new": "const key = groupKey(topic, said[oya] || 'いちご');",
+      "expect": ["親に合わせる: 親が書かなければだれも点なし"]
+    }
+  ]
+}

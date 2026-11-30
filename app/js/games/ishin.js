@@ -11,6 +11,15 @@
 //   - 書いた答えは人が打った文字なので、送る前に汚い言葉のふるいを通し（main.js の FREE_TEXT）、出すときも filter.js の shown を通す。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（全員書いた1.5秒 / 制限時間）→ close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 問題番号, text: 答え }
+//
+// 「親に合わせる」（2026-11-30 の50回目の案。本人が選んだ。詳細設定 oya、最初は なし）: 毎回1人が親になり、親と同じ答えを書いた人と親に点が入る。
+// Claude の判断:
+//   - 親は席の順に回る（第1問は席0。問題番号 % 人数。局面には持たず、そのつど数える）。問題の数は設定のまま（人数より少ないと親にならない人がいる）。
+//   - 親と同じ答えを書いた人に1点ずつ、だれか1人でもそろえば親にも1点（親の点をそろった人数ぶんにすると、人数が多いほど親だけが大きく伸びるため）。
+//   - 親が書かなかったら、その問題はだれも点なし。同じ答えかどうかの見方は今までと同じ（groupKey）。CPU は親でもそうでなくても、よくある答えから選ぶ（今までと同じ）。
+//   - 答えを見せる場面では、親の答えのまとまりを光らせる（今までの「一番多い答え」の光と同じ見た目）。
+
+export const oyaOf = (s, q = s.q) => (s.rules.oya === true && q >= 0 ? q % s.n : null);
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
 import { flipTimes, flipCard, FLIP_AFTER, since, kana, scoreChips, leaders, winnersText, timeBar } from './party.js';
@@ -54,6 +63,18 @@ export function tally(topic, said) {
   return { groups, top, pts };
 }
 
+// 親に合わせる: tally と同じ形で、top は「親の答えのまとまり（だれかがそろったときだけ）」、pts はそろった人と親に1点
+export function tallyOya(topic, said, oya) {
+  const base = tally(topic, said);
+  const key = groupKey(topic, said[oya] ?? '');
+  const same = key ? said.map((text, p) => p !== oya && groupKey(topic, text) === key) : said.map(() => false);
+  const hit = same.some(Boolean);
+  const pts = said.map((_, p) => (p === oya ? (hit ? 1 : 0) : same[p] ? 1 : 0));
+  return { groups: base.groups, top: hit ? [key] : [], pts };
+}
+// その問題の数え方（親に合わせるなら tallyOya）
+const tallyOf = (s, q, said) => (oyaOf(s, q) === null ? tally(TOPICS[s.qs[q]], said) : tallyOya(TOPICS[s.qs[q]], said, oyaOf(s, q)));
+
 let ui = null; // { mount, wrap, chips, note, input }
 const cpuPlan = new Map();
 
@@ -70,6 +91,7 @@ export default {
   settings: [
     { key: 'time', label: '制限時間', desc: '1問あたりの時間', def: '30', choices: [['20', '20秒'], ['30', '30秒'], ['45', '45秒']] },
     { key: 'rounds', label: '問題の数', desc: '1回の対局で出るお題の数', def: 10, choices: ROUNDS },
+    { key: 'oya', label: '親に合わせる', desc: '毎回1人が親になり（順番に回る）、親と同じ答えを書いた人と親に1点。みんなでなく、親の考えを読む', def: false, choices: [[false, 'なし'], [true, 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -118,7 +140,7 @@ export default {
         const s = clone(s0);
         s.step += 1;
         s.phase = 'shown';
-        const t = tally(TOPICS[s.qs[s.q]], s.said);
+        const t = tallyOf(s, s.q, s.said);
         t.pts.forEach((v, p) => { s.scores[p] += v; });
         s.last = { top: t.top, pts: t.pts };
         s.log = [...s0.log, { said: s.said.slice(), pts: t.pts }];
@@ -164,10 +186,12 @@ export default {
     const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && !!s.said[me]}:${s.phase === 'open' ? '' : (o.hidden ?? []).join()}`;
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const shownPhase = s.phase === 'shown';
+    const oya = oyaOf(s);
     const extra = (p) => {
-      if (s.phase === 'open') return s.said[p] ? '<span class="pt-ok">書いた</span>' : '';
+      const mark = oya === p && (s.phase === 'open' || shownPhase) ? '<span class="pt-ok is-oya">👑親</span>' : ''; // 親に合わせる: いまの親
+      if (s.phase === 'open') return mark + (s.said[p] ? '<span class="pt-ok">書いた</span>' : '');
       if (!shownPhase || !s.last) return '';
-      return s.last.pts[p] ? '<span class="pt-ok flip-after">○ +1</span>' : '<span class="pt-ng flip-after">―</span>'; // 札が返ってから出す（一斉に裏返す。2026-11-16）
+      return mark + (s.last.pts[p] ? '<span class="pt-ok flip-after">○ +1</span>' : '<span class="pt-ng flip-after">―</span>'); // 札が返ってから出す（一斉に裏返す。2026-11-16）
     };
     if (shownPhase) flipTimes(root, qKey(s) + ':shown', o.fresh); // 描き直しで札の段を作り直すときも、続きの時間で
     const chips = scoreChips(o, s.scores, { won, extra, steady: true, gainDelay: shownPhase ? FLIP_AFTER : 0 });
@@ -192,7 +216,7 @@ export default {
     const card = document.createElement('div');
     card.className = 'kj-card';
     if (s.phase === 'ready') {
-      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">全${s.qs.length}問・1問 ${s.rules.time}秒・一番多かった答えを書いた人に1点</div>`;
+      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">全${s.qs.length}問・1問 ${s.rules.time}秒・${s.rules.oya === true ? '親と同じ答えを書いた人と親に1点（親は順番に回る）' : '一番多かった答えを書いた人に1点'}</div>`;
       wrap.append(card);
       root.append(wrap);
       return;
@@ -202,6 +226,12 @@ export default {
     const limit = limitOf(s);
     card.innerHTML = `<div class="is-topic"></div>`;
     card.querySelector('.is-topic').textContent = topic[0];
+    if (oya !== null) {
+      const who = document.createElement('div');
+      who.className = 'kj-sub is-oya-line';
+      who.textContent = `👑 親: ${oya === me ? 'あなた' : o.names?.[oya] ?? `プレイヤー${oya + 1}`}`;
+      card.append(who);
+    }
     if (s.phase === 'open') {
       since(key);
       card.append(timeBar(key, limit, { secs: true }));
@@ -222,7 +252,8 @@ export default {
     if (s.phase === 'open' && me !== null && !s.said[me]) {
       const form = document.createElement('form');
       form.className = 'kj-form';
-      form.innerHTML = `<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" maxlength="${MAX_TEXT}" placeholder="みんなと同じになりそうな答え"><button type="submit" class="btn primary">書く</button>`;
+      const hint = oya === null ? 'みんなと同じになりそうな答え' : oya === me ? 'みんなが当てやすい答え' : '親が書きそうな答え';
+      form.innerHTML = `<input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" maxlength="${MAX_TEXT}" placeholder="${hint}"><button type="submit" class="btn primary">書く</button>`;
       const input = form.querySelector('input');
       form.onsubmit = (e) => {
         e.preventDefault();
@@ -250,7 +281,7 @@ export default {
   answers(s, me, o, topic) {
     const box = document.createElement('div');
     box.className = 'is-groups';
-    const t = tally(topic, s.said);
+    const t = tallyOf(s, s.q, s.said);
     const nameOf = (p) => esc(p === me ? 'あなた' : o.names?.[p] ?? `プレイヤー${p + 1}`);
     for (const g of t.groups) {
       const row = document.createElement('div');
@@ -280,7 +311,7 @@ export default {
     const list = document.createElement('ol');
     s.log.forEach((x, q) => {
       const topic = TOPICS[s.qs[q]];
-      const t = tally(topic, x.said);
+      const t = tallyOf(s, q, x.said);
       const top = t.groups.filter((g) => t.top.includes(g.key)).map((g) => g.label ?? filtered(x.said[g.who[0]], o.hidden?.[g.who[0]]));
       const mine = me === null ? '' : x.said[me] ? filtered(x.said[me], false) : '（なし）';
       const li = document.createElement('li');
@@ -299,9 +330,14 @@ export default {
     if (s.phase === 'open') {
       if (me !== null && s.said[me]) note.textContent = `「${filtered(s.said[me], o.hidden?.[me])}」と書きました。ほかの人を待っています`;
       else if (me === null) note.textContent = '観戦中';
-      else if (!note.textContent) note.textContent = '一番多くの人が書きそうな答えを1つ（書き直しはできません）';
+      else if (!note.textContent) {
+        const oya = oyaOf(s);
+        note.textContent = oya === null ? '一番多くの人が書きそうな答えを1つ（書き直しはできません）'
+          : oya === me ? 'あなたが親です。ほかの人が当てやすい答えを1つ（だれかがそろえば、あなたにも1点）'
+          : '親が書きそうな答えを1つ（書き直しはできません）';
+      }
     } else if (s.phase === 'shown' && s.last) {
-      note.textContent = s.last.top.length ? '' : '一番多い答えがそろいませんでした（だれも点なし）';
+      note.textContent = s.last.top.length ? '' : oyaOf(s) === null ? '一番多い答えがそろいませんでした（だれも点なし）' : '親と同じ答えの人がいませんでした（だれも点なし）';
     } else {
       note.textContent = '';
     }

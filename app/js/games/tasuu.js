@@ -24,6 +24,14 @@
 //   全部の陣地が埋まるか締め切られたら終わり。おまけ点は付けない（実測は BONUS の下）。
 //   ありのときだけ局面に tog: true・pend: [席ごとのこの回の選び か null]・shut: [陣地ごとの締め切りか]・rev: 直前に開いた回 { picks: 選び, got: 入ったか } を持つ（なしなら今までと同じ局面）。
 //   turn はまだ選んでいない人のうち席の番号の小さい人。
+//
+// 「大きな石」（2026-11-30 の50回目の案。本人が選んだ。詳細設定 big、最初は なし）: 1人1個だけ、1つで2個分に数える石を置ける。
+// Claude の判断: 置き場は1つ分（陣地の石は5つまでのまま、全部で25個のまま）。手 = 陣地の番号 + BIG（10）。「大きな石で置く」を押してから陣地を押す。
+//   一斉に置くでは使えない（together が先。両方ありなら一斉に置くだけになる）。ありのときだけ局面に big: [席ごとに 使っていなければ null・使ったら { z: 陣地, k: その陣地で何番目の石か }] を持つ。
+//   おまけ点は今と同じ（BONUS）。つよいどうしの実測（2026-11-30）: 2人 おまけ 4点で 1番手 9勝・2番手 24勝・引き分け 67（100局）。おまけ 3点では 75・25・0、0点では 78・17・5（100局ずつ）と
+//   1番手に大きく寄るので、4点のままがいちばん釣り合う。3人 6・4・5・引き分け 45、4人 3・2・0・0・引き分け 55（60局ずつ。CPU どうしは同じ打ち方なので並びやすい）。
+//   CPU は2人でも読み切らず、試し打ち（rolloutBig）で大きな石の手も比べる。形勢は数えない。
+//   強さの順（2人、60局・40局）: ふつう-よわい 38・15・7、よわい-ふつう 1・57・2、つよい-ふつう 19・15・6、ふつう-つよい 1・34・5。1手の最長 約0.2秒
 
 import { CPU_SETTING, TAP_PEEK_SETTING, col, mulberry32, shuffle, judgeOf } from './util.js';
 
@@ -50,16 +58,19 @@ function placeRound(zones, shut, picks, n) {
   return got;
 }
 
-// 陣地 z の石の数（席ごと）
-const countIn = (n, z) => {
+// 陣地 z の石の数（席ごと）。plus: 大きな石をこの陣地に置いた席の一覧（その席は1つ多く数える）
+const countIn = (n, z, plus = null) => {
   const c = new Array(n).fill(0);
   for (const p of z) c[p]++;
+  if (plus) for (const p of plus) c[p]++;
   return c;
 };
-// 埋まった（shut なら締め切った）陣地を取った人（並んだら -1。石が無いときも -1。埋まっていなければ null）
-export function ownerOf(n, z, shut = false) {
+// 大きな石: 陣地 i に大きな石を置いた席の一覧（大きな石を使わない遊び方なら null）
+export const bigsAt = (s, i) => (s.big ? s.big.map((b, p) => (b && b.z === i ? p : -1)).filter((p) => p >= 0) : null);
+// 埋まった（shut なら締め切った）陣地を取った人（並んだら -1。石が無いときも -1。埋まっていなければ null）。plus は countIn と同じ
+export function ownerOf(n, z, shut = false, plus = null) {
   if (z.length < CAP && !shut) return null;
-  const c = countIn(n, z);
+  const c = countIn(n, z, plus);
   const top = Math.max(...c);
   const w = c.map((v, p) => (v === top ? p : -1)).filter((p) => p >= 0);
   return w.length === 1 ? w[0] : -1;
@@ -68,14 +79,14 @@ export function ownerOf(n, z, shut = false) {
 export function scoresOf(s) {
   const sc = s.bonus.slice();
   s.zones.forEach((z, i) => {
-    const w = ownerOf(s.n, z, !!s.shut?.[i]);
+    const w = ownerOf(s.n, z, !!s.shut?.[i], bigsAt(s, i));
     if (w !== null && w >= 0) sc[w] += s.pts[i];
   });
   return sc;
 }
 // 決まった陣地の石を、人ごとの列に並べた形（2026-11-27 の UI・UX の14回目「数比べ」）。列は席の順、いちばん多い人の列（取った人）に lead。
-// stones: 置いた順の石の要素（無ければ作る）。返すのは入れ物
-function groupEl(n, z, w, stones) {
+// stones: 置いた順の石の要素（無ければ作る）。bigK: 大きな石の、置いた順の番号の Set（作るときに大きく描く）。返すのは入れ物
+function groupEl(n, z, w, stones, bigK = null) {
   const grp = document.createElement('div');
   grp.className = 'tsu-grp';
   const seats = [...new Set(z)].sort((a, b) => a - b);
@@ -89,7 +100,7 @@ function groupEl(n, z, w, stones) {
   z.forEach((p, k) => {
     const sl = document.createElement('span');
     sl.className = 'tsu-slot';
-    sl.append(stones?.[k] ?? Object.assign(document.createElement('span'), { className: 'tsu-stone p' + col(p) }));
+    sl.append(stones?.[k] ?? Object.assign(document.createElement('span'), { className: 'tsu-stone p' + col(p) + (bigK?.has(k) ? ' big' : '') }));
     cols.get(p).append(sl);
   });
   return grp;
@@ -129,13 +140,17 @@ function regroupLater(box, slots, stones, z, n, w, pt, delay) {
   }, delay);
 }
 
+let bigSel = { key: null, on: false }; // 大きな石で置くを押している途中か（この端末だけ。描き直しで消えないよう外に持つ）
 const doneAt = (s, i) => s.zones[i].length >= CAP || !!s.shut?.[i]; // 埋まったか締め切った陣地
 const legalOf = (s) => s.zones.map((z, i) => (doneAt(s, i) ? -1 : i)).filter((i) => i >= 0);
+export const BIG = 10; // 大きな石で置く手 = 陣地の番号 + BIG
+const bigLeft = (s, p = s.turn) => !!s.big && s.big[p] === null;
+const legalAll = (s) => { const m = legalOf(s); return bigLeft(s) ? [...m, ...m.map((i) => i + BIG)] : m; }; // 大きな石の手も入れた一覧（CPU）
 
 /* ---------- CPU ---------- */
 
-// 速く数えるため、CPU の中では陣地ごと・席ごとの石の数（cnt[陣地][席]）と陣地の石の数（len）で持つ
-const countsOf = (s) => ({ cnt: s.zones.map((z) => countIn(s.n, z)), len: s.zones.map((z, i) => (s.shut?.[i] ? CAP : z.length)) }); // 締め切った陣地は埋まったと数える
+// 速く数えるため、CPU の中では陣地ごと・席ごとの石の数（cnt[陣地][席]。大きな石は2つと数える）と陣地の石の数（len）で持つ
+const countsOf = (s) => ({ cnt: s.zones.map((z, i) => countIn(s.n, z, bigsAt(s, i))), len: s.zones.map((z, i) => (s.shut?.[i] ? CAP : z.length)) }); // 締め切った陣地は埋まったと数える
 // 埋まった陣地を取った人（並んだら -1）
 function winnerOfCnt(c) {
   let top = -1, who = -1;
@@ -292,9 +307,65 @@ function rolloutTog(s, tries) {
 // 一斉に置くの強さ: よわい 4割は適当・ほかは試し6回、ふつう 1割は適当・試し40回、つよい 試し300回
 const LEVEL_TOG = { weak: { slip: 0.4, tries: 6 }, normal: { slip: 0.1, tries: 40 }, strong: { slip: 0, tries: 300 } };
 
+// 大きな石: 2人でも読み切らず（大きな石の有無で局面が増え、表が大きくなりすぎるため）、3〜4人と同じ試し打ちで選ぶ。
+// 手は大きな石の手も入れ、試しの中では、大きな石がある人は置くたびに「残りの自分の番の数」分の1の見込みで使う（最後の番までには必ず使う）
+function rolloutBig(s, tries) {
+  const { cnt: c0, len: l0 } = countsOf(s);
+  const moves = legalAll(s);
+  const n = s.n;
+  const me = s.turn;
+  const left0 = s.big.map((b) => b === null);
+  let bestV = -Infinity;
+  let top = [];
+  for (const m of moves) {
+    let sum = 0;
+    for (let t = 0; t < tries; t++) {
+      const cnt = c0.map((c) => c.slice());
+      const len = l0.slice();
+      const left = left0.slice();
+      let total = len.reduce((a, b) => a + b, 0);
+      let turn = me;
+      let z = m % BIG;
+      let big = m >= BIG;
+      for (;;) {
+        cnt[z][turn] += big ? 2 : 1;
+        if (big) left[turn] = false;
+        len[z]++;
+        total++;
+        turn = (turn + 1) % n;
+        const open = [];
+        for (let i = 0; i < ZONES; i++) if (len[i] < CAP) open.push(i);
+        if (!open.length) break;
+        z = open[Math.floor(Math.random() * open.length)];
+        const mine = Math.ceil((ZONES * CAP - total) / n); // この人の残りの番のおよその数
+        big = left[turn] && Math.random() * Math.max(1, mine) < 1;
+      }
+      const sc = s.bonus.slice();
+      for (let i = 0; i < ZONES; i++) { const w = winnerOfCnt(cnt[i]); if (w >= 0) sc[w] += s.pts[i]; }
+      let other = -Infinity;
+      for (let p = 0; p < n; p++) if (p !== me && sc[p] > other) other = sc[p];
+      sum += sc[me] - other;
+    }
+    const v = sum / tries;
+    if (v > bestV) { bestV = v; top = [m]; } else if (v === bestV) top.push(m);
+  }
+  return top;
+}
+// 大きな石の強さ: よわい 4割は適当・ほかは試し6回、ふつう 1割は適当・試し40回、つよい 試し300回（一斉に置くと同じ）
+const LEVEL_BIG = LEVEL_TOG;
+
 function tasuuCpu(s, rules) {
   const moves = legalOf(s);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  if (s.big) {
+    const all = legalAll(s);
+    if (all.length === 1) return all[0];
+    // 自分の最後の番で大きな石が残っていたら、必ず使う（持ったまま終わらない）
+    const rest = s.zones.reduce((a, z, i) => a + (doneAt(s, i) ? 0 : CAP - z.length), 0);
+    if (bigLeft(s) && Math.ceil(rest / s.n) <= 1) return pick(moves) + BIG;
+    const lb = LEVEL_BIG[rules?.cpu] ?? LEVEL_BIG.weak;
+    return Math.random() < lb.slip ? pick(moves) : pick(rolloutBig(s, lb.tries));
+  }
   if (moves.length === 1) return moves[0];
   if (s.tog) {
     const lt = LEVEL_TOG[rules?.cpu] ?? LEVEL_TOG.weak;
@@ -308,7 +379,7 @@ function tasuuCpu(s, rules) {
 
 // 形勢（2人の観戦の帯・ふりかえり）: 読み切りの点の差（おまけ点を入れる）を、1番手から見た −100〜100 にする（Math.random を使わない）
 function judge2(s) {
-  if (s.n !== 2 || s.tog) return null; // 一斉に置くは読み切れない（同時に選ぶため）
+  if (s.n !== 2 || s.tog || s.big) return null; // 一斉に置くは読み切れない（同時に選ぶため）。大きな石も読み切らない（rolloutBig）
   const sc = scoresOf(s);
   const res = s.moves >= ZONES * CAP;
   if (res) return sc[0] === sc[1] ? 0 : sc[0] > sc[1] ? 100 : -100;
@@ -319,8 +390,18 @@ function judge2(s) {
 
 const fullOf = (s) => s.zones.every((_, i) => doneAt(s, i)); // 全部の陣地が埋まるか締め切った
 
-function applyMove(s0, z) {
+function applyMove(s0, m) {
+  // 大きな石（陣地の番号 + BIG）: 1人1回だけ。置くと、その石は2つと数える
+  const big = Number.isInteger(m) && m >= BIG && m < BIG + ZONES && bigLeft(s0);
+  const z = big ? m - BIG : m;
   if (!Number.isInteger(z) || z < 0 || z >= ZONES || !s0.zones[z] || doneAt(s0, z)) return null;
+  if (big) {
+    const zones = s0.zones.slice();
+    zones[z] = [...zones[z], s0.turn];
+    const bg = s0.big.slice();
+    bg[s0.turn] = { z, k: zones[z].length - 1 };
+    return { ...s0, zones, big: bg, turn: (s0.turn + 1) % s0.n, last: z, moves: s0.moves + 1 };
+  }
   if (s0.tog) {
     if (fullOf(s0)) return null;
     const pend = s0.pend.slice();
@@ -351,6 +432,7 @@ export default {
   settings: [
     { key: 'players', label: '人数', desc: '順番に石を置く人数（石は全部で25個）', def: 2, choices: [[2, '2人'], [3, '3人'], [4, '4人']] },
     { key: 'together', label: '一斉に置く', desc: '1回ごとに全員がこっそり陣地を選び、そろったら同時に開いて置く（おまけ点なし）。空きより多く重なった陣地は、石が入らずにその場で締め切り', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'big', label: '大きな石', desc: '1人1個だけ、1つで2個分に数える大きな石を置ける（置き場は1つ分）。一斉に置くでは使えない', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     TAP_PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -370,7 +452,8 @@ export default {
     const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;
     const pts = shuffle(POINTS, mulberry32((seed ^ 0x7a50) >>> 0));
     const s = { n, pts, bonus: BONUS[n].slice(), zones: Array.from({ length: ZONES }, () => []), turn: 0, last: null, moves: 0 };
-    return rules.together === true ? { ...s, bonus: new Array(n).fill(0), tog: true, pend: new Array(n).fill(null), shut: new Array(ZONES).fill(false), rev: null } : s;
+    if (rules.together === true) return { ...s, bonus: new Array(n).fill(0), tog: true, pend: new Array(n).fill(null), shut: new Array(ZONES).fill(false), rev: null };
+    return rules.big === true ? { ...s, big: new Array(n).fill(null) } : s;
   },
 
   turn(s) { return s.turn; },
@@ -389,6 +472,7 @@ export default {
     const sc = scoresOf(s);
     return sc.map((v, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="tsu${p}" data-v="${v}">${v}</span>点</b>`
       + (s.bonus[p] ? `<small class="tsu-bonus">おまけ${s.bonus[p]}</small>` : '')
+      + (bigLeft(s, p) && !this.result(s) ? '<small class="tsu-bonus" title="大きな石がまだある">大きな石</small>' : '')
       + (s.tog && !this.result(s) ? `<small class="tsu-pick">${s.pend[p] !== null ? '✓' : '…'}</small>` : '')).join('　')
       + (s.tog ? this.bounceText(s) : '');
   },
@@ -415,9 +499,15 @@ export default {
     row.className = 'tsu-row';
     const me = Number.isInteger(o.me) && o.me >= 0 ? o.me : null;
     const mine = s.tog && me !== null ? s.pend[me] : null; // 一斉に置く: この回の自分の選び（自分の画面にだけ薄く出す）
+    // 大きな石: 自分の番で、まだ持っているときだけ「大きな石で置く」を出す（押してから陣地を押す）
+    const canBig = o.canMove && me !== null && bigLeft(s, me) && s.turn === me;
+    const bk = `${s.pts}:${s.moves}:${me}`; // 局面に種が無いので、点の並び（対局ごとに変わる）と置いた数で分ける
+    if (bigSel.key !== bk) bigSel = { key: bk, on: false };
+    const useBig = canBig && bigSel.on;
     s.zones.forEach((z, i) => {
-      const w = ownerOf(s.n, z, !!s.shut?.[i]);
-      const c = countIn(s.n, z);
+      const w = ownerOf(s.n, z, !!s.shut?.[i], bigsAt(s, i));
+      const c = countIn(s.n, z, bigsAt(s, i));
+      const bigK = new Set((bigsAt(s, i) ?? []).map((p) => s.big[p].k)); // この陣地の大きな石の、置いた順の番号
       // 一斉に置く: 直前に開いた回で、この陣地に入った石の数・この陣地が開いた回に選ばれたか
       // 動かすのは回がそろって開いた手のときだけ（だれも選んでいない）。次の回にだれかが選んだだけの手では、前の回の rev が残っていても動かさない（2026-11-27 の Codex の点検）
       const opened = s.tog && o.fresh && !!s.rev && s.pend.every((x) => x === null);
@@ -435,7 +525,7 @@ export default {
       box.append(pt);
       // 数比べ（2026-11-27 の UI・UX の14回目）: 決まった陣地の石は人ごとの列に並べて出す。いま決まった陣地は、置き場の形で描いてから列へ並べ替える（regroupLater）
       const justDone = w !== null && !quiet && ((o.fresh && s.last === i && !s.tog) || hit);
-      if (w !== null && !justDone) box.append(groupEl(s.n, z, w));
+      if (w !== null && !justDone) box.append(groupEl(s.n, z, w, null, bigK));
       else {
       // 石の置き場（下から順に積む。空きも描く。2回押しの薄い石はこの空きに入る）
       const slots = document.createElement('div');
@@ -449,7 +539,7 @@ export default {
           const last = s.last === i && k === z.length - 1;
           const isNew = k >= z.length - fresh; // 一斉に置く: この回に入った石（せーので落ちる）
           const pop = (last && o.fresh) || isNew;
-          st.className = 'tsu-stone p' + col(z[k]) + (last ? ' last' : '') + (pop ? (isNew && !quiet ? ' drop' : ' pop') : '');
+          st.className = 'tsu-stone p' + col(z[k]) + (bigK.has(k) ? ' big' : '') + (last ? ' last' : '') + (pop ? (isNew && !quiet ? ' drop' : ' pop') : '');
           if (last) st.dataset.last = '';
           sl.append(st);
           stoneEls[k] = st;
@@ -488,7 +578,7 @@ export default {
       box.setAttribute('aria-label', `${s.pts[i]}点の陣地（石 ${z.length}/${CAP}）`);
       if (o.canMove && w === null) {
         box.classList.add('playable', 'p' + col(s.turn));
-        box.onclick = () => o.onMove(i);
+        box.onclick = () => o.onMove(useBig ? i + BIG : i);
       } else {
         box.tabIndex = -1;
         box.disabled = w !== null;
@@ -496,5 +586,14 @@ export default {
       row.append(box);
     });
     root.append(row);
+    if (canBig) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn small tsu-bigbtn ' + (useBig ? 'primary' : 'secondary');
+      b.setAttribute('aria-pressed', String(useBig));
+      b.innerHTML = `<span class="tsu-stone big p${col(me)}"></span>${useBig ? '大きな石で置く（陣地を押す）' : '大きな石で置く（1回だけ・2つ分）'}`;
+      b.onclick = () => { bigSel.on = !bigSel.on; this.render(root, s, o); };
+      root.append(b);
+    }
   },
 };
