@@ -4383,3 +4383,51 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes ut-crack { 0% { transform: rotate(var(--a)) scaleX(.2); opacity: 0; } 18% { transform: rotate(var(--a)); opacity: .95; } 40% { transform: rotate(var(--a)); opacity: .95; }
   100% { transform: translate(calc(var(--dir) * 10px), 26px) rotate(calc(var(--a) + var(--dir) * 22deg)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ut-disc.dye, .ut-crack { animation: none; } .ut-crack { display: none; } .ut-disc { transition: none; } }
+/* ---------- 矢印の盤（yajirushi.js。2026-11-30） ---------- */
+/* 石畳の盤に白い矢印。上下の辺に、そこをゴールにする人の色の帯。盤の地はどの色の組でも同じ色を直に書く（字と矢印の色も直に書く） */
+.yj .yj-frame { position: relative; width: var(--board); margin: 0 auto; padding: 9px; box-sizing: border-box; background: #3d4656; border-radius: 10px; }
+.yj .p0 { --pc: var(--p0); } .yj .p1 { --pc: var(--p1); }
+.yj-pawn.p0 { --pc: var(--p0); } .yj-pawn.p1 { --pc: var(--p1); } /* 盤の外（body）に写される動きの写しにも色が付くように */
+.yj .yj-goal { position: absolute; left: 9px; right: 9px; height: 5px; border-radius: 3px; background: var(--pc); }
+.yj .yj-goal.top { top: 2px; } .yj .yj-goal.bottom { bottom: 2px; }
+.yj .yj-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; aspect-ratio: 1; touch-action: manipulation; }
+.board .yj-cell { position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1; border-radius: 5px; background: #8f9bb0; }
+.board button.yj-cell { cursor: pointer; }
+.board button.yj-cell:hover { background: #a3aec1; }
+.board .yj-cell.path { background: #a9b5c9; } /* 自分のゴールまでのいちばん近い道（自分の番のときだけ） */
+.board .yj-cell.last { box-shadow: inset 0 0 0 2px #ffe08a; }
+.board .yj-cell.win { background: #ffe08a; }
+.yj-arr { position: absolute; z-index: 2; inset: 14%; display: grid; place-items: center; transform: rotate(calc(var(--r) * 90deg)); transition: transform .25s ease-out; pointer-events: none; }
+/* 駒が乗っているマスも、足元の矢印が駒の上に見えるように（いちばん大事な情報なので隠さない） */
+.yj-cell.has-pawn .yj-arr { inset: 27%; }
+.yj-arr svg { width: 100%; height: 100%; fill: rgba(255, 255, 255, .88); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
+.yj-cell.dest .yj-arr svg { fill: #fff; }
+.yj-arr.spin { animation: yj-spin .35s ease-out; }
+@keyframes yj-spin { from { transform: rotate(calc(var(--r) * 90deg - 90deg)); } }
+.yj-pawn { position: relative; z-index: 1; width: 72%; height: 72%; border-radius: 50%; background: var(--pc); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25), 0 2px 4px rgba(0, 0, 0, .45); }
+.yj-pawn.turn { outline: 3px solid #fff; outline-offset: 1px; }
+.yj .yj-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.board .yj-bar button.btn.go { background: var(--accent); border: 1.5px solid var(--accent); color: #fff; }
+.board .yj-bar button.btn.go:disabled { opacity: .45; }
+.yj-left { opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .yj-arr { transition: none; } .yj-arr.spin { animation: none; } }
+
+/* ---------- 三すくみの駒（sukumi.js。2026-11-30） ---------- */
+/* 6×6 の明るい木の盤に、席の色の丸い駒。中の絵（✊✌️✋）は手。上下の段には、そこをゴールにする人の色の線。盤の地は直に書く */
+.sk .sk-grid { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; width: var(--board); aspect-ratio: 1; margin: 0 auto; padding: 6px; box-sizing: border-box; background: #b98a50; border-radius: 10px; touch-action: manipulation; }
+.sk .p0, .sk-piece.p0 { --pc: var(--p0); } .sk .p1, .sk-piece.p1 { --pc: var(--p1); }
+.board .sk-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 6px; background: #ecd3a5; }
+.board .sk-cell.goal-top { box-shadow: inset 0 4px 0 var(--gt); }
+.board .sk-cell.goal-bottom { box-shadow: inset 0 -4px 0 var(--gb); }
+.board button.sk-cell { cursor: pointer; }
+.board .sk-cell.last { background: #f6e4bf; }
+.board .sk-cell.target::before { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(60, 40, 20, .45); }
+.board .sk-cell.target.take::before { width: 86%; height: 86%; background: none; border: 3px solid #e23b2e; box-sizing: border-box; z-index: 2; }
+.sk-piece { position: relative; display: grid; place-items: center; width: 80%; height: 80%; border-radius: 50%; box-sizing: border-box; font-size: clamp(1rem, 6vw, 1.6rem); line-height: 1;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 35%, #fff) 0 14%, color-mix(in srgb, var(--pc) 55%, #fff) 60%, var(--pc) 100%);
+  border: 3px solid var(--pc); box-shadow: 0 2px 3px rgba(0, 0, 0, .35); transition: transform .15s ease-out; }
+.board .sk-cell.selected .sk-piece { transform: translateY(-4px) scale(1.08); box-shadow: 0 6px 8px rgba(0, 0, 0, .35); }
+.sk-piece.win { box-shadow: 0 0 0 3px #fff6c8, 0 0 10px 3px rgba(255, 210, 60, .9); }
+.sk-piece.morph { animation: sk-morph .5s ease-out; }
+@keyframes sk-morph { 0% { transform: rotateY(90deg) scale(1.2); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sk-piece.morph { animation: none; } .sk-piece { transition: none; } }

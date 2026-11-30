@@ -13909,6 +13909,111 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   console.log('utsuri OK');
 }
 
+// 矢印の盤（2026-11-30。yajirushi.js）
+{
+  const YJ = GAMES.yajirushi;
+  const { GO, MAX_PLY, goDest, distOf, startArrows } = await import('../app/js/games/yajirushi.js');
+  const at = (r, c) => r * 7 + c;
+  const s0 = YJ.init({ seed: 12345 });
+  assert.deepEqual(s0.pos, [at(6, 3), at(0, 3)], '矢印の盤: 1番手は下の辺のまん中、2番手は上の辺のまん中から');
+  assert.ok(s0.arrows.every((d, i) => i === 24 || d === (s0.arrows[48 - i] + 2) % 4), '矢印の盤: 始めの矢印は点対称で逆向き');
+  assert.ok([1, 3].includes(s0.arrows[24]), '矢印の盤: まん中の矢印は左か右');
+  assert.deepEqual(startArrows(777), startArrows(777), '矢印の盤: 同じ種なら同じ矢印');
+  // 回す: 右回りに 90° ずつ。相手の駒のマスは回せない。自分の足元は回せる
+  let s = { ...s0, arrows: Array(49).fill(0) };
+  const r1 = YJ.apply(s, at(3, 3));
+  assert.equal(r1.arrows[at(3, 3)], 1, '矢印の盤: 回すと右へ 90°');
+  assert.equal(YJ.apply(YJ.apply(YJ.apply(r1, at(2, 2)), at(3, 3)), at(5, 5)).arrows[at(3, 3)], 2, '矢印の盤: もう一度回すと下向き');
+  assert.equal(YJ.apply(s, at(0, 3)), null, '矢印の盤: 相手の駒のマスの矢印は回せない');
+  assert.equal(YJ.apply(s, at(6, 3))?.arrows[at(6, 3)], 1, '矢印の盤: 自分の足元の矢印は回せる');
+  assert.equal(r1.turn, 1, '矢印の盤: 回したら相手の番');
+  // 進む: 足元の矢印の向きへ1マス。盤の外・相手の駒のマスへは進めない
+  const g1 = YJ.apply(s, GO);
+  assert.deepEqual([g1.pos[0], g1.turn], [at(5, 3), 1], '矢印の盤: 足元の矢印（上）の向きへ1マス進む');
+  const out = { ...s, arrows: s.arrows.map((d, i) => (i === at(6, 3) ? 2 : d)) };
+  assert.deepEqual([goDest(out), YJ.apply(out, GO)], [-1, null], '矢印の盤: 盤の外へは進めない');
+  const block = { ...s, pos: [at(1, 3), at(0, 3)] };
+  assert.equal(YJ.apply(block, GO), null, '矢印の盤: 相手の駒のマスへは進めない');
+  // 勝ち: 向かい側の辺に着いたら
+  const near = { ...s, pos: [at(1, 2), at(5, 5)] };
+  assert.deepEqual([YJ.result(YJ.apply(near, GO))?.winner, YJ.result(YJ.apply(near, GO))?.cells], [0, [at(0, 2)]], '矢印の盤: 1番手は上の辺に着いたら勝ち');
+  const near2 = { ...s, arrows: Array(49).fill(2), pos: [at(3, 0), at(5, 6)], turn: 1 };
+  assert.equal(YJ.result(YJ.apply(near2, GO))?.winner, 1, '矢印の盤: 2番手は下の辺に着いたら勝ち');
+  assert.equal(YJ.result(YJ.apply({ ...s, pos: [at(3, 3), at(0, 0)], arrows: Array(49).fill(3) }, GO)), null, '矢印の盤: 横の端に着いても勝ちではない');
+  // 引き分け
+  assert.equal(YJ.result(YJ.apply({ ...s, ply: MAX_PLY - 1 }, at(3, 3)))?.winner, null, `矢印の盤: ${MAX_PLY}手で引き分け`);
+  assert.ok(YJ.result(YJ.apply({ ...s, ply: MAX_PLY - 1 }, at(3, 3)))?.long, '矢印の盤: 引き分けの印');
+  assert.equal(YJ.result(YJ.apply({ ...s, ply: MAX_PLY - 2 }, at(3, 3))), null, '矢印の盤: その1手前はまだ続く');
+  // ゴールまでの番の数（相手の駒は左上の角へどける）: 全部上向きなら6回。足元が右向きなら、右へ1マス出てから上へ6回の7回（足元を3回回すより近い）。
+  // 相手の駒のマスは通れない（まっすぐ上の先に相手がいると、横へよけるぶん遠い）
+  const clear = { ...s, pos: [at(6, 3), at(0, 0)] };
+  assert.equal(distOf(clear, 0).d, 6, '矢印の盤: 全部上向きならゴールまで6回');
+  assert.equal(distOf({ ...clear, arrows: clear.arrows.map((d, i) => (i === at(6, 3) ? 1 : d)) }, 0).d, 7, '矢印の盤: 足元が右向きなら右へ出る道で7回');
+  assert.ok(distOf(s, 0).d > 6, '矢印の盤: まっすぐ上の先の相手の駒のマスは通れない');
+  // CPU どうしが最後まで（反則の手を打たない）
+  for (const lv of ['weak', 'normal', 'strong']) {
+    let x = YJ.init({ seed: 99 });
+    for (let i = 0; !YJ.result(x); i++) {
+      const nx = YJ.apply(x, YJ.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < MAX_PLY, `矢印の盤: CPU（${lv}）どうしが最後まで`);
+      x = nx;
+    }
+  }
+  // つよいは1手で勝てるなら勝つ
+  const one = { ...s, pos: [at(1, 2), at(5, 5)] };
+  assert.equal(YJ.cpu(one, 0, { cpu: 'strong' }), GO, '矢印の盤: CPU（つよい）は勝てる手を打つ');
+  console.log('yajirushi OK');
+}
+
+// 三すくみの駒（2026-11-30。sukumi.js）
+{
+  const SK = GAMES.sukumi;
+  const { movesOf, beats, MAX_PLY } = await import('../app/js/games/sukumi.js');
+  const at = (r, c) => r * 6 + c;
+  const mv = (f, d) => f * 36 + d;
+  const s0 = SK.init({});
+  assert.deepEqual(s0.board.slice(30), [0, 1, 2, 0, 1, 2], '三すくみの駒: 1番手は一番下の段に グー・チョキ・パー・グー・チョキ・パー');
+  assert.deepEqual(s0.board.slice(0, 6), [5, 4, 3, 5, 4, 3], '三すくみの駒: 2番手は点対称に並ぶ');
+  assert.ok(beats(0, 1) && beats(1, 2) && beats(2, 0) && !beats(1, 0) && !beats(0, 0), '三すくみの駒: グーはチョキに・チョキはパーに・パーはグーに勝つ');
+  const only = (list, turn = 0) => { const b = Array(36).fill(null); for (const [i, v] of list) b[i] = v; return { ...s0, board: b, turn }; };
+  // 8方向に1マス
+  const one = only([[at(2, 2), 0], [at(5, 5), 3]]);
+  assert.equal(movesOf(one.board, 0).length, 8, '三すくみの駒: まわりの8方向に1マス動ける');
+  assert.equal(SK.apply(one, mv(at(2, 2), at(4, 4))), null, '三すくみの駒: 2マス先へは動けない');
+  // 取る: 勝てる手だけ。取ったら取られた手に変わる
+  const fight = only([[at(3, 3), 0], [at(2, 3), 4], [at(2, 2), 3], [at(2, 4), 5], [at(4, 4), 1]]);
+  const took = SK.apply(fight, mv(at(3, 3), at(2, 3)));
+  assert.deepEqual([took?.board[at(2, 3)], took?.board[at(3, 3)], took?.last.took], [1, null, 4], '三すくみの駒: グーで相手のチョキを取ると、自分のチョキになる');
+  assert.equal(SK.apply(fight, mv(at(3, 3), at(2, 2))), null, '三すくみの駒: あいこの相手の駒は取れない');
+  assert.equal(SK.apply(fight, mv(at(3, 3), at(2, 4))), null, '三すくみの駒: 負ける相手の駒は取れない');
+  assert.equal(SK.apply(fight, mv(at(3, 3), at(4, 4))), null, '三すくみの駒: 自分の駒のマスへは動けない');
+  // 勝ち: 向かい側の端・全部取る・動けない
+  const reach = only([[at(1, 0), 2], [at(5, 5), 3]]);
+  assert.deepEqual([SK.result(SK.apply(reach, mv(at(1, 0), at(0, 0))))?.winner, !!SK.result(SK.apply(reach, mv(at(1, 0), at(0, 0))))?.reach], [0, true], '三すくみの駒: 1番手は一番上の段に着いたら勝ち');
+  const reach2 = only([[at(4, 5), 3], [at(0, 0), 0]], 1);
+  assert.equal(SK.result(SK.apply(reach2, mv(at(4, 5), at(5, 5))))?.winner, 1, '三すくみの駒: 2番手は一番下の段に着いたら勝ち');
+  const last = only([[at(3, 3), 0], [at(2, 3), 4]]);
+  assert.deepEqual([SK.result(SK.apply(last, mv(at(3, 3), at(2, 3))))?.winner, !!SK.result(SK.apply(last, mv(at(3, 3), at(2, 3))))?.all], [0, true], '三すくみの駒: 相手の駒を全部取ったら勝ち');
+  // 動けない: 2番手のグーが角で、まわりを1番手のグーに囲まれている
+  const stuck = only([[at(0, 0), 3], [at(0, 1), 0], [at(1, 0), 0], [at(1, 1), 0], [at(4, 4), 0]]);
+  assert.deepEqual([SK.result(SK.apply(stuck, mv(at(4, 4), at(3, 4))))?.winner, !!SK.result(SK.apply(stuck, mv(at(4, 4), at(3, 4))))?.stuck], [0, true], '三すくみの駒: 番が来たのに動かせる駒が無い人の負け');
+  const far = only([[at(3, 3), 0], [at(2, 0), 4]]);
+  assert.equal(SK.result(SK.apply({ ...far, ply: MAX_PLY - 1 }, mv(at(3, 3), at(3, 2))))?.winner, null, `三すくみの駒: ${MAX_PLY}手で引き分け`);
+  assert.equal(SK.result(SK.apply({ ...far, ply: MAX_PLY - 2 }, mv(at(3, 3), at(3, 2)))), null, '三すくみの駒: その1手前はまだ続く');
+  // CPU どうしが最後まで
+  for (const lv of ['weak', 'normal']) {
+    let x = SK.init({});
+    for (let i = 0; !SK.result(x); i++) {
+      const nx = SK.apply(x, SK.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < MAX_PLY, `三すくみの駒: CPU（${lv}）どうしが最後まで`);
+      assert.ok(nx.board.filter((v) => v !== null).length <= 12, '三すくみの駒: 駒は増えない');
+      x = nx;
+    }
+  }
+  assert.equal(SK.result(SK.apply(reach, SK.cpu(reach, 0, { cpu: 'strong' })))?.winner, 0, '三すくみの駒: CPU（つよい）は勝てる手を打つ');
+  console.log('sukumi OK');
+}
+
 // 2026-11-27 の49回目の案: 重さの手番の待つ・灯りの陣取りの隠し灯り・多数決の陣地の一斉に置く・色うつり四目の自分の色は動かせない
 {
   const OM = GAMES.omosa;

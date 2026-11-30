@@ -1,0 +1,254 @@
+// 矢印の盤（2026-11-30 本人が選んだ、Claude が考えた独自ルール。分かれ目は本人が Claude の推奨どおりに答えた）。2人。
+// 全部のマスに矢印がある。自分の番に「駒を足元の矢印の向きへ1マス進める」か「どこか1マスの矢印を回す」。先に向かい側の端へ着いた人の勝ち。
+//
+// 本人の答え（2026-11-30）: 矢印は右回りに 90° ずつだけ回る。相手の駒が乗っているマスの矢印は回せない（自分の足元は回せる）。
+// Claude の判断:
+//   - 盤は 7×7。1番手は下の辺のまん中から上の辺へ、2番手は上の辺のまん中から下の辺へ。
+//   - 始めの矢印は対局の種から決める。盤のまん中をはさんで向かい合うマスは逆向き（点対称）にして、どちらの人にも同じ形にする。
+//     まん中のマスはどちらの人にも同じになるよう、左か右を向く。
+//   - 進む先が盤の外か相手の駒のマスなら進めない（そのときは回すしかない）。
+//   - 2人合わせて MAX_PLY 手で決まらなければ引き分け。
+//
+// 局面: { arrows: マスごとの向き（0 上・1 右・2 下・3 左。盤の上から見た向き）, pos: [席0の駒のマス, 席1の駒のマス], turn, ply, last, won, seed }。
+//   last = { t: 'go', f: 元のマス, d: 行き先 } か { t: 'rot', c: 回したマス }。
+// 手 = 回すマスの番号（段*7+列。段0が一番上）か GO（足元の矢印の向きへ進む）。
+
+import { CPU_SETTING, mulberry32, boardCpu, boardJudge, col } from './util.js';
+
+const N = 7;
+const CELLS = N * N;
+export const GO = 99;
+export const MAX_PLY = 120;
+const STEP = [[-1, 0], [0, 1], [1, 0], [0, -1]]; // 上・右・下・左
+const START = [(N - 1) * N + (N - 1) / 2, (N - 1) / 2];
+const goalRow = (p) => (p === 0 ? 0 : N - 1);
+
+// マス c から向き e へ1マス先（盤の外なら -1）
+export function stepOf(c, e) {
+  const r = Math.floor(c / N) + STEP[e][0];
+  const cc = (c % N) + STEP[e][1];
+  return r < 0 || r >= N || cc < 0 || cc >= N ? -1 : r * N + cc;
+}
+
+export function startArrows(seed) {
+  const rnd = mulberry32(seed >>> 0);
+  const a = new Array(CELLS);
+  const mid = (CELLS - 1) / 2;
+  for (let i = 0; i < mid; i++) {
+    a[i] = Math.floor(rnd() * 4);
+    a[CELLS - 1 - i] = (a[i] + 2) % 4;
+  }
+  a[mid] = rnd() < 0.5 ? 1 : 3;
+  return a;
+}
+
+// 席 p が進めるときの行き先（進めなければ -1）
+export function goDest(s, p = s.turn) {
+  const d = stepOf(s.pos[p], s.arrows[s.pos[p]]);
+  return d < 0 || d === s.pos[1 - p] ? -1 : d;
+}
+
+// 打てる手（進む手と、相手の駒のマス以外を回す手）
+export function movesOf(s) {
+  const p = s.turn;
+  const out = goDest(s, p) >= 0 ? [GO] : [];
+  for (let c = 0; c < CELLS; c++) if (c !== s.pos[1 - p]) out.push(c);
+  return out;
+}
+
+// 席 p がゴールまでに要る自分の番の数（矢印がいまのままとして）。足元から向き e へ出るには、足元を右へ (e − 矢印) 回回してから1回進む。
+// 相手の駒のマスは通れないとして数える。prev を渡すと、いちばん近い道の1つ前のマスを書き込む
+export function distOf(s, p, prev) {
+  const dist = new Array(CELLS).fill(Infinity);
+  const done = new Array(CELLS).fill(false);
+  const other = s.pos[1 - p];
+  const gr = goalRow(p);
+  dist[s.pos[p]] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < CELLS; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0) return { d: Infinity, at: -1 };
+    if (Math.floor(u / N) === gr) return { d: dist[u], at: u };
+    done[u] = true;
+    for (let e = 0; e < 4; e++) {
+      const v = stepOf(u, e);
+      if (v < 0 || v === other || done[v]) continue;
+      const nd = dist[u] + ((e - s.arrows[u] + 4) % 4) + 1;
+      if (nd < dist[v]) { dist[v] = nd; if (prev) prev[v] = u; }
+    }
+  }
+}
+// 席 p のいちばん近い道のマス（足元から順。ゴールのマスは入れない）
+export function pathOf(s, p) {
+  const prev = new Array(CELLS).fill(-1);
+  const { at } = distOf(s, p, prev);
+  const out = [];
+  for (let c = at < 0 ? -1 : prev[at]; c >= 0; c = prev[c]) out.unshift(c);
+  return out;
+}
+
+/* ---------- CPU ---------- */
+
+// p から見た点数: 相手と自分のゴールまでの番の数の差。番が回ってくる側を少し得に見る
+export function score(s, p) {
+  const me = distOf(s, p).d;
+  const op = distOf(s, 1 - p).d;
+  return (Math.min(op, 30) - Math.min(me, 30)) * 10 + (s.turn === p ? 5 : -5);
+}
+// CPU が読む手（全部の手を読むと広すぎるので絞る）: 進む・自分の足元・自分の道の先の3マス・相手の道（足元を除く）の先の5マス
+function cpuMoves(s) {
+  const p = s.turn;
+  const set = new Set();
+  if (goDest(s, p) >= 0) set.add(GO);
+  set.add(s.pos[p]);
+  for (const c of pathOf(s, p).slice(1, 4)) set.add(c);
+  for (const c of pathOf(s, 1 - p).slice(1, 6)) set.add(c);
+  return [...set];
+}
+
+let ui = { key: null };
+
+export default {
+  id: 'yajirushi',
+  name: '矢印の盤',
+  icon: '🧭',
+  desc: '駒は足元の矢印の向きにしか進めない。進むか、どこかの矢印を回すか。先に向かい側へ着いた人の勝ち',
+  ready: true,
+  flip: true, // 盤の向きを変える（⇅）ボタンを出す（main.js）
+  keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）
+  players: ['赤', '青'],
+  settings: [CPU_SETTING],
+
+  // CPU: 読む深さで強さを変える（読む手は cpuMoves で絞る）
+  cpu(s, p, rules) {
+    return boardCpu(this, s, rules, cpuMoves, score, {
+      depth: { weak: 1, normal: 2, strong: 4 }, mistake: { weak: 0.35, normal: 0.1, strong: 0 },
+    });
+  },
+
+  judge(s) { return boardJudge(this, s, cpuMoves, score, 2, 30); },
+
+  init({ seed = 0 } = {}) {
+    return { arrows: startArrows(seed), pos: START.slice(), turn: 0, ply: 0, last: null, won: null, seed };
+  },
+
+  turn(s) { return s.turn; },
+
+  apply(s, m) {
+    if (s.won || !Number.isInteger(m)) return null;
+    const p = s.turn;
+    let next;
+    if (m === GO) {
+      const d = goDest(s, p);
+      if (d < 0) return null;
+      const pos = s.pos.slice();
+      pos[p] = d;
+      next = { ...s, pos, last: { t: 'go', f: s.pos[p], d } };
+    } else {
+      if (m < 0 || m >= CELLS || m === s.pos[1 - p]) return null;
+      const arrows = s.arrows.slice();
+      arrows[m] = (arrows[m] + 1) % 4;
+      next = { ...s, arrows, last: { t: 'rot', c: m } };
+    }
+    next.ply = s.ply + 1;
+    next.turn = 1 - p;
+    if (m === GO && Math.floor(next.pos[p] / N) === goalRow(p)) next.won = { winner: p, cells: [next.pos[p]] };
+    else if (next.ply >= MAX_PLY) next.won = { winner: null, long: true, cells: [] };
+    return next;
+  },
+
+  result(s) { return s.won; },
+
+  sound(a, b, m) { return m === GO ? 'place' : 'line'; },
+
+  info(s) {
+    const d = (p) => { const x = distOf(s, p).d; return Number.isFinite(x) ? x : '−'; };
+    const over = !!s.won || s.gave !== undefined;
+    let html = [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b> ゴールまで あと${d(p)}回`).join('　');
+    if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
+    else if (!over) html += `<br><small class="yj-left">あと${MAX_PLY - s.ply}手で引き分け</small>`;
+    return html;
+  },
+
+  render(root, s, o) {
+    const over = !!s.won || s.gave !== undefined;
+    const can = o.canMove && !over;
+    const p = s.turn;
+    const key = `${s.seed}:${s.ply}`;
+    if (ui.key !== key) ui = { key };
+    // 自分の辺が下に来るように（観戦と同じ画面の対局では1番手が下。⇅ を押したときは o.view の人）
+    const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0;
+    const cellAt = (k) => (bottom === 0 ? k : CELLS - 1 - k); // 画面の k 番目のマス
+    const turnArr = bottom === 0 ? 0 : 2; // 画面での矢印の向きのずらし
+    const dest = can ? goDest(s, p) : -1;
+    const pathMe = can ? new Set(pathOf(s, p)) : new Set();
+
+    root.innerHTML = '';
+    root.className = 'board yj';
+    const frame = document.createElement('div');
+    frame.className = 'yj-frame';
+    // ゴールの辺: 上の辺は下の人のゴール、下の辺は上の人のゴール
+    for (const [edge, q] of [['top', bottom], ['bottom', 1 - bottom]]) {
+      const g = document.createElement('span');
+      g.className = `yj-goal ${edge} p${col(q)}`;
+      frame.append(g);
+    }
+    const grid = document.createElement('div');
+    grid.className = 'yj-grid';
+    for (let k = 0; k < CELLS; k++) {
+      const c = cellAt(k);
+      const who = s.pos[0] === c ? 0 : s.pos[1] === c ? 1 : -1;
+      const rotatable = can && who !== 1 - p;
+      const cell = document.createElement(rotatable ? 'button' : 'div');
+      cell.className = 'yj-cell';
+      if (s.last && ((s.last.t === 'rot' && s.last.c === c) || (s.last.t === 'go' && (s.last.f === c || s.last.d === c)))) cell.classList.add('last');
+      if (pathMe.has(c)) cell.classList.add('path');
+      if (c === dest) cell.classList.add('dest');
+      if (s.won?.cells?.includes(c)) cell.classList.add('win');
+      const arr = document.createElement('span');
+      arr.className = 'yj-arr';
+      arr.style.setProperty('--r', String((s.arrows[c] + turnArr) % 4));
+      if (o.fresh && s.last?.t === 'rot' && s.last.c === c) arr.classList.add('spin');
+      arr.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 L17 10 H12.5 V18 H7.5 V10 H3 Z"/></svg>';
+      cell.append(arr);
+      if (who >= 0) {
+        cell.classList.add('has-pawn');
+        const pawn = document.createElement('span');
+        pawn.className = `yj-pawn p${col(who)}` + (who === p && !over ? ' turn' : '');
+        const moved = s.last?.t === 'go' && s.last.d === c;
+        pawn.dataset.fly = moved ? `mv:${s.ply}` : `yj:${who}`;
+        if (moved) Object.assign(pawn.dataset, { flyFrom: `yj:${who}`, flySlide: '' });
+        if (moved) pawn.dataset.last = 'still'; // 決め手のスロー（main.js の slowFinish）
+        cell.append(pawn);
+      }
+      if (rotatable) {
+        cell.type = 'button';
+        const mine = who === p;
+        cell.setAttribute('aria-label', mine ? (dest >= 0 ? '進む' : '足元の矢印を回す') : `${Math.floor(c / N) + 1}段目 ${c % N + 1}列目の矢印を回す`);
+        // 自分の駒を押すと進む（進めないときは足元を回す）。ほかのマスを押すとその矢印を右へ回す
+        cell.onclick = () => o.onMove(mine && dest >= 0 ? GO : c);
+      }
+      grid.append(cell);
+    }
+    frame.append(grid);
+    root.append(frame);
+    // 下の段: 進む・足元を回す（自分の駒を押すと進むので、足元を回すのはここから）
+    if (can) {
+      const bar = document.createElement('div');
+      bar.className = 'yj-bar';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'btn go';
+      go.textContent = '👣 進む';
+      go.disabled = dest < 0;
+      go.onclick = () => o.onMove(GO);
+      const rot = document.createElement('button');
+      rot.type = 'button';
+      rot.className = 'btn secondary';
+      rot.textContent = '↻ 足元の矢印を回す';
+      rot.onclick = () => o.onMove(s.pos[p]);
+      bar.append(go, rot);
+      root.append(bar);
+    }
+  },
+};

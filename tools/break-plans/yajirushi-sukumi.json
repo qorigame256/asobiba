@@ -1,0 +1,118 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs", "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "矢印の盤: 左へ回る",
+      "file": "app/js/games/yajirushi.js",
+      "old": "arrows[m] = (arrows[m] + 1) % 4;",
+      "new": "arrows[m] = (arrows[m] + 3) % 4;",
+      "expect": ["矢印の盤: 回すと右へ 90°"]
+    },
+    {
+      "name": "矢印の盤: 相手の足元も回せる",
+      "file": "app/js/games/yajirushi.js",
+      "old": "if (m < 0 || m >= CELLS || m === s.pos[1 - p]) return null;",
+      "new": "if (m < 0 || m >= CELLS) return null;",
+      "expect": ["矢印の盤: 相手の駒のマスの矢印は回せない"]
+    },
+    {
+      "name": "矢印の盤: 相手の駒のマスへ進める",
+      "file": "app/js/games/yajirushi.js",
+      "old": "return d < 0 || d === s.pos[1 - p] ? -1 : d;",
+      "new": "return d < 0 ? -1 : d;",
+      "expect": ["矢印の盤: 相手の駒のマスへは進めない"]
+    },
+    {
+      "name": "矢印の盤: 始めの矢印が逆向きでない",
+      "file": "app/js/games/yajirushi.js",
+      "old": "a[CELLS - 1 - i] = (a[i] + 2) % 4;",
+      "new": "a[CELLS - 1 - i] = a[i];",
+      "expect": ["矢印の盤: 始めの矢印は点対称で逆向き"]
+    },
+    {
+      "name": "矢印の盤: 2番手のゴールも上の辺",
+      "file": "app/js/games/yajirushi.js",
+      "old": "const goalRow = (p) => (p === 0 ? 0 : N - 1);",
+      "new": "const goalRow = (p) => (p === 0 ? 0 : 0);",
+      "expect": ["矢印の盤: 2番手は下の辺に着いたら勝ち"]
+    },
+    {
+      "name": "矢印の盤: 121手で引き分け",
+      "file": "app/js/games/yajirushi.js",
+      "old": "else if (next.ply >= MAX_PLY)",
+      "new": "else if (next.ply > MAX_PLY)",
+      "expect": ["矢印の盤: 120手で引き分け"]
+    },
+    {
+      "name": "三すくみの駒: 勝ち負けが逆",
+      "file": "app/js/games/sukumi.js",
+      "old": "export const beats = (a, b) => (b - a + 3) % 3 === 1;",
+      "new": "export const beats = (a, b) => (b - a + 3) % 3 === 2;",
+      "expect": ["三すくみの駒: グーはチョキに・チョキはパーに・パーはグーに勝つ"]
+    },
+    {
+      "name": "三すくみの駒: 取っても手が変わらない",
+      "file": "app/js/games/sukumi.js",
+      "old": "board[d] = took === null ? board[f] : p * 3 + handOf(took);",
+      "new": "board[d] = board[f];",
+      "expect": ["三すくみの駒: グーで相手のチョキを取ると、自分のチョキになる"]
+    },
+    {
+      "name": "三すくみの駒: あいこでも取れる",
+      "file": "app/js/games/sukumi.js",
+      "old": "(ownerOf(w) !== p && beats(handOf(v), handOf(w)))",
+      "new": "(ownerOf(w) !== p && !beats(handOf(w), handOf(v)))",
+      "expect": ["三すくみの駒: あいこの相手の駒は取れない"]
+    },
+    {
+      "name": "三すくみの駒: 全部取っても勝ちにならない",
+      "file": "app/js/games/sukumi.js",
+      "old": "else if (!board.some((v) => v !== null && ownerOf(v) === 1 - p))",
+      "new": "else if (false)",
+      "expect": ["三すくみの駒: 相手の駒を全部取ったら勝ち"]
+    },
+    {
+      "name": "三すくみの駒: 動けなくても負けにならない",
+      "file": "app/js/games/sukumi.js",
+      "old": "else if (!movesOf(board, 1 - p).length) won",
+      "new": "else if (false) won",
+      "expect": ["三すくみの駒: 番が来たのに動かせる駒が無い人の負け"]
+    },
+    {
+      "name": "三すくみの駒: ななめに動けない",
+      "file": "app/js/games/sukumi.js",
+      "old": "const DIR8 = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];",
+      "new": "const DIR8 = [[-1, 0], [0, -1], [0, 1], [1, 0]];",
+      "expect": ["三すくみの駒: まわりの8方向に1マス動ける"]
+    }
+  ]
+}
