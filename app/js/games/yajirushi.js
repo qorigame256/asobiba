@@ -201,6 +201,8 @@ export default {
     const pathList = can ? pathOf(s, p) : [];
     const pathMe = new Set(pathList);
     // 回された矢印で自分の近道が組み変わったら、新しい道を足元から順に光らせる（同じ15回目。上の info の「+1」と同じ手）。同じ手で描き直したときは2回出さない
+    // 新しい手でない描き直し（「↺ さっきの手」の1手前の画面 など）で覚えを消す。消さないと、さっきの手をもう一度見せるときに光らなかった（2026-11-30 の Codex の点検。海戦ゲームの fxKey と同じ）
+    if (!o.fresh) relitShown = null;
     const relit = o.fresh && can && s.last?.t === 'rot' && relitShown !== `${s.seed}:${s.ply}` && pathOf({ ...s, arrows: unrotated(s) }, p).join() !== pathList.join();
     if (relit) relitShown = `${s.seed}:${s.ply}`;
 
@@ -255,6 +257,8 @@ export default {
     frame.append(grid);
     root.append(frame);
     // 下の段: 進む・足元を回す（自分の駒を押すと進むので、足元を回すのはここから）
+    // 2回押して置くの1回目は、薄い駒でなく押した所の輪（main.js の ghostOne の代わりの印）になる。駒は矢印のあるマスに足す形で、矢印を回す手は向きだけが変わり、
+    // どちらも空きの入れ物が埋まる形でないため（2026-11-30 の Codex の点検で「薄い駒が出ない」と挙がった。輪は出る）
     if (can) {
       const bar = document.createElement('div');
       bar.className = 'yj-bar';

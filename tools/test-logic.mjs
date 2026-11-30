@@ -6024,6 +6024,25 @@ console.log('kaisen OK');
   assert.equal(KS.apply({ ...s, shift: [0, MOVES] }, { t: 'move', k: 4, d: 2 }), null, '船を動かす: 回数を使い切ったら動かせない');
   assert.equal(KS.apply(ready(F, F, { apart: 'on' }), { t: 'move', k: 0, d: 2 }), null, '船を動かす: 船をくっつけないでは、となり合う所へ動かせない');
   assert.ok(KS.info(m).includes('動かした') && !KS.info(m).includes('マスの船'), '船を動かす: 相手にはどの船かを出さない');
+  // CPU が狙われた船を逃がす: 2マスの船（80・81）のまわり（70・71・82）に撃たれたマスが3つ。つよいは下へ逃がし、ふつう（4つから）と よわい は動かさない
+  // （CPU が一度も動かさなくても、下の最後まで打たせる確認は通っていた。2026-11-30 の Codex の点検）
+  const hot = { ...s, shots: [s.shots[0], s.shots[1].map((x, i) => x || [70, 71, 82].includes(i))] };
+  assert.deepEqual(KS.cpu(hot, 0, { cpu: 'strong' }), { t: 'move', k: 4, d: 2 }, '船を動かす: つよい CPU は撃たれたマスに囲まれた船を逃がす');
+  assert.ok(KS.cpu(hot, 0, { cpu: 'normal' })?.t !== 'move' && KS.cpu(hot, 0, { cpu: 'weak' })?.t !== 'move', '船を動かす: ふつうは4つから・よわいは動かさない');
+  // ソナーと一緒: 調べたあとに相手が船を動かしたら、CPU はそのソナーを使わない（2026-11-30 の Codex の点検のあと本人が推奨を承認）。
+  // ソナーで「船のマスが1つ」と出た 3×3 があるとき、相手が動かしていなければその中だけを撃ち、動かしたあとはほかも撃つ
+  {
+    const sn0 = ready(F, F, { sonar: 'on' });
+    const zone = [44, 45, 46, 54, 55, 56, 64, 65, 66];
+    const withSonar = (left1) => ({ ...sn0, sonar: [{ c: 55, n: 1, cells: zone, left: MOVES }, null], shift: [MOVES, left1] });
+    const { mulberry32 } = await import('../app/js/games/util.js');
+    const keep = Math.random;
+    const shots = (x) => { const out = []; try { for (let k = 0; k < 30; k++) { Math.random = mulberry32(300 + k); out.push(KS.cpu(x, 0, { cpu: 'weak' })); } } finally { Math.random = keep; } return out; };
+    assert.ok(shots(withSonar(MOVES)).every((m) => zone.includes(m)), '船を動かす: 相手が動かしていなければ、CPU はソナーで船があると出た所を撃つ');
+    assert.ok(shots(withSonar(MOVES - 1)).some((m) => !zone.includes(m)), '船を動かす: 調べたあとに相手が船を動かしたら、CPU はそのソナーを使わない');
+    assert.deepEqual(KS.apply(sn0, { t: 'sonar', c: 55 }).sonar[0].left, MOVES, '船を動かす: ソナーに調べた時の相手の残りの回数を覚える');
+    assert.equal(KS.apply(KS.apply(KS.apply(KS.init({ rules: { sonar: 'on' } }), { t: 'place', ships: F }), { t: 'place', ships: F }), { t: 'sonar', c: 55 }).sonar[0].left, undefined, 'ソナー: 船を動かすがなしなら今までと同じ形');
+  }
   for (const lv of ['normal', 'strong']) {
     let x = KS.init({ rules: { move: 'on' } });
     let moved = 0;
@@ -13922,6 +13941,23 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   assert.equal(TS.judge(s), null, '大きな石: 形勢は数えない');
   const lastTurn = { ...TS.init({ rules: { players: 2, big: true }, seed: 1 }), zones: [[0, 1, 0, 1, 0], [1, 0, 1, 0, 1], [0, 1, 0, 1, 0], [1, 0, 1, 0, 1], [0, 1, 1, 0]], big: [null, { z: 0, k: 1 }], moves: 24 };
   for (let k = 0; k < 5; k++) assert.equal(TS.cpu(lastTurn, 0, { cpu: 'weak' }), BIG + 4, '大きな石: CPU は自分の最後の番で大きな石が残っていたら必ず使う');
+  // つよいは最後の番の大きな石を勝てる陣地に置く（2026-11-30 の Codex の点検のあと本人が推奨を承認。前はくじで、勝てる陣地を捨てることがあった）。
+  // 6点の陣地（2対2）に置けば6点と5点の両方を取って勝ち、5点の陣地（1対3）に置くと最後の1つで6点を1番手に取られて負ける（ほかの陣地は1番手が取る）
+  {
+    const b0 = TS.init({ rules: { players: 2, big: true }, seed: 3 });
+    const iA = b0.pts.indexOf(6);
+    const iB = b0.pts.indexOf(5);
+    const others = [0, 1, 2, 3, 4].filter((i) => i !== iA && i !== iB);
+    const zones = b0.zones.map((_, i) => (i === iA ? [0, 0, 1, 1] : i === iB ? [0, 1, 1, 1] : [0, 0, 0, 1, 1]));
+    const pre = { ...b0, zones, big: [{ z: others[0], k: 0 }, null], turn: 1, moves: 23 };
+    const winOf = (m) => { const a = TS.apply(pre, m); const e = TS.apply(a, TS.cpu(a, 0, { cpu: 'weak' })); return TS.result(e)?.winner; };
+    assert.deepEqual([winOf(iA + BIG), winOf(iB + BIG)], [1, 0], '大きな石: 確認の局面は6点の陣地なら勝ち・5点の陣地なら負け');
+    const { mulberry32 } = await import('../app/js/games/util.js');
+    const keep = Math.random;
+    try {
+      for (let k = 0; k < 20; k++) { Math.random = mulberry32(100 + k); assert.equal(TS.cpu(pre, 1, { cpu: 'strong' }), iA + BIG, '大きな石: つよい CPU は最後の番の大きな石を勝てる陣地に置く'); }
+    } finally { Math.random = keep; }
+  }
   for (const [np, lv] of [[2, 'normal'], [3, 'strong'], [4, 'weak']]) {
     let x = TS.init({ rules: { players: np, big: true }, seed: 5 });
     for (let i = 0; !TS.result(x); i++) {
@@ -14127,7 +14163,9 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   assert.deepEqual([f0.board.slice(30), f0.board.slice(0, 6).reverse().map((v) => v - 3)], fuseRows(7), '伏せ駒: 並びは種から（2番手は点対称に置く）');
   assert.deepEqual(f0.board.slice(30).sort(), [0, 0, 1, 1, 2, 2], '伏せ駒: グー・チョキ・パー2つずつのまま');
   assert.ok([1, 2, 3, 4, 5, 6, 7, 8].some((sd) => SK.init({ rules: { fuse: true }, seed: sd }).board.slice(30).join() !== '0,1,2,0,1,2'), '伏せ駒: 並びが対局ごとにまざる');
-  assert.ok(hiddenTo(f0, at(0, 0), 0) && !hiddenTo(f0, at(0, 0), 1) && !hiddenTo(f0, at(0, 0), null) && !hiddenTo(f0, at(5, 0), 0), '伏せ駒: 相手の伏せた駒だけ手が見えない（自分の駒と観戦は見える）');
+  assert.ok(hiddenTo(f0, at(0, 0), 0) && !hiddenTo(f0, at(0, 0), 1) && !hiddenTo(f0, at(0, 0), null) && !hiddenTo(f0, at(5, 0), 0), '伏せ駒: 相手の伏せた駒だけ手が見えない（自分の駒と、決着後・同じ画面（null）は見える）');
+  // 観戦の人（main.js の SPECTATOR = -1）には、どちらの伏せた駒も見えない（2026-11-30 本人の決定。灯りの陣取りの隠し灯りと同じ。前の確認は観戦を null で試していた）
+  assert.ok(hiddenTo(f0, at(0, 0), -1) && hiddenTo(f0, at(5, 0), -1), '伏せ駒: 観戦の人にはどちらの伏せた駒も見えない');
   const only = (list, turn = 0) => { const b = Array(36).fill(null); for (const [i, v] of list) b[i] = v; return { ...f0, board: b, turn, shown: Array(36).fill(false) }; };
   // 1番手のグー（3,3）のまわりに、2番手の伏せた パー・グー・チョキ
   const s1 = only([[at(3, 3), 0], [at(2, 3), 5], [at(2, 2), 3], [at(2, 4), 4], [at(5, 5), 0], [at(0, 5), 3]]);
@@ -14183,6 +14221,9 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok([16, 17, 18, 23, 25, 30, 31, 32].every((c) => h[c] >= BASE[1] - 1 && h[c] > h[24]), '満ち潮の島: まん中を囲む輪がいちばん高い');
     assert.deepEqual(startHeights(seed), h, '満ち潮の島: 同じ種なら同じ島');
   }
+  // 対局の種が島に渡っている（startHeights だけを見ると、init が固定の種で呼んでも通った。2026-11-30 の Codex の点検）
+  for (const seed of [1, 12345]) assert.deepEqual(SI.init({ rules: {}, seed }).h, startHeights(seed), '満ち潮の島: 島は対局の種で決まる');
+  assert.notDeepEqual(SI.init({ rules: {}, seed: 1 }).h, SI.init({ rules: {}, seed: 12345 }).h, '満ち潮の島: 種が違えば島も違う');
   assert.deepEqual([roundsOf(2), roundsOf(3), roundsOf(4)], [7, 8, 6], '満ち潮の島: 潮の回数は 2人7・3人8・4人6');
   // 置く・盛る・掘る
   const base = (n = 2) => { const s = SI.init({ rules: { players: n }, seed: 7 }); return { ...s, h: new Array(49).fill(3) }; };
@@ -14221,6 +14262,17 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   assert.equal(SI.result(fin([5, 5], { 0: 1 }, {})).winner, 1, '満ち潮の島: 点が並んだら残った石の多い人');
   assert.equal(SI.result(fin([5, 5], { 0: 0, 1: 1 }, { 1: 11 })).winner, 1, '満ち潮の島: 石の数も並んだら石の高さの合計');
   assert.equal(SI.result(fin([5, 5], { 0: 0, 1: 1 }, {})).winner, null, '満ち潮の島: 全部並んだら引き分け');
+  // つよい CPU は最後の1手で、点が並ぶときの決め方（石の数・高さ）まで見て勝てる手を選ぶ（2026-11-30 の Codex の点検のあと本人が推奨を承認）。
+  // 潮6・最後の手の2番手。1番手の石は高さ9。高さ10に置けば高さの合計で勝ち、高さ8に置けば負け（どちらも点は1対1・石は1個ずつ）
+  {
+    const pre = { ...base(), tide: 6, first: 0, turn: 1, ply: 13, stones: Object.assign(new Array(49).fill(null), { 10: 0 }), h: Object.assign(new Array(49).fill(3), { 10: 9, 20: 10, 30: 8 }) };
+    assert.deepEqual([SI.result(SI.apply(pre, mv(PUT, 20)))?.winner, SI.result(SI.apply(pre, mv(PUT, 30)))?.winner], [1, 0], '満ち潮の島: 確認の局面は高さ10なら勝ち・高さ8なら負け');
+    const { mulberry32 } = await import('../app/js/games/util.js');
+    const keep = Math.random;
+    try {
+      for (let k = 0; k < 20; k++) { Math.random = mulberry32(200 + k); assert.equal(SI.cpu(pre, 1, { cpu: 'strong' }), mv(PUT, 20), '満ち潮の島: つよい CPU は最後の1手で、点が並ぶときの決め方まで見て勝てる手を選ぶ'); }
+    } finally { Math.random = keep; }
+  }
   // CPU どうしが最後まで（人数ごと・強さごと）
   for (const n of [2, 3, 4]) for (const lv of ['weak', 'normal', 'strong']) {
     if (QUICK && lv === 'strong' && n > 2) continue;
@@ -14332,9 +14384,14 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     last = AK.apply(last, 0 + HIDE);
     for (let c = 1; last.order.length < 11; c++) last = AK.apply(last, c);
     assert.ok(AK.noGhost(last) && !AK.noGhost(AK.init({ rules: { hide: true } })), '灯りの陣取り: 最後の1つだけ薄い灯りを出さない');
-    // ほかの人のまだ見つかっていない隠し灯りのマスを押した手も、薄い灯りを出さない（当てると見つかって表になるため。2026-11-27 の Codex の点検）
+    // ほかの人のまだ見つかっていない隠し灯りのマスを押した1回目も、空きマスと同じく薄い灯りを出す（番の人から見た局面 ghostBase に当てる）。
+    // 当てた局面で見つかって表になると場所が分かり（2026-11-27 の Codex の点検）、そのマスだけ輪にしても輪で場所が分かった（2026-11-30 の Codex の点検）
     const hid = AK.apply(AK.init({ rules: { hide: true } }), 40 + HIDE);
-    assert.deepEqual([AK.noGhost(hid, 40), AK.noGhost(hid, 40 + HIDE), AK.noGhost(hid, 41)], [true, true, false], '灯りの陣取り: ほかの人の隠し灯りのマスを押した手は薄い灯りを出さない');
+    const g40 = AK.apply(AK.ghostBase(hid), 40);
+    const g41 = AK.apply(AK.ghostBase(hid), 41);
+    assert.ok(!AK.noGhost(hid, 40) && g40 && g40.lamps[40] === 1 && !g40.found && !g40.hide.includes(40), '灯りの陣取り: 隠し灯りのマスの1回目も、見つからずに薄い灯りになる');
+    assert.deepEqual([g40.order.length, g40.turn], [g41.order.length, g41.turn], '灯りの陣取り: 隠し灯りのマスと空きマスの1回目は同じ形の局面');
+    assert.equal(AK.apply(hid, 40)?.found?.c, 40, '灯りの陣取り: 本当に打つと隠し灯りが見つかる');
   }
 
   // 多数決の陣地の一斉に置く
@@ -14364,8 +14421,11 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.equal(TS.judge(s), null, '多数決の陣地: 一斉に置くは形勢を数えない');
     // CPU はほかの人のこの回の選びを見ない: 1番手が選んだ陣地だけが違う2つの局面で、同じ乱数なら2番手の CPU は同じ手を選ぶ（2026-11-27 の Codex の点検で足した）
     const { mulberry32 } = await import('../app/js/games/util.js');
-    for (const lv of ['weak', 'normal', 'strong']) {
-      const base = TS.init({ rules: { together: true }, seed: 21 });
+    // 2回目より後の回も見る（石が入った局面。1回目だけだと、2回目から選びを見る形に変えても見分けられなかった。2026-11-30 の Codex の点検）
+    const round2 = TS.apply(TS.apply(TS.init({ rules: { together: true }, seed: 21 }), 0), 1);
+    const round3 = TS.apply(TS.apply(round2, 2), 2);
+    for (const [lv, base] of ['weak', 'normal', 'strong'].flatMap((lv) => [[lv, TS.init({ rules: { together: true }, seed: 21 })], [lv, round2], [lv, round3]])) {
+      assert.ok(base && base.turn === 0 && base.pend.every((x) => x === null), '多数決の陣地: CPU の確認の局面は回の始め');
       const picks = [0, 1, 2, 3, 4].map((z) => {
         const keep = Math.random;
         Math.random = mulberry32(77);

@@ -1,0 +1,106 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/probes",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "灯りの陣取り: 2回押しの薄い灯りを本当の局面に当てる（隠し灯りのマスで見つかる）",
+      "file": "app/js/games/akari.js",
+      "old": "    if (!s.hide) return s;\n    const v = viewOf(s, s.turn);",
+      "new": "    return s;\n    const v = viewOf(s, s.turn);",
+      "expect": [
+        "灯りの陣取り: 隠し灯りのマスの1回目も、見つからずに薄い灯りになる"
+      ]
+    },
+    {
+      "name": "多数決の陣地: 2回目からの回だけ、一斉に置くの CPU が先に選んだ人の陣地をまねる",
+      "file": "app/js/games/tasuu.js",
+      "old": "    const lt = LEVEL_TOG[rules?.cpu] ?? LEVEL_TOG.weak;",
+      "new": "    if (s.moves > 0 && s.pend.some((x) => x !== null)) return s.pend.find((x) => x !== null);\n    const lt = LEVEL_TOG[rules?.cpu] ?? LEVEL_TOG.weak;",
+      "expect": [
+        "多数決の陣地: 一斉に置くの CPU（weak）はほかの人のこの回の選びを見ない"
+      ]
+    },
+    {
+      "name": "満ち潮の島: 島を対局の種でなく決まった種で作る",
+      "file": "app/js/games/shio.js",
+      "old": "h: startHeights(seed),",
+      "new": "h: startHeights(0),",
+      "expect": [
+        "満ち潮の島: 島は対局の種で決まる"
+      ]
+    },
+    {
+      "name": "海戦ゲーム: つよい CPU も撃たれたマス4つからしか船を逃がさない",
+      "file": "app/js/games/kaisen.js",
+      "old": "  const need = level === 'strong' ? 3 : 4;",
+      "new": "  const need = level === 'strong' ? 4 : 4;",
+      "expect": [
+        "船を動かす: つよい CPU は撃たれたマスに囲まれた船を逃がす"
+      ]
+    },
+    {
+      "name": "三すくみの駒: 観戦の人（-1）には伏せた駒の手を見せる",
+      "file": "app/js/games/sukumi.js",
+      "old": "Number.isInteger(viewer) && !s.shown[i]",
+      "new": "Number.isInteger(viewer) && viewer >= 0 && !s.shown[i]",
+      "expect": [
+        "伏せ駒: 観戦の人にはどちらの伏せた駒も見えない"
+      ]
+    },
+    {
+      "name": "多数決の陣地: つよい CPU も最後の番の大きな石をくじで置く（直す前）",
+      "file": "app/js/games/tasuu.js",
+      "old": "return rules?.cpu === 'strong' ? pick(rolloutBig",
+      "new": "return false ? pick(rolloutBig",
+      "expect": [
+        "大きな石: つよい CPU は最後の番の大きな石を勝てる陣地に置く"
+      ]
+    },
+    {
+      "name": "満ち潮の島: つよい CPU の最後の1手を点の差だけで比べる（直す前）",
+      "file": "app/js/games/shio.js",
+      "old": "if (end) v = (end.scores[p]",
+      "new": "if (end) v = valOf(t); else if (0) v = (end.scores[p]",
+      "expect": [
+        "満ち潮の島: つよい CPU は最後の1手で、点が並ぶときの決め方まで見て勝てる手を選ぶ"
+      ]
+    },
+    {
+      "name": "海戦ゲーム: 相手が船を動かしたあとも CPU が古いソナーを使う（直す前）",
+      "file": "app/js/games/kaisen.js",
+      "old": "s.shift[1 - p] < s.sonar[p].left",
+      "new": "false",
+      "expect": [
+        "船を動かす: 調べたあとに相手が船を動かしたら、CPU はそのソナーを使わない"
+      ]
+    }
+  ]
+}

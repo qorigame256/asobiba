@@ -5445,7 +5445,8 @@ function ghostOne(game, st, board, move, cls, at) {
   // noGhost(局面, 手) が true の手は、当てた局面を描かず押した物に輪だけ付ける（2026-11-27。当てると隠した物が開く手: 隠し灯りの最後の1つ・一斉に置くの回がそろう手）
   if (game.noGhost?.(st, move)) { if (at >= 0) board.querySelectorAll('*')[at]?.classList.add(cls + '-ring'); return; }
   let next = null;
-  try { next = game.apply(st, move); } catch { next = null; }
+  // ghostBase(局面): 番の人から見えない物を除いた局面に当てる（灯りの陣取りの隠し灯り。2026-11-30）
+  try { next = game.apply(game.ghostBase ? game.ghostBase(st) : st, move); } catch { next = null; }
   if (!next) return;
   const tmp = document.createElement('div');
   try { game.render(tmp, next, { canMove: false, onMove() {}, fresh: false, me: watchSeat(game), view: boardView(game), names: boardNames() }); } catch { return; }

@@ -23,7 +23,9 @@
 //   - 伏せた駒の手の内訳は、開いた手を数えれば分かる（伏せた駒はまだ一度もぶつかっていないので、最初の手のまま）。CPU はこの内訳だけを使い、
 //     どの駒がどの手かは知らないまま、伏せた駒の手をくじで割り振った局面を数通り読んで多数決で選ぶ（cpuFuse）。
 //   - 形勢（judge）は決着まで数えない（本当の手で読むと、伏せた駒が分かってしまうため）。
-//   - 同じ画面の対局は詳細設定が無いので、伏せ駒にはならない。観戦の人には全部の手が見える（灯りの陣取りの隠し灯りと同じ）。
+//   - 同じ画面の対局は詳細設定が無いので、伏せ駒にはならない。観戦の人（me = -1）には、どちらの伏せた駒も「？」に見える
+//     （灯りの陣取りの隠し灯りと同じ。観戦の人が口で教えられないように。2026-11-30 本人の決定。前はここに「全部見える」と書いてあり、作りと食い違っていた）。
+//     観戦の人が「👀 見る画面」で選んだ人の手元を見ているときは、その人から見た形（main.js の watchSeat）。
 
 import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged, col, mulberry32, shuffle, negamax } from './util.js';
 
@@ -180,8 +182,14 @@ function clashFx(s, cellEl, fxPiece, viewer, bottom) {
     breakUp(g);
     const me = fxPiece[L.d];
     if (me && !me.hid) {
-      me.pc.textContent = HAND[fg ? fg.a : (handOf(L.took) + 2) % 3];
-      turnTo(me.pc, HAND[handOf(s.board[L.d])], HIT + 80);
+      // 伏せた駒で取ったとき、取られた側の画面では、仕掛けた駒も「？」で滑ってきて開いてから化ける（前は滑ってくる間から手が見えていた。2026-11-30 の Codex の点検）
+      const hidA = !!fg && blind(ownerOf(s.board[L.d]));
+      if (hidA) {
+        me.pc.textContent = '？';
+        me.pc.classList.add('hid');
+        turnTo(me.pc, HAND[fg.a], 60);
+      } else me.pc.textContent = HAND[fg ? fg.a : (handOf(L.took) + 2) % 3];
+      turnTo(me.pc, HAND[handOf(s.board[L.d])], hidA ? HIT + 200 : HIT + 80); // 開いてから化ける（仕掛けて取られたときの守った駒と同じ間）
     }
   } else if (fg?.r === 'lose') {
     // 仕掛けて取られた: 仕掛けた駒の写しが元のマスから半分近づき、ぶつかって割れる。守った駒は開いてから、仕掛けた駒の手に化ける
@@ -346,7 +354,7 @@ export default {
     if (ui.key !== key) ui = { key, from: null };
     const can = o.canMove && !over;
     const legal = can ? legalOf(s) : [];
-    const viewer = over || !Number.isInteger(o.me) ? null : o.me; // 伏せ駒: この画面から手が見えない駒（決着したら全部開く。観戦は全部見える）
+    const viewer = over || !Number.isInteger(o.me) ? null : o.me; // 伏せ駒: この画面から手が見えない駒（決着したら全部開く。観戦（-1）はどちらの伏せた駒も見えない。null は同じ画面の対局）
     const moveSlid = s.last && !(s.last.fight && s.last.fight.r !== 'win'); // あいこ・仕掛けて取られたときは、駒は動いていない
     const movable = new Set(legal.map((m) => Math.floor(m / CELLS)));
     const targets = new Set(ui.from === null ? [] : legal.filter((m) => Math.floor(m / CELLS) === ui.from).map((m) => m % CELLS));
@@ -357,7 +365,9 @@ export default {
     // ぶつかりの動き（下の clashFx）。同じ手で描き直したとき（駒を選んだ など。o.fresh のまま）は2回出さない
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fxKey = `${s.seed}:${s.ply}`;
-    const fx = !!(o.fresh && !quiet && s.last && (s.last.took !== null || s.last.fight) && clashShown !== fxKey);
+    // 新しい手でない描き直し（「↺ さっきの手」の1手前の画面 など）で覚えを消す。消さないと、さっきの手をもう一度見せるときにぶつからなかった（2026-11-30 の Codex の点検。海戦ゲームの fxKey と同じ）
+    if (!o.fresh) clashShown = null;
+    const fx =!!(o.fresh && !quiet && s.last && (s.last.took !== null || s.last.fight) && clashShown !== fxKey);
     if (fx) clashShown = fxKey;
     const cellEl = {};
     const fxPiece = {};

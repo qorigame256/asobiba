@@ -309,9 +309,8 @@ const LEVEL_TOG = { weak: { slip: 0.4, tries: 6 }, normal: { slip: 0.1, tries: 4
 
 // 大きな石: 2人でも読み切らず（大きな石の有無で局面が増え、表が大きくなりすぎるため）、3〜4人と同じ試し打ちで選ぶ。
 // 手は大きな石の手も入れ、試しの中では、大きな石がある人は置くたびに「残りの自分の番の数」分の1の見込みで使う（最後の番までには必ず使う）
-function rolloutBig(s, tries) {
+function rolloutBig(s, tries, moves = legalAll(s)) {
   const { cnt: c0, len: l0 } = countsOf(s);
-  const moves = legalAll(s);
   const n = s.n;
   const me = s.turn;
   const left0 = s.big.map((b) => b === null);
@@ -360,9 +359,10 @@ function tasuuCpu(s, rules) {
   if (s.big) {
     const all = legalAll(s);
     if (all.length === 1) return all[0];
-    // 自分の最後の番で大きな石が残っていたら、必ず使う（持ったまま終わらない）
+    // 自分の最後の番で大きな石が残っていたら、必ず使う（持ったまま終わらない）。
+    // つよいは、どの陣地に置くかも試し打ちで選ぶ（前はどの強さもくじで、勝てる陣地を捨てることがあった。2026-11-30 の Codex の点検のあと本人が推奨を承認。よわい・ふつうはくじのまま）
     const rest = s.zones.reduce((a, z, i) => a + (doneAt(s, i) ? 0 : CAP - z.length), 0);
-    if (bigLeft(s) && Math.ceil(rest / s.n) <= 1) return pick(moves) + BIG;
+    if (bigLeft(s) && Math.ceil(rest / s.n) <= 1) return rules?.cpu === 'strong' ? pick(rolloutBig(s, LEVEL_BIG.strong.tries, moves.map((z) => z + BIG))) : pick(moves) + BIG;
     const lb = LEVEL_BIG[rules?.cpu] ?? LEVEL_BIG.weak;
     return Math.random() < lb.slip ? pick(moves) : pick(rolloutBig(s, lb.tries));
   }
@@ -502,21 +502,27 @@ export default {
     // 大きな石: 自分の番で、まだ持っているときだけ「大きな石で置く」を出す（押してから陣地を押す）
     const canBig = o.canMove && me !== null && bigLeft(s, me) && s.turn === me;
     const bk = `${s.pts}:${s.moves}:${me}`; // 局面に種が無いので、点の並び（対局ごとに変わる）と置いた数で分ける
-    if (bigSel.key !== bk) bigSel = { key: bk, on: false };
-    const useBig = canBig && bigSel.on;
+    // 押せない盤（main.js の ghostOne が2回押しの薄い石を作るために、1手先の局面を描く）では覚えを触らない。触ると、1手先の局面の鍵に替わって
+    // 「大きな石で置く」を押した覚えが消え、2回目に同じ陣地を押しても普通の石の1回目になっていた（2026-11-30 の Codex の点検）
+    if (canBig && bigSel.key !== bk) bigSel = { key: bk, on: false };
+    const useBig = canBig && bigSel.key === bk && bigSel.on;
+    // 参りましたの手（util.js の withGiveUp。s.last・s.rev は参る前の手のまま）では、前の手の動きをもう一度出さない（同じ点検）
+    const moved = s.gave === undefined;
     s.zones.forEach((z, i) => {
       const w = ownerOf(s.n, z, !!s.shut?.[i], bigsAt(s, i));
       const c = countIn(s.n, z, bigsAt(s, i));
       const bigK = new Set((bigsAt(s, i) ?? []).map((p) => s.big[p].k)); // この陣地の大きな石の、置いた順の番号
       // 一斉に置く: 直前に開いた回で、この陣地に入った石の数・この陣地が開いた回に選ばれたか
       // 動かすのは回がそろって開いた手のときだけ（だれも選んでいない）。次の回にだれかが選んだだけの手では、前の回の rev が残っていても動かさない（2026-11-27 の Codex の点検）
-      const opened = s.tog && o.fresh && !!s.rev && s.pend.every((x) => x === null);
+      const opened = s.tog && o.fresh && moved && !!s.rev && s.pend.every((x) => x === null);
       const fresh = opened ? s.rev.picks.filter((x, p) => x === i && s.rev.got[p]).length : 0;
       const hit = opened && s.rev.picks.includes(i);
       const box = document.createElement('button');
       box.type = 'button';
       box.className = 'tsu-zone' + (w !== null ? (w >= 0 ? ` won p${col(w)}` : ' tie') : '')
-        + (w !== null && w >= 0 && res && (res.gave !== undefined ? w === res.winner : sc[w] === top) ? ' win' : '') // 参りましたで終わったら参らなかった人（2026-11-27 の Codex の点検） + ((o.fresh && s.last === i) || hit ? (w !== null ? ' just' : '') : '')
+        + (w !== null && w >= 0 && res && (res.gave !== undefined ? w === res.winner : sc[w] === top) ? ' win' : '') // 参りましたで終わったら参らなかった人（2026-11-27 の Codex の点検）
+        // いま決まった陣地を光らせる（前は上の行のコメントの後ろに入っていて、どの陣地も光らなかった。2026-11-30 の Codex の点検）
+        + ((o.fresh && moved && s.last === i) || hit ? (w !== null ? ' just' : '') : '')
         + (s.shut?.[i] ? ' shut' : '') + (hit && s.shut?.[i] && fresh === 0 && s.rev.picks.filter((x) => x === i).length ? ' bounce' : '');
       // 点の札
       const pt = document.createElement('div');
@@ -524,7 +530,7 @@ export default {
       pt.textContent = s.pts[i];
       box.append(pt);
       // 数比べ（2026-11-27 の UI・UX の14回目）: 決まった陣地の石は人ごとの列に並べて出す。いま決まった陣地は、置き場の形で描いてから列へ並べ替える（regroupLater）
-      const justDone = w !== null && !quiet && ((o.fresh && s.last === i && !s.tog) || hit);
+      const justDone = w !== null && !quiet && ((o.fresh && moved && s.last === i && !s.tog) || hit);
       if (w !== null && !justDone) box.append(groupEl(s.n, z, w, null, bigK));
       else {
       // 石の置き場（下から順に積む。空きも描く。2回押しの薄い石はこの空きに入る）
@@ -594,6 +600,10 @@ export default {
       b.innerHTML = `<span class="tsu-stone big p${col(me)}"></span>${useBig ? '大きな石で置く（陣地を押す）' : '大きな石で置く（1回だけ・2つ分）'}`;
       b.onclick = () => { bigSel.on = !bigSel.on; this.render(root, s, o); };
       root.append(b);
+    } else if (s.big) {
+      // ボタンを出さないときも空の入れ物を置く（2回押しの薄い石を作る main.js の ghostOne は、押せない形で描いた1手先の盤と子の数で並びを比べるため。
+      // 前は大きな石が残っている番だけ子の数が合わず、薄い石が出ずに輪だけになっていた。2026-11-30 の Codex の点検。満ち潮の島の sio-bar と同じ）
+      root.append(document.createElement('div'));
     }
   },
 };

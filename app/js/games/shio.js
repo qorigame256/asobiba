@@ -106,7 +106,10 @@ function shioCpu(game, s, rules) {
     for (const { m } of rated.slice(0, lv.look)) {
       const t = game.apply(s, m);
       let v;
-      if (game.result(t)) v = valOf(t);
+      const end = game.result(t);
+      // 決着する手は、勝ち負けの決め方（点、並んだら石の数、それも並んだら高さの合計）の差で比べる。値打ち（worth）は点しか見ないので、
+      // 点が並ぶ最後の1手で、石の高さで勝てる手と負ける手を同じに見ていた（2026-11-30 の Codex の点検のあと本人が推奨を承認）。100000 で割って点の目盛りにそろえる
+      if (end) v = (end.scores[p] - Math.max(...end.scores.filter((_, q) => q !== p))) / 100000;
       else {
         const q = t.turn;
         let qBest = -Infinity;
@@ -295,7 +298,9 @@ export default {
     // 波は盤の ::after に描く（盤に子を足すと、main.js の ghostOne が押せない形の盤と並びを比べられなくなる）
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const riseKey = `${s.seed}:${s.ply}`;
-    const rise = !!(o.fresh && s.gain && !quiet && riseShown !== riseKey);
+    // 新しい手でない描き直し（「↺ さっきの手」の1手前の画面 など）で覚えを消す。消さないと、さっきの手をもう一度見せるときに潮が上がらなかった（2026-11-30 の Codex の点検。海戦ゲームの fxKey と同じ）
+    if (!o.fresh) riseShown = null;
+    const rise =!!(o.fresh && s.gain && !quiet && riseShown !== riseKey);
     if (rise) riseShown = riseKey;
     const T = riseTimes(s);
     const gainFrom = []; // 「+1」を飛ばす石
@@ -310,7 +315,8 @@ export default {
       e.className = 'sio-cell ' + (life <= 0 ? `sea d${Math.min(3, -life)}` : `land l${Math.min(5, life)}`) + (s.h[c] > roundsOf(s.n) ? ' safe' : '');
       if (s.last?.c === c) e.classList.add('last');
       if (o.fresh && s.last?.c === c && s.last.a !== PUT) e.classList.add(s.last.a === UP ? 'up' : 'dig');
-      if (rise && s.h[c] === s.tide) { e.classList.add('sink'); e.style.setProperty('--dl', T.sink(c) + 'ms'); } // この潮で沈んだマス
+      // 周の最後の手で海のマスを盛った（盛る前も潮が上がったあとも海）マスは沈んだのでないので出さない（2026-11-30 の Codex の点検）
+      if (rise && s.h[c] === s.tide && !(s.last?.a === UP && s.last.c === c)) { e.classList.add('sink'); e.style.setProperty('--dl', T.sink(c) + 'ms'); } // この潮で沈んだマス
       const hn = document.createElement('small');
       hn.className = 'sio-h';
       hn.textContent = String(s.h[c]);
@@ -325,7 +331,7 @@ export default {
         st.className = `sio-stone p${col(q)}` + (o.fresh && s.last?.a === PUT && s.last.c === c ? ' pop' : '');
         if (s.last?.a === PUT && s.last.c === c) st.dataset.last = '';
         slot.append(st);
-        if (rise) gainFrom.push([st, q]);
+        if (rise) gainFrom.push([c, q]);
       } else if (washedAt.has(c)) {
         const st = document.createElement('span');
         st.className = `sio-stone p${col(washedAt.get(c))} wash`;
@@ -348,7 +354,12 @@ export default {
     grid.style.setProperty('--pt', `var(--p${col(p)})`);
     root.append(grid);
     if (rise) {
-      gainFrom.forEach(([st, q], k) => setTimeout(() => flyGain(st, q, 'p' + col(q)), T.fly(k)));
+      // 飛ばす石は飛ばす時に盤から探し直す（0.9秒のうちに「盛る」「掘る」を選び直したり、CPU の次の手が届いたりして盤を作り直すと、前の石が外れて「+1」が飛ばなかった。
+      // 2026-11-30 の Codex の点検）。石がもう無ければ（掘られた など）そのマスから飛ばす
+      gainFrom.forEach(([c, q], k) => setTimeout(() => {
+        const cell = root.querySelector('.sio-grid')?.children[c];
+        if (cell) flyGain(cell.querySelector('.sio-stone:not(.wash)') ?? cell, q, 'p' + col(q));
+      }, T.fly(k)));
       // 潮の目盛りの、いま上がった1つに水が下から満ちる（info の .now。状態の欄は描き直しのたびに作り直すので、動きは CSS でなくここで1回だけ付ける）
       setTimeout(() => document.querySelector('.sio-seg i.now')?.animate([{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 700, easing: 'cubic-bezier(.3, .8, .4, 1)' }), 150);
     }

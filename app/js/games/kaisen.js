@@ -293,7 +293,9 @@ function kaisenCpu(s, p, rules, pending = null) {
     return { t: 'sonar', c: pick(centers.filter((c) => val(c) === top)) };
   }
   // ソナーの結果を使う: まだ見つけていない船のマスが残っていればその中を撃ち、残っていなければその中は撃たない
-  const sn = s.sonar?.[p];
+  // 調べたあとに相手が船を動かしていたら、そのソナーは使わない（船が入ったり出たりしているかもしれないため。2026-11-30 の Codex の点検のあと本人が推奨を承認。
+  // 人の画面の数字は調べた時の結果として残す）
+  const sn = s.sonar?.[p] && !(s.shift && s.sonar[p].left !== undefined && s.shift[1 - p] < s.sonar[p].left) ? s.sonar[p] : null;
   if (sn) {
     const zone = sn.cells.filter((i) => !shot[i]);
     const rest = sn.n - sn.cells.filter((i) => s.shots[p][i] && opp[i] >= 0).length; // 実際に撃ったマスだけ（pending の当たり外れは見ない）
@@ -488,7 +490,7 @@ function render3(root, s, o) {
 
 let plc = { key: null, ships: [], sel: 0, vert: false }; // 並べている途中（描き直しで消えないよう外に持つ）
 // 推理のメモ（2026-11-11 本人の選択。room.md「UI・UX の4回目」）: 2人のとき、相手の海のまだ撃っていないマスに「ここには無い」の × を付けられる（自分の画面だけ。送らない・保存しない）。
-// 「✎ メモ」を押している間は、マスを押すと撃たずに × を付け外しする（相手の番の間も付けられる）。key は自分の船の並び（対局が替わったら消す）
+// 「✎ メモ」を押している間は、マスを押すと撃たずに × を付け外しする（相手の番の間も付けられる）。key は自分の席（対局が替わったら、船を並べる間に消す）
 let ksMemo = { key: null, cells: new Set(), on: false };
 let sonarMode = null; // ソナーで調べる所を選んでいる途中なら「手の数:自分の番号」（描き直しで消えないよう外に持つ）
 let fxKey = null; // 着弾の動きを付けた手（同じ手で描き直したとき、推理のメモの付け外しなど、もう一度落とさない）
@@ -552,7 +554,8 @@ const game = {
       const cells = sonarArea(m.c, N).filter((i) => !s.shots[p][i]);
       const n = cells.filter((i) => s.grid[1 - p][i] >= 0).length;
       const sonar = s.sonar.slice();
-      sonar[p] = { c: m.c, n, cells };
+      // 船を動かすがありのときだけ、調べた時の相手の残りの動かせる回数（left）を覚える（CPU が、そのあと相手が動かしたかを見る。下の kaisenCpu）
+      sonar[p] = s.shift ? { c: m.c, n, cells, left: s.shift[1 - p] } : { c: m.c, n, cells };
       return { ...s, sonar, turn: 1 - p, count: s.count + 1, last: { p, sonar: m.c, n } };
     }
     if (m && m.t === 'move') {
@@ -643,7 +646,8 @@ const game = {
     // 次の対局の1発目が前の対局と同じときに弾が落ちなかった（2026-11-27 の Codex の点検）。推理のメモの付け外しは同じ o（fresh のまま）で描き直すので、そのときは落とさない
     if (!o.fresh) fxKey = null;
     // ソナーは撃っていないので落とさない（撃ったあとのマスを真ん中に調べると、前の弾がもう一度落ちていた。同じ点検）
-    if (!o.fresh || !s.last || s.last.placed || s.last.sonar !== undefined || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    // 参りましたの手（util.js の withGiveUp。s.last は参る前の弾のまま）でも落とさない（描き直しで覚えが消えたあとに参ると、前の弾がもう一度落ちた。2026-11-30 の Codex の点検）
+    if (!o.fresh || !s.last || s.last.placed || s.last.sonar !== undefined || s.gave !== undefined || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
     const key = `${o.me}:${s.turn}:${JSON.stringify(s.last)}`;
     if (fxKey === key) return;
     fxKey = key;
@@ -730,7 +734,9 @@ const game = {
       else return; // もう決まった数を選んでいる（外してから選び直す）
       draw();
     };
-    const mk = `${me}:${(s.grid[me] ?? []).join(',')}`;
+    // 鍵は自分の席だけ（対局が替わったときは、上の並べている間の描き直しで消える）。前は自分の船の並びも入れていて、「船を動かす」で自分の船を動かすと、
+    // 相手の海は変わっていないのにメモが全部消えた（2026-11-30 の Codex の点検）
+    const mk = String(me);
     if (ksMemo.key !== mk) ksMemo = { key: mk, cells: new Set(), on: false };
     const memoOn = ksMemo.on && !over && !aiming;
     const noteCell = (i) => { if (ksMemo.cells.has(i)) ksMemo.cells.delete(i); else ksMemo.cells.add(i); draw(); };

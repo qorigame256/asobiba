@@ -386,6 +386,8 @@ export default {
       }
     } else if (s.phase === 'shown' && s.last) {
       note.textContent = s.last.top.length ? '' : oyaOf(s) === null ? '一番多い答えがそろいませんでした（だれも点なし）' : '親と同じ答えの人がいませんでした（だれも点なし）';
+      // 点なしの一言も、点とまとまりと同じく札が返ってから出す（--fa。親に合わせるでは親の札が開いて寄ってから。前は親の札が伏せてある間に出ていた。2026-11-30 の Codex の点検）
+      note.classList.add('flip-after');
     } else {
       note.textContent = '';
     }

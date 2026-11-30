@@ -181,11 +181,17 @@ export default {
   ],
   noPeek(rules) { return rules?.hide === true; }, // 隠し灯りがあるときは「相手の迷いを見せる」を使わない（main.js の peekOn）
   // 2回押して置くの薄い灯り（main.js の ghostOne）を、最後の1つでは出さない（当てた局面は決着で、まだ見えない隠し灯りが開くため）
-  // ほかの人のまだ見つかっていない隠し灯りのマスを押した手も出さない（当てた局面ではその灯りが見つかって表になり、2回目を押す前に場所が分かってしまった。2026-11-27 の Codex の点検）
-  noGhost(s, m) {
+  noGhost(s) {
     if (!s.hide) return false;
-    if (Number.isInteger(m) && hiddenFrom(s, m >= HIDE ? m - HIDE : m, s.turn)) return true;
     return s.order.length + 1 >= s.n * s.per && s.hide.some((c, q) => c !== null && !s.open[q]);
+  },
+  // 2回押して置くの薄い灯り（main.js の ghostOne）は、番の人から見た局面（ほかの人のまだ見つかっていない隠し灯りが無い盤）に当てて作る。
+  // ほかの人の隠し灯りのマスを押しても、空きマスと同じく薄い灯りが出る（2026-11-30 の Codex の点検。前の点検の直しでそのマスだけ輪にしたため、
+  // 1回押すだけで、輪になるマスが隠し灯りの場所だと分かった。さらに前は当てた局面で灯りが見つかって表になっていた）
+  ghostBase(s) {
+    if (!s.hide) return s;
+    const v = viewOf(s, s.turn);
+    return { ...v, hide: s.hide.map((c, q) => (q === s.turn || s.open[q] ? c : null)) };
   },
 
   cpu(s, p, rules) {
