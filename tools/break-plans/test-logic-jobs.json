@@ -1,0 +1,55 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--check",
+    "tools/test-logic.mjs"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "(?:AssertionError \\[ERR_ASSERTION\\]: |^落ちた: )(.*)",
+  "timeoutSec": 300,
+  "reuse": true,
+  "breaks": [
+    {
+      "name": "どの本も受け持ちでないまとまりまで流す（分けて同時に流す・2026-12-01）",
+      "file": "tools/test-logic.mjs",
+      "old": "    if (heavyPlan.get(name) !== PART[0]) return;",
+      "new": "    if (heavyPlan.get(name) === -1) return;",
+      "expect": ["まとまり「リバーシの穴あき盤」が 4 本で流れた"]
+    },
+    {
+      "name": "どの本もまとまりを流さない（分けて同時に流す・2026-12-01）",
+      "file": "tools/test-logic.mjs",
+      "old": "    if (heavyPlan.get(name) !== PART[0]) return;",
+      "new": "    if (heavyPlan.get(name) !== -1) return;",
+      "expect": ["まとまり「リバーシの穴あき盤」が 0 本で流れた"]
+    },
+    {
+      "name": "まとまりの中で落ちたら親も落ちる（リバーシの穴に置けてしまう・分けて同時に流す・2026-12-01）",
+      "file": "app/js/games/reversi.js",
+      "old": "  if (shut && shut.has(i)) return [];",
+      "new": "  if (false && shut && shut.has(i)) return [];"
+    }
+  ]
+}
