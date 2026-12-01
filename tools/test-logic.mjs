@@ -14417,6 +14417,68 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   console.log('katamuki OK');
 }
 
+// 光線の鏡（2026-12-01。kousen.js）
+{
+  const KS = GAMES.kousen;
+  const { K, MOVES, ROT, turnAt, traceOf, shine, gainOf, legalOf, cpuLegal } = await import('../app/js/games/kousen.js');
+  const at = (r, c) => r * K + c;
+  const place = (r, c, o) => at(r, c) * 2 + (o === '/' ? 0 : 1);
+  const s0 = KS.init({ seed: 1 });
+  assert.deepEqual([K, MOVES, s0.mir.every((v) => v === 0), s0.pt.every((v) => v === null), KS.turn(s0)], [7, 10, true, true, 0], '光線の鏡: 7×7・1人10手、空の盤で1番手から');
+  // 打つ順: 2手ごとの回で、先に打つ人が1回ごとに交代（1番手・2番手 → 光る → 2番手・1番手 → 光る → …）
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(turnAt), [0, 1, 1, 0, 0, 1, 1, 0], '光線の鏡: 先に打つ人は1回ごとに交代');
+  // 1手目では光らない
+  let s = KS.apply(s0, place(3, 2, '/'));
+  assert.deepEqual([s.mir[at(3, 2)], s.ply, s.turn, s.lit, s.sc], [1, 1, 1, 0, [0, 0]], '光線の鏡: 1手目では光らず、2番手の番');
+  assert.equal(KS.apply(s, place(3, 2, '\\')), null, '光線の鏡: 鏡のあるマスには置けない');
+  assert.equal(KS.apply(s, ROT + at(0, 0)), null, '光線の鏡: 鏡の無いマスは回せない');
+  assert.equal(KS.apply(s, K * K * 2), null, '光線の鏡: 盤の外には置けない');
+  // 2人が1手ずつ打ったら両方の光が出る。1番手の光は下のふちの3列目から上へ、／で右へ。2番手の光は上のふちの5列目から下へ。2本とも通ったマスは無色
+  s = KS.apply(s, place(0, 0, '\\'));
+  assert.deepEqual(traceOf(K, s.mir, 0).path, [at(6, 2), at(5, 2), at(4, 2), at(3, 2), at(3, 3), at(3, 4), at(3, 5), at(3, 6)], '光線の鏡: 1番手の光は上へ進み、／に当たると右へ曲がる');
+  assert.deepEqual([s.lit, s.turn, s.sc, s.pt[at(3, 4)], s.pt[at(3, 6)], s.pt[at(0, 4)], s.pt[at(0, 0)]], [1, 1, [7, 6], null, 0, 1, null], '光線の鏡: 2手打つと光り、初めて通ったマスがその人の色（2本とも通ったマスは無色）');
+  assert.deepEqual(traceOf(K, s.mir, 0).end, { r: 3, c: 7 }, '光線の鏡: 光の出口（盤の外の点）');
+  // 色はあとから変わらない: ＼に回すと1番手の光は左へ。前の色はそのまま、新しいマスだけ増える
+  const before = s.pt.slice();
+  s = KS.apply(s, ROT + at(3, 2)); // 2番手が回す（この回は2番手が先）
+  assert.equal(s.lit, 1, '光線の鏡: 3手目では光らない');
+  s = KS.apply(s, place(6, 6, '/')); // 1番手（どちらの光も通らないマス）
+  assert.deepEqual([s.mir[at(3, 2)], s.lit, s.sc, s.pt[at(3, 1)], s.pt[at(3, 0)], s.pt[at(3, 5)]], [2, 2, [9, 7], 0, 0, 0], '光線の鏡: 回した鏡で光が変わり、通ったことのあるマスの色は残る');
+  assert.ok(before.every((v, i) => v === null || s.pt[i] === v), '光線の鏡: 一度付いた色は変わらない');
+  // 光が2番手の色のマスを通っても色は変わらない（鏡の無い盤で、1番手の光の通り道の1マスが先に2番手の色）
+  const cross = { ...s0, mir: Array(K * K).fill(0), pt: Array(K * K).fill(null).map((_, i) => (i === at(4, 2) ? 1 : null)), sc: [0, 1] };
+  const sh = shine(K, cross.mir, cross.pt, cross.sc);
+  assert.deepEqual([sh.pt[at(4, 2)], sh.sc, sh.got], [1, [6, 8], [6, 7]], '光線の鏡: 相手の色のマスは通っても塗り替えない');
+  // CPU が使う数え方（gainOf）は光ったときの増え方（shine）と同じ
+  for (let g = 0; g < 30; g++) {
+    let x = KS.init({ seed: g });
+    for (let i = 0; i < 1 + (g % 15); i++) x = KS.apply(x, legalOf(x)[(g * 7 + i * 13) % legalOf(x).length]);
+    assert.deepEqual(gainOf(K, x.mir, x.pt), shine(K, x.mir, x.pt, x.sc).got, '光線の鏡: CPU の数え方と光ったときの増え方が同じ');
+    const all = new Set(legalOf(x));
+    assert.ok(cpuLegal(x).every((m) => all.has(m)), '光線の鏡: CPU が読む手はどれも打てる手');
+  }
+  // 20手で終わり、色の多いほうの勝ち・同じなら引き分け（手で作った局面を先に見る。CPU どうしの対局は乱数で同じ数になったときにだけ引き分けを見るため）
+  const last = { ...s0, ply: 19, turn: turnAt(19), sc: [5, 5], lit: 9 };
+  // 2番手の光を ／ で左へそらす: 1番手 6マス（上のふちの交わりは無色）・2番手 4マス
+  const fin = KS.apply(last, place(0, 4, '/'));
+  assert.deepEqual([KS.result(fin)?.winner, fin.sc], [0, [11, 9]], '光線の鏡: 最後の手で光って多いほうの勝ち');
+  const tie = { ...s0, ply: 19, turn: turnAt(19), pt: Array(K * K).fill(0) }; // 全部のマスに色が付いていて、もう増えない
+  assert.equal(KS.result(KS.apply(tie, place(0, 0, '/')))?.winner, null, '光線の鏡: 同じ数なら引き分け');
+  for (const lv of ['weak', 'normal', 'strong']) {
+    let x = KS.init({ seed: 3 });
+    let i = 0;
+    while (!KS.result(x)) {
+      const m = KS.cpu(x, x.turn, { cpu: lv });
+      x = KS.apply(x, m);
+      assert.ok(x && ++i <= MOVES * 2, `光線の鏡: CPU（${lv}）どうしが最後まで`);
+    }
+    const r = KS.result(x);
+    assert.deepEqual([x.ply, x.lit, r.winner, r.scores], [20, 10, x.sc[0] > x.sc[1] ? 0 : x.sc[1] > x.sc[0] ? 1 : null, x.sc], `光線の鏡: 20手・10回光って終わり、色の多いほうの勝ち（${lv}）`);
+    assert.equal(x.pt.filter((v) => v === 0).length + x.pt.filter((v) => v === 1).length, x.sc[0] + x.sc[1], '光線の鏡: 色のマスの数と点がそろう');
+  }
+  console.log('kousen OK');
+}
+
 // 2026-11-27 の49回目の案: 重さの手番の待つ・灯りの陣取りの隠し灯り・多数決の陣地の一斉に置く・色うつり四目の自分の色は動かせない
 {
   const OM = GAMES.omosa;

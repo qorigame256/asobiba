@@ -4662,3 +4662,44 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ktm .ktm-tm { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #5a6782; font-size: .75rem; }
 .ktm .ktm-chip { padding: 0 8px; border-radius: 6px; background: var(--pc); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .ktm .ktm-ov line, .ktm .ktm-stone.ktm-land, .ktm .ktm-stone.ktm-hit, .ktm .ktm-band.in, .ktm .ktm-cn span.bump { animation: none; } }
+/* ---------- 光線の鏡（kousen.js。2026-12-01） ---------- */
+/* 光が見えるように暗い盤に銀の鏡。色の付いたマスは人の色を盤の地に混ぜる。盤の地・鏡の色はどの色の組でも同じ色を直に書く（字の色も直に書く） */
+.ksn .p0 { --pc: var(--p0); } .ksn .p1 { --pc: var(--p1); } .ksn .p2 { --pc: var(--p2); } .ksn .p3 { --pc: var(--p3); }
+.ksn .ksn-frame { display: grid; gap: 4px; width: var(--board); margin: 0 auto; }
+.ksn .ksn-lamps { display: grid; grid-template-columns: repeat(var(--k), 1fr); gap: 3px; padding: 0 6px; height: 22px; }
+.ksn .ksn-lamp { display: grid; place-items: center; border-radius: 6px; background: var(--pc); color: #fff; font-size: .7rem; line-height: 1;
+  box-shadow: 0 0 10px 1px color-mix(in srgb, var(--pc) 70%, transparent); }
+.ksn .ksn-grid { position: relative; display: grid; grid-template-columns: repeat(var(--k), 1fr); gap: 3px; aspect-ratio: 1; padding: 6px; box-sizing: border-box;
+  background: #141a26; border-radius: 10px; box-shadow: inset 0 0 0 2px #0a0e16, 0 3px 6px rgba(0, 0, 0, .3); touch-action: manipulation; }
+.board .ksn-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 4px; background: #283146; overflow: hidden; }
+.board .ksn-cell.paint { background: color-mix(in srgb, var(--pc) 62%, #283146); }
+.board .ksn-cell.paint.new { animation: ksn-paint .35s ease-out both; }
+@keyframes ksn-paint { from { background: #283146; } 40% { background: color-mix(in srgb, var(--pc) 85%, #fff); } }
+.board .ksn-cell.last { box-shadow: inset 0 0 0 2px #ffd65a; }
+.board button.ksn-cell { cursor: pointer; }
+/* 空いたマスに乗せると、置く鏡の向きをうっすら出す */
+.board button.ksn-cell[data-pick]::after { content: attr(data-pick); color: #c9d3e6; font-size: 1.1rem; opacity: 0; transition: opacity .12s; }
+.board button.ksn-cell[data-pick]:hover::after, .board button.ksn-cell[data-pick]:focus-visible::after { opacity: .55; }
+.board button.ksn-cell:not([data-pick]):hover .ksn-mir { filter: brightness(1.25); }
+/* 鏡: マスの対角に銀の板（／ は左下から右上・＼ は左上から右下） */
+.ksn-mir { position: absolute; left: 50%; top: 50%; width: 128%; height: 13%; border-radius: 2px; translate: -50% -50%;
+  background: linear-gradient(180deg, #ffffff 0%, #c8d0dc 45%, #7d8798 100%); box-shadow: 0 0 4px rgba(200, 220, 255, .7); }
+.ksn-mir.sl { rotate: -45deg; } .ksn-mir.bs { rotate: 45deg; }
+.ksn-mir.pop { animation: pop .3s ease-out; }
+.ksn-mir.spin.sl { animation: ksn-spin-sl .35s ease-out; } .ksn-mir.spin.bs { animation: ksn-spin-bs .35s ease-out; }
+@keyframes ksn-spin-sl { from { rotate: 45deg; } } /* ＼ から ／ へ回る */
+@keyframes ksn-spin-bs { from { rotate: -45deg; } }
+/* 光の線（盤に重ねる）。光ったばかりの回は出口から伸び、前の回の線は薄く残す。
+   線の太さと長さ（--len）は盤の目（1マス＝1）で測る。non-scaling-stroke にすると伸びる線の長さが画面の点で数えられ、点線になった（盤は正方形なので太さはゆがまない） */
+.ksn .ksn-ov { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); overflow: visible; pointer-events: none; z-index: 3; }
+.ksn .ksn-ov polyline { fill: none; stroke: color-mix(in srgb, var(--pc) 55%, #fff); stroke-width: .13; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px var(--pc)); opacity: .9; }
+.ksn .ksn-ov.old polyline { opacity: .35; stroke-width: .09; filter: none; }
+.ksn .ksn-ov polyline.go { stroke-dasharray: var(--len) var(--len); animation-name: ksn-beam; animation-timing-function: linear; animation-fill-mode: both; }
+@keyframes ksn-beam { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+/* 置く鏡の向き */
+.ksn .ksn-pick { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
+.ksn .ksn-pick span { font-size: .85rem; opacity: .8; }
+.board button.btn.ksn-ori { min-width: 48px; padding: 4px 12px; font-size: 1.1rem; }
+.board button.btn.ksn-ori.on { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); } /* 傾ける盤の .ktm-pin.on と同じく、.board button.btn.secondary より強く */
+@media (prefers-reduced-motion: reduce) { .board .ksn-cell.paint.new, .ksn-mir.pop, .ksn-mir.spin, .ksn .ksn-ov polyline.go { animation: none; } }

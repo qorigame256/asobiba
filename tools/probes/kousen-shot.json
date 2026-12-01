@@ -1,0 +1,19 @@
+[
+  { "wait": 2500 },
+  { "shot": "start" },
+  { "click": "button[aria-label^='4段目 3列目に／を置く']" },
+  { "wait": 400 },
+  { "click": "button[aria-label='置く鏡を ＼ にする']" },
+  { "click": "button[aria-label^='1段目 1列目に＼を置く']" },
+  { "wait": 250 },
+  { "shot": "beam-mid" },
+  { "wait": 1200 },
+  { "shot": "lit1" },
+  { "click": "button[aria-label^='4段目 3列目の／を回す']" },
+  { "wait": 400 },
+  { "click": "button[aria-label^='7段目 7列目に＼を置く']" },
+  { "wait": 1400 },
+  { "shot": "lit2" },
+  { "eval": "document.querySelector('#status')?.textContent", "as": "status" },
+  { "eval": "[...document.querySelectorAll('.ksn-cell.paint')].length", "as": "painted" }
+]

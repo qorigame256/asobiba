@@ -1,0 +1,98 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "光線の鏡: 番が1手ごとに交代する",
+      "file": "app/js/games/kousen.js",
+      "old": "return (ply >> 1) % 2 === 0 ? pos : 1 - pos;",
+      "new": "return pos;",
+      "expect": ["光線の鏡: 先に打つ人は1回ごとに交代"]
+    },
+    {
+      "name": "光線の鏡: 1手ごとに光る",
+      "file": "app/js/games/kousen.js",
+      "old": "if (ply % 2 === 0) {",
+      "new": "if (true) {",
+      "expect": ["光線の鏡: 1手目では光らず、2番手の番"]
+    },
+    {
+      "name": "光線の鏡: 2本とも通ったマスも塗る",
+      "file": "app/js/games/kousen.js",
+      "old": "if (np[i] !== null || both.has(i)) continue;",
+      "new": "if (np[i] !== null) continue;",
+      "expect": ["光線の鏡: 2手打つと光り、初めて通ったマスがその人の色（2本とも通ったマスは無色）"]
+    },
+    {
+      "name": "光線の鏡: 相手の色を塗り替える",
+      "file": "app/js/games/kousen.js",
+      "old": "if (np[i] !== null || both.has(i)) continue;",
+      "new": "if (np[i] === p || both.has(i)) continue; if (np[i] !== null) nsc[np[i]]--;",
+      "expect": ["光線の鏡: 相手の色のマスは通っても塗り替えない"]
+    },
+    {
+      "name": "光線の鏡: ／ で曲がる向きが逆",
+      "file": "app/js/games/kousen.js",
+      "old": "const SL = [1, 0, 3, 2];",
+      "new": "const SL = [3, 2, 1, 0];",
+      "expect": ["光線の鏡: 1番手の光は上へ進み、／に当たると右へ曲がる"]
+    },
+    {
+      "name": "光線の鏡: 手数が1回分多い",
+      "file": "app/js/games/kousen.js",
+      "old": "export const totalPly = () => MOVES * 2;",
+      "new": "export const totalPly = () => MOVES * 2 + 2;",
+      "expect": ["光線の鏡: 最後の手で光って多いほうの勝ち"]
+    },
+    {
+      "name": "光線の鏡: 同じ数なら2番手の勝ち",
+      "file": "app/js/games/kousen.js",
+      "old": "winner: a > b ? 0 : b > a ? 1 : null,",
+      "new": "winner: a > b ? 0 : 1,",
+      "expect": ["光線の鏡: 同じ数なら引き分け"]
+    },
+    {
+      "name": "光線の鏡: CPU の数え方が塗った所も数える",
+      "file": "app/js/games/kousen.js",
+      "old": "if (pt[i] === null && (mark[i] === 1 || mark[i] === 2))",
+      "new": "if (mark[i] === 1 || mark[i] === 2)",
+      "expect": ["光線の鏡: CPU の数え方と光ったときの増え方が同じ"]
+    },
+    {
+      "name": "光線の鏡: CPU が鏡のマスに置こうとする",
+      "file": "app/js/games/kousen.js",
+      "old": "if (on[i]) out.push(s.mir[i] ? ROT + i : i * 2,",
+      "new": "if (on[i]) out.push(i * 2,",
+      "expect": ["光線の鏡: CPU が読む手はどれも打てる手"]
+    }
+  ]
+}

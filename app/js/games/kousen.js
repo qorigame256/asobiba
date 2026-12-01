@@ -1,0 +1,338 @@
+// 光線の鏡（2026-12-01 本人が選んだ、Claude が考えた独自ルール）。2人。
+// 自分の番に「空いたマスに斜めの鏡（／か＼）を置く」か「どれかの鏡を回す（／と＼を入れ替える）」。
+// 2人が1手ずつ打つたびに、両側の出口から光が同時に出て鏡で曲がり、光が初めて通ったマスがその人の色になる（あとから変わらない）。
+// 決まった手数を打ったら、色の多いほうの勝ち。
+//
+// 本人が決めたこと（2026-12-01。どれも Claude の推奨どおり。board-games.md の「2026-12-01 に選んだ傾ける盤」）:
+//   相手の的を壊す形はやめ、「光の陣取り」の形で作る。同じ回に2本とも通ったマスはどちらの色にもならない。先に打つ人は1回ごとに交代（A・B → 光 → B・A → 光 → …）。
+// Claude の判断（2026-12-01。試し版 tools/probes/mirror-paint-sim.mjs の実測から）:
+//   盤は 7×7、1人10手（全部で20手・光るのは10回）。1番手の光は下のふちの左から3列目から上へ、2番手の光は上のふちの右から3列目から下へ出る（盤を180度回すと同じ形）。
+//   2手読みどうし100局で 1番手38・2番手52・引き分け10（8手 40・45・15、12手 44・49・7）。手数で大きくは変わらないので、1局が長すぎない10手にした。
+//   鏡は色の付いたマスにも置ける。回せるのはだれの鏡でも（鏡に持ち主は無い）。光は鏡の両面ではね返る。同じマスと向きを2回通ったら（輪になったら）そこで止まる。
+//   同じ数なら引き分け（試し版の2手読みで1割ほど）。
+//
+// 局面: { k: 一辺, mir: マスごとの鏡（0 なし・1 ／・2 ＼）, pt: マスごとの色（席の番号。無色は null）, turn, ply, sc: [席ごとの色のマスの数],
+//   beams: 最後に光った回の [席ごとの通り道（マスの番号の列）], ends: [席ごとの光の出口（{ r, c } 盤の外の点。輪で止まったら null）], newc: 最後に光った回に色の付いたマス,
+//   lit: 最後に光った回の何回目か（0 はまだ）,
+//   last: { c: 置いたマス, rot: 回したか } | null, won, seed }
+// 手 = 置く: マス*2 + (0 ／・1 ＼)、回す: ROT + マス。
+
+import { CPU_SETTING, boardCpu, boardJudge, col } from './util.js';
+
+export const K = 7;
+export const MOVES = 10; // 1人が打つ手の数
+export const ROT = 1000;
+export const EMIT = [2, 4]; // 席ごとの光の出口の列（1番手は下のふちから上へ、2番手は上のふちから下へ）
+const DIRS = [[-1, 0], [0, 1], [1, 0], [0, -1]]; // 上・右・下・左（dr, dc）
+const SL = [1, 0, 3, 2]; // ／ に当たったときの向き
+const BS = [3, 2, 1, 0]; // ＼ に当たったときの向き
+export const totalPly = () => MOVES * 2;
+
+// ply 手目（0 から）を打つ席: 2手ごとの回で、偶数の回は 0→1、奇数の回は 1→0
+export function turnAt(ply) {
+  const pos = ply & 1;
+  return (ply >> 1) % 2 === 0 ? pos : 1 - pos;
+}
+
+// 席 p の光の通り道 { path: マスの番号の列, end: 出ていった盤の外の点 { r, c } | null（輪で止まった） }
+export function traceOf(k, mir, p) {
+  let r = p === 0 ? k - 1 : 0;
+  let c = EMIT[p];
+  let d = p === 0 ? 0 : 2;
+  const seen = new Uint8Array(k * k * 4); // CPU が何万回も呼ぶので Set でなく配列で
+  const path = [];
+  while (r >= 0 && r < k && c >= 0 && c < k) {
+    const i = r * k + c;
+    const key = i * 4 + d;
+    if (seen[key]) return { path, end: null };
+    seen[key] = 1;
+    path.push(i);
+    if (mir[i] === 1) d = SL[d];
+    else if (mir[i] === 2) d = BS[d];
+    r += DIRS[d][0];
+    c += DIRS[d][1];
+  }
+  return { path, end: { r, c } };
+}
+
+// 両方の光を出して色を塗った { pt, sc, beams, ends, got: [席ごとに新しく塗った数], newc: 新しく塗ったマス }
+export function shine(k, mir, pt, sc) {
+  const t = [traceOf(k, mir, 0), traceOf(k, mir, 1)];
+  const both = new Set(t[0].path.filter((i) => t[1].path.includes(i)));
+  const np = pt.slice();
+  const nsc = sc.slice();
+  const got = [0, 0];
+  const newc = [];
+  for (let p = 0; p < 2; p++) {
+    for (const i of t[p].path) {
+      if (np[i] !== null || both.has(i)) continue;
+      np[i] = p;
+      nsc[p]++;
+      got[p]++;
+      newc.push(i);
+    }
+  }
+  return { pt: np, sc: nsc, beams: [t[0].path, t[1].path], ends: [t[0].end, t[1].end], got, newc };
+}
+
+export function legalOf(s) {
+  if (s.won) return [];
+  const out = [];
+  for (let i = 0; i < s.k * s.k; i++) {
+    if (s.mir[i] === 0) out.push(i * 2, i * 2 + 1);
+    else out.push(ROT + i);
+  }
+  return out;
+}
+
+/* ---------- CPU ---------- */
+
+// CPU が読む手: 今の光の通り道の上に置く・通り道の上の鏡を回す手と、何も変えない手（通り道の外の空いたマスに置く）を1つ。
+// 通り道の外に置く・回す手はどれもその回の光を変えないので、1つにまとめて読む数を減らす（全部の手を読むと、つよいの1手が2秒ほどかかった）
+export function cpuLegal(s) {
+  if (s.won) return [];
+  const on = new Uint8Array(s.k * s.k);
+  for (const p of [0, 1]) for (const i of traceOf(s.k, s.mir, p).path) on[i] = 1;
+  const out = [];
+  let idle = -1;
+  for (let i = 0; i < s.k * s.k; i++) {
+    if (on[i]) out.push(s.mir[i] ? ROT + i : i * 2, ...(s.mir[i] ? [] : [i * 2 + 1]));
+    else if (idle < 0 && s.mir[i] === 0) idle = i * 2;
+  }
+  if (idle >= 0) out.push(idle);
+  return out.length ? out : legalOf(s);
+}
+
+// p から見た点数: 塗ったマスの差に、いまの鏡のまま光ったら増える分の差を半分だけ足す（試し版の2手読みより、次に光る分を見られるように）
+export function score(s, p) {
+  const got = gainOf(s.k, s.mir, s.pt);
+  return (s.sc[p] - s.sc[1 - p]) + (got[p] - got[1 - p]) * 0.5;
+}
+// いまの鏡のまま光ったら席ごとに増えるマスの数（shine の got と同じ数。CPU 用に盤を写さずに数える）
+export function gainOf(k, mir, pt) {
+  const a = traceOf(k, mir, 0).path;
+  const b = traceOf(k, mir, 1).path;
+  const mark = new Uint8Array(k * k);
+  for (const i of a) mark[i] |= 1;
+  for (const i of b) mark[i] |= 2;
+  const got = [0, 0];
+  for (let i = 0; i < k * k; i++) if (pt[i] === null && (mark[i] === 1 || mark[i] === 2)) got[mark[i] - 1]++;
+  return got;
+}
+
+let ui = { orient: 1, lit: null }; // orient: 置く鏡の向き（1 ／・2 ＼。端末ごとに覚える）。lit: 光る動きを出した回（描き直しで動きをくり返さないように）
+
+export default {
+  id: 'kousen',
+  name: '光線の鏡',
+  icon: '🔦',
+  desc: '鏡を置くか回して、光の通り道を変える。光が通ったマスが自分の色になり、多いほうの勝ち。2人',
+  ready: true,
+  keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）
+  players: ['赤', '青'],
+  settings: [CPU_SETTING],
+
+  // CPU: 何手先まで読むかで強さを変える（boardCpu。続けて2手打つ番も、util.js の negamax が同じ人の手として読む）
+  cpu(s, p, rules) {
+    return boardCpu(this, s, rules, cpuLegal, score, {
+      depth: { weak: 1, normal: 2, strong: 3 }, mistake: { weak: 0.4, normal: 0.12, strong: 0 },
+    });
+  },
+
+  // 形勢: 色のマスの差と次に光る分を2手先まで読む
+  judge(s) { return boardJudge(this, s, cpuLegal, score, 2, 6); },
+
+  init({ seed = 0 } = {}) {
+    const n = K * K;
+    return { k: K, mir: new Array(n).fill(0), pt: new Array(n).fill(null), turn: 0, ply: 0, sc: [0, 0], beams: [[], []], ends: [null, null], newc: [], lit: 0, last: null, won: null, seed };
+  },
+
+  turn(s) { return s.turn; },
+
+  apply(s, m) {
+    if (s.won || !Number.isInteger(m)) return null;
+    const n = s.k * s.k;
+    const mir = s.mir.slice();
+    let last;
+    if (m >= ROT && m < ROT + n) {
+      const c = m - ROT;
+      if (mir[c] === 0) return null;
+      mir[c] = 3 - mir[c];
+      last = { c, rot: true };
+    } else if (m >= 0 && m < n * 2) {
+      const c = m >> 1;
+      if (mir[c] !== 0) return null;
+      mir[c] = (m & 1) + 1;
+      last = { c, rot: false };
+    } else return null;
+    const ply = s.ply + 1;
+    const t = { ...s, mir, ply, turn: turnAt(ply), last };
+    // 2人が1手ずつ打ったら光る
+    if (ply % 2 === 0) {
+      const sh = shine(s.k, mir, s.pt, s.sc);
+      t.pt = sh.pt;
+      t.sc = sh.sc;
+      t.beams = sh.beams;
+      t.ends = sh.ends;
+      t.lit = s.lit + 1;
+      t.newc = sh.newc;
+    }
+    if (ply >= totalPly()) {
+      const [a, b] = t.sc;
+      t.won = { winner: a > b ? 0 : b > a ? 1 : null, cells: [], scores: t.sc.slice() };
+    }
+    return t;
+  },
+
+  result(s) { return s.won; },
+
+  sound(prev, s) { return s.ply % 2 === 0 ? 'line' : 'place'; }, // 光った手は「シュッ」（Claude の判断。本人はまだ聞いていない）
+
+  info(s) {
+    const over = !!s.won || s.gave !== undefined;
+    // data-roll: 色のマスの数が変わったら数字が回り「+3」などが浮かぶ（main.js の rollNums）
+    let html = '<small>色のマス</small> ' + [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ksn${p}" data-v="${s.sc[p]}">${s.sc[p]}</span></b>`).join(' ');
+    if (!over) {
+      const left = MOVES - (s.ply >> 1); // 残りの光る回の数（今の回を入れて）
+      html += `<br><small>${s.ply % 2 === 0 ? 'あと2手で光る' : '次の手で光る'}（光るのは あと${left}回）</small>`;
+    }
+    return html;
+  },
+
+  render(root, s, o) {
+    const over = !!s.won || s.gave !== undefined;
+    const can = o.canMove && !over;
+    const k = s.k;
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // 光ったばかりの回（届いた手が光る手）なら、光が出口から進んでいき、通ったマスが順に色づく
+    const litKey = `${s.seed}:${s.lit}:${s.ply}`;
+    const anim = o.fresh && !quiet && s.ply % 2 === 0 && s.lit > 0 && s.last && ui.lit !== litKey;
+    if (anim) ui = { ...ui, lit: litKey };
+    const STEP = 55; // 光が1マス進む時間（ms）
+    const fresh = new Map(); // 今の回に色が付いたマス → 光が着くまでの ms
+    if (anim) {
+      // 今の回で色の付いたマスは、光がそのマスに着いたころに色づく
+      const got = new Set(s.newc);
+      for (let p = 0; p < 2; p++) s.beams[p].forEach((i, j) => { if (got.has(i) && s.pt[i] === p) fresh.set(i, (j + 1) * STEP); });
+    }
+
+    root.innerHTML = '';
+    root.className = 'board ksn';
+    root.style.setProperty('--k', k);
+    const frame = document.createElement('div');
+    frame.className = 'ksn-frame';
+    // 光の出口（上と下のふちの外）: 2番手は上、1番手は下
+    const lamp = (p) => {
+      const row = document.createElement('div');
+      row.className = 'ksn-lamps ' + (p === 0 ? 'bottom' : 'top');
+      for (let c = 0; c < k; c++) {
+        const d = document.createElement('div');
+        if (c === EMIT[p]) {
+          d.className = `ksn-lamp p${col(p)}`;
+          d.textContent = p === 0 ? '▲' : '▼';
+          d.setAttribute('aria-label', `${this.players[col(p)]}の光の出口`);
+        }
+        row.append(d);
+      }
+      return row;
+    };
+    const grid = document.createElement('div');
+    grid.className = 'ksn-grid';
+    const pick = ui.orient;
+    for (let i = 0; i < k * k; i++) {
+      const v = s.mir[i];
+      const p = s.pt[i];
+      const playable = can; // 空いたマスは置く、鏡のマスは回す
+      const cell = document.createElement(playable ? 'button' : 'div');
+      cell.className = 'ksn-cell' + (playable ? ' playable' : '');
+      if (playable) cell.type = 'button';
+      if (p !== null) {
+        cell.classList.add('paint', 'p' + col(p));
+        if (fresh.has(i)) {
+          cell.classList.add('new');
+          cell.style.animationDelay = fresh.get(i) + 'ms';
+        }
+      }
+      if (s.last?.c === i) cell.classList.add('last');
+      if (v) {
+        const m = document.createElement('span');
+        m.className = 'ksn-mir ' + (v === 1 ? 'sl' : 'bs') + (s.last?.c === i && o.fresh && !quiet ? (s.last.rot ? ' spin' : ' pop') : '');
+        cell.append(m);
+      } else if (playable) cell.dataset.pick = pick === 1 ? '／' : '＼';
+      const where = `${Math.floor(i / k) + 1}段目 ${i % k + 1}列目`;
+      const color = p === null ? '' : `（${this.players[col(p)]}の色）`;
+      if (playable) {
+        cell.setAttribute('aria-label', v ? `${where}の${v === 1 ? '／' : '＼'}を回す${color}` : `${where}に${pick === 1 ? '／' : '＼'}を置く${color}`);
+        cell.onclick = () => o.onMove(v ? ROT + i : i * 2 + (pick - 1));
+      } else if (v || p !== null) cell.setAttribute('aria-label', `${where}${v ? (v === 1 ? 'の／' : 'の＼') : ''}${color}`);
+      grid.append(cell);
+    }
+    // 最後に光った回の光の線（盤に重ねる）
+    if (s.lit > 0) grid.append(this.beamSvg(s, anim, STEP));
+    frame.append(lamp(1), grid, lamp(0));
+    root.append(frame);
+    // 置く鏡の向き（押せる間だけ。自分の画面だけで、送らない）
+    if (can) {
+      const bar = document.createElement('div');
+      bar.className = 'ksn-pick';
+      const lab = document.createElement('span');
+      lab.textContent = '置く鏡';
+      bar.append(lab);
+      for (const [v, t] of [[1, '／'], [2, '＼']]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn secondary ksn-ori' + (pick === v ? ' on' : '');
+        b.textContent = t;
+        b.setAttribute('aria-pressed', pick === v ? 'true' : 'false');
+        b.setAttribute('aria-label', `置く鏡を ${t} にする`);
+        b.onclick = () => { ui = { ...ui, orient: v }; this.render(root, s, { ...o, fresh: false }); };
+        bar.append(b);
+      }
+      root.append(bar);
+    } else {
+      // ボタンを出さないときも見えない入れ物を置く（2回押しの薄い石を作る main.js の ghostOne が、押せない形で描いた盤と子の数で並びを比べるため。傾ける盤のくぎ石と同じ）
+      const d = document.createElement('div');
+      d.hidden = true;
+      root.append(d);
+    }
+    // 最後の光の回は、光と色づきが終わるまで判子を待たせる（main.js の data-end-hold）
+    if (anim && s.won) {
+      const longest = Math.max(s.beams[0].length, s.beams[1].length);
+      grid.dataset.endHold = String((longest + 1) * STEP + 700);
+    }
+  },
+
+  // 光の線（SVG）。盤の中を k×k の目で測る（マスの間は無いものとする）。出口の外から入り、出ていく所まで
+  beamSvg(s, anim, STEP) {
+    const k = s.k;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'ksn-ov' + (anim ? '' : ' old'));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('viewBox', `0 0 ${k} ${k}`);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    for (let p = 0; p < 2; p++) {
+      const path = s.beams[p];
+      if (!path.length) continue;
+      const pts = [[EMIT[p] + 0.5, p === 0 ? k + 0.5 : -0.5]];
+      for (const i of path) pts.push([(i % k) + 0.5, Math.floor(i / k) + 0.5]);
+      const e = s.ends[p];
+      if (e) {
+        const [lc, lr] = pts[pts.length - 1];
+        pts.push([lc + (e.c + 0.5 - lc) * 0.5, lr + (e.r + 0.5 - lr) * 0.5]); // 盤のふちまで
+      }
+      const ln = document.createElementNS(NS, 'polyline');
+      ln.setAttribute('points', pts.map(([x, y]) => `${x},${y}`).join(' '));
+      ln.setAttribute('class', `p${col(p)}`);
+      if (anim) {
+        let len = 0;
+        for (let j = 1; j < pts.length; j++) len += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
+        ln.style.setProperty('--len', len.toFixed(2));
+        ln.style.animationDuration = Math.round((path.length + 1) * STEP) + 'ms';
+        ln.classList.add('go');
+      }
+      svg.append(ln);
+    }
+    return svg;
+  },
+};
