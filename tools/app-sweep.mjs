@@ -92,6 +92,8 @@ async function check(id) {
       await sleep(3000);
       // 押したあとも待合室のままなら止まったと見る（前はエラーが出なければ待合室の写真のまま「始めた」になった。2026-12-01 の Codex の点検）
       if (await page.locator('#board.lobby').count()) res.errors.push('「始める」を押しても待合室のまま');
+      // 盤が空のまま（「対局のデータを読み直しています…」で止まった など）も止まったと見る（2026-12-01 の Codex の点検）
+      else if (!(await page.locator('#board > *').count())) res.errors.push('「始める」を押したあと盤が空のまま');
     } else await sleep(800);
     res.step = '撮る';
     await page.screenshot({ path: path.join(out, `${id}.png`) });

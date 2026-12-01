@@ -10,9 +10,9 @@ const SEED = process.env.SEED ? Number(process.env.SEED) : Math.floor(Math.rando
 assert.ok(Number.isInteger(SEED) && SEED >= 0, 'SEED は 0 以上の整数で指定する');
 const { mulberry32 } = await import('../app/js/games/util.js');
 Math.random = mulberry32(SEED);
-if (!process.env.PART) console.log(`seed ${SEED}（同じ乱数で流し直すとき: SEED=${SEED} node tools/test-logic.mjs）`);
+if (!process.env.PART) console.log(`seed ${SEED}（同じ乱数で流し直すとき: ${process.env.QUICK === '1' ? 'QUICK=1 ' : ''}SEED=${SEED} node tools/test-logic.mjs）`);
 
-// 軽い流し方: QUICK=1 を付けると、時間のかかる「CPU どうしで最後まで打たせる」繰り返しの回数だけを減らす（quick(全部のとき, 軽いとき) と書いた所）。
+// 軽い流し方: QUICK=1 を付けると、時間のかかる繰り返し（CPU どうしで最後まで打たせる・問題をたくさん作って見る など）の回数だけを減らす（quick(全部のとき, 軽いとき) と書いた所）。
 // 作業の途中で何度も流すためのもの。コミットの前は QUICK を付けずに全部を流す（最後の行が ALL OK になる。軽い流し方では QUICK OK）。
 const QUICK = process.env.QUICK === '1';
 const quick = (full, light) => (QUICK ? light : full);
@@ -52,6 +52,8 @@ if (JOBS > 1) {
     const seen = JSON.stringify(reports[0].seen);
     if (reports.some((x) => JSON.stringify(x.seen) !== seen)) errs.push('本ごとに通ったまとまりの並びが違う');
     const ran = reports.flatMap((x) => x.ran.map(([name]) => name));
+    // 受け持ちの表（台本の行から作る）のまとまりが、どの本でも呼ばれずに終わっていないか（条件の中に入れて全部の本が飛ばした など。2026-12-01 の Codex の点検）
+    for (const name of reports[0].plan) if (!reports[0].seen.includes(name)) errs.push(`まとまり「${name}」が受け持ちの表にあるのに、どの本でも呼ばれなかった`);
     for (const name of reports[0].seen) if (ran.filter((x) => x === name).length !== 1) errs.push(`まとまり「${name}」が ${ran.filter((x) => x === name).length} 本で流れた`);
     if (!QUICK) {
       const est = new Map(reports[0].seen.map((name, j) => [name, reports[0].sec[j]]));
@@ -14558,6 +14560,16 @@ await heavy('傾ける盤', 13, async () => {
     const all = new Set(legalOf(x));
     assert.ok(cpuLegal(x).every((m) => all.has(m)), '光線の鏡: CPU が読む手はどれも打てる手');
   }
+  // CPU が読む手は、光の通り道の上の手と、何も変えない手1つだけ（空の盤: 通り道のマスに2向き＋外に1つ）
+  {
+    const on = new Set([...traceOf(K, s0.mir, 0).path, ...traceOf(K, s0.mir, 1).path]);
+    const cl = cpuLegal(s0);
+    assert.deepEqual([cl.length, cl.filter((m) => !on.has(m >> 1)).length], [on.size * 2 + 1, 1], '光線の鏡: CPU が読む手は通り道の上の手と、何も変えない手1つ');
+    // 通り道の外に空いたマスが無く鏡だけのときは、その鏡を回す手が何も変えない手（2026-12-01 の Codex の点検）
+    let y = s0;
+    for (const m of [5, 2, 86, 85, 92, 91, 6, 11, 95, 96, 26, 12]) y = KS.apply(y, m);
+    assert.ok(cpuLegal(y).includes(ROT + 6), '光線の鏡: 通り道の外が鏡だけなら、それを回す手を読む');
+  }
   // 20手で終わり、色の多いほうの勝ち・同じなら引き分け（手で作った局面を先に見る。CPU どうしの対局は乱数で同じ数になったときにだけ引き分けを見るため）
   const last = { ...s0, ply: 19, turn: turnAt(19), sc: [5, 5], lit: 9 };
   // 2番手の光を ／ で左へそらす: 1番手 6マス（上のふちの交わりは無色）・2番手 4マス
@@ -15034,5 +15046,5 @@ await import('./probes/uiux13-logic.mjs');
 // 2026-11-27 の UI・UX の14回目（重さの手番の動いた順・色うつり四目の崩した並びとあぶない所）。中身は tools/probes/uiux14-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux14-logic.mjs');
 
-if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan })); // 親が読む（分けて同時に流す）
+if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）
 else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');

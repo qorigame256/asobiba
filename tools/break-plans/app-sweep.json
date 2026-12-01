@@ -37,6 +37,13 @@
       "old": "function startRound() {\n  const game = GAMES[S.gameId];",
       "new": "function startRound() {\n  return;\n  const game = GAMES[S.gameId];",
       "expect": ["tictactoe", "connect4"]
+    },
+    {
+      "name": "始めたあと盤が空のまま（「対局のデータを読み直しています…」で止まる。2026-12-01 の2回目の Codex の点検で足した確かめ）",
+      "file": "native/www/js/main.js",
+      "old": "  if (!waiting && !st) waiting = '対局のデータを読み直しています…';",
+      "new": "  if (!waiting) waiting = '対局のデータを読み直しています…';",
+      "expect": ["tictactoe", "connect4"]
     }
   ]
 }

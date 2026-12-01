@@ -1,0 +1,19 @@
+[
+  { "wait": 2500 },
+  { "click": "button[aria-label^='4段目 3列目に／を置く']" },
+  { "wait": 300 },
+  { "click": "button[aria-label^='1段目 1列目に／を置く']" },
+  { "wait": 100 },
+  { "eval": "document.querySelectorAll('#board .ksn-ov polyline.go').length", "as": "first" },
+  { "wait": 1200 },
+  { "click": "button:has-text('1手戻す')" },
+  { "wait": 300 },
+  { "click": "button[aria-label^='1段目 2列目に／を置く']" },
+  { "wait": 100 },
+  { "eval": "document.querySelectorAll('#board .ksn-ov polyline.go').length", "as": "afterUndo" },
+  { "shot": "after-undo" },
+  { "wait": 1500 },
+  { "click": "button:has-text('さっきの手')" },
+  { "wait": 1200 },
+  { "eval": "document.querySelectorAll('#board .ksn-ov polyline.go').length", "as": "replayLast" }
+]

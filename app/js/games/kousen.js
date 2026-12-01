@@ -94,12 +94,15 @@ export function cpuLegal(s) {
   const on = new Uint8Array(s.k * s.k);
   for (const p of [0, 1]) for (const i of traceOf(s.k, s.mir, p).path) on[i] = 1;
   const out = [];
-  let idle = -1;
+  let idle = -1; // 通り道の外の空いたマスに置く手。無ければ通り道の外の鏡を回す手（どちらも光を変えない）
+  let idleRot = -1;
   for (let i = 0; i < s.k * s.k; i++) {
     if (on[i]) out.push(s.mir[i] ? ROT + i : i * 2, ...(s.mir[i] ? [] : [i * 2 + 1]));
     else if (idle < 0 && s.mir[i] === 0) idle = i * 2;
+    else if (idleRot < 0 && s.mir[i] !== 0) idleRot = ROT + i;
   }
   if (idle >= 0) out.push(idle);
+  else if (idleRot >= 0) out.push(idleRot);
   return out.length ? out : legalOf(s);
 }
 
@@ -120,7 +123,7 @@ export function gainOf(k, mir, pt) {
   return got;
 }
 
-let ui = { orient: 1, lit: null }; // orient: 置く鏡の向き（1 ／・2 ＼。端末ごとに覚える）。lit: 光る動きを出した回（描き直しで動きをくり返さないように）
+let ui = { orient: 1 }; // orient: 置く鏡の向き（1 ／・2 ＼。端末ごとに覚える）
 
 export default {
   id: 'kousen',
@@ -128,6 +131,7 @@ export default {
   icon: '🔦',
   desc: '鏡を置くか回して、光の通り道を変える。光が通ったマスが自分の色になり、多いほうの勝ち。2人',
   ready: true,
+  flip: true, // 盤の向きを変える（⇅）ボタンを出す（main.js）。2番手は光の出口が上にあるので、自分の出口が下に来るように盤を180度回す（2026-12-01 の Codex の点検のあと本人が推奨を承認）
   keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）
   players: ['赤', '青'],
   settings: [CPU_SETTING],
@@ -204,32 +208,36 @@ export default {
     const can = o.canMove && !over;
     const k = s.k;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // 光ったばかりの回（届いた手が光る手）なら、光が出口から進んでいき、通ったマスが順に色づく
-    const litKey = `${s.seed}:${s.lit}:${s.ply}`;
-    const anim = o.fresh && !quiet && s.ply % 2 === 0 && s.lit > 0 && s.last && ui.lit !== litKey;
-    if (anim) ui = { ...ui, lit: litKey };
+    // 光ったばかりの回（届いた手が光る手）なら、光が出口から進んでいき、通ったマスが順に色づく。
+    // 同じ回を2度動かさない見張りは main.js の fresh に任せる（手数で覚えると、待ったで戻して打ち直した手と「さっきの手」で光らなかった。2026-12-01 の Codex の点検）
+    const anim = o.fresh && !quiet && s.ply % 2 === 0 && s.lit > 0 && s.last;
     const STEP = 55; // 光が1マス進む時間（ms）
     const fresh = new Map(); // 今の回に色が付いたマス → 光が着くまでの ms
     if (anim) {
       // 今の回で色の付いたマスは、光がそのマスに着いたころに色づく
       const got = new Set(s.newc);
-      for (let p = 0; p < 2; p++) s.beams[p].forEach((i, j) => { if (got.has(i) && s.pt[i] === p) fresh.set(i, (j + 1) * STEP); });
+      // 同じ光が同じマスを2回通るときは、初めて通ったときに色づく
+      for (let p = 0; p < 2; p++) s.beams[p].forEach((i, j) => { if (got.has(i) && s.pt[i] === p && !fresh.has(i)) fresh.set(i, (j + 1) * STEP); });
     }
 
     root.innerHTML = '';
     root.className = 'board ksn';
     root.style.setProperty('--k', k);
+    // 自分の光の出口が下に来るように（観戦と同じ画面の対局では1番手が下。⇅ を押したときは o.view の人）。2番手が下なら盤を180度回して描く（鏡の ／ ＼ は回しても同じ形）
+    const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0;
+    const at = (d) => (bottom === 0 ? d : k * k - 1 - d); // 画面の d 番目のマス → 盤のマス
     const frame = document.createElement('div');
     frame.className = 'ksn-frame';
-    // 光の出口（上と下のふちの外）: 2番手は上、1番手は下
+    // 光の出口（上と下のふちの外）: 下に来る人の出口が下、もう1人の出口が上
     const lamp = (p) => {
+      const low = p === bottom;
       const row = document.createElement('div');
-      row.className = 'ksn-lamps ' + (p === 0 ? 'bottom' : 'top');
+      row.className = 'ksn-lamps ' + (low ? 'bottom' : 'top');
       for (let c = 0; c < k; c++) {
         const d = document.createElement('div');
-        if (c === EMIT[p]) {
+        if (c === (bottom === 0 ? EMIT[p] : k - 1 - EMIT[p])) {
           d.className = `ksn-lamp p${col(p)}`;
-          d.textContent = p === 0 ? '▲' : '▼';
+          d.textContent = low ? '▲' : '▼';
           d.setAttribute('aria-label', `${this.players[col(p)]}の光の出口`);
         }
         row.append(d);
@@ -239,7 +247,8 @@ export default {
     const grid = document.createElement('div');
     grid.className = 'ksn-grid';
     const pick = ui.orient;
-    for (let i = 0; i < k * k; i++) {
+    for (let di = 0; di < k * k; di++) {
+      const i = at(di);
       const v = s.mir[i];
       const p = s.pt[i];
       const playable = can; // 空いたマスは置く、鏡のマスは回す
@@ -259,7 +268,7 @@ export default {
         m.className = 'ksn-mir ' + (v === 1 ? 'sl' : 'bs') + (s.last?.c === i && o.fresh && !quiet ? (s.last.rot ? ' spin' : ' pop') : '');
         cell.append(m);
       } else if (playable) cell.dataset.pick = pick === 1 ? '／' : '＼';
-      const where = `${Math.floor(i / k) + 1}段目 ${i % k + 1}列目`;
+      const where = `${Math.floor(di / k) + 1}段目 ${di % k + 1}列目`; // 画面で見た位置
       const color = p === null ? '' : `（${this.players[col(p)]}の色）`;
       if (playable) {
         cell.setAttribute('aria-label', v ? `${where}の${v === 1 ? '／' : '＼'}を回す${color}` : `${where}に${pick === 1 ? '／' : '＼'}を置く${color}`);
@@ -268,8 +277,8 @@ export default {
       grid.append(cell);
     }
     // 最後に光った回の光の線（盤に重ねる）
-    if (s.lit > 0) grid.append(this.beamSvg(s, anim, STEP));
-    frame.append(lamp(1), grid, lamp(0));
+    if (s.lit > 0) grid.append(this.beamSvg(s, anim, STEP, bottom));
+    frame.append(lamp(1 - bottom), grid, lamp(bottom));
     root.append(frame);
     // 置く鏡の向き（押せる間だけ。自分の画面だけで、送らない）
     if (can) {
@@ -303,7 +312,7 @@ export default {
   },
 
   // 光の線（SVG）。盤の中を k×k の目で測る（マスの間は無いものとする）。出口の外から入り、出ていく所まで
-  beamSvg(s, anim, STEP) {
+  beamSvg(s, anim, STEP, bottom = 0) {
     const k = s.k;
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -321,6 +330,7 @@ export default {
         const [lc, lr] = pts[pts.length - 1];
         pts.push([lc + (e.c + 0.5 - lc) * 0.5, lr + (e.r + 0.5 - lr) * 0.5]); // 盤のふちまで
       }
+      if (bottom === 1) for (const q of pts) { q[0] = k - q[0]; q[1] = k - q[1]; } // 盤を180度回して描くとき
       const ln = document.createElementNS(NS, 'polyline');
       ln.setAttribute('points', pts.map(([x, y]) => `${x},${y}`).join(' '));
       ln.setAttribute('class', `p${col(p)}`);

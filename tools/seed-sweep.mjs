@@ -16,11 +16,16 @@ const test = path.join(path.dirname(fileURLToPath(import.meta.url)), 'test-logic
 
 function runOne(seed) {
   return new Promise((resolve) => {
-    const ch = spawn(process.execPath, [test], { env: { ...process.env, SEED: String(seed), JOBS: '1' } });
+    const { PART, ...env } = process.env; // PART が残っていると子が受け持ちの分しか流さないので渡さない（2026-12-01 の Codex の点検）
+    const ch = spawn(process.execPath, [test], { env: { ...env, SEED: String(seed), JOBS: '1' } });
     let out = '';
     ch.stdout.on('data', (d) => (out += d));
     ch.stderr.on('data', (d) => (out += d));
-    ch.on('close', (code) => resolve({ seed, code, out }));
+    // 終了コード 0 でも、最後の行が ALL OK／QUICK OK でなければ途中で終わったとみて落ちた側に数える（2026-12-01 の Codex の点検）
+    ch.on('close', (code) => {
+      const tail = out.trimEnd().split(/\r?\n/).at(-1) ?? '';
+      resolve({ seed, code: code === 0 && !/^(ALL OK|QUICK OK)/.test(tail) ? 'ALL OK が出ずに終わった' : code, out });
+    });
   });
 }
 

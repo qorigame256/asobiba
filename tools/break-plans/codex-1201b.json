@@ -1,0 +1,58 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "stopEarly": true,
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "(?:AssertionError \\[ERR_ASSERTION\\]: |^落ちた: )(.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "光線の鏡: 通り道の外が鏡だけのとき、何も変えない手（鏡を回す）を読まない",
+      "file": "app/js/games/kousen.js",
+      "old": "  else if (idleRot >= 0) out.push(idleRot);",
+      "new": "  else if (idleRot >= 0 && false) out.push(idleRot);",
+      "expect": ["光線の鏡: 通り道の外が鏡だけなら、それを回す手を読む"]
+    },
+    {
+      "name": "光線の鏡: CPU が通り道の外の空いたマスに置く手を全部読む",
+      "file": "app/js/games/kousen.js",
+      "old": "    else if (idle < 0 && s.mir[i] === 0) idle = i * 2;",
+      "new": "    else if (s.mir[i] === 0) out.push(i * 2);",
+      "expect": ["光線の鏡: CPU が読む手は通り道の上の手と、何も変えない手1つ"]
+    },
+    {
+      "name": "分けて流す: 重いまとまりの1つを、どの本も呼ばずに飛ばす（親が見逃さないこと）",
+      "file": "tools/test-logic.mjs",
+      "old": "  heavySeen.push(name);",
+      "new": "  if (name === '四目並べの広い盤を CPU どうしで') return;\n  heavySeen.push(name);",
+      "expect": ["まとまり「四目並べの広い盤を CPU どうしで」が受け持ちの表にあるのに、どの本でも呼ばれなかった"]
+    }
+  ]
+}

@@ -456,7 +456,8 @@ export default {
         const hid = s.hide && s.hide[lp] === c; // 隠し灯り（置いた人の画面と、見つかったあと・決着のあと）
         const shown = hid && (res || s.open[lp]); // 開いた隠し灯り
         l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (moveFx?.to === c ? ' ak-arrive' : o.fresh && c === s.last ? ' pop' : '') // 引っ越した灯りは飛んで着くまで隠す
-          + (hid && !shown ? ' hid' : '') + (shown && ((o.fresh && (res || s.found?.c === c)) || (o.gaveNow && res)) ? ' pop open' : ''); // 参りましたで決着したときも隠し灯りが開く
+          // 参りましたで決着したときも隠し灯りが開く。決着で開くのはまだ見つかっていない灯りだけ（見つかった灯りがもう一度開いていた。2026-12-01 の Codex の点検）
+          + (hid && !shown ? ' hid' : '') + (shown && ((o.fresh && s.found?.c === c) || ((o.fresh || o.gaveNow) && res && !s.open[lp])) ? ' pop open' : '');
         if (c === s.last) l.dataset.last = '';
         if (c === from) l.classList.add('sel');
         e.append(l);

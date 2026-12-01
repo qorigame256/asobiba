@@ -853,6 +853,7 @@ function voteTile(g, count = 0) {
   t.className = 'vote-tile' + (S.votes?.[S.myId] === g && !S.isHost ? ' mine' : '');
   t.innerHTML = `<span class="vote-icon" aria-hidden="true">${GAMES[g].icon ?? ''}</span><span class="vote-name">${esc(GAMES[g].name)}</span>${count ? `<span class="vote-count">${count}票</span>` : ''}`;
   if (count) t.append(voterMarks('vote', g, Object.entries(S.votes ?? {}).filter(([id, v]) => v === g && id !== S.members[0] && S.members.includes(id)).map(([id]) => id)));
+  else for (const k of voterSeen.keys()) if (k.startsWith('vote:') && k.endsWith(':' + g)) voterSeen.delete(k); // 0票になった札の覚えも忘れる（最後の1票を取り消して入れ直すと印が落ちてこなかった。2026-12-01 の Codex の点検）
   return t;
 }
 

@@ -1,0 +1,33 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/seed-sweep.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "test": ["node", "tools/seed-sweep.mjs", "1", "1", "1"],
+  "failPattern": "^--- 落ちた: seed (\\d+)",
+  "timeoutSec": 400,
+  "breaks": [
+    {
+      "name": "子の test-logic.mjs が確認を流す前に終了コード 0 で終わる（seed-sweep が合格と数えないこと。2026-12-01 の Codex の点検）",
+      "file": "tools/test-logic.mjs",
+      "old": "const SEED = process.env.SEED ? Number(process.env.SEED) : Math.floor(Math.random() * 2 ** 31);",
+      "new": "process.exit(0);\nconst SEED = process.env.SEED ? Number(process.env.SEED) : Math.floor(Math.random() * 2 ** 31);",
+      "expect": ["1"]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+[
+  { "wait": 2500 },
+  { "click": "button[aria-label^='4段目 3列目に／を置く']" },
+  { "wait": 300 },
+  { "click": "button[aria-label^='1段目 1列目に／を置く']" },
+  { "wait": 1500 },
+  { "eval": "[...document.querySelectorAll('#board .ksn-lamps')].map((r) => r.className + ':' + [...r.children].findIndex((d) => d.classList.contains('ksn-lamp')) + ':' + (r.querySelector('.ksn-lamp')?.textContent ?? '')).join(' / ')", "as": "lamps0" },
+  { "eval": "document.querySelector('#board .ksn-ov polyline').getAttribute('points').split(' ').slice(0, 2).join(' ')", "as": "beam0" },
+  { "shot": "bottom-1st" },
+  { "eval": "document.querySelector('[aria-label^=\"盤の向きを変える\"]').click(); 'ok'", "as": "flip" },
+  { "wait": 500 },
+  { "eval": "[...document.querySelectorAll('#board .ksn-lamps')].map((r) => r.className + ':' + [...r.children].findIndex((d) => d.classList.contains('ksn-lamp')) + ':' + (r.querySelector('.ksn-lamp')?.textContent ?? '')).join(' / ')", "as": "lamps1" },
+  { "eval": "document.querySelector('#board .ksn-ov polyline').getAttribute('points').split(' ').slice(0, 2).join(' ')", "as": "beam1" },
+  { "eval": "document.querySelector('#board .ksn-cell.last')?.getAttribute('aria-label')", "as": "lastLabel1" },
+  { "shot": "bottom-2nd" }
+]

@@ -502,6 +502,12 @@ export default {
         t += step;
       });
       if (counting) grid.dataset.endHold = String(Math.round(t + 200));
+    } else {
+      // 数え上げの段を出さないときも見えない入れ物を置く（2回押しの薄い石を作る main.js の ghostOne が、3つ並びで決まる最後の1手の先の盤と子の数で並びを比べるため。
+      // 前はその1手だけ、薄い石が出ずに輪だけになっていた。2026-12-01 の2回目の Codex の点検のあと本人が推奨を承認）
+      const d = document.createElement('div');
+      d.hidden = true;
+      root.append(d);
     }
     // 傾けてほかの人がそろったら、だれの傾きかを帯で出す（16回目）。傾けた人が勝ったとき・置いた手では出さない
     if (s.won?.cells?.length && s.last?.d !== undefined && s.won.winner !== tilter) {
