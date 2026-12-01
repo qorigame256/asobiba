@@ -139,19 +139,15 @@ p { margin: 0; }
 }
 .join-form label { font-weight: 700; font-size: .95rem; }
 .join-row { display: flex; gap: 8px; margin-top: 6px; }
-.join-row input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  font-size: 1.2rem;
-  letter-spacing: .2em;
-  text-transform: uppercase;
-  padding: 8px 12px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
-  background: var(--field);
-  color: var(--ink);
-}
+/* 部屋コードの5つの箱（2026-12-01。main.js の showCodeBoxes）。本物の欄は箱の上に透明に重ね（押すと欄に入り、貼り付けもできる）、字は箱に出す */
+.code-boxes { flex: 1; min-width: 0; position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; max-width: 16rem; }
+.code-boxes input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; border: 0; padding: 0; cursor: text; }
+.code-boxes span { display: grid; place-items: center; min-height: 2.6rem; border: 1.5px solid var(--line); border-radius: 9px; background: var(--field); color: var(--ink); font-size: 1.25rem; font-weight: 800; transition: border-color .2s, background-color .2s; }
+.code-boxes span.cur { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+.code-boxes span.in { animation: code-in .2s ease-out; }
+@keyframes code-in { from { transform: scale(.6); } }
+.code-boxes.full span { border-color: #2e9a52; background: color-mix(in srgb, #2e9a52 14%, var(--field)); }
+@media (prefers-reduced-motion: reduce) { .code-boxes span.in { animation: none; } }
 
 .name-box input {
   display: block;
@@ -1027,6 +1023,19 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 @keyframes m-leave { to { transform: translateX(30px); opacity: 0; } }
 .m-wave { display: inline-block; transform-origin: 70% 80%; animation: m-wave .3s ease-in-out both; animation-delay: calc(0ms - var(--age, 0ms)); }
 @keyframes m-wave { 25% { transform: rotate(-20deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-10deg); } }
+/* 待合室の名前の札の準備OK・👑・🔥・いま見ている物（2026-12-01。main.js の decorateFaces）。
+   緑は「OK」の意味の色で、人ごとの色（--p2）とは別に書く（どの色の組でも同じ）。--hop = 押してからの経過（描き直しても続きから跳ねる） */
+.lobby-list li, .lobby-faces li { position: relative; transition: background-color .3s, border-color .3s; }
+.lobby-list li.rd-wait, .lobby-faces li.rd-wait { border-style: dashed; border-color: var(--muted); color: var(--muted); }
+.lobby-list li.rd-ok, .lobby-faces li.rd-ok { border-color: #2e9a52; background: color-mix(in srgb, #2e9a52 16%, var(--field)); }
+.rd-hand { margin-left: 4px; }
+.rd-hop { animation: rd-hop .45s ease-out both; animation-delay: calc(0ms - var(--hop, 0ms)); }
+@keyframes rd-hop { 40% { transform: translateY(-9px); } 70% { transform: translateY(1px); } }
+.face-crown { margin-right: 3px; }
+.face-flame { margin-left: 4px; font-size: .8em; color: #c2410c; font-weight: 800; }
+.face-look { position: absolute; top: -9px; right: -6px; font-size: .78rem; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 4px; animation: face-look .3s ease-out; }
+@keyframes face-look { from { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { .face-look { animation: none; } }
 .lobby-total { font-weight: 700; text-align: center; margin-top: 8px; }
 .lobby-vote { margin: 8px 0 0; font-size: .9rem; } /* 次のゲームの投票 */
 /* 待合室の「いま選んでいるゲーム」（2026-11-03）。ゲームが替わったら2秒光る */
@@ -1055,6 +1064,12 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .vote-icon { font-size: 1.6rem; line-height: 1.1; }
 .vote-tiles.big .vote-icon { font-size: 2rem; }
 .vote-name { font-size: .78rem; line-height: 1.25; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+/* 抽選と投票の札に選んだ人の印（2026-12-01。main.js の voterMarks）。マークの無い人は名前の1文字目の丸。--age = 乗ってからの経過 */
+.voters { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin-top: 2px; max-width: 100%; }
+.voter { display: inline-grid; place-items: center; min-width: 1.35em; height: 1.35em; font-size: .85rem; line-height: 1; }
+.voter.initial { border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: .68rem; font-weight: 800; }
+.voter-in { animation: voter-in .45s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(0ms - var(--age, 0ms)); }
+@keyframes voter-in { from { transform: translateY(-24px) scale(1.4); opacity: 0; } }
 .vote-count { position: absolute; top: -6px; right: -4px; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 7px; font-size: .75rem; font-weight: 700; }
 .vote-pick summary { font-weight: 700; }
 /* 遊びの抽選（2026-11-04） */
@@ -1272,9 +1287,15 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 /* ---------- 詳細設定 ---------- */
 .lobby-rules { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .lobby-rules summary { cursor: pointer; font-weight: 700; }
-.lobby-stay label { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; line-height: 1.4; }
-.lobby-stay input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
-.lobby-stay small { color: var(--muted); display: block; }
+/* 部屋のしかけの札の列（2026-12-01。main.js の roomTogglesPanel。前は説明つきのチェックの行 .lobby-stay だった）。
+   盤の中のボタンは .board button が素に戻すので、.board .toggle-chip で強く書く */
+.room-toggles { margin-top: 12px; }
+.toggle-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.board .toggle-chip, .toggle-chip { font: inherit; font-size: .85rem; padding: 4px 12px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--field); color: var(--muted); cursor: pointer; }
+.board .toggle-chip.on, .toggle-chip.on { border-color: var(--accent); background: var(--soft, #fff1e8); color: var(--ink); font-weight: 700; }
+.toggle-tip { margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; background: var(--chip); color: var(--chip-ink); font-size: .82rem; line-height: 1.5; animation: toggle-tip .2s ease-out; }
+@keyframes toggle-tip { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .toggle-tip { animation: none; } }
 .lobby-rules label { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; line-height: 1.4; }
 /* ホストが変えた設定が光る（2026-11-17。main.js の ruleLights）: ゲストの画面で、変わった行（畳んでいれば見出し）が金色に光ってから戻る */
 .rule-lit { border-radius: 8px; animation: rule-lit 1.6s ease-out both; }
@@ -1471,6 +1492,27 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
   transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* 自己ベスト・CPU 図鑑・新しい色の札（2026-12-01。main.js の showGets）: 画面の下に出て、押すか約5秒で消える。字の色も地の色も札の中で決めて、どの色の組でも同じ見た目 */
+.get-pop { position: fixed; left: 50%; bottom: calc(80px + var(--ad-h, 0px) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); cursor: pointer; animation: get-in .3s cubic-bezier(.2, .9, .3, 1.2); max-width: calc(100vw - 24px); }
+.get-pop.closing { opacity: 0; transform: translate(-50%, 10px); transition: opacity .2s, transform .2s; }
+@keyframes get-in { from { opacity: 0; transform: translate(-50%, 20px); } }
+.get-card { min-width: 92px; display: grid; justify-items: center; gap: 3px; padding: 8px 10px; border-radius: 12px; background: #fffdf8; color: #2d2a26; text-align: center; perspective: 400px; }
+.get-card small { font-size: .72rem; color: #7a7167; }
+.get-card .get-sub { color: #2d2a26; font-weight: 700; max-width: 9rem; overflow-wrap: anywhere; }
+.get-num { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.get-stamp { font-weight: 900; font-size: .8rem; color: #c23b22; border: 2px solid #c23b22; border-radius: 6px; padding: 0 5px; opacity: 0; }
+.get-card.stamped .get-stamp { animation: get-stamp .35s ease-out forwards; }
+@keyframes get-stamp { from { transform: scale(2); opacity: 0; } to { transform: none; opacity: 1; } }
+.get-flip { position: relative; width: 48px; height: 48px; transform-style: preserve-3d; transition: transform .6s; }
+.get-card.flipped .get-flip { transform: rotateY(180deg); }
+.get-flip > span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; backface-visibility: hidden; }
+.get-back { background: #e4dccf; color: #7a7167; font-size: .78rem; font-weight: 800; }
+.get-front { background: #e9edf2; font-size: 1.5rem; transform: rotateY(180deg); }
+.get-swatch { width: 48px; height: 48px; border-radius: 50%; background: conic-gradient(var(--sw-ac) 0 50%, var(--sw-bg) 0); border: 1px solid #e4dccf; transform: scale(.2); opacity: 0; }
+.get-card.opened .get-swatch { animation: get-open .5s cubic-bezier(.2, .9, .3, 1.3) forwards; }
+@keyframes get-open { to { transform: none; opacity: 1; } }
+.get-wash { position: fixed; inset: 0; z-index: 59; pointer-events: none; background: radial-gradient(circle at 50% 80%, color-mix(in srgb, var(--sw-ac) 28%, transparent), transparent 70%); animation: get-wash 1.3s ease-out forwards; }
+@keyframes get-wash { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
 /* ゲームが変わったら名前の帯（main.js の gameChangeFx）: 上から下りて約2.5秒とどまり、上へ消える。押すとすぐ消える */
 .game-banner { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(10px + env(safe-area-inset-top)); z-index: 45; transform: translateY(calc(-100% - 20px - env(safe-area-inset-top))); max-width: calc(100% - 32px); box-sizing: border-box; text-align: center; padding: 10px 20px; border-radius: 26px; background: var(--accent); color: var(--accent-ink); font-size: .95rem; font-weight: 700; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); cursor: pointer; transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
 .game-banner b { font-size: 1.25rem; overflow-wrap: anywhere; }
@@ -2617,7 +2659,20 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 @keyframes again-flash { 0%, 55% { background: color-mix(in srgb, var(--win) 55%, transparent); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .again-rules label.flash { animation: none; outline: 2px solid var(--win); } }
 .again-wait { color: var(--muted); }
-
+/* 「もう一回」の名前の札と残り時間の帯（2026-12-01。main.js の appendAgain）。--again-at = 見てからの経過（描き直しても続きから減る） */
+.again-line { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+.again-head { font-weight: 700; }
+.again-who { border: 1.5px dashed var(--line); border-radius: 999px; padding: 1px 10px; font-size: .85rem; color: var(--muted); }
+.again-who.ok { border: 1.5px solid #2e9a52; background: color-mix(in srgb, #2e9a52 16%, var(--field)); color: var(--ink); }
+.again-who.ok::before { content: "✅ "; }
+.btn.again-ok { position: relative; overflow: hidden; }
+.again-label { position: relative; }
+.again-drain { position: absolute; inset: 0; background: rgba(255, 255, 255, .3); transform-origin: right; animation: again-drain var(--again-ms, 20s) linear both; animation-delay: calc(0ms - var(--again-at, 0ms)); }
+@keyframes again-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.again-ok.urgent { animation: again-urgent 1s ease-in-out infinite; }
+@keyframes again-urgent { 50% { transform: scale(1.05); } }
+.again-bar { display: block; position: relative; flex: 0 0 100%; max-width: 220px; height: 4px; margin: 0 auto; border-radius: 99px; background: var(--line); overflow: hidden; }
+.again-bar .again-drain { background: var(--accent); }
 /* 待合室の「自分のこと」の段（名前を変える・自分の成績） */
 .lobby-me { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0; } /* 真ん中にそろえる（2026-11-17 見た目の点検。上の「3人で遊びます」は真ん中なのに、この2つだけ左に寄っていた） */
 
