@@ -3,6 +3,7 @@
 // 使い方（重いので共通ルールの mem-limit.js を通す）:
 //   node "<Claudeの使い道>/tools/mem-limit.js" node tools/seed-sweep.mjs [回数=20] [同時に流す数=6] [最初の種=1]
 //   環境変数 QUICK=1 を付けると軽い流し方で流す（子にそのまま渡す）。
+//   子の test-logic.mjs は JOBS=1（1本で全部）で起こす（ここで同時に流すので、子の中でさらに分けない。2026-12-01）。
 // 種は「最初の種」から 1 ずつ増やす（同じ引数なら同じ結果になり、落ちた種を SEED=<種> node tools/test-logic.mjs で流し直せる）。
 // 出力: 落ちた回ごとに種と、落ちた確認の行（AssertionError の前後）。最後に「落ちた数/回数」。終了コードは落ちた回があれば 1。
 
@@ -15,7 +16,7 @@ const test = path.join(path.dirname(fileURLToPath(import.meta.url)), 'test-logic
 
 function runOne(seed) {
   return new Promise((resolve) => {
-    const ch = spawn(process.execPath, [test], { env: { ...process.env, SEED: String(seed) } });
+    const ch = spawn(process.execPath, [test], { env: { ...process.env, SEED: String(seed), JOBS: '1' } });
     let out = '';
     ch.stdout.on('data', (d) => (out += d));
     ch.stderr.on('data', (d) => (out += d));

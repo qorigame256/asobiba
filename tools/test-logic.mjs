@@ -1,5 +1,6 @@
 // ゲームのルール（勝敗判定・置ける場所）の自動確認。使い方: node tools/test-logic.mjs
 //   SEED=<数> を付けると乱数の種を決めて流す（下の「乱数の種」）。QUICK=1 を付けると途中用の軽い流し方になる（下の「軽い流し方」）。
+//   JOBS=<数> で同時に流す本数を決める（既定 4。JOBS=1 で1本だけ。下の「分けて同時に流す」）。
 import assert from 'node:assert/strict';
 
 // 乱数の種: 何も付けなければ毎回ちがう種で流し、最初にその種を表示する。運で落ちたら、表示された種を SEED に入れて流すと同じ乱数で流し直せる。
@@ -7,13 +8,97 @@ import assert from 'node:assert/strict';
 // 下に何か所かある「Math.random を一時的に差し替える確認」は、終わるとこの乱数に戻る。
 const SEED = process.env.SEED ? Number(process.env.SEED) : Math.floor(Math.random() * 2 ** 31);
 assert.ok(Number.isInteger(SEED) && SEED >= 0, 'SEED は 0 以上の整数で指定する');
-Math.random = (await import('../app/js/games/util.js')).mulberry32(SEED);
-console.log(`seed ${SEED}（同じ乱数で流し直すとき: SEED=${SEED} node tools/test-logic.mjs）`);
+const { mulberry32 } = await import('../app/js/games/util.js');
+Math.random = mulberry32(SEED);
+if (!process.env.PART) console.log(`seed ${SEED}（同じ乱数で流し直すとき: SEED=${SEED} node tools/test-logic.mjs）`);
 
 // 軽い流し方: QUICK=1 を付けると、時間のかかる「CPU どうしで最後まで打たせる」繰り返しの回数だけを減らす（quick(全部のとき, 軽いとき) と書いた所）。
 // 作業の途中で何度も流すためのもの。コミットの前は QUICK を付けずに全部を流す（最後の行が ALL OK になる。軽い流し方では QUICK OK）。
 const QUICK = process.env.QUICK === '1';
 const quick = (full, light) => (QUICK ? light : full);
+
+// 分けて同時に流す（2026-12-01）: 1つ0.5秒以上かかるまとまりを heavy(名前, 秒の目安, 中身) で囲んである。
+// 何も付けずに流すと、この台本が親になり、自分を JOBS 本（既定 4）同時に起こす（PART=<番号>/<本数> を付けて起こす）。
+// heavy のまとまりは本ごとに受け持ちを分け、囲んでいない所はどの本でも全部流す。親は、全部の本が合格し、
+// どのまとまりもちょうど1本で流れたときだけ ALL OK（軽い流し方では QUICK OK）を出す。JOBS=1 なら今までどおり1本で全部を流す。
+// まとまりの中の乱数は、種とまとまりの名前から作り直し、終わると外の乱数に戻す（1本でも分けても、同じ種なら同じ乱数になる）。
+// 秒の目安は受け持ちを釣り合わせるためだけに使う（ずれても確かめる中身は変わらない。大きくずれたら親が知らせる）。
+// heavy で囲むまとまりは、外の変数（s・t など先頭の段の let）に書き込まないこと（受け持たない本ではそこが飛ぶため）。
+const PART = process.env.PART ? process.env.PART.split('/').map(Number) : null; // [番号, 本数]
+const JOBS = PART ? 1 : Number(process.env.JOBS ?? 4);
+assert.ok(Number.isInteger(JOBS) && JOBS >= 1, 'JOBS は 1 以上の整数で指定する');
+if (JOBS > 1) {
+  const { spawn } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const t0 = Date.now();
+  const runs = await Promise.all(Array.from({ length: JOBS }, (_, i) => new Promise((resolve) => {
+    const ch = spawn(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, SEED: String(SEED), PART: `${i}/${JOBS}` } });
+    let out = '';
+    ch.stdout.on('data', (d) => (out += d));
+    ch.stderr.on('data', (d) => (out += d));
+    ch.on('close', (code) => resolve({ i, code, out, sec: (Date.now() - t0) / 1000 }));
+  })));
+  const errs = [];
+  const reports = runs.map((r) => {
+    const lines = r.out.split(/\r?\n/);
+    const k = lines.findIndex((l) => l.startsWith('PART-REPORT '));
+    process.stdout.write(`---- ${r.i + 1}/${JOBS} 本目（${r.sec.toFixed(0)}秒・終了コード ${r.code}）\n` + lines.filter((_, j) => j !== k).join('\n').trimEnd() + '\n');
+    if (r.code !== 0) errs.push(`${r.i + 1} 本目が落ちた（終了コード ${r.code}）`);
+    else if (k < 0) errs.push(`${r.i + 1} 本目が受け持ちの報告を出さなかった`);
+    return k < 0 ? null : JSON.parse(lines[k].slice('PART-REPORT '.length));
+  });
+  if (!errs.length) {
+    // どの本も同じまとまりの並びを通り、どのまとまりもちょうど1本で流れたか
+    const seen = JSON.stringify(reports[0].seen);
+    if (reports.some((x) => JSON.stringify(x.seen) !== seen)) errs.push('本ごとに通ったまとまりの並びが違う');
+    const ran = reports.flatMap((x) => x.ran.map(([name]) => name));
+    for (const name of reports[0].seen) if (ran.filter((x) => x === name).length !== 1) errs.push(`まとまり「${name}」が ${ran.filter((x) => x === name).length} 本で流れた`);
+    if (!QUICK) {
+      const est = new Map(reports[0].seen.map((name, j) => [name, reports[0].sec[j]]));
+      for (const [name, ms] of reports.flatMap((x) => x.ran)) {
+        const e = est.get(name);
+        if (Math.abs(ms / 1000 - e) > Math.max(2, e)) console.log(`（知らせ）まとまり「${name}」の秒の目安 ${e} が実際の ${(ms / 1000).toFixed(1)} 秒と離れている。目安を直すと釣り合いが良くなる`);
+      }
+    }
+  }
+  const heavyOf = (x) => (x ? x.ran.reduce((a, [, ms]) => a + ms, 0) / 1000 : 0);
+  console.log(`同時に ${JOBS} 本: ${runs.map((r, i) => `${r.sec.toFixed(0)}秒（うち受け持ち ${heavyOf(reports[i]).toFixed(0)}）`).join(' / ')}（全体 ${((Date.now() - t0) / 1000).toFixed(0)} 秒）`);
+  if (errs.length) { for (const e of errs) console.log('落ちた: ' + e); process.exit(1); }
+  console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');
+  process.exit(0);
+}
+const heavySeen = [];
+const heavySec = [];
+const heavyRan = [];
+// 受け持ちの表: この台本の「await heavy('名前', 秒,」の行を全部読み、秒の大きい順に、いちばん受け持ちの軽い本へ割り振る（どの本も同じ表になる）
+const heavyPlan = new Map();
+if (PART) {
+  const { readFileSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const list = [...readFileSync(fileURLToPath(import.meta.url), 'utf8').matchAll(/^await heavy\('([^']+)', ([\d.]+),/gm)].map((m) => [m[1], Number(m[2])]);
+  const load = Array(PART[1]).fill(0);
+  for (const [name, sec] of list.sort((a, b) => b[1] - a[1])) {
+    assert.ok(!heavyPlan.has(name), `heavy の名前が重なっている: ${name}`);
+    const k = load.indexOf(Math.min(...load));
+    load[k] += sec;
+    heavyPlan.set(name, k);
+  }
+}
+const seedOf = (name) => { let h = (2166136261 ^ SEED) >>> 0; for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0; return h; };
+async function heavy(name, sec, fn) {
+  assert.ok(!heavySeen.includes(name), `heavy の名前が重なっている: ${name}`);
+  heavySeen.push(name);
+  heavySec.push(sec);
+  if (PART) {
+    assert.ok(heavyPlan.has(name), `heavy「${name}」が受け持ちの表に無い（行の頭を「await heavy('名前', 秒, async () => {」の形にする）`);
+    if (heavyPlan.get(name) !== PART[0]) return;
+  }
+  const outer = Math.random;
+  Math.random = mulberry32(seedOf(name));
+  const t = performance.now();
+  try { await fn(); } finally { Math.random = outer; }
+  heavyRan.push([name, Math.round(performance.now() - t)]);
+}
 
 const { GAMES, winnersOf } = await import('../app/js/games/index.js');
 const { tictactoe: T, connect4: C, reversi: R } = GAMES;
@@ -144,6 +229,7 @@ assert.equal(C.init({ rules: { players: 3, wide: '8-7' } }).w, 8, '盤の大き�
 assert.equal(C.init({ rules: { players: 2 } }).grid.length, 42, '2人のおまかせは 7×6');
 assert.deepEqual([C.init({ rules: { players: 2, wide: '11-9' } }).w, C.init({ rules: { players: 2, wide: '11-9' } }).h], [11, 9], '2人でも盤の大きさを選べる');
 // 2人の広い盤: CPU が反則を出さず最後まで打てる（偶数の列でも）・ポップアウトとじゃま石も一緒に使える
+await heavy('四目並べの広い盤を CPU どうしで', 8.7, async () => {
 for (const wide of quick(['8-7', '9-7', '10-8', '11-9'], ['8-7'])) {
   for (const extra of [{}, { pop: 'on' }, { block: 'on' }]) {
     let x = C.init({ rules: { players: 2, wide, ...extra }, seed: 3 });
@@ -155,6 +241,7 @@ for (const wide of quick(['8-7', '9-7', '10-8', '11-9'], ['8-7'])) {
     }
   }
 }
+});
 assert.equal(C.seatCount({ players: 3 }), 3);
 s = c4({ players: 3 }, [0, 1, 2]);
 assert.deepEqual([s.grid[54], s.grid[55], s.grid[56], s.turn], [0, 1, 2, 0], '3人で順番に回る');
@@ -262,7 +349,7 @@ assert.equal(C.apply(C.init({ rules: { players: 3 } }), 9), null, '盤の外');
 }
 
 // じゃま石: 種で置き場所が決まる・誰のものでもない・じゃま石をはさんだ並びでは勝てない・CPU が反則を出さない
-{
+await heavy('四目並べのじゃま石', 4.9, async () => {
   const { NEUTRAL } = await import('../app/js/games/connect4.js');
   assert.equal(C.init().grid.some((v) => v === NEUTRAL), false, '最初はじゃま石なし');
   const B = (seed, rules = {}) => C.init({ rules: { block: 'on', ...rules }, seed });
@@ -304,7 +391,7 @@ assert.equal(C.apply(C.init({ rules: { players: 3 } }), 9), null, '盤の外');
       }
     }
   }
-}
+});
 
 // リバーシ
 s = R.init();
@@ -368,7 +455,7 @@ for (const players of [2, 3]) {
   assert.ok(R.result(g) && [0, 7, 56, 63].every((i) => g.board[i] === null), `四隅封印の${players}人が隅を空けたまま終わる`);
 }
 // 穴あき盤: 種で決まる・点対称・隅と真ん中の 4×4 には無い・穴には置けない・はさむ線は穴で止まる・CPU が最後まで打てる
-{
+await heavy('リバーシの穴あき盤', 26.1, async () => {
   assert.deepEqual(R.init().holes, [], '最初は穴なし');
   const H = (seed, rules = {}) => R.init({ rules: { holes: true, ...rules }, seed });
   assert.deepEqual(H(5).holes, H(5).holes, '同じ種なら同じ穴');
@@ -401,9 +488,9 @@ for (const players of [2, 3]) {
       assert.ok(st.holes.every((i) => st.board[i] === null), '穴は最後まで空き');
     }
   }
-}
+});
 // 角でもう1手: 角に置いたら同じ人がもう1回（また角ならさらに）・続けて置けなければ次の人・3〜4人でも・なしでは今と同じ・CPU どうしで最後まで
-{
+await heavy('リバーシの角でもう1手', 10.1, async () => {
   assert.ok(R.settings.some((x) => x.key === 'corner' && x.def === false), '角でもう1手の設定（最初はなし）');
   const at = (rules, o, turn = 0) => ({ ...R.init({ rules }), board: Object.assign(Array(64).fill(null), { 27: 1, 28: 0, 35: 0, 36: 1 }, o), turn });
   let g = R.apply(at({ corner: true }, { 1: 1, 2: 0 }), 0); // 黒が隅 0 で 1 を返す
@@ -471,7 +558,7 @@ for (const players of [2, 3]) {
       st = next;
     }
   }
-}
+});
 // リバーシの石の数を隠す: なしの局面は前と同じ（hide を持たない）・対局の間は数が出ない・終わったら出る・ほかの設定と一緒でも最後まで打てる
 {
   assert.ok(R.settings.some((x) => x.key === 'hide' && x.def === false), '石の数を隠すの設定（最初はなし）');
@@ -494,6 +581,7 @@ for (const players of [2, 3]) {
 }
 
 // ランダム対局で落ちないこと・必ず終わること
+await heavy('ランダム対局（マルバツ・四目並べ・リバーシ）', 1.9, async () => {
 function randomGame(g, legalOf) {
   let st = g.init(); let n = 0;
   while (!g.result(st)) {
@@ -513,6 +601,7 @@ for (const [g, max] of [[T, 9], [C, 7], [R, 64]]) {
 }
 // リバーシは終局時に盤が埋まっているか、両者とも置けない
 console.log('random results', JSON.stringify(tally));
+});
 
 // ---------- いろあわせ（UNO と同じ遊び方） ----------
 const U = GAMES.colors;
@@ -1979,7 +2068,7 @@ console.log('hitblow games 100, avg rounds', (hbRounds / 100).toFixed(1));
   }
 }
 // 桁数「5桁」（2026-10-07 の16回目）: 3桁・4桁は前と全く同じ・5桁の答えと結果・同じ数字ありなし・CPU どうしで最後まで
-{
+await heavy('ヒット＆ブローの5桁', 5.7, async () => {
   const { createHash } = await import('node:crypto');
   const fp = [];
   for (const digits of [3, 4]) for (const dup of ['off', 'on']) for (const secret of ['same', 'own']) for (let k = 0; k < 100; k++) {
@@ -2042,7 +2131,7 @@ console.log('hitblow games 100, avg rounds', (hbRounds / 100).toFixed(1));
     for (const p of HB.result(st).winners) assert.equal(st.hist[p].at(-1).hit, 5, '勝った人は5ヒット');
   }
   console.log('hitblow 5 digits: CPU slowest move', slow.toFixed(0), 'ms');
-}
+});
 
 // ヒット＆ブローの「回数の上限」: なしなら局面は今までと同じ形。全員が上限まで外したら引き分け
 assert.equal('tries' in HB.init(2, 5, { rules: {} }), false, '上限なしの局面に tries を持たない');
@@ -3087,7 +3176,7 @@ for (const level of ['easy', 'hard', 'expert', 'mix', 'misread']) {
   assert.equal(new Set(st.qs.map(([w]) => w)).size, 10, '10問とも違う漢字: ' + level);
 }
 // 答え方「4つから選ぶ」（詳細設定）
-{
+await heavy('漢字の4つから選ぶ', 1.1, async () => {
   const { choicesOf } = await import('../app/js/games/kanji.js');
   const levelOf = (w) => Object.keys(KANJI).find((l) => KANJI[l].some(([x]) => x === w));
   for (const level of ['easy', 'hard', 'expert', 'mix', 'misread']) {
@@ -3197,7 +3286,7 @@ for (const level of ['easy', 'hard', 'expert', 'mix', 'misread']) {
   } finally {
     performance.now = realNow;
   }
-}
+});
 // 4つから選ぶの送りがな（2026-10-26）: 送りがなのある漢字では4つとも同じ送りがなで終わる。4つとも違い、正しい読みが入る
 {
   const { choicesOf, okuri } = await import('../app/js/games/kanji.js');
@@ -3210,7 +3299,7 @@ for (const level of ['easy', 'hard', 'expert', 'mix', 'misread']) {
   }
 }
 // 詳細設定「問題の数」（2026-10-07 の16回目）: 10・15・20問。10問は前と全く同じ・同じ問題は出ない・選んだ数で終わる
-{
+await heavy('漢字の問題の数', 1.3, async () => {
   const { createHash } = await import('node:crypto');
   const { choicesOf } = await import('../app/js/games/kanji.js');
   for (const extra of [{}, { rounds: 10 }]) {
@@ -3278,7 +3367,7 @@ for (const level of ['easy', 'hard', 'expert', 'mix', 'misread']) {
   } finally {
     performance.now = realNow;
   }
-}
+});
 // ふりかえり（2026-10-07 の17回目。いつも出す）: 出た順・自分の正解に ⭕・まちがい／答えなかったら ❌・観戦は印なし・いちばん速い人。点は変えない
 {
   const { reviewOf } = await import('../app/js/games/kanji.js');
@@ -4075,7 +4164,7 @@ assert.notEqual(GM.cpu(s, 0, { cpu: 'strong' }), 3, 'ぴったり五目の CPU �
 }
 
 // ---------- はさみ将棋 ----------
-{
+await heavy('はさみ将棋', 6.8, async () => {
   const HS = GAMES.hasami;
   const { hashOf } = await import('../app/js/games/hasami.js');
   const at = (r, c) => r * 9 + c;
@@ -4174,7 +4263,7 @@ assert.notEqual(GM.cpu(s, 0, { cpu: 'strong' }), 3, 'ぴったり五目の CPU �
     }
   }
   console.log('hasami OK');
-}
+});
 
 // ---------- 点と線 ----------
 const DT = GAMES.dots;
@@ -5006,6 +5095,7 @@ assert.equal(sk.pits[0], 1, '飛ばした分は自分の側へ回る');
 const end = MC.apply({ ...mc, pits: [0, 0, 0, 0, 0, 1, 10, 2, 3, 0, 0, 0, 0, 5] }, 5);
 assert.ok(end.over && end.pits[13] === 10 && end.pits[6] === 11, '片側が空になったら残りは持ち主のゴールへ');
 assert.equal(MC.result(end).winner, 0); // 結果には席ごとの点（scores）もある（2026-11-11）
+await heavy('マンカラの石の数を CPU どうしで', 1.7, async () => {
 for (let g = 0; g < 20; g++) {
   let st = MC.init({ rules: { stones: 3 + (g % 4) } });
   const total = st.pits.reduce((a, b) => a + b, 0);
@@ -5017,6 +5107,7 @@ for (let g = 0; g < 20; g++) {
   }
   assert.equal(st.pits[6] + st.pits[13], total, '石の数が崩れない');
 }
+});
 // 穴の数（詳細設定。2人だけ）
 s = MC.init({ rules: { pits: 4 } });
 assert.deepEqual(s.pits, [4, 4, 4, 4, 0, 4, 4, 4, 4, 0], '穴4つ: 1人ぶんは穴4つ＋ゴール');
@@ -5027,6 +5118,7 @@ assert.equal(MC.apply({ ...mc, holes: 5, pits: [1, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0,
 assert.deepEqual(MC.apply({ ...mc, holes: 4, pits: [0, 0, 0, 6, 0, 1, 0, 0, 0, 0] }, 3).last.sown, [4, 5, 6, 7, 8, 0], '穴4つ: 相手のゴールは飛ばす');
 assert.equal(MC.init({ rules: { pits: 4, players: 3 } }).holes, 6, '3人はいつも穴6つ');
 assert.equal(MC.init({ rules: { pits: 7 } }).holes, 6, '選べない数なら6つ');
+await heavy('マンカラの穴の数を CPU どうしで', 0.8, async () => {
 for (let g = 0; g < 24; g++) {
   const holes = [4, 5][g % 2];
   let st = MC.init({ rules: { pits: holes, stones: 3 + (g % 4), nocap: g % 5 === 0 } });
@@ -5039,6 +5131,7 @@ for (let g = 0; g < 24; g++) {
   }
   assert.equal(st.pits[holes] + st.pits[2 * holes + 1], total, '穴の数: 石の数が崩れない');
 }
+});
 // 3人
 s = MC.init({ rules: { players: 3 } });
 assert.equal(MC.seatCount({ players: 3 }), 3);
@@ -5057,6 +5150,7 @@ const end3 = MC.apply({ ...mc3, pits: p3({ 5: 1, 7: 2, 15: 3, 20: 4 }) }, 5);
 assert.ok(end3.over && end3.pits[6] === 1 && end3.pits[13] === 2 && end3.pits[20] === 7, '3人: 誰かの側が空になったら全員終わり');
 assert.equal(MC.result(end3).winner, 2);
 assert.equal(MC.result({ ...end3, pits: p3({ 6: 5, 13: 5, 20: 1 }) }).winner, null, '3人: 一番が2人なら引き分け');
+await heavy('マンカラの3人を CPU どうしで', 2.9, async () => {
 for (let g = 0; g < quick(12, 2); g++) {
   let st = MC.init({ rules: { players: 3, stones: 3 + (g % 4) } });
   const total = st.pits.reduce((a, b) => a + b, 0);
@@ -5068,6 +5162,7 @@ for (let g = 0; g < quick(12, 2); g++) {
   }
   assert.equal(st.pits[6] + st.pits[13] + st.pits[20], total, '3人: 石の数が崩れない');
 }
+});
 // 石の数を隠す（hide。23回目の案）: なしの局面は前と同じ・ありは次の局面へ続く・とった数を出さない・終わっても局面は続く
 const mcText = (st) => MC.info(st).replace(/<[^>]*>/g, '');
 assert.ok(MC.settings.some((x) => x.key === 'hide' && x.def === false), '石の数を隠すの設定（最初はなし）');
@@ -6722,7 +6817,7 @@ for (const id of GAME_ORDER) {
 }
 
 // 10を作れ（2026-10-27）: 式の計算・正解の判定・書き出した問題の一覧が計算し直したものと同じ・進行と点・CPU どうしで最後まで
-{
+await heavy('10を作れ', 1.6, async () => {
   const M = GAMES.make10;
   const { evalExpr, isRight, buildPuzzles, PUZZLES, poolOf, pointsOf, solveAll } = await import('../app/js/games/make10.js');
   assert.deepEqual(evalExpr('(1+3)*4-6').v, [10, 1]);
@@ -6809,7 +6904,7 @@ for (const id of GAME_ORDER) {
     performance.now = realNow;
   }
   console.log('make10 OK');
-}
+});
 
 // 以心伝心（2026-10-27）: 答えのまとめ方・一番多い答えだけ1点（並んだら両方・1人ずつなら0点）・進行・CPU どうしで最後まで
 {
@@ -7845,7 +7940,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // 切り紙あて（2026-11-10）: 正解は切り口を折り目で写したもので折り目について対称・4つの模様は見た目がはっきり違う・速い順に点・CPU どうしで最後まで
-{
+await heavy('切り紙あて', 7.6, async () => {
   const G = GAMES.kirigami;
   const K = await import('../app/js/games/kirigami.js');
   const mapAll = (f, polys) => polys.map((p) => p.map(f));
@@ -7898,7 +7993,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(G.result(st) && st.scores.some((v) => v > 0), `切り紙あて: CPU どうしで最後まで ${JSON.stringify(rules)}`);
   }
   console.log('kirigami OK');
-}
+});
 
 // 色水づくり（2026-11-10）: 混ぜた色の向き・割合で決まる・ぴったりの人が3点・同じ手は2回目を弾く・捨てる・決定のあとは落とせない・CPU どうしで最後まで
 {
@@ -8200,7 +8295,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // 立体四目並べ: 並びは76本・下から積む・縦／段をまたぐ斜めで勝ち・満杯の柱には積めない・CPU が打てる
-{
+await heavy('立体四目並べ', 9.9, async () => {
   const Q = GAMES.cube4;
   const { LINES } = await import('../app/js/games/cube4.js');
   assert.equal(LINES.length, 76, '立体四目: 4つ並びは76本');
@@ -8247,10 +8342,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(Q.result(x), `重力なし: CPU（${cpu}）どうしで最後まで`);
   }
   console.log('cube4 OK');
-}
+});
 
 // 3人の五目並べ・立体四目並べ・はさみ将棋（2026-10-30 本人の決定）
-{
+await heavy('3人の五目並べ・立体四目並べ・はさみ将棋', 1.8, async () => {
   const GM = GAMES.gomoku;
   const Q = GAMES.cube4;
   const HS = GAMES.hasami;
@@ -8348,7 +8443,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(HS.result(x), `3人のはさみ将棋: CPU（${cpu}・${JSON.stringify(rules)}）どうしで最後まで`);
   }
   console.log('3人の五目並べ・立体四目並べ・はさみ将棋 OK');
-}
+});
 
 // ボウリング: 点の数え方（パーフェクト300・オールスペア・9本ずつ）・投げる順・ピンの数・5フレーム・CPU どうしで最後まで
 {
@@ -8690,7 +8785,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // ミニゴルフ: コースが入れられる・水は1打たして戻る・8打まで・カップに入ったら次のホール・同じ手は2回入らない・ホールの数・CPU どうしで最後まで
-{
+await heavy('ミニゴルフ', 1.7, async () => {
   const Gf = GAMES.golf;
   const { COURSES, simulate, inside, MAX_STROKES, MIN_V, MAX_V, courseOf } = await import('../app/js/games/golf.js');
   assert.equal(COURSES.length, 9, 'ゴルフ: コースは9つ');
@@ -8779,7 +8874,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(res.place.every((v, p) => v === 1 + res.strokes.filter((w) => w < res.strokes[p]).length), 'ゴルフ: 少ない打数ほど上の順位');
   }
   console.log('golf OK');
-}
+});
 
 // ビリヤード: ラック・いちばん小さい番号から・落としたら続けて打てる・反則で次の人が手玉を置ける・9番で勝ち（反則なら戻す）・同じ手は2回入らない・CPU どうしで最後まで
 {
@@ -9017,7 +9112,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // てんびん当て（2026-11-16）: はかった結果・点は回数の少ない順で同じ回数なら速い順・外れは0点・答えは1回・CPU は種から同じ・CPU どうしで最後まで
-{
+await heavy('てんびん当て', 1.8, async () => {
   const B = GAMES.tenbin;
   const { weigh, pointsOf, cpuPlan } = await import('../app/js/games/tenbin.js');
   assert.equal(weigh(2, [1, 2], [3, 4]), 'L', 'てんびん当て: 偽物が左なら左が重い');
@@ -9208,10 +9303,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(B.result(end) && end.scores.some((v) => v > 0), `てんびん当て: CPU どうしで最後まで ${JSON.stringify(rules)}`);
   }
   console.log('tenbin OK');
-}
+});
 
 // マッチ棒パズル早解き（2026-11-17）: 数字の形・問題はまちがった式で1本で直せる・別の直し方でも正解・弾く手・速い順に点・CPU どうしで最後まで
-{
+await heavy('マッチ棒パズル', 1.6, async () => {
   const M = GAMES.matchbo;
   const { DIGITS, readEq, isTrue, moved, solutions, slotsOf, typeOfMv, bonusOf } = await import('../app/js/games/matchbo.js');
   assert.deepEqual(DIGITS.map((m) => m.toString(2).split('').filter((c) => c === '1').length), [6, 2, 5, 5, 4, 5, 6, 3, 7, 6], 'マッチ棒: 数字の棒の数');
@@ -9348,7 +9443,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(M.result(endB) && endB.scores.some((v) => v > 0), 'マッチ棒: 新しい設定を全部ありで CPU どうしで最後まで');
   }
   console.log('matchbo OK');
-}
+});
 
 // お金ぴったり払い（2026-11-17）: いちばん少ない枚数・金額の範囲・ちがう出し方は弾く・速い順に点・CPU どうしで最後まで
 {
@@ -9465,7 +9560,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // 展開図あて（2026-11-17）: 組み立ての判定（立方体の展開図は11種類・正四面体は2種類）・正しい展開図は組み立てられ、まちがいは組み立てられない・立体の種類・CPU どうしで最後まで
-{
+await heavy('展開図あて', 10.9, async () => {
   const T = GAMES.tenkai;
   const { tryFold, anyFold, KINDS, makeQuestions, makeOdd } = await import('../app/js/games/tenkai.js');
   // 正方形を6つつないだ形を全部作り、組み立てられる数を数える
@@ -9590,7 +9685,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(T.result(end) && end.scores.some((v) => v > 0), '展開図: 仲間はずれありで CPU どうしで最後まで');
   }
   console.log('tenkai OK');
-}
+});
 
 // まんなかの漢字（2026-11-03）: 問題の形・まわりの4字が全部ちがう・札は4つで正解が1つ・速い順に点・CPU どうしで最後まで
 {
@@ -9695,7 +9790,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // ことばさがし（2026-11-03）: 言葉の字数・どの言葉も盤に1か所・たてよこだけ（なし）・速いほうが取る・字数が点・CPU どうしで最後まで
-{
+await heavy('ことばさがし', 4, async () => {
   const K = GAMES.kotoba;
   const { KOTOBA } = await import('../app/js/games/kotoba-data.js');
   const { countOf, lineOf } = await import('../app/js/games/kotoba.js');
@@ -9766,7 +9861,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(K.result(end) && end.scores.some((v) => v > 0), `ことばさがし: CPU どうしで最後まで ${JSON.stringify(rules)}`);
   }
   console.log('kotoba OK');
-}
+});
 
 // 大喜利（2026-11-03）: お題が重ならない・答えは1回・自分には投票できない・1票1点・答えが無い回は投票をとばす・部屋を出た人の席は投票だけ
 {
@@ -11067,7 +11162,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 
 // 技の名前（2026-11-06 の UI・演出・アニメーションの案。main.js の cutInFx）: 大富豪・いろあわせ・麻雀の cutin は null か { text, color } を返し、
 // CPU どうしの対局で実際に出る（詳細設定は最初の値。麻雀は1局だけ）
-{
+await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
   const defs = (G) => Object.fromEntries((G.settings ?? []).map((x) => [x.key, x.def]));
   const cutins = (G, n, rules, seeds) => {
     const got = new Set();
@@ -11097,7 +11192,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   assert.ok(mj.has('ロン！') || mj.has('ツモ！'), `麻雀: 和了の字が出る ${[...mj]}`);
   assert.ok(mj.has('リーチ！') || mj.has('ポン！') || mj.has('チー！'), `麻雀: 鳴きかリーチの字が出る ${[...mj]}`);
   console.log('技の名前 OK', [...df].join(' '), '/', [...cl].join(' '), '/', [...mj].join(' '));
-}
+});
 
 // あなたの番までに起きたこと（2026-11-11。main.js の saidBySeat）: 5つのカードゲームの said は null か短い言葉を返し、CPU どうしの対局で
 // そのゲームらしい言葉（パス・引いた・ダウト など）が出る。進行役の手（p = -1）には出さない
@@ -13081,7 +13176,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // ペンギンの氷割り（2026-11-20）: 枠とつながらない氷が落ちる・外の列は落ちない・1〜2枚・まん中はたたけない・落とした人の負け・CPU どうしで最後まで
-{
+await heavy('ペンギンの氷割り', 0.8, async () => {
   const G = GAMES.koori;
   const { falling, hitResult, movesOf, CENTER } = await import('../app/js/games/koori.js');
   const full = Array(25).fill(true);
@@ -13142,7 +13237,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     }
   }
   console.log('koori OK');
-}
+});
 
 // 人ごみさがし（2026-11-24）: お題に合う人はちょうど1人・お題の特徴の数と言い方・人数と置き場所・おしい人が多い・点と締め切り・CPU どうしで最後まで
 {
@@ -13199,7 +13294,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // ひよこかぞえ（2026-11-24）: 羽数はむずかしさの範囲・ひよこは柵から出ない・跳ね返りでとばない・後ろの問題ほど速い・点と締め切り・CPU どうしで最後まで
-{
+await heavy('ひよこかぞえ', 1.1, async () => {
   const G = GAMES.hiyoko;
   const { makeQuestion, posAt, RANGE, W, H } = await import('../app/js/games/hiyoko.js');
   for (const level of ['easy', 'normal', 'hard']) {
@@ -13254,11 +13349,11 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(G.result(end) && end.scores.some((v) => v > 0), `ひよこ: CPU どうしで最後まで ${JSON.stringify(rules)}`);
   }
   console.log('hiyoko OK');
-}
+});
 
 // イライラ棒（2026-11-24）: 道は左上から右下へ、となりのますへ1つずつ・同じますを2回通らない・道の上は壁にさわらない・
 // となり合うがつながっていない道の間には壁がある・旗は道の途中・点と締め切り・CPU どうしで最後まで
-{
+await heavy('いらいら棒', 0.1, async () => {
   const G = GAMES.iraira;
   const { makeCourse, hitsWall, GRIDS } = await import('../app/js/games/iraira.js');
   for (const level of ['easy', 'normal', 'hard']) {
@@ -13320,11 +13415,11 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.ok(G.result(end) && end.scores.some((v) => v > 0), `イライラ棒: CPU どうしで最後まで ${JSON.stringify(rules)}`);
   }
   console.log('iraira OK');
-}
+});
 
 // 2026-11-24 の46回目の案の9つの設定: 人ごみさがし（人が歩く・〜していない）・ひよこかぞえ（色ちがい・小屋）・イライラ棒（動くじゃま・戻る場所）・
 // ペンギンの氷割り（7×7）・音当て（黒い鍵盤も）・かぶったら0点（いちばん大きい人だけ）。なしのときの問題が前と同じことも見る
-{
+await heavy('氷割り7×7・音当て・かぶったら0点', 2.3, async () => {
   // 人ごみさがし
   {
     const G = GAMES.hitogomi;
@@ -13570,7 +13665,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.deepEqual(s.scores, [0, 0, 4, 0], 'かぶり: いちばん大きい人だけを詳細設定で選べる');
   }
   console.log('46th settings OK');
-}
+});
 
 // 送る数の見張り（net.js の sendBudget。2026-11-19）: 中継サーバーの上限（1つの接続から区切られた1秒に10通）を超えないよう、直近1秒に8通送ったら qos 0 は送らない。qos 1 はいつも送る
 {
@@ -13619,7 +13714,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // かべ置きレース（2026-11-25。kabe.js）
-{
+await heavy('かべ置きレース', 1.5, async () => {
   const KB = GAMES.kabe;
   const { seatPoints } = await import('../app/js/games/index.js');
   // 9×9 の2人: マス = 段*9+列。壁 = 81 + 向き*64 + 段*8+列（よこ 0・たて 1）
@@ -13696,7 +13791,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     }
   }
   console.log('kabe OK');
-}
+});
 
 // 灯りの陣取り（2026-11-27。akari.js）
 {
@@ -13850,7 +13945,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // 多数決の陣地（2026-11-27。tasuu.js）
-{
+await heavy('多数決の陣地', 1.6, async () => {
   const TS = GAMES.tasuu;
   const { scoresOf, ownerOf } = await import('../app/js/games/tasuu.js');
   const { seatPoints } = await import('../app/js/games/index.js');
@@ -13915,7 +14010,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.equal(TS.result(x).winner, null, '多数決の陣地: 2人のつよいどうしは引き分け（2番手のおまけ4点）');
   }
   console.log('tasuu OK');
-}
+});
 
 // 多数決の陣地の大きな石（2026-11-30 の50回目の案。tasuu.js の big）
 {
@@ -13971,7 +14066,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // 色うつり四目（2026-11-27。utsuri.js）
-{
+await heavy('色うつり四目', 1.6, async () => {
   const UT = GAMES.utsuri;
   const { movesOf, lineAt, MAX_PLY, NEED } = await import('../app/js/games/utsuri.js');
   const at = (r, c) => r * 6 + c;
@@ -14043,10 +14138,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   const g2 = UT.apply(guard, UT.cpu(guard, 1, { cpu: 'strong' }));
   assert.ok(!movesOf(g2.board, g2.last.d).some((m) => UT.result(UT.apply(g2, m))?.winner === 0), '色うつり四目: CPU（つよい）は相手の勝ちの手を残さない');
   console.log('utsuri OK');
-}
+});
 
 // 矢印の盤（2026-11-30。yajirushi.js）
-{
+await heavy('矢印の盤', 1.1, async () => {
   const YJ = GAMES.yajirushi;
   const { GO, MAX_PLY, goDest, distOf, startArrows } = await import('../app/js/games/yajirushi.js');
   const at = (r, c) => r * 7 + c;
@@ -14099,7 +14194,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   const one = { ...s, pos: [at(1, 2), at(5, 5)] };
   assert.equal(YJ.cpu(one, 0, { cpu: 'strong' }), GO, '矢印の盤: CPU（つよい）は勝てる手を打つ');
   console.log('yajirushi OK');
-}
+});
 
 // 三すくみの駒（2026-11-30。sukumi.js）
 {
@@ -14151,7 +14246,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 }
 
 // 三すくみの駒の伏せ駒（2026-11-30 の50回目の案。sukumi.js の fuse）
-{
+await heavy('三すくみの伏せ駒', 1.4, async () => {
   const SK = GAMES.sukumi;
   const { movesOf, hiddenTo, guessView, fuseRows } = await import('../app/js/games/sukumi.js');
   const { mulberry32 } = await import('../app/js/games/util.js');
@@ -14206,10 +14301,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     }
   }
   console.log('sukumi fuse OK');
-}
+});
 
 // 満ち潮の島（2026-11-30。shio.js）
-{
+await heavy('満ち潮の島', 0.8, async () => {
   const SI = GAMES.shio;
   const { startHeights, roundsOf, MAX_H, PUT, UP, DIG, BASE, movesOf } = await import('../app/js/games/shio.js');
   const mv = (a, c) => a * 49 + c;
@@ -14300,10 +14395,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     assert.equal(SI.result(SI.apply(f, SI.cpu(f, p, { players: 2, cpu: 'strong' }))).winner, p, '満ち潮の島: つよい CPU は最後の1手で、並んだ値打ちの後ろにある勝てる手を選ぶ');
   }
   console.log('shio OK');
-}
+});
 
 // 傾ける盤（2026-12-01。katamuki.js）
-{
+await heavy('傾ける盤', 13, async () => {
   const KT = GAMES.katamuki;
   const { SIZE, TILT, NEED, maxPly, tiltBoard, threesOf, legalOf } = await import('../app/js/games/katamuki.js');
   assert.deepEqual([SIZE[2], SIZE[3], SIZE[4], NEED], [5, 6, 8, 4], '傾ける盤: 盤は 2人 5×5・3人 6×6・4人 8×8、4つで勝ち');
@@ -14415,10 +14510,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   const g2 = KT.apply(guard, KT.cpu(guard, 1, { cpu: 'strong' }));
   assert.ok(!legalOf(g2).some((m) => KT.result(KT.apply(g2, m))?.winner === 0), '傾ける盤: CPU（つよい）は相手の勝ちの手を残さない');
   console.log('katamuki OK');
-}
+});
 
 // 2026-11-27 の49回目の案: 重さの手番の待つ・灯りの陣取りの隠し灯り・多数決の陣地の一斉に置く・色うつり四目の自分の色は動かせない
-{
+await heavy('49回目の案（重さ・灯り・多数決）', 2.7, async () => {
   const OM = GAMES.omosa;
   const { WAIT, WAITS } = await import('../app/js/games/omosa.js');
   const AK = GAMES.akari;
@@ -14607,10 +14702,10 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     }
   }
   console.log('49th OK');
-}
+});
 
 // 2026-12-01 の51回目の案: 傾ける盤のくぎ石・灯りの陣取りの引っ越し
-{
+await heavy('51回目の案（くぎ石・引っ越し）', 16.3, async () => {
   const KT = GAMES.katamuki;
   const { TILT, PIN, tiltBoard, legalOf, centerOf } = await import('../app/js/games/katamuki.js');
   const AK = GAMES.akari;
@@ -14731,7 +14826,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
     }
   }
   console.log('51st OK');
-}
+});
 
 // 2026-11-25 の47回目の案: かべ置きレースの壁の数・積み上げタワーの10段勝負・音当ての和音
 {
@@ -14871,4 +14966,5 @@ await import('./probes/uiux13-logic.mjs');
 // 2026-11-27 の UI・UX の14回目（重さの手番の動いた順・色うつり四目の崩した並びとあぶない所）。中身は tools/probes/uiux14-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux14-logic.mjs');
 
-console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');
+if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan })); // 親が読む（分けて同時に流す）
+else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');
