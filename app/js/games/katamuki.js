@@ -17,19 +17,37 @@
 // 局面: { n, k: 一辺, board: マスごとの石の持ち主の席（空きは null）, ids: マスごとの石の番号（置いた手の番号。滑る動きの目印）, turn, ply,
 //   last: { c: 置いたマス } | { d: 傾けた向き, moved: 動いた石の数 } | null, won, seed }。
 // 手 = マスの番号（段*k+列。段0が一番上）か、TILT + 向き（0 上・1 下・2 左・3 右）。
+//
+// 「くぎ石」（2026-12-01 の51回目の案。本人が選んだ。詳細設定 pin、最初は なし）: 1人1回、置く石を「くぎ石」にできる。くぎ石は盤を傾けても滑らず、
+// ほかの石はその手前で止まる。
+// Claude の判断: くぎ石の手 = PIN + マス。いつ使うかは自由で、使ったら取り消せない（ほかの石と同じく並びに数える。持ち主も変わらない）。
+//   くぎ石を飛び越して滑ることはない（くぎ石の向こう側の石は、くぎ石のすぐ後ろで止まる）。石が1つも動かない向きに傾けられないのは今までどおり。
+//   ありのときだけ局面に pin: [席ごとのくぎ石のマス か null] を持つ（なしなら今までと同じ局面）。くぎ石は動かないので、マスの番号のまま持てる。
+//   CPU は、くぎ石を使える間は点数に少し足して（PIN_KEEP）、得になる所でだけ使う（同じ値打ちなら早くに使ってしまわないように）。
+// 本人の選択（2026-12-01。Claude の推奨）: 盤のまん中（一辺が奇数なら中央の1マス、偶数なら中央の4マス。centerOf）にはくぎ石を置けない。
+//   作ってつよいどうし（2人）で測ると、1番手が1手目にまん中へくぎ石を置けば 30勝0敗だった（まん中のとなり 5勝25敗・ななめ 0勝30敗・まん中のふつうの石 8勝22敗）。
 
 import { CPU_SETTING, TAP_PEEK_SETTING, boardCpu, boardJudge, winLine, col } from './util.js';
 
 export const SIZE = { 2: 5, 3: 6, 4: 8 };
 export const TILT = 1000;
+export const PIN = 2000; // くぎ石の手 = PIN + マス
 export const NEED = 4;
 const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // 上・下・左・右（dr, dc）
 const DIR_NAME = ['上', '下', '左', '右'];
 const ARROW = ['▲', '▼', '◀', '▶'];
 export const maxPly = (k) => k * k * 2;
 
-// 盤を向き d へ傾けたあとの { board, ids, moved: 動いた石の数 }
-export function tiltBoard(k, board, ids, d) {
+// 局面のくぎ石のマス（無ければ空）
+export const pinsOf = (s) => (s.pin ? s.pin.filter((c) => c !== null) : []);
+// くぎ石を置けない盤のまん中（2026-12-01 本人の選択。一辺が奇数なら中央の1マス、偶数なら中央の4マス）
+export function centerOf(k) {
+  const h = Math.floor(k / 2);
+  return k % 2 ? [h * k + h] : [(h - 1) * k + h - 1, (h - 1) * k + h, h * k + h - 1, h * k + h];
+}
+
+// 盤を向き d へ傾けたあとの { board, ids, moved: 動いた石の数 }。pins（くぎ石のマス）の石は動かず、ほかの石はその手前で止まる
+export function tiltBoard(k, board, ids, d, pins = []) {
   const [dr, dc] = DIRS[d];
   const nb = new Array(k * k).fill(null);
   const ni = new Array(k * k).fill(null);
@@ -42,8 +60,10 @@ export function tiltBoard(k, board, ids, d) {
       cells.push(dr !== 0 ? t * k + line : line * k + t);
     }
     let j = 0;
-    for (const x of cells) {
+    for (let i = 0; i < k; i++) {
+      const x = cells[i];
       if (board[x] === null) continue;
+      if (pins.length && pins.includes(x)) { nb[x] = board[x]; ni[x] = ids[x]; j = i + 1; continue; } // くぎ石: その場に残り、うしろの石はそのすぐ手前まで
       const to = cells[j++];
       nb[to] = board[x];
       ni[to] = ids[x];
@@ -96,7 +116,12 @@ export function legalOf(s) {
   if (s.won) return [];
   const out = [];
   for (let i = 0; i < s.board.length; i++) if (s.board[i] === null) out.push(i);
-  for (let d = 0; d < 4; d++) if (tiltBoard(s.k, s.board, s.ids, d).moved) out.push(TILT + d);
+  const pins = pinsOf(s);
+  for (let d = 0; d < 4; d++) if (tiltBoard(s.k, s.board, s.ids, d, pins).moved) out.push(TILT + d);
+  if (s.pin && s.pin[s.turn] === null) {
+    const mid = centerOf(s.k);
+    for (let i = 0; i < s.board.length; i++) if (s.board[i] === null && !mid.includes(i)) out.push(PIN + i);
+  }
   return out;
 }
 
@@ -128,8 +153,12 @@ export function score(s, p) {
     if (mine && !other) v += W[mine];
     else if (other && !mine && !mixed) v -= W[other] * (s.n > 2 ? 0.8 : 1);
   }
+  if (s.pin) for (let q = 0; q < s.n; q++) if (s.pin[q] === null) v += q === p ? PIN_KEEP : -PIN_KEEP / (s.n - 1);
   return v;
 }
+// くぎ石を使わずに持っている値打ち（CPU の点数）。まん中を禁じたあと、つよいどうし2人（60局）で 3 → 1番手 12勝・2番手 48勝、10 → 18・42、30 → 41・19
+// （くぎ石なしは 38・22）、ふつうどうし（100局）で 30 → 75・23・引き分け2（なしは60局で 46・14）。なしに一番近い 30 にした（2026-12-01）
+const PIN_KEEP = 30;
 
 // 3〜4人の CPU: 勝てる手があれば打つ。ほかの人に次の番で勝たれる手は避ける（ふつうは次の人だけ、つよいは全員を見る）。あとは点数の良い手。
 // よわいは 5割、ふつうは 15% を適当に打つ。
@@ -137,7 +166,9 @@ const LEVEL = { weak: { slip: 0.5, look: 0 }, normal: { slip: 0.15, look: 1 }, s
 function multiCpu(game, s, rules) {
   const lv = LEVEL[rules?.cpu] ?? LEVEL.weak;
   const p = s.turn;
-  const ms = legalOf(s);
+  // くぎ石の手は、その場ではふつうに置く手と同じ盤になるので、読むのはふつうの手だけ（8×8 で手が倍になり、つよいの1手が数秒かかった）。決めた手をあとで pinOrNot でくぎ石にする
+  const plain = (t) => legalOf(t).filter((m) => m < PIN);
+  const ms = plain(s);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const kids = ms.map((m) => ({ m, t: game.apply(s, m) })).filter((x) => x.t);
   const wins = kids.filter((x) => x.t.won?.winner === p);
@@ -148,7 +179,7 @@ function multiCpu(game, s, rules) {
     for (let i = 1; i <= Math.min(lv.look, s.n - 1); i++) {
       const q = (p + i) % s.n;
       const tq = { ...t, turn: q };
-      if (legalOf(tq).some((m) => game.apply(tq, m)?.won?.winner === q)) return false;
+      if (plain(tq).some((m) => game.apply(tq, m)?.won?.winner === q)) return false;
     }
     return true;
   });
@@ -159,10 +190,18 @@ function multiCpu(game, s, rules) {
     const v = t.won ? 0 : score(t, p);
     if (v > best) { best = v; top = [m]; } else if (v === best) top.push(m);
   }
-  return pick(top);
+  return pinOrNot(s, pick(top));
+}
+// 3〜4人の CPU のくぎ石: 置く石で、自分の色だけの4つの窓に自分の石が3つそろうなら、その石をくぎ石にする（傾けられて崩されないように）
+function pinOrNot(s, m) {
+  if (!s.pin || s.pin[s.turn] !== null || m >= TILT || centerOf(s.k).includes(m)) return m;
+  const p = s.turn;
+  const b = s.board.slice();
+  b[m] = p;
+  return windowsOf(s.k, NEED).some((w) => w.includes(m) && w.filter((x) => b[x] === p).length === 3 && w.every((x) => b[x] === p || b[x] === null)) ? PIN + m : m;
 }
 
-let ui = { key: null, tipped: null }; // 盤を傾ける動きを出した手（描き直しで動きをくり返さないように）
+let ui = { key: null, tipped: null, pin: false }; // tipped: 盤を傾ける動きを出した手（描き直しで動きをくり返さないように）。pin: 「くぎ石で置く」を押しているか（key の手の間だけ）
 
 export default {
   id: 'katamuki',
@@ -175,6 +214,7 @@ export default {
   seatCount(rules) { return rules?.players ?? 2; },
   settings: [
     { key: 'players', label: '人数', desc: '順番に打つ人数（盤は 2人 5×5・3人 6×6・4人 8×8）', def: 2, choices: [[2, '2人'], [3, '3人'], [4, '4人']] },
+    { key: 'pin', label: 'くぎ石', desc: '1人1回、置く石を「くぎ石」にできる。くぎ石は盤を傾けても滑らず、ほかの石はその手前で止まる', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     TAP_PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -193,7 +233,8 @@ export default {
   init({ rules = {}, seed = 0 } = {}) {
     const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;
     const k = SIZE[n];
-    return { n, k, board: new Array(k * k).fill(null), ids: new Array(k * k).fill(null), turn: 0, ply: 0, last: null, won: null, seed };
+    const s = { n, k, board: new Array(k * k).fill(null), ids: new Array(k * k).fill(null), turn: 0, ply: 0, last: null, won: null, seed };
+    return rules.pin === true ? { ...s, pin: new Array(n).fill(null) } : s;
   },
 
   turn(s) { return s.turn; },
@@ -204,21 +245,29 @@ export default {
     let board;
     let ids;
     let last;
+    let pin = s.pin;
     if (m >= TILT && m < TILT + 4) {
-      const t = tiltBoard(s.k, s.board, s.ids, m - TILT);
+      const t = tiltBoard(s.k, s.board, s.ids, m - TILT, pinsOf(s));
       if (!t.moved) return null;
       ({ board, ids } = t);
       last = { d: m - TILT, moved: t.moved };
     } else {
-      if (m < 0 || m >= s.k * s.k || s.board[m] !== null) return null;
+      const isPin = m >= PIN;
+      const c = isPin ? m - PIN : m;
+      if (c < 0 || c >= s.k * s.k || s.board[c] !== null) return null;
+      if (isPin) {
+        if (!s.pin || s.pin[p] !== null || centerOf(s.k).includes(c)) return null;
+        pin = s.pin.map((v, i) => (i === p ? c : v));
+      }
       board = s.board.slice();
       ids = s.ids.slice();
-      board[m] = p;
-      ids[m] = s.ply;
-      last = { c: m };
+      board[c] = p;
+      ids[c] = s.ply;
+      last = { c };
     }
     const ply = s.ply + 1;
     const t = { ...s, board, ids, turn: (p + 1) % s.n, ply, last, won: null };
+    if (pin) t.pin = pin;
     // 4つ並び: 打った人が先。打った人が並ばなければ、次の番から順に最初に並んでいる人
     for (let i = 0; i < s.n; i++) {
       const q = (p + i) % s.n;
@@ -232,7 +281,7 @@ export default {
 
   result(s) { return s.won; },
 
-  sound(prev, s, m) { return m >= TILT ? 'stone' : 'place'; }, // 傾けたときは石がこすれる音（Claude の判断。本人はまだ聞いていない）
+  sound(prev, s, m) { return m >= TILT && m < TILT + 4 ? 'stone' : 'place'; }, // 傾けたときは石がこすれる音（Claude の判断。本人はまだ聞いていない）
 
   info(s) {
     const over = !!s.won || s.gave !== undefined;
@@ -243,6 +292,11 @@ export default {
     if (s.won?.full) html += '<br>盤が埋まったので、3つの並びの数で決めた';
     else if (s.won?.long) html += `<br>${maxPly(s.k)}手になったので、3つの並びの数で決めた`;
     else if (!over) html += `　<small class="ktm-left">空き ${empty}マス</small>`;
+    // くぎ石（詳細設定 pin）: まだ使っていない人
+    if (s.pin && !over) {
+      const can = Array.from({ length: s.n }, (_, p) => p).filter((p) => s.pin[p] === null);
+      html += '<br><small>📌 くぎ石 ' + (can.length ? can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + ' が使える' : 'は全員使った') + '</small>';
+    }
     return html;
   },
 
@@ -252,6 +306,12 @@ export default {
     const legal = new Set(can ? legalOf(s) : []);
     const win = new Set(s.won?.cells ?? []);
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // くぎ石（詳細設定 pin）: 「くぎ石で置く」を押している間は、置く石がくぎ石になる。手が進んだら外す（押せる画面のときだけ覚え直す。灯りの陣取りの隠し灯りと同じ）
+    const key = `${s.seed}:${s.ply}`;
+    if (o.canMove && ui.key !== key) ui = { ...ui, key, pin: false };
+    const canPin = can && !!s.pin && s.pin[s.turn] === null;
+    const pinning = canPin && ui.pin;
+    const pins = new Set(pinsOf(s));
 
     root.innerHTML = '';
     root.className = 'board ktm';
@@ -271,7 +331,7 @@ export default {
       return b;
     };
     const grid = document.createElement('div');
-    grid.className = 'ktm-grid';
+    grid.className = 'ktm-grid' + (pinning ? ' pinning' : '');
     grid.style.setProperty('--pt', `var(--p${col(s.turn)})`); // 置ける所の印に使う、番の人の色
     // 傾けた手が届いたら、盤がその向きへ一度傾いて戻る（石は flyPlay が前の位置から滑らせる）
     const tipKey = `${s.seed}:${s.ply}`;
@@ -283,31 +343,40 @@ export default {
     const winEls = [];
     for (let i = 0; i < s.k * s.k; i++) {
       const v = s.board[i];
-      const isPlace = legal.has(i);
+      const isPlace = legal.has(pinning ? PIN + i : i); // くぎ石で置く間は、まん中のマスは押せない
       const cell = document.createElement(isPlace ? 'button' : 'div');
       cell.className = 'ktm-cell' + (isPlace ? ' playable' : '');
       if (s.last?.c === i) cell.classList.add('last');
       if (v !== null) {
         const st = document.createElement('span');
-        st.className = 'ktm-stone p' + col(v) + (win.has(i) ? ' win' : '');
+        st.className = 'ktm-stone p' + col(v) + (win.has(i) ? ' win' : '') + (pins.has(i) ? ' pin' : '');
         st.dataset.fly = 'kt:' + s.ids[i]; // 傾けたとき、同じ番号の石を前の位置から滑らせる（main.js の flyPlay）
         if (s.last?.c === i) {
           st.dataset.last = ''; // 決め手のスロー（main.js の slowFinish）: 置いた石が落ちてくる
           if (o.fresh) st.classList.add('pop');
         } else if (s.last?.d !== undefined && line1[0] === i) st.dataset.last = 'still'; // 傾けて決まったら、並びの端の石へ寄せるだけ
         cell.append(st);
-        cell.setAttribute('aria-label', `${this.players[col(v)]}の石`);
+        cell.setAttribute('aria-label', `${this.players[col(v)]}の${pins.has(i) ? 'くぎ' : ''}石`);
       }
       if (line1.includes(i)) winEls.push([line1.indexOf(i), cell]);
       if (isPlace) {
         cell.type = 'button';
-        cell.setAttribute('aria-label', `${Math.floor(i / s.k) + 1}段目 ${i % s.k + 1}列目に置く`);
-        cell.onclick = () => o.onMove(i);
+        cell.setAttribute('aria-label', `${Math.floor(i / s.k) + 1}段目 ${i % s.k + 1}列目に${pinning ? 'くぎ石を' : ''}置く`);
+        cell.onclick = () => o.onMove(pinning ? PIN + i : i);
       }
       grid.append(cell);
     }
     frame.append(tiltBtn(0), tiltBtn(2), grid, tiltBtn(3), tiltBtn(1));
     root.append(frame);
+    if (canPin) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn secondary ktm-pin' + (pinning ? ' on' : '');
+      b.textContent = pinning ? '📌 くぎ石で置く（やめる）' : '📌 くぎ石で置く（1回だけ）';
+      b.setAttribute('aria-pressed', pinning ? 'true' : 'false');
+      b.onclick = () => { ui = { ...ui, pin: !ui.pin }; this.render(root, s, { ...o, fresh: false }); }; // 押して描き直すときは、直前の手の動き（置いた石が落ちる など）をくり返さない
+      root.append(b);
+    }
     const lineEls = winEls.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     if (lineEls.length) winLine(grid, lineEls, o.fresh, 'ktm:' + line1.join(','), s.last?.d !== undefined ? 520 : 420);
   },

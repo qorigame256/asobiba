@@ -1,0 +1,98 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "くぎ石: 傾けるとくぎ石も滑る",
+      "file": "app/js/games/katamuki.js",
+      "old": "if (pins.length && pins.includes(x))",
+      "new": "if (false && pins.length && pins.includes(x))",
+      "expect": [
+        "傾ける盤: くぎ石は滑らず、ほかの石はその手前で止まる"
+      ]
+    },
+    {
+      "name": "くぎ石: まん中にも置ける",
+      "file": "app/js/games/katamuki.js",
+      "old": "|| centerOf(s.k).includes(c)) return null;",
+      "new": ") return null;",
+      "expect": [
+        "傾ける盤: まん中にはくぎ石を置けない"
+      ]
+    },
+    {
+      "name": "くぎ石: 何回でも使える",
+      "file": "app/js/games/katamuki.js",
+      "old": "if (!s.pin || s.pin[p] !== null || ",
+      "new": "if (!s.pin || ",
+      "expect": [
+        "傾ける盤: くぎ石は1人1回だけ"
+      ]
+    },
+    {
+      "name": "引っ越し: 隠し灯りも移せる",
+      "file": "app/js/games/akari.js",
+      "old": "if (s0.hide && s0.hide[p] === from) return null;",
+      "new": "",
+      "expect": [
+        "灯りの陣取り: 隠し灯りは移せない"
+      ]
+    },
+    {
+      "name": "引っ越し: 手持ちが無い人の番を飛ばさない",
+      "file": "app/js/games/akari.js",
+      "old": "if (leftOf(s, (p + i) % s.n) > 0) return (p + i) % s.n;",
+      "new": "",
+      "expect": [
+        "灯りの陣取り: 手持ちが無い人の番は飛ばす（3人）"
+      ]
+    },
+    {
+      "name": "引っ越し: 何回でも使える",
+      "file": "app/js/games/akari.js",
+      "old": "if (!s0.mv || s0.mv[p] ||",
+      "new": "if (!s0.mv ||",
+      "expect": [
+        "灯りの陣取り: 引っ越しは1人1回だけ"
+      ]
+    },
+    {
+      "name": "引っ越し: 移す先が隠し灯りでも見つからずに打てない",
+      "file": "app/js/games/akari.js",
+      "old": "found: { c: to, q, by: p } };",
+      "new": "found: { c: to, q, by: p }, mv: s0.mv.map(() => true) };",
+      "expect": [
+        "灯りの陣取り: 移す先がほかの人の隠し灯りなら見つかって、引っ越しは使わずに選び直す"
+      ]
+    }
+  ]
+}

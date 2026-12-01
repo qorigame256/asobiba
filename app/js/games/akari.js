@@ -17,12 +17,31 @@
 //   隠すときは「相手の迷いを見せる」を使わない（1回目に押した所が見えてしまうため。noPeek）。
 //   ありのときだけ局面に hide: [席ごとの隠し灯りのマス か null]・open: [席ごとの見つかったか] を持つ（なしなら今までと同じ局面）。
 //   見つかった直後は found: { c, q: 灯りの持ち主, by: 選んだ人 } を持ち、次に灯りを置いたら消す。
+//
+// 「引っ越し」（2026-12-01 の51回目の案。本人が選んだ。詳細設定 move、最初は なし）: 1人1回、灯りを置くかわりに、置いてある自分の灯りを1つ別の空いたマスへ移せる。
+// Claude の判断: 引っ越しの手 = MV + 元のマス*100 + 先のマス。手持ちの灯りが残っている間だけ使える（置くかわりの1手。手持ちの灯りは減らない）。
+//   そのため引っ越した人は置く番が1回あとまで続く。手持ちの灯りが無くなった人の番は飛ばす（引っ越しなしなら、だれかの手持ちが先に尽きることは無いので今までと同じ順）。
+//   隠し灯りは移せない（移した先で隠れたままか開くかの決まりを増やさないため）。移す先がほかの人のまだ見つかっていない隠し灯りなら、置くときと同じく見つかって、選び直す（引っ越しは使っていないまま）。
+//   ありのときだけ局面に mv: [席ごとに使ったか] を持つ（なしなら今までと同じ局面）。直前の手が引っ越しなら moved: { from, to } を持ち、次の手で消す。
+//   order は移した灯りを元の位置から抜いて最後に足す（last と order の最後が同じになる。render の光の広がりが使う）。
+//   CPU は手持ちが最後の1つの番に、今より良くなる引っ越し先があれば使う（よわいは半分の番で考えない）。
+//   席の偏りは変わらなかった（2026-12-01。2人100局の 1番手・2番手・引き分け: ふつうどうし なし 9・86・5 → あり 10・83・7、つよいどうし なし 11・85・4 → あり 12・80・8）。
+//   2番手がもとから勝ち越すのは引っ越しなしでも同じ（もう一回で入れ替わる）。
 
 import { CPU_SETTING, TAP_PEEK_SETTING, col } from './util.js';
 
 const SIZE = 9;
 const PER = { 2: 6, 3: 5, 4: 4 };
 export const HIDE = 100; // 隠し灯りの手 = マス + HIDE（盤は 81 マス）
+export const MV = 10000; // 引っ越しの手 = MV + 元のマス*100 + 先のマス
+export const moveOf = (from, to) => MV + from * 100 + to;
+// 席 p の手持ちの灯りの数
+export const leftOf = (s, p) => s.per - s.order.filter((c) => s.lamps[c] === p).length;
+// p の次の番の人（手持ちの灯りが無い人は飛ばす。全員無ければただの次の席）
+function nextTurn(s, p) {
+  for (let i = 1; i <= s.n; i++) if (leftOf(s, (p + i) % s.n) > 0) return (p + i) % s.n;
+  return (p + 1) % s.n;
+}
 
 // マス c の灯りが、席 viewer から見えない（ほかの人の、まだ見つかっていない隠し灯り）か。決着の判定・点はいつも全部の灯りで数える
 function hiddenFrom(s, c, viewer) {
@@ -135,7 +154,31 @@ function akariCpu(s, rules) {
   return pick(rated.filter((r) => r.v === topV)).c;
 }
 
-let ui = { key: null, hide: false }; // 「隠して置く」を押しているか（通信で描き直されても消えないよう外に持つ）
+// ボタンや灯りを押してこの画面だけ描き直すとき（下の render の中）は fresh を外す（外さないと、直前の手の光の広がりがもう一度動いた。2026-12-01 に画面で見つけた）
+// 引っ越しの CPU: 自分の見える灯り（隠し灯りでない）を1つ抜いて、空いたマスのうち値打ち（akariCpu と同じ。2人は差、3〜4人は自分の広さ）が一番良い所へ移す。
+// 今の値打ちより良くならなければ null（使わない）。ほかの人の隠し灯りは見ない
+function moveCpu(s0, rules) {
+  if ((rules?.cpu ?? 'weak') === 'weak' && Math.random() < 0.5) return null;
+  const s = viewOf(s0, s0.turn);
+  const p = s.turn;
+  const val = (who) => { const sc = countOf(s.n, who); return s.n === 2 ? margin(sc, p) : sc[p]; };
+  let best = val(field(s).who);
+  let out = null;
+  for (const from of s.order) {
+    if (s.lamps[from] !== p || (s.hide && s.hide[p] === from)) continue;
+    const t = { ...s, lamps: s.lamps.slice(), order: s.order.filter((c) => c !== from) };
+    t.lamps[from] = null;
+    const f = field(t);
+    for (let to = 0; to < t.lamps.length; to++) {
+      if (to === from || t.lamps[to] !== null) continue;
+      const v = val(whoAfter(t, f, to, p));
+      if (v > best) { best = v; out = moveOf(from, to); }
+    }
+  }
+  return out;
+}
+
+let ui = { key: null, hide: false, move: false, from: null }; // 「隠して置く」「引っ越し」を押しているか・引っ越す灯り（通信で描き直されても消えないよう外に持つ）
 
 // はね返った灯り（render の ak-hit）を、状態の欄のその人の残りの灯りの数（info の data-left）へ飛ばす。見つからなければその場で消す
 function bounceBack(hit, p) {
@@ -176,6 +219,7 @@ export default {
   settings: [
     { key: 'players', label: '人数', desc: '順番に灯りを置く人数（灯りは 2人 6個・3人 5個・4人 4個ずつ）', def: 2, choices: [[2, '2人'], [3, '3人'], [4, '4人']] },
     { key: 'hide', label: '隠し灯り', desc: '1人1つだけ、置いた場所をほかの人に見せずに灯りを置ける（全部置き終えたら開く）。ほかの人の隠し灯りのマスを選ぶと、その灯りが見つかって表になり、選んだ人はもう一度選ぶ', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'move', label: '引っ越し', desc: '1人1回、灯りを置くかわりに、置いてある自分の灯りを1つ別の空いたマスへ移せる（手持ちの灯りは減らない。隠し灯りは移せない）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     TAP_PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -195,6 +239,8 @@ export default {
   },
 
   cpu(s, p, rules) {
+    const mv = s.mv && !s.mv[s.turn] && leftOf(s, s.turn) === 1 ? moveCpu(s, rules) : null; // 引っ越し: 手持ちが最後の1つの番に考える
+    if (mv !== null) return mv;
     const c = akariCpu(viewOf(s, s.turn), rules); // ほかの人の隠し灯りは見ないで選ぶ
     const mine = s.order.filter((x) => s.lamps[x] === s.turn).length;
     return s.hide && s.hide[s.turn] === null && s.per - mine === 2 ? c + HIDE : c;
@@ -203,13 +249,15 @@ export default {
   init({ rules = {}, seed = 0 } = {}) {
     const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;
     const s = { n, k: SIZE, per: PER[n], lamps: new Array(SIZE * SIZE).fill(null), order: [], turn: 0, last: null, seed }; // seed は「隠して置く」（ui）を対局ごとに分けるためだけ（ルールには使わない）
-    return rules.hide === true ? { ...s, hide: new Array(n).fill(null), open: new Array(n).fill(false) } : s;
+    const h = rules.hide === true ? { ...s, hide: new Array(n).fill(null), open: new Array(n).fill(false) } : s;
+    return rules.move === true ? { ...h, mv: new Array(n).fill(false) } : h;
   },
 
   turn(s) { return s.turn; },
 
   apply(s0, m) {
     if (!Number.isInteger(m)) return null;
+    if (m >= MV) return this.applyMove(s0, Math.floor((m - MV) / 100), (m - MV) % 100);
     const hide = m >= HIDE;
     const c = hide ? m - HIDE : m;
     if (c < 0 || c >= s0.lamps.length || s0.order.length >= s0.n * s0.per) return null;
@@ -222,9 +270,31 @@ export default {
     }
     const s = { ...s0, lamps: s0.lamps.slice(), order: [...s0.order, c], last: c };
     delete s.found;
+    delete s.moved;
     s.lamps[c] = s0.turn;
     if (hide) s.hide = s0.hide.map((v, i) => (i === s0.turn ? c : v));
-    s.turn = (s0.turn + 1) % s0.n;
+    s.turn = nextTurn(s, s0.turn);
+    return s;
+  },
+
+  // 引っ越し（詳細設定 move）: 番の人の灯り from を空いたマス to へ移す
+  applyMove(s0, from, to) {
+    const p = s0.turn;
+    const N = s0.lamps.length;
+    if (!s0.mv || s0.mv[p] || s0.order.length >= s0.n * s0.per || leftOf(s0, p) <= 0) return null;
+    if (from < 0 || from >= N || to < 0 || to >= N || from === to || s0.lamps[from] !== p) return null;
+    if (s0.hide && s0.hide[p] === from) return null; // 隠し灯りは移せない
+    if (s0.lamps[to] !== null) {
+      // ほかの人の、まだ見つかっていない隠し灯りのマス: 置くときと同じく見つかって、もう一度選ぶ（引っ越しは使っていないまま）
+      if (!hiddenFrom(s0, to, p)) return null;
+      const q = s0.hide.indexOf(to);
+      return { ...s0, open: s0.open.map((v, i) => v || i === q), found: { c: to, q, by: p } };
+    }
+    const s = { ...s0, lamps: s0.lamps.slice(), order: [...s0.order.filter((c) => c !== from), to], last: to, moved: { from, to }, mv: s0.mv.map((v, i) => v || i === p) };
+    delete s.found;
+    s.lamps[from] = null;
+    s.lamps[to] = p;
+    s.turn = nextTurn(s, p);
     return s;
   },
 
@@ -243,6 +313,12 @@ export default {
     const left = (p) => s.per - s.order.filter((c) => s.lamps[c] === p).length;
     // data-roll: 置いて広さが変わったら数字が回り「+4」「−1」が浮かぶ（main.js の rollNums）。data-left: はね返った灯りが飛んでいく先（render）
     let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}">${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
+    // 引っ越し（詳細設定 move）: 直前の手が引っ越しならそう出し、まだ使っていない人を並べる
+    if (s.mv && !over) {
+      const can = s.mv.map((u, p) => (u ? -1 : p)).filter((p) => p >= 0);
+      html += '<br><small>' + (s.moved ? `${this.players[col(s.lamps[s.moved.to])]}が灯りを引っ越した　` : '')
+        + '🚚 引っ越し ' + (can.length ? can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + ' が使える' : 'は全員使った') + '</small>';
+    }
     if (s.found) html += `<br>${this.players[col(s.found.q)]}の隠し灯りが見つかった`;
     else if (!over && v !== s) html += '<br><small>隠し灯りは数えていない（終わったら開く）</small>';
     return html;
@@ -258,11 +334,17 @@ export default {
     const f = field(v);
     const sc = res ? countOf(s.n, f.who) : null;
     const top = res ? Math.max(...sc) : null;
-    const key = `${s.seed}:${s.order.length}:${me}`; // 種を入れないと、始め直した対局に前の「隠して置く」が残る（2026-11-27 の Codex の点検。かべ置きレースと同じ）
+    // 種を入れないと、始め直した対局に前の「隠して置く」が残る（2026-11-27 の Codex の点検。かべ置きレースと同じ）。引っ越しは灯りの数が変わらないので、使った数も入れる
+    const key = `${s.seed}:${s.order.length}:${me}:${s.mv ? s.mv.filter(Boolean).length : 0}`;
     // 押せる画面のときだけ覚え直す（2回押して置くの薄い灯りは、1つ先の局面を押せない形で描くので、そこで消すと「隠して置く」が外れていた。同じ点検）
-    if (o.canMove && ui.key !== key) ui = { key, hide: false };
+    if (o.canMove && ui.key !== key) ui = { key, hide: false, move: false, from: null };
     const canHide = o.canMove && !res && !!s.hide && s.hide[s.turn] === null;
     const hiding = canHide && ui.hide;
+    // 引っ越し（詳細設定 move）: 「引っ越し」を押したら、移す自分の灯りを選び、次に空いたマスを押す
+    const movable = (c) => s.lamps[c] === s.turn && !(s.hide && s.hide[s.turn] === c);
+    const canMv = o.canMove && !res && !!s.mv && !s.mv[s.turn] && leftOf(s, s.turn) > 0 && s.order.some(movable);
+    const moving = canMv && ui.move;
+    const from = moving && ui.from !== null && movable(ui.from) ? ui.from : null;
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     // 光が広がって陣地が移る（2026-11-27 の UI・UX の14回目）: さっき置いた灯り（src）から近い順に、持ち主が変わったマスを波のように塗り替える。
     // 見えない灯りなら何も変わらない。隠し灯りが見つかった手では、見つかった灯りから（その灯りが今まで見えていなかった人の画面だけ）。
@@ -272,6 +354,13 @@ export default {
     if (o.fresh && !res) {
       if (s.found) {
         if (me !== null && me !== s.found.q && v.lamps[s.found.c] !== null) { src = s.found.c; before = field(v, v.order.filter((c) => c !== src)).who; }
+      } else if (s.moved && v.lamps[s.moved.to] !== null) {
+        // 引っ越し: 灯りが元のマスにあったときの陣地から、移した先を中心に塗り替える
+        const t = { ...v, lamps: v.lamps.slice(), order: [...v.order.slice(0, -1), s.moved.from] };
+        t.lamps[s.moved.from] = v.lamps[s.moved.to];
+        t.lamps[s.moved.to] = null;
+        src = s.moved.to;
+        before = field(t).who;
       } else if (s.last !== null && v.order[v.order.length - 1] === s.last) { src = s.last; before = field(v, v.order.slice(0, -1)).who; }
     }
     const fromBg = (p) => (p >= 0 ? `color-mix(in srgb, var(--p${col(p)}) 42%, #262d45)` : v.order.length > 1 ? '#33395a' : '#262d45');
@@ -291,7 +380,15 @@ export default {
       cntEnd = t;
     }
     const grid = document.createElement('div');
-    grid.className = 'ak-grid' + (hiding ? ' hiding' : '');
+    grid.className = 'ak-grid' + (hiding ? ' hiding' : '') + (moving ? ' moving' : '');
+    // 引っ越す灯りを選んでいるときの、のせた所の見せ方の元（その灯りを抜いた盤）
+    let pvBase = v;
+    let pvField = f;
+    if (from !== null) {
+      pvBase = { ...v, lamps: v.lamps.slice(), order: v.order.filter((c) => c !== from) };
+      pvBase.lamps[from] = null;
+      pvField = field(pvBase);
+    }
     if (counting) grid.dataset.endHold = String(Math.round(cntEnd + 200));
     grid.style.setProperty('--pt', `var(--p${col(s.turn)})`); // のせたマスの見せ方に使う、番の人の色
     const cells = [];
@@ -303,6 +400,7 @@ export default {
       // 光らせるのは勝った人の陣地（参りましたで終わったら参らなかった人。陣地の広さでは決めない。2026-11-27 の Codex の点検）
       const winner = res ? (res.gave !== undefined ? w === res.winner : sc[w] === top) : false;
       e.className = 'ak-cell' + (w >= 0 ? ' own p' + col(w) : v.order.length ? ' tie' : '') + (w >= 0 && winner ? ' win' : '');
+      if (s.moved?.from === c && !res && v.lamps[c] === null) e.classList.add('ak-was'); // 引っ越す前に灯りがあったマス（次の手まで、点線の輪）
       if (before && before[c] !== w) {
         e.classList.add('wave');
         e.style.setProperty('--from', fromBg(before[c]));
@@ -320,19 +418,25 @@ export default {
         l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (o.fresh && c === s.last ? ' pop' : '')
           + (hid && !shown ? ' hid' : '') + (o.fresh && shown && (res || s.found?.c === c) ? ' pop open' : '');
         if (c === s.last) l.dataset.last = '';
+        if (c === from) l.classList.add('sel');
         e.append(l);
-        e.tabIndex = -1;
         e.setAttribute('aria-label', `${this.players[col(lp)]}の${hid ? '隠し' : ''}灯り`);
-      } else if (o.canMove) {
+        if (moving && movable(c)) {
+          // 引っ越す灯りを選ぶ（もう一度押すと選び直し）
+          e.classList.add('pick');
+          e.setAttribute('aria-label', `${this.players[col(lp)]}の灯りを${c === from ? '引っ越す灯りから外す' : '引っ越す灯りに選ぶ'}`);
+          e.onclick = () => { ui = { ...ui, from: c === from ? null : c }; this.render(root, s, { ...o, fresh: false }); };
+        } else e.tabIndex = -1;
+      } else if (o.canMove && (!moving || from !== null)) {
         // 番の人の色は付けない（陣地の色の p◯ と重なり、後ろに書いた色の指定が勝って、ほかの人の陣地が番の人の色に見えた。2026-11-27 の Codex の点検。のせた所の色は grid の --pt）
         e.classList.add('playable');
-        e.setAttribute('aria-label', hiding ? '隠し灯りを置く' : '灯りを置く');
-        e.onclick = () => o.onMove(hiding ? c + HIDE : c);
-        // PC でマスにのせたら、置いたときに自分の陣地になる所（と、ほかの人から取れる所）を明るく見せる
+        e.setAttribute('aria-label', moving ? 'ここへ引っ越す' : hiding ? '隠し灯りを置く' : '灯りを置く');
+        e.onclick = () => o.onMove(moving ? moveOf(from, c) : hiding ? c + HIDE : c);
+        // PC でマスにのせたら、置いたときに自分の陣地になる所（と、ほかの人から取れる所）を明るく見せる（引っ越しでは、移す灯りを抜いた盤から）
         e.addEventListener('pointerenter', (ev) => {
           if (ev.pointerType !== 'mouse') return;
           clearPv();
-          const after = whoAfter(v, f, c, s.turn);
+          const after = whoAfter(pvBase, pvField, c, s.turn);
           after.forEach((v, x) => {
             if (v === s.turn && f.who[x] !== s.turn) cells[x].classList.add('pv');
             else if (v !== f.who[x] && f.who[x] >= 0) cells[x].classList.add('pv-lose'); // 並んでだれのものでもなくなる所
@@ -384,7 +488,17 @@ export default {
       b.className = 'btn secondary ak-hide' + (hiding ? ' on' : '');
       b.textContent = hiding ? '🙈 隠して置く（やめる）' : '🙈 隠して置く（1回だけ）';
       b.setAttribute('aria-pressed', hiding ? 'true' : 'false');
-      b.onclick = () => { ui = { ...ui, hide: !ui.hide }; this.render(root, s, o); };
+      b.onclick = () => { ui = { ...ui, hide: !ui.hide, move: false, from: null }; this.render(root, s, { ...o, fresh: false }); };
+      root.append(b);
+    }
+    // 引っ越し（詳細設定 move）: 押すと、移す自分の灯り → 先の空いたマスの順に選ぶ。もう一度押すとやめる
+    if (canMv) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn secondary ak-hide ak-move' + (moving ? ' on' : '');
+      b.textContent = !moving ? '🚚 引っ越し（1回だけ）' : from === null ? '🚚 移す灯りを選ぶ（やめる）' : '🚚 移す先を選ぶ（やめる）';
+      b.setAttribute('aria-pressed', moving ? 'true' : 'false');
+      b.onclick = () => { ui = { ...ui, move: !ui.move, from: null, hide: false }; this.render(root, s, { ...o, fresh: false }); };
       root.append(b);
     }
   },

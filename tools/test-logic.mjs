@@ -14588,6 +14588,130 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   console.log('49th OK');
 }
 
+// 2026-12-01 の51回目の案: 傾ける盤のくぎ石・灯りの陣取りの引っ越し
+{
+  const KT = GAMES.katamuki;
+  const { TILT, PIN, tiltBoard, legalOf, centerOf } = await import('../app/js/games/katamuki.js');
+  const AK = GAMES.akari;
+  const { MV, HIDE, moveOf, leftOf, viewOf } = await import('../app/js/games/akari.js');
+  // どちらも最初の値（なし）のときは今までと同じ局面
+  assert.deepEqual([KT.init({ rules: {} }).pin, AK.init({ rules: {} }).mv], [undefined, undefined], '51回目の案: なしのときは局面に新しい欄を持たない');
+
+  // 傾ける盤のくぎ石
+  {
+    const k = 5;
+    const at = (r, c) => r * k + c;
+    const base = KT.init({ rules: {} });
+    assert.equal(KT.apply(base, PIN + at(2, 2)), null, '傾ける盤: くぎ石なしではくぎ石を置けない');
+    assert.ok(!legalOf(base).some((m) => m >= PIN), '傾ける盤: くぎ石なしでは打てる手にくぎ石が入らない');
+    let s = KT.init({ rules: { pin: true } });
+    assert.deepEqual(s.pin, [null, null], '傾ける盤: くぎ石は1人1つ');
+    s = KT.apply(s, PIN + at(1, 2)); // 1番手がくぎ石
+    assert.deepEqual([s.board[at(1, 2)], s.pin, s.turn, s.last], [0, [at(1, 2), null], 1, { c: at(1, 2) }], '傾ける盤: くぎ石もその人の石で、次の人の番');
+    s = KT.apply(s, at(3, 2)); // 2番手は同じ列の下
+    s = KT.apply(s, at(4, 0)); // 1番手
+    assert.equal(KT.apply(s, PIN + at(4, 4))?.pin[1], at(4, 4), '傾ける盤: 2番手もくぎ石を使える');
+    const up = KT.apply(s, TILT + 0); // 2番手が上へ傾ける: くぎ石は動かず、その下の石はくぎ石のすぐ下まで
+    assert.deepEqual([up.board[at(1, 2)], up.board[at(2, 2)], up.board[at(3, 2)], up.board[at(0, 0)]], [0, 1, null, 0], '傾ける盤: くぎ石は滑らず、ほかの石はその手前で止まる');
+    const dn = KT.apply(s, TILT + 1); // 下へ: くぎ石の上には何も無く、くぎ石は動かない
+    assert.equal(dn.board[at(1, 2)], 0, '傾ける盤: どの向きでもくぎ石は動かない');
+    // 盤のまん中にはくぎ石を置けない（2026-12-01 本人の選択。5×5 は中央の1マス、6×6・8×8 は中央の4マス）。ふつうの石なら置ける
+    assert.deepEqual([centerOf(5), centerOf(6), centerOf(8)], [[12], [14, 15, 20, 21], [27, 28, 35, 36]], '傾ける盤: くぎ石を置けないまん中は 5×5 で1マス・6×6 と 8×8 で4マス');
+    const p0 = KT.init({ rules: { pin: true } });
+    assert.equal(KT.apply(p0, PIN + at(2, 2)), null, '傾ける盤: まん中にはくぎ石を置けない');
+    assert.ok(!legalOf(p0).includes(PIN + at(2, 2)) && legalOf(p0).includes(at(2, 2)) && legalOf(p0).includes(PIN + at(2, 1)), '傾ける盤: 打てる手にまん中のくぎ石は入らない（ふつうの石とまわりのくぎ石は入る）');
+    const p4 = KT.init({ rules: { pin: true, players: 4 } });
+    assert.ok([27, 28, 35, 36].every((c) => KT.apply(p4, PIN + c) === null) && KT.apply(p4, PIN + 26) !== null, '傾ける盤: 8×8 は中央の4マスにくぎ石を置けない');
+    const p1 = KT.apply(KT.apply(KT.init({ rules: { pin: true } }), PIN + 0), 1);
+    assert.equal(KT.apply(p1, PIN + 2), null, '傾ける盤: くぎ石は1人1回だけ');
+    assert.ok(!legalOf(p1).some((m) => m >= PIN), '傾ける盤: 使ったら打てる手にくぎ石が入らない');
+    // くぎ石を越えては滑らない: くぎ石のうしろの石は、くぎ石のすぐうしろで止まる（左へ: [石 . くぎ . 石] → [石 . くぎ 石 .]）
+    const row = Array(k * k).fill(null);
+    const ids = Array(k * k).fill(null);
+    [[at(0, 0), 0], [at(0, 2), 1], [at(0, 4), 0]].forEach(([c, v], j) => { row[c] = v; ids[c] = j; });
+    const tl = tiltBoard(k, row, ids, 2, [at(0, 2)]);
+    assert.deepEqual([tl.board.slice(0, 5), tl.moved], [[0, null, 1, 0, null], 1], '傾ける盤: くぎ石のうしろの石はくぎ石のすぐうしろで止まる');
+    assert.equal(tiltBoard(k, row, ids, 2, [at(0, 0), at(0, 2)]).board.slice(0, 5).join(), [0, null, 1, 0, null].join(), '傾ける盤: 端のくぎ石も動かない');
+    // 石が全部くぎ石で動かない向きには傾けられない
+    const stuck = { ...KT.init({ rules: { pin: true } }), board: row.map((v, i) => (i === at(0, 0) ? 0 : null)), ids: ids.map((v, i) => (i === at(0, 0) ? 0 : null)), pin: [at(0, 0), null] };
+    assert.ok(!legalOf(stuck).some((m) => m >= TILT && m < TILT + 4), '傾ける盤: くぎ石しか無い盤は傾けられない');
+    // 3〜4人の CPU の読みにくぎ石の手を入れない（入れると 8×8 のつよいが遅い）。CPU どうしで最後まで・1人1回まで
+    for (const n of [2, 3, 4]) {
+      for (const lv of ['weak', 'normal', 'strong']) {
+        if (QUICK && lv === 'strong') continue;
+        let x = KT.init({ rules: { players: n, pin: true } });
+        for (let i = 0; !KT.result(x); i++) {
+          const nx = KT.apply(x, KT.cpu(x, KT.turn(x), { cpu: lv, pin: true }));
+          assert.ok(nx && i < 200, `傾ける盤: くぎ石ありで CPU（${n}人・${lv}）どうしが最後まで`);
+          for (const c of nx.pin) if (c !== null) assert.notEqual(nx.board[c], null, '傾ける盤: くぎ石のマスにはいつも石がある');
+          x = nx;
+        }
+      }
+    }
+  }
+
+  // 灯りの陣取りの引っ越し
+  {
+    assert.equal(AK.apply(AK.apply(AK.init({ rules: {} }), 40), moveOf(40, 0)), null, '灯りの陣取り: 引っ越しなしでは移せない');
+    let s = AK.init({ rules: { move: true } });
+    assert.deepEqual(s.mv, [false, false], '灯りの陣取り: 引っ越しは1人1回');
+    s = AK.apply(AK.apply(s, 40), 0); // 1番手 40・2番手 0
+    assert.equal(AK.apply(s, moveOf(0, 1)), null, '灯りの陣取り: ほかの人の灯りは移せない');
+    assert.equal(AK.apply(s, moveOf(40, 0)), null, '灯りの陣取り: 灯りのあるマスへは移せない');
+    assert.equal(AK.apply(s, moveOf(40, 40)), null, '灯りの陣取り: 同じマスへは移せない');
+    const m = AK.apply(s, moveOf(40, 10));
+    assert.deepEqual([m.lamps[40], m.lamps[10], m.order, m.last, m.moved, m.mv, m.turn, leftOf(m, 0)], [null, 0, [0, 10], 10, { from: 40, to: 10 }, [true, false], 1, 5],
+      '灯りの陣取り: 引っ越すと灯りが移り、手持ちは減らずに次の人の番');
+    assert.equal(AK.apply(AK.apply(m, 20), moveOf(10, 30)), null, '灯りの陣取り: 引っ越しは1人1回だけ');
+    assert.equal(AK.apply(m, 20).moved, undefined, '灯りの陣取り: 次の手で引っ越しの印は消える');
+    // 手持ちが無くなった人の番は飛ばす: 2人6個ずつで1番手が1回引っ越すと、最後は1番手が2回続けて置く
+    let x = AK.init({ rules: { move: true } });
+    const free = (t) => t.lamps.findIndex((v, i) => v === null && i % 2 === 0 && i > 20);
+    for (let i = 0; i < 10; i++) x = AK.apply(x, free(x)); // 5つずつ置いた
+    x = AK.apply(x, moveOf(x.order[0], free(x))); // 1番手の引っ越し
+    x = AK.apply(x, free(x)); // 2番手の6つ目（2番手はおしまい）
+    assert.deepEqual([AK.result(x), AK.turn(x), leftOf(x, 0), leftOf(x, 1)], [null, 0, 1, 0], '灯りの陣取り: 手持ちが残っている人だけが続ける');
+    assert.equal(AK.apply(x, moveOf(x.order[0], free(x))), null, '灯りの陣取り: 使ったあとは最後の番でも引っ越せない');
+    x = AK.apply(x, free(x));
+    assert.ok(AK.result(x), '灯りの陣取り: 全部置いたら終わり');
+    assert.equal(AK.apply(x, moveOf(x.order[0], free(x))), null, '灯りの陣取り: 終わったあとは引っ越せない');
+    // 3人（5個ずつ）: 4つずつ置いたあと、1番手が5つ目（おしまい）・2番手が引っ越し・3番手が5つ目（おしまい）→ 次は手持ちのある2番手（席の順なら1番手だが飛ばす）
+    let t3 = AK.init({ rules: { players: 3, move: true } });
+    for (let i = 0; i < 12; i++) t3 = AK.apply(t3, free(t3));
+    t3 = AK.apply(t3, free(t3));
+    t3 = AK.apply(t3, moveOf(t3.order.find((c) => t3.lamps[c] === 1), free(t3)));
+    t3 = AK.apply(t3, free(t3));
+    assert.deepEqual([AK.result(t3), AK.turn(t3), [0, 1, 2].map((p) => leftOf(t3, p))], [null, 1, [0, 1, 0]], '灯りの陣取り: 手持ちが無い人の番は飛ばす（3人）');
+    // 隠し灯りといっしょ: 隠し灯りは移せない・移す先がほかの人の隠し灯りなら見つかって選び直し
+    let h = AK.apply(AK.init({ rules: { move: true, hide: true } }), 40 + HIDE); // 1番手が 40 に隠す
+    h = AK.apply(h, 0); // 2番手 0
+    assert.equal(AK.apply(h, moveOf(40, 10)), null, '灯りの陣取り: 隠し灯りは移せない');
+    h = AK.apply(h, 10); // 1番手 10
+    const f = AK.apply(h, moveOf(0, 40)); // 2番手が隠し灯りのマスへ移そうとする
+    assert.deepEqual([f.open, f.found, f.turn, f.mv, f.lamps[0], f.lamps[40]], [[true, false], { c: 40, q: 0, by: 1 }, 1, [false, false], 1, 0], '灯りの陣取り: 移す先がほかの人の隠し灯りなら見つかって、引っ越しは使わずに選び直す');
+    // CPU どうしで最後まで（隠し灯りといっしょも）。CPU はほかの人の隠し灯りを見ないで引っ越し先を選ぶ
+    for (const n of [2, 3, 4]) {
+      for (const hide of [false, true]) {
+        for (const lv of ['weak', 'normal', 'strong']) {
+          let y = AK.init({ rules: { players: n, move: true, hide } });
+          for (let i = 0; !AK.result(y); i++) {
+            const mv = AK.cpu(y, AK.turn(y), { cpu: lv, move: true, hide });
+            if (mv >= MV && hide) {
+              const to = (mv - MV) % 100;
+              assert.equal(viewOf(y, y.turn).lamps[to], null, '灯りの陣取り: CPU はほかの人の隠し灯りを見ないで引っ越し先を選ぶ（見えている灯りのマスは選ばない）');
+            }
+            const ny = AK.apply(y, mv);
+            assert.ok(ny && i < 100, `灯りの陣取り: 引っ越しありで CPU（${n}人・${lv}・隠し灯り${hide ? 'あり' : 'なし'}）どうしが最後まで`);
+            y = ny;
+          }
+          assert.equal(y.order.length, n * y.per, '灯りの陣取り: 終わったとき灯りは全部置いてある');
+        }
+      }
+    }
+  }
+  console.log('51st OK');
+}
+
 // 2026-11-25 の47回目の案: かべ置きレースの壁の数・積み上げタワーの10段勝負・音当ての和音
 {
   // かべ置きレース 壁の数

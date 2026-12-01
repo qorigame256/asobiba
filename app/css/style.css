@@ -4292,7 +4292,15 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ak .ak-lamp.hid { opacity: .55; outline: 2px dashed #fff; outline-offset: 2px; }
 .ak .ak-grid.hiding { box-shadow: 0 0 0 3px #161b2c, 0 0 0 5px var(--pt); outline: 2px dashed #fff; outline-offset: -5px; }
 .ak .ak-hide { display: block; margin: 8px auto 0; padding: 4px 14px; font-size: .85rem; }
-.ak .ak-hide.on { background: var(--accent); color: #fff; }
+.board button.btn.ak-hide.on { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); } /* .board button.btn.secondary（地を戻す指定）より強く。弱いと押している間の地が白いままで、白い字が読めなかった（2026-12-01 に画面で見つけた） */
+/* 引っ越し（詳細設定 move）: 選べる自分の灯りは白い輪が明滅、選んだ灯りは持ち上がる。引っ越す前のマスは次の手まで点線の輪 */
+.board button.ak-cell.pick { cursor: pointer; }
+.ak .ak-cell.pick .ak-lamp:not(.sel) { animation: ak-pick 1.1s ease-in-out infinite; }
+@keyframes ak-pick { 50% { box-shadow: 0 0 0 3px rgba(255, 255, 255, .85); } }
+.ak .ak-lamp.sel { transform: translateY(-3px) scale(1.12); outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 6px 8px rgba(0, 0, 0, .5); }
+.board .ak-cell.ak-was::after { content: ""; position: absolute; inset: 18%; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, .7); pointer-events: none; }
+.ak .ak-grid.moving { box-shadow: 0 0 0 3px #161b2c, 0 0 0 5px var(--pt); }
+@media (prefers-reduced-motion: reduce) { .ak .ak-cell.pick .ak-lamp { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .board .ak-cell.wave, .ak .ak-lamp.pop, .ak .ak-lamp.open.pop::after, .ak-left.ak-got { animation: none; } .board .ak-cell { transition: none; } }
 /* ---------- 重さの手番（omosa.js。2026-11-27） ---------- */
 /* 盤と駒ははさみ将棋と同じ .sg。駒の右下に重さの数字、盤の上に2人の時計の物差し（小さい方の時計から4目盛り） */
@@ -4532,6 +4540,13 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ktm-stone { width: 80%; height: 80%; border-radius: 50%; box-sizing: border-box; box-shadow: 0 2px 3px rgba(0, 0, 0, .4);
   background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 40%, #fff) 0 12%, var(--pc) 55%, color-mix(in srgb, var(--pc) 70%, #000) 100%); }
 .ktm-stone.pop { animation: pop .3s ease-out; }
+/* くぎ石（詳細設定 pin）: 石のまん中に銀色のくぎの頭。くぎ石で置く間は、置ける所の印も同じ頭にする */
+.ktm-stone.pin { display: grid; place-items: center; outline: 2px solid #59606e; outline-offset: -2px; }
+.ktm-stone.pin::after, .board .ktm-grid.pinning button.ktm-cell.playable::before { content: ""; width: 34%; height: 34%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 18%, #c3c8d2 45%, #5b6270 100%); box-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.board .ktm-grid.pinning button.ktm-cell.playable::before { opacity: .45; }
+.ktm .ktm-pin { display: block; margin: 8px auto 0; padding: 4px 14px; font-size: .85rem; }
+.board button.btn.ktm-pin.on { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); } /* 灯りの陣取りの .ak-hide.on と同じく、.board button.btn.secondary より強く */
 .ktm-stone.win { box-shadow: 0 0 0 3px #fff6c8, 0 0 10px 3px rgba(255, 210, 60, .9); }
 .ktm .win-line path { stroke: #2a2118; } /* 盤の色がどのスキンでも同じなので、線の色も変えない */
 /* 傾けるボタン: 上下は横長の帯、左右は縦長の帯 */
