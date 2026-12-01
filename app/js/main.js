@@ -342,7 +342,7 @@ function openView() {
   pop.append(box);
   const rows = [
     ['big', '字の大きさ', '状態の欄・ボタン・名前などの字をひと回り大きくします', [[false, 'ふつう'], [true, '大きい']]],
-    ['twoTap', '2回押して置く', 'マルバツ・四目並べ・リバーシ・五目並べ・立体四目並べ・点と線・灯りの陣取り・多数決の陣地・矢印の盤・満ち潮の島で、1回目に薄い印が出て、同じ所をもう一度押すと置きます（押し間違いを防ぎます）', [[false, '切る'], [true, '使う']]],
+    ['twoTap', '2回押して置く', 'マルバツ・四目並べ・リバーシ・五目並べ・立体四目並べ・点と線・灯りの陣取り・多数決の陣地・矢印の盤・満ち潮の島・傾ける盤で、1回目に薄い印が出て、同じ所をもう一度押すと置きます（押し間違いを防ぎます）', [[false, '切る'], [true, '使う']]],
     ['shapes', '色に形を添える', '3〜4人の盤で、人ごとの色の上に ● ▲ ■ ◆ を重ねます（色が見分けにくいときに）', [[false, '切る'], [true, '使う']]],
     ['loupe', '小さいマスの拡大鏡', '五目並べ・リバーシ・点と線・マルバツ・立体四目並べ・海戦ゲームで、指を当てている間は指の上に拡大した丸い窓を出し、指を離した所に置きます（指でずらして合わせられます。指で触る端末だけで働きます）。イライラ棒では、玉をつかんでいる間、玉のまわりを映します', [[false, '切る'], [true, '使う']]],
   ];
@@ -889,9 +889,12 @@ function voterMarks(ctx, choice, ids) {
     box.append(m);
   }
   // 選び直した人の前の印は忘れる（また同じものを選んだら、もう一度落ちてくるように）
+  // 1人が選べるのは1つなので、この札に乗った人のほかの札の覚えも忘れる（選んだ人が0になった札は描かれず、上の消し方が通らない。
+  // 前は A→B→A と選び直すと、2回目の A の印が落ちてこなかった。2026-12-01 の Codex の点検）
   for (const k of voterSeen.keys()) {
     const [c, id, ch] = k.split(':');
     if (c === ctx && ch === choice && !ids.includes(id)) voterSeen.delete(k);
+    if (c === ctx && ch !== choice && ids.includes(id)) voterSeen.delete(k);
   }
   return box;
 }
@@ -2704,7 +2707,10 @@ function renderPage() {
   if (S.shownKey !== key && !S.moves.length && !lessMotion()) flyDealNow = true; // 対局の始めに札を配る（2026-11-06。flyPlay）
   S.shownKey = key;
   S.shownLen = S.moves.length;
-  const opts = { canMove: canMove(game, st, res), onMove: onBoardMove, fresh, me: watchSeat(game), view: boardView(game), names: boardNames() };
+  // 参りましたの手（util.js の withGiveUp）は盤が動かないので、ゲームには新しい手として渡さない（渡すと、局面に残っている直前の手の動き（返る石・ぶつかる駒・潮の「+1」など）が
+  // もう一度流れた。2026-12-01 の Codex の点検のあと本人が推奨を承認）。参りましたで決着した瞬間の動きを出したいゲームは gaveNow を見る（灯りの陣取りの数え上げ・隠し灯りが開く）
+  const gaveNow = fresh && S.moves.at(-1)?.give === true;
+  const opts = { canMove: canMove(game, st, res), onMove: onBoardMove, fresh: fresh && !gaveNow, gaveNow, me: watchSeat(game), view: boardView(game), names: boardNames() };
   if (!game.multi) Object.assign(opts, { peek: opts.canMove ? sendPeek : null, peekIn: peekInNow() }); // 相手の迷いが見える（2026-11-11）
   if (!game.multi) opts.rules = rulesOf(S.gameId, S.rules); // あぶない所の知らせ（2026-11-12）など、描くときに詳細設定を見るゲームのため
   if (!game.multi) opts.feet = feetNow(game); // 盤の上の足あと（2026-11-17）
@@ -3274,7 +3280,7 @@ function appendAgain() {
   // Claude の判断: 減り方は見たときからの経過を animation-delay に入れて続きから動かす（描き直しても戻らない）。動きを減らす設定の端末では帯を止め、前の「残り ◯秒」の字を出す
   const line = document.createElement('div');
   line.className = 'again-line';
-  line.innerHTML = `<span class="again-head">🔁 もう一回</span>${need.map((id) => `<span class="again-who${ids.includes(id) ? ' ok' : ''}">${esc(id === S.myId ? 'あなた' : nameOf(id))}</span>`).join('')}${lessMotion() ? '　<b class="again-left"></b>' : ''}`;
+  line.innerHTML = `<span class="again-head">🔁 もう一回</span>${need.map((id) => `<span class="again-who${ids.includes(id) ? ' ok' : ''}">${esc(id === S.myId ? 'あなた' : nameOf(id))}</span>`).join('')}${lessMotion() || !need.includes(S.myId) ? '　<b class="again-left"></b>' : ''}`; // 観戦の人には帯が無いので前の「残り ◯秒」の字（2026-12-01 の Codex の点検）
   box.append(line);
   const rules = againRulesBox(GAMES[S.gameId]);
   if (rules) box.append(rules);
@@ -4923,19 +4929,25 @@ function slidePick(list, pick) {
     pickSlide.t = now;
     lotWant = null;
   }
-  const age = now - pickSlide.t;
-  if (age >= SLIDE_MS) return;
-  const rows = [...list.children];
-  const tops = rows.map((r) => r.getBoundingClientRect().top);
-  const used = new Set();
-  rows.forEach((row, i) => {
-    const j = pickSlide.from.findIndex((v, k) => v === pick[i] && !used.has(k));
-    if (j < 0) return;
-    used.add(j);
-    const dy = tops[j] - tops[i];
-    const who = row.lastElementChild;
-    if (!dy || !who?.animate) return;
-    who.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: SLIDE_MS, delay: -age, easing: 'cubic-bezier(.5, 0, .3, 1.2)', fill: 'backwards' });
+  if (now - pickSlide.t >= SLIDE_MS) return;
+  // 席の高さは描き直しが済んでから測る（render の途中で測らない決まり。CLAUDE.md の「描き直しの途中で offsetHeight や scrollY を読まない」。2026-12-01 の Codex の点検）。
+  // 次の描画の前に動かすので、滑る前の位置に一瞬出ることはない
+  const { from, t } = pickSlide;
+  requestAnimationFrame(() => {
+    const age = Date.now() - t;
+    if (!list.isConnected || age >= SLIDE_MS) return;
+    const rows = [...list.children];
+    const tops = rows.map((r) => r.getBoundingClientRect().top);
+    const used = new Set();
+    rows.forEach((row, i) => {
+      const j = from.findIndex((v, k) => v === pick[i] && !used.has(k));
+      if (j < 0) return;
+      used.add(j);
+      const dy = tops[j] - tops[i];
+      const who = row.lastElementChild;
+      if (!dy || !who?.animate) return;
+      who.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: SLIDE_MS, delay: -age, easing: 'cubic-bezier(.5, 0, .3, 1.2)', fill: 'backwards' });
+    });
   });
 }
 
@@ -5275,7 +5287,7 @@ function decorateFaces(list, game) {
   for (const id of ok) if (!readyShown.ok.has(id)) readyShown.hop[id] = now;
   readyShown.ok = new Set(ok);
   const champs = new Set(S.history?.[0]?.i ?? []);
-  const st = S.streak?.key?.startsWith(`${S.gameId}:`) ? S.streak.wins ?? {} : {};
+  const st = typeof S.streak?.key === 'string' && S.streak.key.startsWith(`${S.gameId}:`) ? S.streak.wins ?? {} : {}; // 鍵が文字でない部屋の状態が届いても止まらないように（2026-12-01 の Codex の点検）
   for (const li of list.querySelectorAll('li[data-m]')) {
     const id = li.dataset.m;
     if (need.includes(id)) {
@@ -7242,6 +7254,7 @@ function renderMarkPick() {
 renderMarkPick();
 el('join-form').addEventListener('submit', (e) => {
   e.preventDefault();
+  clearTimeout(joinTimer); // 5文字で自動で入る予約を消す（重なると名前の小窓が開き直し、打ちかけた名前が消えた。2026-12-01 の Codex の点検）
   joinRoom(el('join-code').value);
 });
 /* ---------- 部屋コードの欄を5つの箱に・招待リンクを貼っても入れる（2026-12-01 本人の選択。room.md「UI・UX の17回目」） ---------- */

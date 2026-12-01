@@ -4,6 +4,7 @@
 //   init({ rules, seed }) → 最初の局面（rules = 詳細設定の値。使わないゲームは無視してよい。seed = 対局ごとの種。始めの盤をばらばらにするときだけ使う（コネクトフォーのじゃま石））, turn(局面) → 0|1, apply(局面, 手) → 次の局面（反則なら null）,
 //   result(局面) → null（続行中）| { winner: 0|1|null(引き分け), cells: [光らせるマス] },
 //   render(要素, 局面, { canMove, onMove, fresh, me: 自分のプレイヤー番号（観戦は -1、同じ画面の対局は null）, names: 席ごとの名前（オンラインだけ。外から来た文字なので textContent か esc() で出す） }),
+//     盤のゲームの fresh は、参りましたの手（{ give: true }）では false（盤が動かないため）。参りましたで決着した瞬間を動かしたいときは gaveNow を見る（main.js の render）。
 //   info(局面)（任意。状態表示に足す HTML）,
 //   turnLimit(詳細設定) → 秒（任意。1手ごとの持ち時間。0 は無し）と timeoutMove(局面, 席, 詳細設定) → 時間切れのときに代わりに打つ手（オンラインだけ。main.js の watchTurnLimit。マルバツ）,
 //   noLocal: true（任意。相手に見せない情報があるので「この画面で2人で」を出さない。海戦ゲーム）,

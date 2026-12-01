@@ -520,6 +520,12 @@ export default {
       b.setAttribute('aria-pressed', pinning ? 'true' : 'false');
       b.onclick = () => { ui = { ...ui, pin: !ui.pin }; this.render(root, s, { ...o, fresh: false }); }; // 押して描き直すときは、直前の手の動き（置いた石が落ちる など）をくり返さない
       root.append(b);
+    } else if (s.pin) {
+      // ボタンを出さないときも見えない入れ物を置く（2回押しの薄い石を作る main.js の ghostOne は、押せない形で描いた1手先の盤と子の数で並びを比べるため。
+      // 前はくぎ石ありの間、盤の根元で数が合わず、薄い石が出ずに輪だけになっていた。2026-12-01 の Codex の点検。多数決の陣地の大きな石のボタンと同じ）
+      const d = document.createElement('div');
+      d.hidden = true;
+      root.append(d);
     }
     const lineEls = winEls.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
     if (lineEls.length) winLine(grid, lineEls, o.fresh, 'ktm:' + line1.join(','), s.last?.d !== undefined ? 520 : 420);

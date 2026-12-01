@@ -347,9 +347,12 @@ export default {
     let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}">${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
     // 引っ越し（詳細設定 move）: 直前の手が引っ越しならそう出し、まだ使っていない人を並べる
     if (s.mv && !over) {
-      const can = s.mv.map((u, p) => (u ? -1 : p)).filter((p) => p >= 0);
-      html += '<br><small>' + (s.moved ? `${this.players[col(s.lamps[s.moved.to])]}が灯りを引っ越した　` : '')
-        + '🚚 引っ越し ' + (can.length ? can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + ' が使える' : 'は全員使った') + '</small>';
+      // 使えるのは、まだ使っていず、手持ちの灯りが残り、移せる灯り（隠し灯りでない）を置いてある人（render の canMv と同じ。前は手持ちが無い人も「使える」と出た。
+      // 2026-12-01 の Codex の点検のあと本人が推奨を承認。だれも使えなければ「🚚 引っ越し」の部分を出さない）
+      const can = s.mv.map((u, p) => (!u && left(p) > 0 && s.order.some((c) => s.lamps[c] === p && !(s.hide && s.hide[p] === c)) ? p : -1)).filter((p) => p >= 0);
+      const note = (s.moved ? `${this.players[col(s.lamps[s.moved.to])]}が灯りを引っ越した　` : '')
+        + (can.length ? '🚚 引っ越し ' + can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + ' が使える' : '');
+      if (note) html += '<br><small>' + note + '</small>';
     }
     if (s.found) html += `<br>${this.players[col(s.found.q)]}の隠し灯りが見つかった`;
     else if (!over && v !== s) html += '<br><small>隠し灯りは数えていない（終わったら開く）</small>';
@@ -400,7 +403,7 @@ export default {
     const fromBg = (p) => (p >= 0 ? `color-mix(in srgb, var(--p${col(p)}) 42%, #262d45)` : v.order.length > 1 ? '#33395a' : '#262d45');
     // 終わったら陣地を数え上げる（同じ14回目）: 決着の手が届いたとき、1人ずつ自分の陣地が1マスずつ灯り、盤の下の数が0から数え上がる。
     // 判子と勝ち負けの音は数え終わるまで待たせる（grid の data-end-hold。main.js の render が見る）
-    const counting = !!res && !!o.fresh && !quiet;
+    const counting = !!res && !!(o.fresh || o.gaveNow) && !quiet; // gaveNow: 参りましたで決着した手（main.js は新しい手として渡さない。数え上げは前と同じく出す）
     const cntAt = new Array(s.k * s.k).fill(null); // マスが灯る時刻（ms）
     let cntEnd = 0;
     if (counting) {
@@ -453,7 +456,7 @@ export default {
         const hid = s.hide && s.hide[lp] === c; // 隠し灯り（置いた人の画面と、見つかったあと・決着のあと）
         const shown = hid && (res || s.open[lp]); // 開いた隠し灯り
         l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (moveFx?.to === c ? ' ak-arrive' : o.fresh && c === s.last ? ' pop' : '') // 引っ越した灯りは飛んで着くまで隠す
-          + (hid && !shown ? ' hid' : '') + (o.fresh && shown && (res || s.found?.c === c) ? ' pop open' : '');
+          + (hid && !shown ? ' hid' : '') + (shown && ((o.fresh && (res || s.found?.c === c)) || (o.gaveNow && res)) ? ' pop open' : ''); // 参りましたで決着したときも隠し灯りが開く
         if (c === s.last) l.dataset.last = '';
         if (c === from) l.classList.add('sel');
         e.append(l);
@@ -544,7 +547,7 @@ export default {
       b.setAttribute('aria-pressed', hiding ? 'true' : 'false');
       b.onclick = () => { ui = { ...ui, hide: !ui.hide, move: false, from: null }; this.render(root, s, { ...o, fresh: false }); };
       root.append(b);
-    }
+    } else if (s.hide) root.append(slot()); // ボタンを出さないときも空の入れ物を置く（下の slot）
     // 引っ越し（詳細設定 move）: 押すと、移す自分の灯り → 先の空いたマスの順に選ぶ。もう一度押すとやめる
     if (canMv) {
       const b = document.createElement('button');
@@ -554,6 +557,14 @@ export default {
       b.setAttribute('aria-pressed', moving ? 'true' : 'false');
       b.onclick = () => { ui = { ...ui, move: !ui.move, from: null, hide: false }; this.render(root, s, { ...o, fresh: false }); };
       root.append(b);
-    }
+    } else if (s.mv) root.append(slot());
   },
 };
+
+// ボタンの代わりに置く見えない入れ物。2回押しの薄い灯りを作る main.js の ghostOne は、押せない形で描いた1手先の盤と子の数で並びを比べるので、
+// 押せる画面にだけボタンがあると盤の根元で数が合わず、薄い灯りが出ずに輪だけになっていた（2026-12-01 の Codex の点検。多数決の陣地の大きな石のボタンと同じ）
+function slot() {
+  const d = document.createElement('div');
+  d.hidden = true;
+  return d;
+}

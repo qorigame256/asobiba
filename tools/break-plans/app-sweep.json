@@ -30,6 +30,13 @@
       "old": "!!window.Capacitor?.isNativePlatform?.();",
       "new": "!!window.Capacitor?.isNativePlatform?.() && false;",
       "expect": ["tictactoe", "connect4"]
+    },
+    {
+      "name": "「始める」を押しても何も起きない（エラーは出ず待合室のまま。2026-12-01 の Codex の点検で足した確かめ）",
+      "file": "native/www/js/main.js",
+      "old": "function startRound() {\n  const game = GAMES[S.gameId];",
+      "new": "function startRound() {\n  return;\n  const game = GAMES[S.gameId];",
+      "expect": ["tictactoe", "connect4"]
     }
   ]
 }

@@ -14211,7 +14211,7 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
 // 満ち潮の島（2026-11-30。shio.js）
 {
   const SI = GAMES.shio;
-  const { startHeights, roundsOf, MAX_H, PUT, UP, DIG, BASE } = await import('../app/js/games/shio.js');
+  const { startHeights, roundsOf, MAX_H, PUT, UP, DIG, BASE, movesOf } = await import('../app/js/games/shio.js');
   const mv = (a, c) => a * 49 + c;
   // 島: 90° 回しても同じ・まん中は入り江・種で決まる
   for (const seed of [0, 1, 12345, 987654321]) {
@@ -14282,6 +14282,22 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
       assert.ok(nx && i < n * roundsOf(n), `満ち潮の島: CPU（${lv}）どうしが ${n}人で最後まで`);
       x = nx;
     }
+  }
+  // つよい CPU は最後の1手で、値打ちの並ぶ手が12より多くても、石の高さで勝てる手を選ぶ（2026-12-01 の Codex の点検。前は値打ちの良い方から12手しか比べず、
+  // 盤の頭の「海を1段盛る」47手が並ぶと、後ろにある勝てる手（自分の石を盛る・相手の石の下を掘る）が比べる前に落ちていた）
+  {
+    let f = SI.init({ rules: { players: 2 }, seed: 5 });
+    while (!SI.result(SI.apply(f, movesOf(f)[0]))) f = SI.apply(f, movesOf(f)[0]);
+    const p = f.turn;
+    const h = Array(49).fill(0);
+    h[47] = 10;
+    h[48] = 10;
+    const stones = Array(49).fill(null);
+    stones[48] = p;
+    stones[47] = 1 - p;
+    f = { ...f, h, stones, pts: [0, 0] };
+    assert.ok(movesOf(f).every((m) => SI.result(SI.apply(f, m))), '満ち潮の島: （試しの局面）どの手でも決着する最後の1手');
+    assert.equal(SI.result(SI.apply(f, SI.cpu(f, p, { players: 2, cpu: 'strong' }))).winner, p, '満ち潮の島: つよい CPU は最後の1手で、並んだ値打ちの後ろにある勝てる手を選ぶ');
   }
   console.log('shio OK');
 }
@@ -14372,6 +14388,11 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   // 手数の上限でも3つの並びで決める
   const lg = KT.apply({ ...pos([[at(0, 0), 0], [at(0, 1), 1]]), ply: maxPly(k) - 1 }, at(4, 4));
   assert.ok(KT.result(lg)?.long && KT.result(lg).scores, `傾ける盤: ${maxPly(k)}手で終わり、3つの並びで決める`);
+  // 上限で、置いた人でない2番手の3つの並びが多ければ2番手の勝ち・同じ数なら引き分け（いつも1番手の勝ちにしても上の確認は通るため。2026-12-01 の Codex の点検）
+  const lb = KT.result(KT.apply({ ...pos([[at(0, 0), 1], [at(0, 1), 1], [at(0, 2), 1], [at(2, 0), 0]]), ply: maxPly(k) - 1 }, at(4, 4)));
+  assert.deepEqual([lb?.long, lb?.scores, lb?.winner], [true, [0, 1], 1], '傾ける盤: 上限で3つの並びが多い2番手の勝ち');
+  const lt = KT.result(KT.apply({ ...pos([[at(0, 0), 1], [at(0, 1), 1], [at(0, 2), 1], [at(4, 0), 0], [at(4, 1), 0], [at(4, 2), 0]]), ply: maxPly(k) - 1 }, at(2, 4)));
+  assert.deepEqual([lt?.long, lt?.scores, lt?.winner], [true, [1, 1], null], '傾ける盤: 上限で3つの並びが同じ数なら引き分け');
   assert.equal(KT.result(KT.apply({ ...pos([[at(0, 0), 0]]), ply: maxPly(k) - 2 }, at(4, 4))), null, '傾ける盤: 上限の1手前ではまだ続く');
   assert.equal(KT.apply(w, at(0, 4)), null, '傾ける盤: 決着のあとは打てない');
   // CPU どうしで最後まで（反則なし）・3〜4人も

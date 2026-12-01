@@ -103,7 +103,9 @@ function shioCpu(game, s, rules) {
     // 良い方から look 個について、次の人がその人にいちばん良い手を返したあとの値打ちで選ぶ
     let bestV = -Infinity;
     let top = [];
-    for (const { m } of rated.slice(0, lv.look)) {
+    // 最後の1手（どの手でも決着する）は全部の手を比べる。値打ちが並ぶ手が look 個より多いと、石の高さで勝てる手が比べる前に落ちていた（2026-12-01 の Codex の点検）
+    const last = rated.length > 0 && !!game.result(game.apply(s, rated[0].m));
+    for (const { m } of last ? rated : rated.slice(0, lv.look)) {
       const t = game.apply(s, m);
       let v;
       const end = game.result(t);
@@ -276,6 +278,7 @@ export default {
 
     root.innerHTML = '';
     root.className = 'board sio';
+    root.dataset.sioPly = String(s.ply); // いま出している局面の手の数（下の「+1」の予約が、待ったで戻した盤に飛ばないように見る）
     // 手の種類を選ぶ（置く・盛る・掘る）。段は押せないときも空で置く（2回押して置く・相手の迷いの薄い石は、押せない形で描いた盤と同じ並びで比べるため。main.js の ghostOne）
     const bar = document.createElement('div');
     bar.className = 'sio-bar';
@@ -356,7 +359,9 @@ export default {
     if (rise) {
       // 飛ばす石は飛ばす時に盤から探し直す（0.9秒のうちに「盛る」「掘る」を選び直したり、CPU の次の手が届いたりして盤を作り直すと、前の石が外れて「+1」が飛ばなかった。
       // 2026-11-30 の Codex の点検）。石がもう無ければ（掘られた など）そのマスから飛ばす
+      // 待ったでこの手より前の局面に戻ったら飛ばさない（取り消した点の「+1」が戻した盤から飛んでいた。2026-12-01 の Codex の点検）
       gainFrom.forEach(([c, q], k) => setTimeout(() => {
+        if (!(Number(root.dataset.sioPly) >= s.ply)) return;
         const cell = root.querySelector('.sio-grid')?.children[c];
         if (cell) flyGain(cell.querySelector('.sio-stone:not(.wash)') ?? cell, q, 'p' + col(q));
       }, T.fly(k)));

@@ -1,0 +1,10 @@
+[
+  {"wait": 2500},
+  {"eval": "localStorage.setItem('bg-view', JSON.stringify({ twoTap: true })); location.reload(); 1", "as": "reload"},
+  {"wait": 5000},
+  {"eval": "[...document.querySelectorAll('#board .ak-cell, #board .ktm-cell')].findIndex((c) => !c.textContent.trim() && !c.querySelector('.ak-lamp, .ktm-stone') && !c.disabled)", "as": "free"},
+  {"eval": "(() => { const cs = [...document.querySelectorAll('#board .ak-cell, #board .ktm-cell')]; const c = cs.find((x) => x.onclick && !x.querySelector('[class*=lamp], [class*=stone]')) ?? cs[40]; c.click(); return cs.indexOf(c); })()", "as": "tapped"},
+  {"wait": 600},
+  {"eval": "({ ghost: document.querySelectorAll('#board .tap-ghost').length, ring: document.querySelectorAll('#board .tap-ghost-ring').length, buttons: [...document.querySelectorAll('#board > button')].map((b) => b.textContent), slots: document.querySelectorAll('#board > div[hidden]').length })", "as": "after"},
+  {"shot": "ghost", "selector": "#board"}
+]

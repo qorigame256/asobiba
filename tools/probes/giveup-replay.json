@@ -1,0 +1,8 @@
+[
+  {"wait": 2500},
+  {"click": "#board .playable"},
+  {"wait": 3500},
+  {"eval": "window.confirm = () => true; document.querySelectorAll('#board .flip, #board .pop').length", "as": "beforeGive"},
+  {"click": "text=🏳 参りました"},
+  {"eval": "new Promise((ok) => setTimeout(() => ok({ fx: document.querySelectorAll('#board .flip, #board .pop').length, anims: document.getAnimations().filter((a) => a.effect?.target?.closest?.('#board')).length, over: !!document.querySelector('#board') }), 60))", "as": "afterGive"}
+]

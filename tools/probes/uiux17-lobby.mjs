@@ -13,7 +13,8 @@ export default async function ({ host, guests, shot, sleep }) {
   out.afterReady = await faces(host);
   // 2人目のゲストが遊び方を開く・1人目がゲームを変える小窓…はゲストに無いので、詳細設定を開く
   await g2.click('#btn-howto');
-  await g1.evaluate(() => { const d = document.querySelector('#board details.lobby-rules'); if (d) d.open = true; });
+  // 投票の欄（details.lobby-rules.vote-pick）が先にあるので外す（前は投票の欄を開いていた。2026-12-01 の Codex の点検）
+  out.opened = await g1.evaluate(() => { const d = document.querySelector('#board details.lobby-rules:not(.vote-pick)'); if (d) d.open = true; return d?.querySelector('summary')?.textContent ?? null; });
   await sleep(1800);
   out.looks = await host.evaluate(() => [...document.querySelectorAll('.face-look')].map((x) => x.textContent));
   await shot(host, 'host-lobby', { full: true });
@@ -30,9 +31,20 @@ export default async function ({ host, guests, shot, sleep }) {
   // くじ: ホストが押して、ゲストの画面で名前が動いているか
   const lot = await host.$('.lobby-lot');
   if (lot && !(await lot.isDisabled())) {
-    await lot.click();
-    await sleep(120);
-    out.lotAnimHost = await host.evaluate(() => document.getAnimations().filter((a) => a.effect?.target?.closest?.('.lobby-pick')).length);
+    // くじで並びが変わらない回は滑らないので、並びが変わるまで5回まで押し直す（前は1回だけ押し、変わらない回だと動きの数が0のままだった。2026-12-01）
+    // 席ごとの名前（ホストは選ぶ欄の値、ゲストは字。選ぶ欄の textContent は選択肢を全部含むので並びが変わっても同じになる）
+    const order = (p) => p.evaluate(() => [...(document.querySelector('.lobby-pick')?.children ?? [])].map((r) => { const w = r.lastElementChild; return w?.value ?? w?.textContent ?? ''; }).join('|'));
+    const count = (p, ms) => p.evaluate((ms) => new Promise((ok) => { let n = 0; const t0 = performance.now(); const look = () => { n = Math.max(n, document.getAnimations().filter((a) => a.effect?.target?.closest?.('.lobby-pick')).length); if (performance.now() - t0 < ms) setTimeout(look, 20); else ok(n); }; look(); }), ms);
+    out.lotTries = 0;
+    for (let i = 0; i < 5; i++) {
+      const before = await order(host);
+      const gBefore = await order(g1);
+      out.lotTries++;
+      await (await host.$('.lobby-lot')).click();
+      const [h, g] = await Promise.all([count(host, 400), count(g1, 1500)]); // ゲストは届くまで少し待って数える（0 ならゲストの画面では滑っていない）
+      if ((await order(host)) !== before) { out.lotAnimHost = h; out.lotAnimGuest = g; out.lotGuestChanged = (await order(g1)) !== gBefore; break; }
+      await sleep(600);
+    }
     await sleep(600);
     out.lotAnimGuestAfter = await g1.evaluate(() => document.querySelector('.lobby-pick')?.textContent);
   }

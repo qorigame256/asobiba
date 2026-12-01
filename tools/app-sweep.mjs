@@ -90,6 +90,8 @@ async function check(id) {
       res.step = '始める';
       await page.click('#dock button:has-text("始める")');
       await sleep(3000);
+      // 押したあとも待合室のままなら止まったと見る（前はエラーが出なければ待合室の写真のまま「始めた」になった。2026-12-01 の Codex の点検）
+      if (await page.locator('#board.lobby').count()) res.errors.push('「始める」を押しても待合室のまま');
     } else await sleep(800);
     res.step = '撮る';
     await page.screenshot({ path: path.join(out, `${id}.png`) });

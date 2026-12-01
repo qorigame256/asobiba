@@ -1,0 +1,53 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "満ち潮の島: 最後の1手でも値打ちの良い方から12手しか比べない（直す前に戻す）",
+      "file": "app/js/games/shio.js",
+      "old": "const last = rated.length > 0 && !!game.result(game.apply(s, rated[0].m));",
+      "new": "const last = false;",
+      "expect": [
+        "満ち潮の島: つよい CPU は最後の1手で、並んだ値打ちの後ろにある勝てる手を選ぶ"
+      ]
+    },
+    {
+      "name": "傾ける盤: 3つの並びで決めるとき、いつも1番手の勝ちにする",
+      "file": "app/js/games/katamuki.js",
+      "old": "return { winner: ws.length === 1 ? ws[0] : null, cells: [], scores: sc, [why]: true };",
+      "new": "return { winner: 0, cells: [], scores: sc, [why]: true };",
+      "expect": [
+        "傾ける盤: 上限で3つの並びが多い2番手の勝ち"
+      ]
+    }
+  ]
+}
