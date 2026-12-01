@@ -207,6 +207,38 @@ function bounceBack(hit, p) {
   anim.oncancel = () => wrap.remove();
 }
 
+// 引っ越した灯り（2026-12-01 の UI・UX の16回目。Claude の判断）: 先のマスの灯り（ak-arrive で隠してある）の形を、元のマスから弧を描いて飛ばし、着いたら本物を出す。
+// 元の陣地は飛んでいる間にしぼみ、新しい陣地は着いてから広がる（render の --wd）。飛ばせなければ（画面が変わった・測れない）その場で出す
+const FLY_MS = 820;
+function flyLamp(fromCell, lamp, p) {
+  const show = () => { if (lamp.isConnected) { lamp.classList.remove('ak-arrive'); lamp.classList.add('pop'); } };
+  if (!lamp.isConnected || !fromCell.isConnected) return show();
+  const a = fromCell.getBoundingClientRect();
+  const b = lamp.getBoundingClientRect();
+  if (!a.width || !b.width) return show();
+  const fly = document.createElement('span');
+  fly.className = 'ak-lamp ak-flying p' + col(p);
+  const x0 = a.left + a.width / 2 - b.width / 2;
+  const y0 = a.top + a.height / 2 - b.height / 2;
+  Object.assign(fly.style, { position: 'fixed', left: x0 + 'px', top: y0 + 'px', width: b.width + 'px', height: b.height + 'px', margin: '0', zIndex: '60', pointerEvents: 'none' });
+  const wrap = document.createElement('div'); // 灯りの見た目は .ak の中でだけ効く（bounceBack と同じ）
+  wrap.className = 'ak';
+  wrap.append(fly);
+  document.body.append(wrap);
+  const dx = b.left - x0;
+  const dy = b.top - y0;
+  const up = Math.min(70, 20 + Math.hypot(dx, dy) * 0.25);
+  const anim = fly.animate([
+    { transform: 'none' },
+    { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - up}px) scale(1.35)`, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px)` },
+  ], { duration: FLY_MS, easing: 'ease-in-out' });
+  const done = () => { wrap.remove(); show(); };
+  anim.onfinish = done;
+  anim.oncancel = done;
+  setTimeout(() => { if (wrap.isConnected) done(); }, FLY_MS + 400); // 画面が隠れていて終わりの知らせが遅れても、本物を出す
+}
+
 export default {
   id: 'akari',
   name: '灯りの陣取り',
@@ -351,6 +383,7 @@ export default {
     // 決着の手では塗り替えず、下の数え上げにする（2つの動きを同じマスに重ねないため。Claude の判断）
     let src = null;
     let before = null;
+    let moveFx = null; // 引っ越した灯りが飛ぶ（下の flyLamp）: { from, to, p }
     if (o.fresh && !res) {
       if (s.found) {
         if (me !== null && me !== s.found.q && v.lamps[s.found.c] !== null) { src = s.found.c; before = field(v, v.order.filter((c) => c !== src)).who; }
@@ -361,6 +394,7 @@ export default {
         t.lamps[s.moved.to] = null;
         src = s.moved.to;
         before = field(t).who;
+        if (!quiet) moveFx = { from: s.moved.from, to: s.moved.to, p: v.lamps[s.moved.to] };
       } else if (s.last !== null && v.order[v.order.length - 1] === s.last) { src = s.last; before = field(v, v.order.slice(0, -1)).who; }
     }
     const fromBg = (p) => (p >= 0 ? `color-mix(in srgb, var(--p${col(p)}) 42%, #262d45)` : v.order.length > 1 ? '#33395a' : '#262d45');
@@ -404,7 +438,10 @@ export default {
       if (before && before[c] !== w) {
         e.classList.add('wave');
         e.style.setProperty('--from', fromBg(before[c]));
-        e.style.setProperty('--wd', Math.round(Math.sqrt(dist2(s.k, src, c)) * 90) + 'ms');
+        // 引っ越し（16回目）: 引っ越した人の陣地でなくなるマスは元のマスから近い順に先にしぼみ、引っ越した人の陣地になるマスは灯りが着いてから先のマスから広がる
+        const wd = !moveFx ? Math.sqrt(dist2(s.k, src, c)) * 90
+          : w === moveFx.p ? FLY_MS + Math.sqrt(dist2(s.k, moveFx.to, c)) * 90 : Math.sqrt(dist2(s.k, moveFx.from, c)) * 60;
+        e.style.setProperty('--wd', Math.round(wd) + 'ms');
       }
       if (counting) {
         e.classList.add(cntAt[c] === null ? 'cnt-wait' : 'cnt');
@@ -415,7 +452,7 @@ export default {
         const l = document.createElement('span');
         const hid = s.hide && s.hide[lp] === c; // 隠し灯り（置いた人の画面と、見つかったあと・決着のあと）
         const shown = hid && (res || s.open[lp]); // 開いた隠し灯り
-        l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (o.fresh && c === s.last ? ' pop' : '')
+        l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (moveFx?.to === c ? ' ak-arrive' : o.fresh && c === s.last ? ' pop' : '') // 引っ越した灯りは飛んで着くまで隠す
           + (hid && !shown ? ' hid' : '') + (o.fresh && shown && (res || s.found?.c === c) ? ' pop open' : '');
         if (c === s.last) l.dataset.last = '';
         if (c === from) l.classList.add('sel');
@@ -450,6 +487,23 @@ export default {
       grid.append(e);
     }
     root.append(grid);
+    // 引っ越した灯りが元のマスから弧を描いて飛ぶ（16回目）。元のマスに手放したマスの数「−3」、先のマスに取ったマスの数「+5」を浮かべる
+    if (moveFx) {
+      const lose = before.filter((b, c) => b === moveFx.p && f.who[c] !== moveFx.p).length;
+      const gain = before.filter((b, c) => b !== moveFx.p && f.who[c] === moveFx.p).length;
+      const pm = (c, txt, delay) => {
+        const x = document.createElement('span');
+        x.className = 'ak-pm';
+        x.setAttribute('aria-hidden', 'true');
+        x.textContent = txt;
+        x.style.animationDelay = delay + 'ms';
+        cells[c].append(x);
+      };
+      if (lose) pm(moveFx.from, '−' + lose, 0);
+      if (gain) pm(moveFx.to, '+' + gain, FLY_MS);
+      const lamp = cells[moveFx.to].querySelector('.ak-lamp');
+      if (lamp) setTimeout(() => flyLamp(cells[moveFx.from], lamp, moveFx.p), 30); // 測るのは描き直しが済んでから
+    }
     // 決着のあとの盤の下の数（数え上げの間は0から増える）
     if (res) {
       const row = document.createElement('div');

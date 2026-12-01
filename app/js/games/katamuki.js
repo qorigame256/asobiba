@@ -203,6 +203,64 @@ function pinOrNot(s, m) {
 
 let ui = { key: null, tipped: null, pin: false }; // tipped: 盤を傾ける動きを出した手（描き直しで動きをくり返さないように）。pin: 「くぎ石で置く」を押しているか（key の手の間だけ）
 
+/* ---------- 演出（2026-12-01 の UI・UX の16回目。本人が「おすすめ5つを作る」と選んだうちの4つ） ---------- */
+// Claude の判断:
+//   前の局面は局面から作り直せない（傾けると元の位置が分からない）ので、画面に出した最後の盤を覚えておき（seen）、
+//   届いた手がその次の手のときだけ、前の盤と比べる演出（滑る長さ・新しい3つ並び）を出す。待った・ふりかえり・入り直しでは出さない。
+//   「2回押して置く」の薄い石（main.js の ghostOne）は画面に付いていない入れ物に描くので、覚えない（root.isConnected で見分ける）。
+let seen = null; // { key: 種:手数, board, ids }
+const SLIDE_MS = (dist) => 90 + 95 * dist; // 滑ったマスの数だけ長く（5×5 の端から端で 470ms、8×8 で 755ms）
+const SLIDE_EASE = 'cubic-bezier(.45, 0, .95, .7)'; // 傾いた盤を転がるので、だんだん速く
+// 盤を d へ傾けたとき、動いた石の番号ごとに { dist: 滑ったマスの数, hit: ぶつかって止まった相手のマス（新しい盤の。壁なら null） }（tiltBoard と同じ数え方）
+function slidesOf(k, board, ids, d, pins) {
+  const [dr, dc] = DIRS[d];
+  const out = new Map();
+  for (let line = 0; line < k; line++) {
+    const cells = [];
+    for (let i = 0; i < k; i++) {
+      const t = dr === 1 || dc === 1 ? k - 1 - i : i;
+      cells.push(dr !== 0 ? t * k + line : line * k + t);
+    }
+    let j = 0;
+    for (let i = 0; i < k; i++) {
+      const x = cells[i];
+      if (board[x] === null) continue;
+      if (pins.includes(x)) { j = i + 1; continue; }
+      const slot = j++;
+      if (slot !== i) out.set(ids[x], { dist: i - slot, hit: slot > 0 ? cells[slot - 1] : null });
+    }
+  }
+  return out;
+}
+// 3つ並び（窓）ごとの { p: 席, w: マス, sig: 石の番号の組 }（threesOf と同じ数え方。4つ続く所は2つ）
+function threeRuns(k, board, ids) {
+  const out = [];
+  for (const w of windowsOf(k, 3)) {
+    const v = board[w[0]];
+    if (v !== null && board[w[1]] === v && board[w[2]] === v) out.push({ p: v, w, sig: w.map((x) => ids[x]).sort((a, b) => a - b).join(',') });
+  }
+  return out;
+}
+// 盤（.ktm-grid）に重ねる線の入れ物。マスの間（3px）は無いものとして、盤の中を k×k の目で測る（ずれは 1px ほど）
+function overlay(grid, k) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'ktm-ov');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('viewBox', `0 0 ${k} ${k}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  grid.append(svg);
+  return (w, p, cls) => {
+    const [a, b] = [w[0], w[w.length - 1]];
+    const ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('x1', (a % k) + 0.5); ln.setAttribute('y1', Math.floor(a / k) + 0.5);
+    ln.setAttribute('x2', (b % k) + 0.5); ln.setAttribute('y2', Math.floor(b / k) + 0.5);
+    ln.setAttribute('class', `${cls} p${col(p)}`);
+    svg.append(ln);
+    return ln;
+  };
+}
+
 export default {
   id: 'katamuki',
   name: '傾ける盤',
@@ -288,7 +346,8 @@ export default {
     const th = threesOf(s.n, s.k, s.board);
     const empty = s.board.filter((v) => v === null).length;
     // 3つの並びの数（盤が埋まったときの決め方）。人ごとの区切りの所でだけ折り返す（.ktm-th）
-    let html = '<small>3つ並び</small> ' + Array.from({ length: s.n }, (_, p) => `<b class="pl ktm-th p${col(p)}">${this.players[col(p)]} ${th[p]}</b>`).join(' ');
+    // data-roll: 3つ並びの数が変わったら数字が回り「+1」「−1」が浮かぶ（main.js の rollNums。2026-12-01 の UI・UX の16回目）
+    let html = '<small>3つ並び</small> ' + Array.from({ length: s.n }, (_, p) => `<b class="pl ktm-th p${col(p)}">${this.players[col(p)]} <span data-roll="ktm${p}" data-v="${th[p]}">${th[p]}</span></b>`).join(' ');
     if (s.won?.full) html += '<br>盤が埋まったので、3つの並びの数で決めた';
     else if (s.won?.long) html += `<br>${maxPly(s.k)}手になったので、3つの並びの数で決めた`;
     else if (!over) html += `　<small class="ktm-left">空き ${empty}マス</small>`;
@@ -312,6 +371,13 @@ export default {
     const canPin = can && !!s.pin && s.pin[s.turn] === null;
     const pinning = canPin && ui.pin;
     const pins = new Set(pinsOf(s));
+    // 前の盤（上の seen）: 届いた手がちょうど次の手のときだけ
+    const here = `${s.seed}:${s.ply}`;
+    const prev = o.fresh && !quiet && seen?.key === `${s.seed}:${s.ply - 1}` ? seen : null;
+    if (root.isConnected) seen = { key: here, board: s.board, ids: s.ids };
+    // 遠くまで滑る石ほど長く滑り、ぶつかって止まる（16回目）: 石の番号 → { dist, hit }
+    const slides = prev && s.last?.d !== undefined ? slidesOf(s.k, prev.board, prev.ids, s.last.d, pinsOf(s)) : null;
+    const tilter = (s.turn + s.n - 1) % s.n; // 直前に打った人（決着の手でも番は次へ進めてある）
 
     root.innerHTML = '';
     root.className = 'board ktm';
@@ -340,7 +406,10 @@ export default {
       grid.classList.add('tip', 'tip' + s.last.d);
     }
     const line1 = s.won?.cells?.length ? firstLine(s.k, s.board, s.won.winner) : [];
+    const byThree = !!(s.won?.full || s.won?.long); // 3つ並びの数で決まった（下で数え上げる）
     const winEls = [];
+    const stoneAt = new Map(); // マス → 石の要素（ぶつかった相手を揺らす）
+    let slideEnd = 0; // いちばん長く滑る石が止まるまで（ms）
     for (let i = 0; i < s.k * s.k; i++) {
       const v = s.board[i];
       const isPlace = legal.has(pinning ? PIN + i : i); // くぎ石で置く間は、まん中のマスは押せない
@@ -351,8 +420,31 @@ export default {
         const st = document.createElement('span');
         st.className = 'ktm-stone p' + col(v) + (win.has(i) ? ' win' : '') + (pins.has(i) ? ' pin' : '');
         st.dataset.fly = 'kt:' + s.ids[i]; // 傾けたとき、同じ番号の石を前の位置から滑らせる（main.js の flyPlay）
+        stoneAt.set(i, st);
+        const sl = slides?.get(s.ids[i]);
+        if (sl) {
+          // 滑ったマスの数だけ長く、だんだん速く（main.js の flyPlay が data-fly-ms・data-fly-ease を見る）。止まったら少しつぶれ、ぶつかった相手が揺れる
+          const ms = SLIDE_MS(sl.dist);
+          st.dataset.flyMs = String(ms);
+          st.dataset.flyEase = SLIDE_EASE;
+          slideEnd = Math.max(slideEnd, ms);
+          setTimeout(() => {
+            if (!st.isConnected) return;
+            st.classList.add('ktm-land', s.last.d < 2 ? 'v' : 'h');
+            const t = sl.hit === null ? null : stoneAt.get(sl.hit);
+            if (!t) return;
+            const [dr, dc] = DIRS[s.last.d];
+            t.style.setProperty('--nx', dc * 9 + '%');
+            t.style.setProperty('--ny', dr * 9 + '%');
+            t.classList.remove('ktm-hit', 'ktm-land'); // 先に止まってつぶれている途中なら、押される動きに替える
+            void t.offsetWidth; // 同じ石に続けて当たったら揺れ直す（描き直しが済んだあとなので測ってよい）
+            t.classList.add('ktm-hit');
+          }, ms);
+        }
         if (s.last?.c === i) {
-          st.dataset.last = ''; // 決め手のスロー（main.js の slowFinish）: 置いた石が落ちてくる
+          // 決め手のスロー（main.js の slowFinish）: 置いた石が落ちてくる。3つ並びの数で決まった手では付けない（決め手は数え上げなので。
+          // 付けるとスローが先に判子を出し、数え上げの data-end-hold が効かない。印が無ければ slowFinish は何もしない）
+          if (!byThree) st.dataset.last = '';
           if (o.fresh) st.classList.add('pop');
         } else if (s.last?.d !== undefined && line1[0] === i) st.dataset.last = 'still'; // 傾けて決まったら、並びの端の石へ寄せるだけ
         cell.append(st);
@@ -368,6 +460,58 @@ export default {
     }
     frame.append(tiltBtn(0), tiltBtn(2), grid, tiltBtn(3), tiltBtn(1));
     root.append(frame);
+    const draw =byThree || (prev && !s.won) ? overlay(grid, s.k) : null;
+    // 新しくできた3つ並びに一瞬線（16回目）: 前の盤に同じ石の組の3つ並びが無かった所。石が止まってから引き、消える。決着の手では出さない（4つ並びの線・数え上げと重ねない）
+    if (prev && !s.won) {
+      const old = new Set(threeRuns(s.k, prev.board, prev.ids).map((r) => r.sig));
+      const at = (slides ? slideEnd : 250) + 60;
+      for (const r of threeRuns(s.k, s.board, s.ids)) if (!old.has(r.sig)) draw(r.w, r.p, 'flash').style.animationDelay = at + 'ms';
+    }
+    // 盤が埋まった・手数の上限で決まったら、3つ並びを1本ずつ線で引いて数え上げる（16回目。灯りの陣取りの数え上げと同じく、判子と勝ち負けの音は数え終わるまで待たせる）。
+    // 描き直し（決着の手が届いたあとの画面）では、全部の線と数を最後の形で出す
+    if (byThree) {
+      const runs = threeRuns(s.k, s.board, s.ids).sort((a, b) => a.p - b.p); // 席の順に
+      const counting = !!o.fresh && !quiet;
+      const row = document.createElement('div');
+      row.className = 'ktm-count';
+      const nums = Array.from({ length: s.n }, (_, p) => {
+        const b = document.createElement('b');
+        b.className = 'ktm-cn p' + col(p);
+        b.textContent = this.players[col(p)] + ' ';
+        const n = document.createElement('span');
+        n.textContent = String(counting ? 0 : runs.filter((r) => r.p === p).length);
+        b.append(n);
+        row.append(b);
+        return n;
+      });
+      root.append(row);
+      const step = Math.min(380, 3600 / Math.max(1, runs.length)); // 多くても数え上げは4秒ほどに収める
+      let t = (slides ? slideEnd : 300) + 400;
+      runs.forEach((r, j) => {
+        if (!counting) { draw(r.w, r.p, 'cnt still'); return; }
+        if (j && runs[j - 1].p !== r.p) t += 250; // 人が替わる所で一息
+        draw(r.w, r.p, 'cnt').style.animationDelay = t + 'ms';
+        const n = nums[r.p];
+        setTimeout(() => {
+          if (!n.isConnected) return;
+          n.textContent = String(Number(n.textContent) + 1);
+          n.classList.remove('bump');
+          void n.offsetWidth;
+          n.classList.add('bump');
+        }, t);
+        t += step;
+      });
+      if (counting) grid.dataset.endHold = String(Math.round(t + 200));
+    }
+    // 傾けてほかの人がそろったら、だれの傾きかを帯で出す（16回目）。傾けた人が勝ったとき・置いた手では出さない
+    if (s.won?.cells?.length && s.last?.d !== undefined && s.won.winner !== tilter) {
+      const band = document.createElement('div');
+      band.className = 'ktm-band' + (o.fresh && !quiet ? ' in' : '');
+      if (o.fresh && !quiet) band.style.animationDelay = (slides ? slideEnd : 450) + 700 + 'ms';
+      const chip = (p) => `<b class="ktm-chip p${col(p)}">${this.players[col(p)]}</b>`;
+      band.innerHTML = `<span class="ktm-tm">${ARROW[s.last.d]}</span>${chip(tilter)}の傾きで${chip(s.won.winner)}がそろった`;
+      root.append(band);
+    }
     if (canPin) {
       const b = document.createElement('button');
       b.type = 'button';

@@ -1,0 +1,22 @@
+[
+  {"wait": 2500},
+  {"click": "button[aria-label='5段目 2列目に置く']"}, {"wait": 700},
+  {"click": "button[aria-label='1段目 4列目に置く']"}, {"wait": 700},
+  {"click": "button[aria-label='4段目 2列目に置く']"}, {"wait": 700},
+  {"click": "button[aria-label='2段目 5列目に置く']"}, {"wait": 700},
+  {"click": "button[aria-label='3段目 2列目に置く']"}, {"wait": 450},
+  {"shot": "flash"},
+  {"eval": "document.querySelectorAll('.ktm-ov .flash').length", "as": "flashLines"},
+  {"eval": "document.querySelector('#status').textContent", "as": "status1"},
+  {"wait": 700},
+  {"click": "button[aria-label='3段目 1列目に置く']"}, {"wait": 700},
+  {"click": "button[aria-label='1段目 2列目に置く']"}, {"wait": 900},
+  {"click": "button[aria-label='下へ傾ける']"}, {"wait": 250},
+  {"shot": "sliding"},
+  {"eval": "[...document.querySelectorAll('.ktm-stone[data-fly-ms]')].map(e => e.dataset.flyMs).join(',')", "as": "flyMs"},
+  {"wait": 1800},
+  {"shot": "band1"},
+  {"wait": 2500},
+  {"shot": "band2"},
+  {"eval": "document.querySelector('.ktm-band')?.textContent", "as": "band"}
+]

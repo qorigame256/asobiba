@@ -1,0 +1,14 @@
+[
+  {"wait": 2500},
+  {"waitFor": "button[aria-label='灯りを置く']"},
+  {"click": "button[aria-label='灯りを置く'] >> nth=0"}, {"wait": 2500},
+  {"waitFor": "button:has-text('引っ越し（1回だけ）')"},
+  {"click": "button:has-text('引っ越し（1回だけ）')"}, {"wait": 300},
+  {"click": "button[aria-label$='引っ越す灯りに選ぶ'] >> nth=0"}, {"wait": 300},
+  {"click": "button[aria-label='ここへ引っ越す'] >> nth=-1"}, {"wait": 380},
+  {"shot": "fly1"},
+  {"eval": "({ flying: document.querySelectorAll('.ak-flying').length, hidden: document.querySelectorAll('.ak-lamp.ak-arrive').length, pm: [...document.querySelectorAll('.ak-pm')].map(e => e.textContent).join(' ') })", "as": "mid"},
+  {"wait": 900},
+  {"shot": "fly2"},
+  {"eval": "({ flying: document.querySelectorAll('.ak-flying').length, hidden: document.querySelectorAll('.ak-lamp.ak-arrive').length })", "as": "end"}
+]

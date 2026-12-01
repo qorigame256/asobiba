@@ -1,0 +1,10 @@
+[
+  {"wait": 2500},
+  {"click": "button[aria-label='1段目 1列目に置く']"}, {"wait": 600},
+  {"click": "button[aria-label='1段目 5列目に置く']"}, {"wait": 600},
+  {"click": "button[aria-label='左へ傾ける']"}, {"wait": 200},
+  {"eval": "[...document.querySelectorAll('.ktm-stone[data-fly-ms]')].map(e => e.dataset.flyMs + ':' + e.dataset.flyEase).join(' ')", "as": "fly"},
+  {"wait": 300},
+  {"shot": "landed"},
+  {"eval": "({ land: document.querySelectorAll('.ktm-land').length, hit: document.querySelectorAll('.ktm-hit').length, nx: document.querySelector('.ktm-hit')?.style.getPropertyValue('--nx') })", "as": "after"}
+]

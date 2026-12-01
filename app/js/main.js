@@ -4398,7 +4398,8 @@ function flyPlay(before, deal) {
     const turn = !!via && e.hasAttribute('data-fly-turn');
     const slide = e.hasAttribute('data-fly-slide');
     const f = {
-      from, t0, delay: wait + k * gap(via), dur: slide ? 300 : via ? (turn ? 470 : 400) : 280,
+      // data-fly-ms: 物ごとの長さ（傾ける盤の石は滑ったマスの数だけ長く。2026-12-01 の UI・UX の16回目）
+      from, t0, delay: wait + k * gap(via), dur: Number(e.dataset.flyMs) || (slide ? 300 : via ? (turn ? 470 : 400) : 280),
       via: !!via, turn, spin: via ? Number(e.dataset.flySpin) || 0 : 0, slide,
     };
     if (flyAnim(e, f, flyBox(e, B))) flights.set(e.dataset.fly, f);
@@ -4488,7 +4489,7 @@ function flyAnim(e, f, to) {
     { transform: k(dx, dy, s0, f.spin, 1) },
     { transform: k(dx / 2, dy / 2 - lift, ((s0 + 1) / 2) * (f.via && !f.slide ? 1.06 : 1), f.spin / 2, f.turn ? 0 : 1), offset: 0.5 },
     { transform: k(0, 0, 1, 0, 1) },
-  ], { duration: up ? f.dur + 80 : f.dur, delay: f.delay, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'backwards' });
+  ], { duration: up ? f.dur + 80 : f.dur, delay: f.delay, easing: e.dataset.flyEase || 'cubic-bezier(.3, .7, .3, 1)', fill: 'backwards' }); // data-fly-ease: 物ごとの速さの付き方（傾ける盤の石はだんだん速く）
   // 終わりは時間で決める（画面が隠れていて動きの終わりの知らせが遅れても、前に重ねたままにならないように）
   setTimeout(() => { e.style.zIndex = ''; e.classList.remove('fly-turn'); }, Math.max(0, f.delay + f.dur) + 60);
   return true;

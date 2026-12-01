@@ -4302,6 +4302,13 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ak .ak-grid.moving { box-shadow: 0 0 0 3px #161b2c, 0 0 0 5px var(--pt); }
 @media (prefers-reduced-motion: reduce) { .ak .ak-cell.pick .ak-lamp { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .board .ak-cell.wave, .ak .ak-lamp.pop, .ak .ak-lamp.open.pop::after, .ak-left.ak-got { animation: none; } .board .ak-cell { transition: none; } }
+/* 引っ越した灯りが飛ぶ（2026-12-01 の UI・UX の16回目。akari.js の flyLamp）: 先の灯りは着くまで隠す。飛ぶ灯りは光を強める。手放した数・取った数が浮かぶ */
+.ak .ak-lamp.ak-arrive { opacity: 0; }
+.ak .ak-lamp.ak-flying { box-shadow: 0 0 14px 4px color-mix(in srgb, var(--pc) 70%, transparent); }
+.board .ak-pm { position: absolute; left: 50%; top: 50%; z-index: 3; font-weight: 900; font-size: .95rem; color: #fff; text-shadow: 0 1px 3px #000; white-space: nowrap; pointer-events: none;
+  animation: ak-pm 1.4s ease-out both; }
+@keyframes ak-pm { 0% { opacity: 0; transform: translate(-50%, -30%); } 20% { opacity: 1; transform: translate(-50%, -80%); } 100% { opacity: 0; transform: translate(-50%, -170%); } }
+@media (prefers-reduced-motion: reduce) { .board .ak-pm { display: none; } }
 /* ---------- 重さの手番（omosa.js。2026-11-27） ---------- */
 /* 盤と駒ははさみ将棋と同じ .sg。駒の右下に重さの数字、盤の上に2人の時計の物差し（小さい方の時計から4目盛り） */
 .om .om-w { position: absolute; right: 3%; bottom: 2%; min-width: 1.15em; padding: 0 2px; box-sizing: border-box; border-radius: 999px; background: rgba(60, 38, 10, .78); color: #fff; font-size: clamp(.55rem, 2.6vw, .75rem); font-weight: 700; line-height: 1.35; text-align: center; pointer-events: none; z-index: 3; } /* 選んで浮いた駒（z-index 2）にも隠れない */
@@ -4569,3 +4576,34 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ktm-left { opacity: .8; }
 @media (prefers-reduced-motion: reduce) { .ktm-stone.pop, .ktm .ktm-grid.tip { animation: none; } }
 .ktm-th { white-space: nowrap; }
+/* 2026-12-01 の UI・UX の16回目（katamuki.js の「演出」の節）。線は人の色を濃くした色（同じ色の石の上でも見えるように） */
+.ktm .ktm-grid { position: relative; }
+.ktm .ktm-ov { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); overflow: visible; pointer-events: none; z-index: 3; }
+.ktm .ktm-ov line { stroke: color-mix(in srgb, var(--pc) 60%, #000); stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ktm .ktm-ov .flash { stroke-width: 5px; animation: ktm-flash 1.6s ease-out both; }
+@keyframes ktm-flash { 0% { opacity: 0; } 15%, 60% { opacity: .9; } 100% { opacity: 0; } }
+.ktm .ktm-ov .cnt { stroke-width: 6px; opacity: .75; animation: ktm-cnt .3s ease-out both; }
+.ktm .ktm-ov .cnt.still { animation: none; }
+@keyframes ktm-cnt { from { opacity: 0; stroke-width: 14px; } }
+.ktm .ktm-count { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 8px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ktm .ktm-cn { color: var(--pc); }
+.ktm .ktm-cn span { display: inline-block; }
+.ktm .ktm-cn span.bump { animation: ktm-bump .26s ease-out; }
+@keyframes ktm-bump { 50% { transform: scale(1.5); } }
+/* 止まったときに少しつぶれる（h: 横に滑った・v: 縦に滑った）・ぶつかった相手が押されて戻る（くぎ石は揺れる） */
+.ktm .ktm-stone.ktm-land.h { animation: ktm-land-h .2s ease-out; }
+.ktm .ktm-stone.ktm-land.v { animation: ktm-land-v .2s ease-out; }
+@keyframes ktm-land-h { 35% { transform: scale(.82, 1.12); } 70% { transform: scale(1.05, .97); } }
+@keyframes ktm-land-v { 35% { transform: scale(1.12, .82); } 70% { transform: scale(.97, 1.05); } }
+.ktm .ktm-stone.ktm-hit { animation: ktm-hit .18s ease-out; }
+.ktm .ktm-stone.pin.ktm-hit { animation: ktm-wobble .26s ease-out; }
+@keyframes ktm-hit { 45% { transform: translate(var(--nx, 0), var(--ny, 0)); } }
+@keyframes ktm-wobble { 30% { transform: rotate(-14deg); } 65% { transform: rotate(10deg); } }
+/* 傾けてほかの人がそろったときの帯。盤の地と同じく、どの色の組でも同じ色を直に書く */
+.ktm .ktm-band { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; width: fit-content; max-width: 100%; box-sizing: border-box; margin: 10px auto 0; padding: 6px 14px;
+  border-radius: 10px; background: #2a2118; color: #fff; font-weight: 700; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+.ktm .ktm-band.in { animation: ktm-band .38s ease-out both; }
+@keyframes ktm-band { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.06); opacity: 1; } }
+.ktm .ktm-tm { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #5a6782; font-size: .75rem; }
+.ktm .ktm-chip { padding: 0 8px; border-radius: 6px; background: var(--pc); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .ktm .ktm-ov line, .ktm .ktm-stone.ktm-land, .ktm .ktm-stone.ktm-hit, .ktm .ktm-band.in, .ktm .ktm-cn span.bump { animation: none; } }
