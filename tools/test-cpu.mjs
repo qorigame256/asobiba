@@ -1,9 +1,19 @@
-// 盤のゲームの CPU の自動確認。使い方: node tools/test-cpu.mjs
+// 盤のゲームの CPU の自動確認。使い方: node tools/test-cpu.mjs [ゲームの id ...]
 // 反則の手を出さない・強さの順番どおりに勝ち越す・「つよい」のマルバツは負けない・1手にかかる時間 を確かめる。
+// ゲームの id（例 kousen）を書くと、そのゲームの確認だけを流す（2026-12-01 本人の決定。全部では約7分かかるため）。
+//   遊び方を変えた版（スーパーマルバツ・ポップアウト・3〜4人 など）は元のゲームの id にまとまる。最後の行は ALL OK でなく ONLY OK。
+//   作業の途中は CPU を変えたゲームだけを流し、コミットの前は引数なしで全部を流す。
 import assert from 'node:assert/strict';
 const { GAMES } = await import('../app/js/games/index.js');
 const { tictactoe: T, connect4: C, reversi: R } = GAMES;
 const lv = (cpu) => ({ cpu });
+const ONLY = process.argv.slice(2);
+for (const id of ONLY) assert.ok(GAMES[id], `ゲームの id がありません: ${id}`);
+const ran = new Set();
+const on = (id) => { if (ONLY.length && !ONLY.includes(id)) return false; ran.add(id); return true; }; // このゲームの確認を流すか
+const baseOf = (g) => Object.values(GAMES).find((x) => x.cpu === g.cpu)?.id ?? g.id; // 遊び方を変えた版（{ ...T, id: 'tictactoe9' } など）の元のゲーム
+const results = {};
+let s;
 
 // a（先手）と b（後手）の強さで1局打って、勝った側（0 / 1 / null）を返す。1手の最長時間も記録する
 let slowest = { ms: 0, id: '' };
@@ -25,18 +35,22 @@ function duel(g, a, b) {
 }
 
 // 決まった局面での判断
-let s = T.init();
+if (on('tictactoe')) {
+s = T.init();
 for (const m of [0, 3, 1, 4]) s = T.apply(s, m); // ○ が 0・1、× が 3・4。○ の番
 for (let k = 0; k < 20; k++) assert.equal(T.cpu(s, 0, lv('strong')), 2, 'マルバツ: 勝てる手があれば打つ');
 s = T.init();
 for (const m of [0, 3, 8, 4]) s = T.apply(s, m); // × が 3・4 で、5 に打たれると負け
 for (let k = 0; k < 20; k++) assert.equal(T.cpu(s, 0, lv('strong')), 5, 'マルバツ: 負けそうなら止める');
+}
+if (on('connect4')) {
 s = C.init();
 for (const m of [0, 6, 0, 6, 0]) s = C.apply(s, m); // 赤が0列に3つ。黄の番
 for (let k = 0; k < 10; k++) assert.equal(C.cpu(s, 1, lv('strong')), 0, 'コネクトフォー: 縦4を止める');
 s = C.init();
 for (const m of [3, 0, 3, 0, 3, 6]) s = C.apply(s, m); // 赤が3列に3つ。赤の番
 for (let k = 0; k < 10; k++) assert.equal(C.cpu(s, 0, lv('strong')), 3,'コネクトフォー: 勝てる手は打つ');
+}
 
 // マルバツの「つよい」は負けない
 const tally = (g, a, b, n) => {
@@ -49,17 +63,21 @@ const tally = (g, a, b, n) => {
   }
   return r;
 };
+if (on('tictactoe')) {
 let r = tally(T, 'strong', 'weak', 60);
 assert.equal(r.lose, 0, 'マルバツ: つよいは よわい に負けない');
 r = tally(T, 'strong', 'strong', 10);
 assert.equal(r.draw, 10, 'マルバツ: つよい同士は必ず引き分け');
-const results = { tictactoe: tally(T, 'normal', 'weak', 60) };
+results.tictactoe = tally(T, 'normal', 'weak', 60);
+}
 
 // スーパーマルバツ: 反則を出さない・強さの順に勝ち越す・1手の時間
 const TS = { ...T, id: 'tictactoe9', init: () => T.init({ rules: { size: 'super' } }) };
+if (on('tictactoe')) {
 s = TS.init();
 s = { ...s, board: Object.assign(Array(81).fill(null), { 36: 0, 37: 0 }), next: 4 };
 for (let k = 0; k < 10; k++) assert.equal(TS.cpu(s, 0, lv('strong')), 38, 'スーパーマルバツ: 小さい盤を取れる手を打つ');
+}
 
 // 消えるマルバツ・ポップアウト
 const TV = { ...T, id: 'tictactoe-vanish', init: () => T.init({ rules: { size: 'vanish' } }) };
@@ -67,14 +85,16 @@ const TG = { ...T, id: 'tictactoe-gobble', init: () => T.init({ rules: { size: '
 const CP = { ...C, id: 'connect4-pop', init: () => C.init({ rules: { pop: 'on' } }) };
 const RS = { ...R, id: 'reversi-corners', init: () => R.init({ rules: { corners: true } }) }; // 四隅封印
 const RC = { ...R, id: 'reversi-corner', init: () => R.init({ rules: { corner: true } }) }; // 角でもう1手
+if (on('tictactoe')) {
 s = TV.init();
 for (const m of [0, 3, 1, 4]) s = TV.apply(s, m); // ○ が 0・1、× が 3・4。○ の番
 for (let k = 0; k < 10; k++) assert.equal(TV.cpu(s, 0, lv('strong')), 2, '消えるマルバツ: 勝てる手があれば打つ');
+}
 
 // 強い方が勝ち越す。対局数は [つよい-よわい, ふつう-よわい]。
 // 対局数の決め方（このファイルの勝ち負けの確認すべてで同じ）: 1局ごとの勝ち負けの割合を数百〜6000局測り、
 // 運で落ちる率が確認1つにつき0.1%前後になるようにした（2026-10-11。全体で1〜2%）。CPU の強さを変えたら測り直す
-for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20], [TS, 12, 12], [TV, 20, 20], [CP, 12, 16], [TG, 20, 20]]) {
+for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20], [TS, 12, 12], [TV, 20, 20], [CP, 12, 16], [TG, 20, 20]].filter(([g]) => on(baseOf(g)))) {
   const sw = tally(g, 'strong', 'weak', sn);
   const nw = tally(g, 'normal', 'weak', nn);
   results[g.id] = { strongVsWeak: sw, normalVsWeak: nw };
@@ -82,7 +102,7 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
   assert.ok(nw.win > nw.lose, `${g.id}: ふつうが よわい に勝ち越す ${JSON.stringify(nw)}`);
 }
 // 3〜4人のマルバツ: 勝てる手を打つ・次の人の勝ちをふさぐ・つよい1人が よわい2人より多く勝つ
-{
+if (on('tictactoe')) {
   const rules3 = { players: 3 };
   let w = { ...T.init({ rules: rules3 }) };
   w = { ...w, board: Object.assign(Array(25).fill(null), { 0: 0, 1: 0, 10: 1, 11: 1 }), turn: 0 };
@@ -128,7 +148,7 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
   }
 }
 // 3〜4人のコネクトフォー: 勝てる手を打つ・次の人の4つ目をふさぐ・上に乗せられて負ける所へ落とさない・つよい1人が よわい2人より多く勝つ
-{
+if (on('connect4')) {
   const base = C.init({ rules: { players: 3 } }); // 9列×7段。下の段はマス 54〜62
   const at = (o) => ({ ...base, grid: Object.assign(Array(63).fill(null), o), turn: 0 });
   let w = at({ 54: 0, 55: 0, 56: 0, 60: 1, 61: 2 });
@@ -162,7 +182,7 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
   }
 }
 // 3〜4人のリバーシ: 隅を取る・次の人に隅を渡さない・つよい1人が よわい2人より多く勝つ（角でもう1手でも）
-{
+if (on('reversi')) {
   const base = R.init({ rules: { players: 3 } });
   const at = (o) => ({ ...base, board: Object.assign(Array(64).fill(null), o), turn: 0 });
   // 黒は 0（隅）・12・34 で白を挟める。隅を取る
@@ -215,18 +235,22 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
     return g.result(x).winner;
   };
   // 五目並べ: 4つ並んだら止める・5つ目を置けるなら置く
+  if (on('gomoku')) {
   let x = G.init();
   for (const m of [112, 0, 113, 1, 114, 2, 115]) x = G.apply(x, m); // 黒が 7段目の列7〜10に4つ（両端が空いている）。白の番
   for (let k = 0; k < 10; k++) assert.ok([111, 116].includes(G.cpu(x, 1, lv('weak'))), '五目並べ: よわいでも五をふさぐ');
   x = G.apply(x, 111);
   for (let k = 0; k < 10; k++) assert.equal(G.cpu(x, 0, lv('weak')), 116, '五目並べ: 5つ目を置ける所に置く');
+  }
   // 点と線: 取れる四角は取る（つよい）・3辺目を渡さない
+  if (on('dots')) {
   let y = D.init();
   for (const m of [0, 4, 20]) y = D.apply(y, m); // 左上の四角が3辺。青の番
   for (let k = 0; k < 10; k++) assert.equal(D.cpu(y, 1, lv('strong')), 21, '点と線: 4辺目を引いて四角を取る');
   y = D.init();
   for (const m of [0, 4]) y = D.apply(y, m); // 左上の四角が2辺。20・21を引くと3辺目になる
   for (let k = 0; k < 20; k++) assert.ok(![20, 21].includes(D.cpu(y, 0, lv('strong'))), '点と線: 3辺目を引かない');
+  }
 
   // 対局数は2つの組み合わせで同じ数か、[ふつう-よわい, つよい-ふつう（3人以上は つよい-よわい）]。決め方は上の「強い方が勝ち越す」と同じ。
   // 差の小さいもの: 海戦の ふつう-よわい（勝ち 56〜57%）・五目並べの つよい-ふつう（引き分けが3〜5割）・はさみ取りの ふつう-よわい（勝ち 57%）・入れ替えの点と線の つよい-ふつう（勝ち 36% 負け 26%）
@@ -258,7 +282,7 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
     // 3人（強い方の勝ち・弱い2人の勝ち。30局）ふつう-よわい 17・13・つよい-よわい 23・7、4人（40局）16・24・22・18
     [GAMES.katamuki, {}, 2, 30, 'katamuki'], [GAMES.katamuki, { players: 3 }, 3, 30, 'katamuki-3'], [GAMES.katamuki, { players: 4 }, 4, 40, 'katamuki-4'],
     // 光線の鏡（2026-12-01）。実測で強い方の勝ち・負け（席を入れ替えた2組の合計）: ふつう-よわい 77・3（80局）、つよい-ふつう 49・7（60局。引き分け4）
-    [GAMES.kousen, {}, 2, 20, 'kousen']]) {
+    [GAMES.kousen, {}, 2, 20, 'kousen']].filter(([g]) => on(g.id))) {
     // 3人以上の点と線は、つよいとふつうの差が小さい（適当に引く1割だけ）ので、よわいとの差だけを見る
     for (const [i, [a, b]] of (n === 2 ? [['normal', 'weak'], ['strong', 'normal']] : [['normal', 'weak'], ['strong', 'weak']]).entries()) {
       const games = Array.isArray(counts) ? counts[i] : counts;
@@ -279,4 +303,6 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
 assert.ok(slowest.ms < 2000,`CPU の1手が遅すぎる（${slowest.id} ${Math.round(slowest.ms)}ms）`);
 console.log('results', JSON.stringify(results));
 console.log('slowest move', slowest.id, Math.round(slowest.ms) + 'ms');
-console.log('ALL OK');
+const none = ONLY.filter((id) => !ran.has(id));
+assert.ok(!none.length, `このゲームの CPU の確認はありません: ${none.join(', ')}`);
+console.log(ONLY.length ? `ONLY OK（${ONLY.join('・')} だけ。コミットの前は引数なしで全部を流す）` : 'ALL OK');
