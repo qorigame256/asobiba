@@ -3936,7 +3936,7 @@ function endStamp(game, res, me, end, delay) {
 //   はみ出した所は main の外へ出さない（main.slow-zoom の overflow: clip。横にスクロールできるようにならないように）。戻すときに盤は元の位置へ戻すが、スクロールはそのまま（その手が見える所）。
 //   横は画面のまんなかでなく盤のまんなか（スマホを横にしたときは盤が左の列にあるため。縦の画面では同じ所）。
 // 盤は描き直しで作り直されるので、途中で描き直されたら石の動きはそこで終わる（寄せと暗さは盤の入れ物と body に付けてあるので残る）
-const SLOW_GAMES = new Set(['tictactoe', 'connect4', 'cube4', 'reversi', 'gomoku', 'hasami', 'omosa', 'utsuri', 'yajirushi', 'sukumi', 'shogi']);
+const SLOW_GAMES = new Set(['tictactoe', 'connect4', 'cube4', 'reversi', 'gomoku', 'hasami', 'omosa', 'utsuri', 'yajirushi', 'sukumi', 'katamuki', 'shogi']);
 const SLOW_ZOOM = 1.3; // 決め手へ寄せる倍率（2026-11-22。本人に見本の絵で選んでもらう）
 const SLOW_LAND = 560; // 石が着くまで
 const SLOW_LINE = 900; // 線を引き始めるまで（winLine のいつもの 160ms を含む）
@@ -5400,7 +5400,7 @@ function rouletteButton() {
 // 相手の迷いが見える（詳細設定 peek。util.js の PEEK_SETTING）: 番の人の端末が、つまんでいる駒（ゲームが o.peek({ f, d, a }) で知らせる）か
 //   2回押しの1回目の手（{ m }）を送りっぱなしで送り、受け取った端末は描き直して、ゲームに o.peekIn で渡す（{ m } は main.js が .peek-ghost で出す）。
 //   Claude の判断: 同じ中身は続けて送らない。局面が進んだら（ghostKey が変わったら）出さない。自分が送ったものは出さない。
-const TWO_TAP_GAMES = new Set(['tictactoe', 'connect4', 'reversi', 'gomoku', 'cube4', 'dots', 'akari', 'tasuu', 'yajirushi', 'shio']);
+const TWO_TAP_GAMES = new Set(['tictactoe', 'connect4', 'reversi', 'gomoku', 'cube4', 'dots', 'akari', 'tasuu', 'yajirushi', 'shio', 'katamuki']);
 let tapGhost = null; // { k: どの局面か, sig: 手の JSON, move, at: 押した物の場所 }
 let lastTap = null; // 盤の中で最後に押した物（押した手の印を付けるため。onclick より先に捕まえる）
 el('board').addEventListener('click', (e) => { lastTap = e.target; }, true);

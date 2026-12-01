@@ -1,0 +1,15 @@
+[
+  {"wait": 2500},
+  {"shot": "start"},
+  {"click": ".ktm-cell.playable >> nth=12"},
+  {"wait": 1800},
+  {"click": ".ktm-cell.playable >> nth=3"},
+  {"wait": 1800},
+  {"shot": "placed"},
+  {"click": ".ktm-tilt.d1:not([disabled])"},
+  {"wait": 120},
+  {"shot": "tilting"},
+  {"wait": 1500},
+  {"shot": "tilted"},
+  {"eval": "[...document.querySelectorAll('.ktm-stone')].length", "as": "stones"}
+]

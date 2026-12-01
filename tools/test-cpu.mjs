@@ -253,7 +253,10 @@ for (const [g, sn, nn] of [[C, 20, 26], [R, 12, 20], [RS, 16, 24], [RC, 12, 20],
     [GAMES.sukumi, {}, 2, [30, 10], 'sukumi'],
     // 満ち潮の島（2026-11-30）。実測で強い方の勝ち・負け: 2人 ふつう-よわい 191・5（200局）、つよい-ふつう 101・41（200局。引き分け58）、
     // 3人（1番手が強い方・60局）ふつう-よわい 56・2・つよい-よわい 59・1、4人 57・3・53・5。つよいどうし・ふつうどうしは点がほぼ並び、引き分けが2〜4割
-    [GAMES.shio, {}, 2, [30, 80], 'shio'], [GAMES.shio, { players: 3 }, 3, 30, 'shio-3'], [GAMES.shio, { players: 4 }, 4, 30, 'shio-4']]) {
+    [GAMES.shio, {}, 2, [30, 80], 'shio'], [GAMES.shio, { players: 3 }, 3, 30, 'shio-3'], [GAMES.shio, { players: 4 }, 4, 30, 'shio-4'],
+    // 傾ける盤（2026-12-01）。実測で強い方の勝ち・負け（席を入れ替えた2組の合計）: 2人 ふつう-よわい 48・12（60局）、つよい-ふつう 49・11（60局）、
+    // 3人（強い方の勝ち・弱い2人の勝ち。30局）ふつう-よわい 17・13・つよい-よわい 23・7、4人（40局）16・24・22・18
+    [GAMES.katamuki, {}, 2, 30, 'katamuki'], [GAMES.katamuki, { players: 3 }, 3, 30, 'katamuki-3'], [GAMES.katamuki, { players: 4 }, 4, 40, 'katamuki-4']]) {
     // 3人以上の点と線は、つよいとふつうの差が小さい（適当に引く1割だけ）ので、よわいとの差だけを見る
     for (const [i, [a, b]] of (n === 2 ? [['normal', 'weak'], ['strong', 'normal']] : [['normal', 'weak'], ['strong', 'weak']]).entries()) {
       const games = Array.isArray(counts) ? counts[i] : counts;

@@ -4518,3 +4518,39 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sio-seg i.now { background: linear-gradient(#7cc0e6, #4a90c0); }
 .sio-seg em { margin-left: 3px; padding: 0 5px; border-radius: 3px; font-style: normal; font-size: .72rem; font-weight: 800; line-height: 12px; height: 12px; color: #fff; background: #6aa24c; }
 @media (prefers-reduced-motion: reduce) { .sio-stone.pop, .board .sio-cell.up, .board .sio-cell.dig, .board .sio-cell.sink, .sio .sio-grid.rise::after { animation: none; } .sio-stone.wash { animation: none; opacity: 0; } .board .sio-cell { transition: none; } }
+/* ---------- 傾ける盤（katamuki.js。2026-12-01） ---------- */
+/* 濃い木の盆に明るいマス。盤の上下左右に「傾ける」ボタンの帯。盤の地・ボタンの色はどの色の組でも同じ色を直に書く（字の色も直に書く） */
+.ktm .p0 { --pc: var(--p0); } .ktm .p1 { --pc: var(--p1); } .ktm .p2 { --pc: var(--p2); } .ktm .p3 { --pc: var(--p3); }
+.ktm .ktm-frame { display: grid; grid-template-columns: 30px 1fr 30px; grid-template-rows: 30px auto 30px; gap: 5px; width: var(--board); margin: 0 auto; perspective: 700px; }
+.ktm .ktm-grid { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: repeat(var(--k), 1fr); gap: 3px; aspect-ratio: 1; padding: 6px; box-sizing: border-box;
+  background: #6e4b2c; border-radius: 10px; box-shadow: inset 0 0 0 2px #4f3520, 0 3px 6px rgba(0, 0, 0, .3); touch-action: manipulation; }
+.board .ktm-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 5px; background: #ead6ad; box-shadow: inset 0 2px 3px rgba(80, 50, 20, .28); }
+.board button.ktm-cell { cursor: pointer; }
+.board button.ktm-cell.playable::before { content: ""; width: 22%; height: 22%; border-radius: 50%; background: var(--pt); opacity: .0; transition: opacity .12s; }
+.board button.ktm-cell.playable:hover::before, .board button.ktm-cell.playable:focus-visible::before { opacity: .6; }
+.board .ktm-cell.last { background: #f6e8c8; }
+.ktm-stone { width: 80%; height: 80%; border-radius: 50%; box-sizing: border-box; box-shadow: 0 2px 3px rgba(0, 0, 0, .4);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 40%, #fff) 0 12%, var(--pc) 55%, color-mix(in srgb, var(--pc) 70%, #000) 100%); }
+.ktm-stone.pop { animation: pop .3s ease-out; }
+.ktm-stone.win { box-shadow: 0 0 0 3px #fff6c8, 0 0 10px 3px rgba(255, 210, 60, .9); }
+.ktm .win-line path { stroke: #2a2118; } /* 盤の色がどのスキンでも同じなので、線の色も変えない */
+/* 傾けるボタン: 上下は横長の帯、左右は縦長の帯 */
+.board .ktm-tilt { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; background: #5a6782; color: #fff; font-size: .95rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 0 #3c4660; transition: background .12s, transform .08s; }
+.board .ktm-tilt:hover:not(:disabled) { background: #6c7a98; }
+.board .ktm-tilt:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #3c4660; }
+.board .ktm-tilt:disabled { opacity: .3; cursor: default; }
+.board .ktm-tilt.last { box-shadow: 0 0 0 2px #ffd65a, 0 2px 0 #3c4660; }
+.ktm-tilt.d0 { grid-column: 2; grid-row: 1; } .ktm-tilt.d1 { grid-column: 2; grid-row: 3; }
+.ktm-tilt.d2 { grid-column: 1; grid-row: 2; } .ktm-tilt.d3 { grid-column: 3; grid-row: 2; }
+/* 傾けた手が届いたら、盤がその向きへ一度傾いて戻る（石は main.js の flyPlay が前の位置から滑らせる） */
+.ktm .ktm-grid.tip { animation: .55s ease-out both; }
+.ktm .ktm-grid.tip0 { animation-name: ktm-tip0; } .ktm .ktm-grid.tip1 { animation-name: ktm-tip1; }
+.ktm .ktm-grid.tip2 { animation-name: ktm-tip2; } .ktm .ktm-grid.tip3 { animation-name: ktm-tip3; }
+@keyframes ktm-tip0 { 30% { transform: rotateX(12deg); } }
+@keyframes ktm-tip1 { 30% { transform: rotateX(-12deg); } }
+@keyframes ktm-tip2 { 30% { transform: rotateY(-12deg); } }
+@keyframes ktm-tip3 { 30% { transform: rotateY(12deg); } }
+.ktm-left { opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .ktm-stone.pop, .ktm .ktm-grid.tip { animation: none; } }
+.ktm-th { white-space: nowrap; }

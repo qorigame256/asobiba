@@ -1,0 +1,84 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "傾ける盤: 傾けても石が滑らない",
+      "file": "app/js/games/katamuki.js",
+      "old": "const to = cells[j++];",
+      "new": "const to = x; j++;",
+      "expect": ["傾ける盤: 下へ傾けると、下の石から順に端へ詰まる"]
+    },
+    {
+      "name": "傾ける盤: 上と下が逆",
+      "file": "app/js/games/katamuki.js",
+      "old": "const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];",
+      "new": "const DIRS = [[1, 0], [-1, 0], [0, -1], [0, 1]];",
+      "expect": ["傾ける盤: 下へ傾けると、下の石から順に端へ詰まる"]
+    },
+    {
+      "name": "傾ける盤: 動かない向きにも傾けられる",
+      "file": "app/js/games/katamuki.js",
+      "old": "if (!t.moved) return null;",
+      "new": "if (false) return null;",
+      "expect": ["傾ける盤: 1つも石が動かない向きには傾けられない"]
+    },
+    {
+      "name": "傾ける盤: 両方並んだら次の番の人を先に見る",
+      "file": "app/js/games/katamuki.js",
+      "old": "const q = (p + i) % s.n;\n      const cells",
+      "new": "const q = (p + 1 + i) % s.n;\n      const cells",
+      "expect": ["傾ける盤: 傾けて両方が並んだら、傾けた人の勝ち"]
+    },
+    {
+      "name": "傾ける盤: 打った人の並びしか見ない",
+      "file": "app/js/games/katamuki.js",
+      "old": "for (let i = 0; i < s.n; i++) {\n      const q",
+      "new": "for (let i = 0; i < 1; i++) {\n      const q",
+      "expect": ["傾ける盤: 傾けた人が並ばず、ほかの人だけ並んだら、その人の勝ち"]
+    },
+    {
+      "name": "傾ける盤: 埋まったらいつも引き分け",
+      "file": "app/js/games/katamuki.js",
+      "old": "return { winner: ws.length === 1 ? ws[0] : null, cells: [], scores: sc, [why]: true };",
+      "new": "return { winner: null, cells: [], scores: sc, [why]: true };",
+      "expect": ["傾ける盤: 3つの並びが多い人の勝ち（並んだら引き分け）"]
+    },
+    {
+      "name": "傾ける盤: 手数の上限が1つ多い",
+      "file": "app/js/games/katamuki.js",
+      "old": "export const maxPly = (k) => k * k * 2;",
+      "new": "export const maxPly = (k) => k * k * 2 + 1;",
+      "expect": ["傾ける盤: 手数の上限は 2人 50・3人 72・4人 128 手"]
+    }
+  ]
+}

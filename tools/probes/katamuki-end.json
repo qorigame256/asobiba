@@ -1,0 +1,18 @@
+[
+  {"wait": 2500},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 1600},
+  {"eval": "document.querySelector('.ktm-cell.playable')?.click()"}, {"wait": 4500},
+  {"shot": "end"},
+  {"eval": "document.querySelectorAll('.ktm-stone.win').length", "as": "winStones"},
+  {"eval": "!!document.querySelector('#board svg.win-line')", "as": "line"}
+]

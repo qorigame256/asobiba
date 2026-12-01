@@ -14286,6 +14286,116 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   console.log('shio OK');
 }
 
+// 傾ける盤（2026-12-01。katamuki.js）
+{
+  const KT = GAMES.katamuki;
+  const { SIZE, TILT, NEED, maxPly, tiltBoard, threesOf, legalOf } = await import('../app/js/games/katamuki.js');
+  assert.deepEqual([SIZE[2], SIZE[3], SIZE[4], NEED], [5, 6, 8, 4], '傾ける盤: 盤は 2人 5×5・3人 6×6・4人 8×8、4つで勝ち');
+  assert.deepEqual([maxPly(5), maxPly(6), maxPly(8)], [50, 72, 128], '傾ける盤: 手数の上限は 2人 50・3人 72・4人 128 手');
+  for (const n of [2, 3, 4]) {
+    const s0 = KT.init({ rules: { players: n } });
+    assert.deepEqual([s0.n, s0.k, KT.seatCount({ players: n }), s0.board.every((v) => v === null), KT.turn(s0)], [n, SIZE[n], n, true, 0], `傾ける盤: ${n}人の始めは空の盤で1番手から`);
+  }
+  const k = 5;
+  const at = (r, c) => r * k + c;
+  const base = KT.init({ rules: {} });
+  const only = (list) => { const b = Array(k * k).fill(null); const ids = Array(k * k).fill(null); list.forEach(([i, v], j) => { b[i] = v; ids[i] = j; }); return { board: b, ids }; };
+  const pos = (list, turn = 0) => ({ ...base, ...only(list), turn });
+  // 置く: 空いたマスにだけ。置いたら次の人の番
+  let s = KT.apply(base, at(2, 2));
+  assert.deepEqual([s.board[at(2, 2)], s.turn, s.ply], [0, 1, 1], '傾ける盤: 置いた石は1番手の石で、2番手の番');
+  assert.equal(KT.apply(s, at(2, 2)), null, '傾ける盤: 石のあるマスには置けない');
+  assert.equal(KT.apply(s, k * k), null, '傾ける盤: 盤の外には置けない');
+  // 傾ける: 全部の石がその向きの端まで、ほかの石に当たるところまで滑る（だれの石も）
+  const t = tiltBoard(k, ...Object.values(only([[at(1, 1), 0], [at(3, 1), 1], [at(2, 4), 0]])), 1);
+  assert.deepEqual([t.board[at(4, 1)], t.board[at(3, 1)], t.board[at(4, 4)], t.moved], [1, 0, 0, 3], '傾ける盤: 下へ傾けると、下の石から順に端へ詰まる');
+  const tl = tiltBoard(k, ...Object.values(only([[at(0, 3), 1], [at(0, 4), 0]])), 2);
+  assert.deepEqual([tl.board[at(0, 0)], tl.board[at(0, 1)], tl.moved], [1, 0, 2], '傾ける盤: 左へ傾けると、並びの順は変わらずに左へ詰まる');
+  assert.deepEqual(tiltBoard(k, ...Object.values(only([[at(0, 3), 1]])), 0).board[at(0, 3)], 1, '傾ける盤: 端にある石は上へ傾けても動かない');
+  s = KT.apply(pos([[at(0, 0), 0], [at(2, 3), 1]]), TILT + 3);
+  assert.deepEqual([s.board[at(0, 4)], s.board[at(2, 4)], s.ids[at(0, 4)], s.turn], [0, 1, 0, 1], '傾ける盤: 右へ傾けた手で、石は番号を持ったまま滑り、次の人の番');
+  assert.equal(KT.apply(pos([[at(0, 4), 0], [at(4, 4), 1]]), TILT + 3), null, '傾ける盤: 1つも石が動かない向きには傾けられない');
+  assert.ok(!legalOf(pos([[at(0, 4), 0]])).includes(TILT + 3) && legalOf(pos([[at(0, 4), 0]])).includes(TILT + 2), '傾ける盤: 打てる手に、動かない向きは入らない');
+  assert.equal(KT.apply(base, TILT + 4), null, '傾ける盤: 向きは4つだけ');
+  // 4つ並べたら勝ち（置いて・傾けて）
+  let w = KT.apply(pos([[at(4, 0), 0], [at(4, 1), 0], [at(4, 2), 0]]), at(4, 3));
+  assert.deepEqual([KT.result(w)?.winner, [...KT.result(w).cells].sort((a, b) => a - b)], [0, [at(4, 0), at(4, 1), at(4, 2), at(4, 3)]], '傾ける盤: よこに4つ置いたら勝ち（並んだマス）');
+  w = KT.apply(pos([[at(4, 0), 0], [at(4, 1), 0], [at(4, 2), 0]]), at(3, 3));
+  assert.equal(KT.result(w), null, '傾ける盤: 3つでは続く');
+  w = KT.apply(pos([[at(0, 0), 0], [at(1, 1), 0], [at(2, 2), 0]]), at(3, 3));
+  assert.equal(KT.result(w)?.winner, 0, '傾ける盤: ななめに4つで勝ち');
+  w = KT.apply(pos([[at(0, 0), 0], [at(1, 1), 0], [at(0, 2), 0], [at(3, 3), 0]]), TILT + 1);
+  assert.equal(KT.result(w)?.winner, 0, '傾ける盤: 傾けて4つ並んでも勝ち');
+  // 傾けて両方が並んだら傾けた人の勝ち・ほかの人だけなら、その人の勝ち（2026-12-01 本人の決定）
+  const lr = pos([[at(4, 0), 0], [at(4, 1), 0], [at(4, 2), 0], [at(4, 4), 0], [at(0, 0), 1], [at(0, 1), 1], [at(0, 2), 1], [at(0, 4), 1]], 1);
+  // 2番手（1）が左へ傾けると、下の段の 0 が4つ・上の段の 1 も4つ（両方並ぶ）→ 傾けた2番手の勝ち
+  const lw = KT.apply(lr, TILT + 2);
+  assert.ok(lw.board[at(4, 3)] === 0 && lw.board[at(0, 3)] === 1, '傾ける盤: （試しの局面）左へ傾けて上下の段に両方の4つ並び');
+  assert.equal(KT.result(lw)?.winner, 1, '傾ける盤: 傾けて両方が並んだら、傾けた人の勝ち');
+  const lo = pos([[at(4, 0), 0], [at(4, 1), 0], [at(4, 2), 0], [at(4, 4), 0], [at(0, 0), 1], [at(2, 2), 1]], 1);
+  const ow = KT.apply(lo, TILT + 2);
+  assert.ok(ow.board[at(4, 3)] === 0, '傾ける盤: （試しの局面）左へ傾けて1番手の石が4つ');
+  assert.equal(KT.result(ow)?.winner, 0, '傾ける盤: 傾けた人が並ばず、ほかの人だけ並んだら、その人の勝ち');
+  // 3人: ほかの人が2人同時に並んだら、傾けた人の次の番から数えて最初の人
+  {
+    const k3 = 6;
+    const b3 = KT.init({ rules: { players: 3 } });
+    const s3 = { ...b3, board: b3.board.slice(), ids: b3.ids.slice(), turn: 0 };
+    const put = (r, c, v) => { s3.board[r * k3 + c] = v; s3.ids[r * k3 + c] = r * k3 + c; };
+    [[5, 0], [5, 1], [5, 2], [5, 5]].forEach(([r, c]) => put(r, c, 2));
+    [[0, 0], [0, 1], [0, 2], [0, 5]].forEach(([r, c]) => put(r, c, 1));
+    const w3 = KT.apply(s3, TILT + 2);
+    assert.ok(w3.board[5 * k3 + 3] === 2 && w3.board[3] === 1, '傾ける盤: （試しの局面）3人で、ほかの2人が同時に4つ並ぶ');
+    assert.equal(KT.result(w3)?.winner, 1, '傾ける盤: ほかの2人が同時に並んだら、傾けた人の次の番の人の勝ち');
+  }
+  // 盤が埋まったら、3つの並びがいちばん多い人の勝ち（2026-12-01 本人の決定）・並んだら引き分け
+  assert.deepEqual(threesOf(2, 3, [0, 0, 0, 1, 1, 0, 0, 1, 1]), [1, 0], '傾ける盤: 3つの並びの数え方（よこ1本）');
+  assert.deepEqual(threesOf(2, 4, [0, 0, 0, 0, ...Array(12).fill(null)]), [2, 0], '傾ける盤: 4つ続く所は3つの並び2つ');
+  // 5×5 を、どこにも4つ並びが無い形で埋めかけ、最後の1マスを置かせる（2番手が置いて埋まる）
+  const fill = [
+    [0, 0, 1, 1, 0],
+    [1, 1, 0, 0, 1],
+    [0, 0, 0, 1, 1],
+    [1, 1, 1, 0, 0],
+    [0, 0, 1, 1, null],
+  ];
+  const fl = pos([]);
+  fill.flat().forEach((v, i) => { fl.board[i] = v; fl.ids[i] = v === null ? null : i; });
+  fl.turn = 0;
+  const fe = KT.apply(fl, at(4, 4));
+  const fr = KT.result(fe);
+  const th = threesOf(2, 5, fe.board);
+  assert.ok(fr?.full && fr.cells.length === 0, '傾ける盤: 盤が埋まったら終わり（full の印）');
+  assert.deepEqual(fr.scores, th, '傾ける盤: 埋まったときの点は3つの並びの数');
+  assert.equal(fr.winner, th[0] === th[1] ? null : th[0] > th[1] ? 0 : 1, '傾ける盤: 3つの並びが多い人の勝ち（並んだら引き分け）');
+  assert.ok(!legalOf(fe).length, '傾ける盤: 埋まった盤では打てる手が無い');
+  // 手数の上限でも3つの並びで決める
+  const lg = KT.apply({ ...pos([[at(0, 0), 0], [at(0, 1), 1]]), ply: maxPly(k) - 1 }, at(4, 4));
+  assert.ok(KT.result(lg)?.long && KT.result(lg).scores, `傾ける盤: ${maxPly(k)}手で終わり、3つの並びで決める`);
+  assert.equal(KT.result(KT.apply({ ...pos([[at(0, 0), 0]]), ply: maxPly(k) - 2 }, at(4, 4))), null, '傾ける盤: 上限の1手前ではまだ続く');
+  assert.equal(KT.apply(w, at(0, 4)), null, '傾ける盤: 決着のあとは打てない');
+  // CPU どうしで最後まで（反則なし）・3〜4人も
+  for (const n of [2, 3, 4]) {
+    for (const lv of ['weak', 'normal', 'strong']) {
+      if (QUICK && lv === 'strong' && n > 2) continue;
+      let x = KT.init({ rules: { players: n } });
+      for (let i = 0; !KT.result(x); i++) {
+        const nx = KT.apply(x, KT.cpu(x, KT.turn(x), { cpu: lv }));
+        assert.ok(nx && i < maxPly(x.k), `傾ける盤: CPU（${n}人・${lv}）どうしが最後まで`);
+        assert.equal(nx.board.filter((v) => v !== null).length, nx.ids.filter((v) => v !== null).length, '傾ける盤: 石と番号の数がそろう');
+        x = nx;
+      }
+    }
+  }
+  // CPU（つよい）は勝てる手を打つ・相手の勝ちの手を残さない
+  const one = pos([[at(4, 0), 0], [at(4, 1), 0], [at(4, 2), 0], [at(0, 0), 1], [at(0, 2), 1]]);
+  assert.equal(KT.result(KT.apply(one, KT.cpu(one, 0, { cpu: 'strong' })))?.winner, 0, '傾ける盤: CPU（つよい）は勝てる手を打つ');
+  const guard = { ...one, turn: 1 };
+  const g2 = KT.apply(guard, KT.cpu(guard, 1, { cpu: 'strong' }));
+  assert.ok(!legalOf(g2).some((m) => KT.result(KT.apply(g2, m))?.winner === 0), '傾ける盤: CPU（つよい）は相手の勝ちの手を残さない');
+  console.log('katamuki OK');
+}
+
 // 2026-11-27 の49回目の案: 重さの手番の待つ・灯りの陣取りの隠し灯り・多数決の陣地の一斉に置く・色うつり四目の自分の色は動かせない
 {
   const OM = GAMES.omosa;
