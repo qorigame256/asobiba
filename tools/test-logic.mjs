@@ -10343,15 +10343,21 @@ await heavy('ことばさがし', 4, async () => {
     const x12 = K.apply(K.apply(w, sc(1, 2, [[4, 0]], 7000)), sc(2, 0, [[4, 0]], 7000));
     const x21 = K.apply(K.apply(w, sc(2, 0, [[4, 0]], 7000)), sc(1, 2, [[4, 0]], 7000));
     assert.deepEqual([x12.own['4:0'], x21.own['4:0']], [[1, 7000], [1, 7000]], '金魚: 同じ時刻なら席の番号の小さい人');
-    for (const n of [1, 4]) {
-      const end = runCpus(K, n, 60 + n, { share: true }, 150, 3000);
-      assert.ok(K.result(end), `金魚: みんなで1つでも CPU どうしで最後まで ${n}人`);
-      const owned = Object.entries(end.own);
-      assert.ok(owned.length > 0, '金魚: みんなで1つでも CPU がすくう');
-      assert.equal(owned.length, end.gen.reduce((x, y) => x + y, 0), '金魚: すくわれた金魚の数と代が合う');
-      const pts = Array(n).fill(0), fish = Array(n).fill(0);
-      for (const [k, [q]] of owned) { const [i, g] = k.split(':').map(Number); pts[q] += val(end.seed, i, g); fish[q] += 1; }
-      assert.deepEqual([end.scores, end.fish], [pts, fish], '金魚: 点と匹数は持ち主の金魚の合計');
+    // 1人だと CPU が1匹もすくわずに3枚とも破る対局が運で約3.7%ある（2026-12-01 に4,000対局で測って146対局）。すくわなかったら種を変えて3対局まで見る
+    // （4人は4,000対局で0）。種は対局ごとに分ける（CPU の予定と時計は種ごとに覚えているため）
+    for (const [n, seeds] of [[1, [61, 161, 261]], [4, [64]]]) {
+      let owned = [];
+      for (const seed of seeds) {
+        const end = runCpus(K, n, seed, { share: true }, 150, 3000);
+        assert.ok(K.result(end), `金魚: みんなで1つでも CPU どうしで最後まで ${n}人`);
+        owned = Object.entries(end.own);
+        assert.equal(owned.length, end.gen.reduce((x, y) => x + y, 0), '金魚: すくわれた金魚の数と代が合う');
+        const pts = Array(n).fill(0), fish = Array(n).fill(0);
+        for (const [k, [q]] of owned) { const [i, g] = k.split(':').map(Number); pts[q] += val(end.seed, i, g); fish[q] += 1; }
+        assert.deepEqual([end.scores, end.fish], [pts, fish], '金魚: 点と匹数は持ち主の金魚の合計');
+        if (owned.length > 0) break;
+      }
+      assert.ok(owned.length > 0, `金魚: みんなで1つでも CPU がすくう ${n}人`);
     }
   }
   console.log('kingyo OK');

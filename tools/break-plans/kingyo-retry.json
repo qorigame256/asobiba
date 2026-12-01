@@ -1,0 +1,44 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "stopEarly": true,
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "みんなで1つの水そうで CPU が1匹もすくわない（3対局まで見ても落ちること）",
+      "file": "app/js/games/kingyo.js",
+      "old": "      if (!seen.length) return null;",
+      "new": "      return null;",
+      "expect": ["金魚: みんなで1つでも CPU がすくう 1人"]
+    }
+  ]
+}
