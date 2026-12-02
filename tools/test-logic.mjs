@@ -15041,6 +15041,115 @@ await heavy('51回目の案（くぎ石・引っ越し）', 16.3, async () => {
   console.log('47th settings OK');
 }
 
+// 2026-12-02 の52回目の案: 石取りの山を分ける・重さの手番の取られた重さ・満ち潮の島の引き潮
+await heavy('52回目の案（山を分ける・取られた重さ・引き潮）', 3, async () => {
+  const NM = GAMES.nim;
+  const { MAX_PILES, goodMove: nimGood } = await import('../app/js/games/nim.js');
+  const OM = GAMES.omosa;
+  const SI = GAMES.shio;
+  const { EBB, levelOf, roundsOf } = await import('../app/js/games/shio.js');
+  // どれも最初の値（なし）のときは今までと同じ局面
+  assert.deepEqual([OM.init({ rules: {} }).burden, SI.init({ rules: {}, seed: 1 }).ebb, SI.init({ rules: {}, seed: 1 }).low], [undefined, undefined, undefined], '52回目の案: なしのときは局面に新しい欄を持たない');
+  assert.deepEqual(OM.init({ rules: {} }), OM.init({ rules: { burden: false } }), '重さの手番: 取られた重さ なしは今までと同じ局面');
+
+  // 石取りの山を分ける
+  {
+    const s0 = NM.init(2, 5, { rules: { heaps: 3, split: true } });
+    const s1 = NM.apply(s0, { p: 0, t: 'split', pile: 2, k: 3 });
+    assert.deepEqual([s1.piles, s1.start, s1.last, s1.turn, s1.step], [[3, 5, 4, 3], [3, 5, 4, 3], { p: 0, pile: 2, k: 3, split: true }, 1, 1], '石取り: 山を分けると、上の k 個がすぐ右の新しい山になって番が回る');
+    assert.equal(NM.apply(s0, { p: 0, t: 'split', pile: 2, k: 7 }), null, '石取り: 山の全部は分けられない');
+    assert.equal(NM.apply(s0, { p: 0, t: 'split', pile: 2, k: 0 }), null, '石取り: 0個は分けられない');
+    assert.equal(NM.apply({ ...s0, piles: [1, 5, 7] }, { p: 0, t: 'split', pile: 0, k: 1 }), null, '石取り: 1個の山は分けられない');
+    assert.equal(NM.apply({ ...s0, piles: [1, 2, 3, 4, 2, 3], start: [1, 2, 3, 4, 2, 3] }, { p: 0, t: 'split', pile: 3, k: 2 }), null, `石取り: 山が${MAX_PILES}つあるともう分けられない`);
+    assert.equal(NM.apply(NM.init(2, 5, { rules: { heaps: 3 } }), { p: 0, t: 'split', pile: 2, k: 3 }), null, '石取り: 山を分けるなしでは分けられない');
+    assert.equal(NM.apply(NM.init(2, 5, { rules: { heaps: 1, split: true } }), { p: 0, t: 'split', pile: 0, k: 3 }), null, '石取り: 山が1つでは分けられない');
+    assert.equal(NM.apply(NM.init(2, 5, { rules: { heaps: 3, split: true, hide: true } }), { p: 0, t: 'split', pile: 2, k: 2 }), null, '石取り: 残りを隠すときは分けられない');
+    // 分けたあとも取れる（新しい山からも）。取られた石の跡の数は分けても変わらない
+    const s2 = NM.apply(NM.apply({ ...s0, piles: [3, 5, 5], start: [3, 5, 7] }, { p: 0, t: 'split', pile: 2, k: 2 }), { p: 1, t: 'take', pile: 3, k: 2 });
+    assert.deepEqual([s2.piles, s2.start], [[3, 5, 3, 0], [3, 5, 5, 2]], '石取り: 分けてできた山からも取れ、もとの山の取られた跡（2個）はそのまま');
+    // 読み切り（最後を取った人の勝ち）: 分けられる石取りは 1・2・4・3 の山の値（ラスカーのニム）。2と2は負けの形、3と1は勝ちの形
+    const w = (piles) => ({ ...s0, rules: { ...s0.rules, last: 'win' }, piles, start: piles.slice() });
+    assert.equal(nimGood(w([2, 2, 0])), null, '石取り: 分けられるとき、2個と2個は番の人の負けの形');
+    const g = nimGood(w([3, 1, 0]));
+    assert.ok(g, '石取り: 分けられるとき、3個と1個は番の人の勝ちの形');
+    assert.equal(nimGood(NM.apply(w([3, 1, 0]), { p: 0, ...(g.t ? g : { t: 'take', ...g }) })), null, '石取り: 読み切りの手のあとは、相手に勝ちの手が無い');
+    // 1・2・3 はふつうの石取りなら番の人の負けの形だが、分けられると 3 を 2 と 1 に分ける手が勝ちの手になる
+    assert.equal(nimGood({ ...w([1, 2, 3]), rules: { heaps: 3, last: 'win' } }), null, '石取り: 分けられないとき、1・2・3 は番の人の負けの形');
+    assert.deepEqual(nimGood(w([1, 2, 3])), { t: 'split', pile: 2, k: 1 }, '石取り: 分けられるとき、1・2・3 は 3 を分けるのが勝ちの手');
+    // 3と3 は分けられると番の人の負けの形（3 の山の値は 4）。読み切りが分ける手を読まずに先を数えると、3 を 1 と 2 に分けて 1・2・3（ふつうの石取りの負けの形）を残す手を勝ちと見てしまう
+    assert.equal(nimGood(w([3, 3, 0])), null, '石取り: 分けられるとき、3個と3個は番の人の負けの形');
+    for (const last of ['lose', 'win', 'count']) {
+      for (let g2 = 0; g2 < quick(20, 5); g2++) {
+        let x = NM.init(2 + (g2 % 3), g2 + 1, { rules: { heaps: 3, split: true, last } });
+        for (let i = 0; x.ender === null; i++) {
+          const nx = NM.apply(x, { p: x.turn, ...NM.cpu(x) });
+          assert.ok(nx && i < 100, `石取り: 山を分けるで CPU どうしが最後まで（${last}）`);
+          assert.ok(nx.piles.length <= MAX_PILES && nx.piles.length === nx.start.length, '石取り: 山の数は上限まで・start と同じ長さ');
+          x = nx;
+        }
+      }
+    }
+  }
+
+  // 重さの手番の取られた重さ
+  {
+    const at = (r, c) => r * 6 + c;
+    const only = (list) => { const b = Array(36).fill(null); for (const [i, v] of list) b[i] = v; return b; };
+    // 1番手の槍（0*4+2）が2番手の兵（1*4+1）を取る。王はどちらも離れた所
+    const board = only([[at(5, 0), 2], [at(2, 0), 5], [at(5, 5), 0], [at(0, 5), 4]]);
+    const on = { ...OM.init({ rules: { burden: true } }), board };
+    const off = { ...OM.init({ rules: {} }), board };
+    const m = at(5, 0) * 36 + at(2, 0);
+    assert.deepEqual([OM.apply(on, m).t, OM.apply(off, m).t], [[3, 1], [3, 0]], '重さの手番: 取られた重さありでは、取られた人の時計が取られた駒の重さだけ進む');
+    // 時計が並んだら、直前に動かなかった人（取られた人）の番。取られた重さなしでは取られた人の番（時計が遅れている）
+    const on2 = { ...on, board: only([[at(5, 0), 2], [at(2, 0), 7], [at(5, 5), 0], [at(0, 5), 4]]) }; // 取られるのは2番手の騎（重さ3）
+    const a2 = OM.apply(on2, m);
+    assert.deepEqual([a2.t, a2.turn], [[3, 3], 1], '重さの手番: 騎を取られると時計が3進む');
+    assert.match(OM.info(a2), /2番手は騎を取られて時計 \+3/, '重さの手番: 取られた重さを状態の欄で知らせる');
+    // 王を取った手は決着なので、時計は動かさない
+    const k = OM.apply({ ...on, board: only([[at(5, 0), 2], [at(2, 0), 4], [at(5, 5), 0]]) }, m);
+    assert.deepEqual([k.t, k.won?.winner], [[3, 0], 0], '重さの手番: 王を取った手では取られた人の時計は進まない');
+    for (const lv of ['weak', 'normal', 'strong']) {
+      let x = OM.init({ rules: { burden: true } });
+      for (let i = 0; !OM.result(x); i++) {
+        const nx = OM.apply(x, OM.cpu(x, OM.turn(x), { cpu: lv, burden: true }));
+        assert.ok(nx && i < 200, `重さの手番: 取られた重さありで CPU（${lv}）どうしが最後まで`);
+        assert.ok(Math.abs(nx.t[0] - nx.t[1]) <= 6, '重さの手番: 取られた重さありでも時計の差は6まで');
+        x = nx;
+      }
+    }
+  }
+
+  // 満ち潮の島の引き潮
+  {
+    const s0 = SI.init({ rules: { players: 2, ebb: true }, seed: 3 });
+    assert.deepEqual([s0.ebb, s0.low], [[1, 1], 0], '満ち潮の島: 引き潮は1人1回');
+    assert.equal(SI.apply(s0, EBB * 49), null, '満ち潮の島: 潮が0の高さでは下げられない');
+    assert.equal(SI.apply(SI.init({ rules: { players: 2 }, seed: 3 }), EBB * 49), null, '満ち潮の島: 引き潮なしでは下げられない');
+    // 石が潮より1段だけ高い所にあるとき: 引き潮を使えば次の潮で流されずに点になり、使わなければ流される
+    const c = 0;
+    const base = { ...s0, tide: 2, h: s0.h.map((v, i) => (i === c ? 3 : v)), stones: s0.stones.map((v, i) => (i === c ? 0 : v)) };
+    const other = base.h.findIndex((v, i) => i !== c && v < 12);
+    const used = SI.apply(SI.apply(base, EBB * 49), 1 * 49 + other); // 1番手が引き潮 → 2番手が盛る → 潮が上がる
+    assert.deepEqual([used.tide, levelOf(used), used.stones[c], used.pts[0], used.ebb, used.low], [3, 2, 0, 1, [0, 1], 1], '満ち潮の島: 引き潮のあと潮が上がっても、潮の高さは1段低いまま・石は残って点が入る');
+    const notUsed = SI.apply(SI.apply(base, 1 * 49 + other), 1 * 49 + other);
+    assert.deepEqual([notUsed.tide, levelOf(notUsed), notUsed.stones[c], notUsed.pts[0]], [3, 3, null, 0], '満ち潮の島: 引き潮を使わなければ石は流される');
+    assert.equal(SI.apply({ ...SI.apply(base, EBB * 49), turn: 0 }, EBB * 49), null, '満ち潮の島: 引き潮は1人1回まで');
+    assert.match(SI.info(SI.apply(base, EBB * 49)), /赤が潮を1段下げた/, '満ち潮の島: 引き潮を状態の欄で知らせる');
+    for (const n of [2, 3, 4]) for (const lv of ['weak', 'normal', 'strong']) {
+      let x = SI.init({ rules: { players: n, ebb: true }, seed: n * 7 });
+      for (let i = 0; !SI.result(x); i++) {
+        const nx = SI.apply(x, SI.cpu(x, x.turn, { cpu: lv, players: n, ebb: true }));
+        assert.ok(nx && i < 200, `満ち潮の島: 引き潮ありで CPU（${n}人・${lv}）どうしが最後まで`);
+        assert.ok(levelOf(nx) >= 0 && nx.ebb.every((v) => v === 0 || v === 1), '満ち潮の島: 潮の高さは0より下がらず、引き潮の残りは0か1');
+        x = nx;
+      }
+      assert.equal(x.tide, roundsOf(n), '満ち潮の島: 引き潮を使っても、潮が上がる回数は変わらない');
+    }
+  }
+  console.log('52nd settings OK');
+});
+
 // 2026-11-26 の UI・UX の13回目（10を作れの合わさる順・早送りの元になる解き方・将棋の詰みの理由）。中身は tools/probes/uiux13-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux13-logic.mjs');
 // 2026-11-27 の UI・UX の14回目（重さの手番の動いた順・色うつり四目の崩した並びとあぶない所）。中身は tools/probes/uiux14-logic.mjs（壊す確認はそちらだけで流す）

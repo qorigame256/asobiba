@@ -18,7 +18,13 @@
 // 局面: { n, h: マスごとの高さ, stones: マスごとの石の持ち主の席（無ければ null）, pts: 席ごとの点, tide, first: この周に最初に打つ席, turn, ply, last,
 //   washed: 直前の手で流された石 [{ c, q }], gain: 直前の手で潮が上がったときに入った点（上がらなかった手には無い）, seed }。
 //   last = { a: 手の種類, c: マス, q: 打った人 }。
-// 手 = 種類 * 49 + マス（種類 0 置く・1 盛る・2 掘る。マス = 段*7+列。段0が一番上）。
+// 手 = 種類 * 49 + マス（種類 0 置く・1 盛る・2 掘る。マス = 段*7+列。段0が一番上）。引き潮は EBB * 49（マスは 0）。
+//
+// 「引き潮」（2026-12-02 の52回目の案。本人が選んだ。詳細設定 ebb、最初は なし）: 1人1回だけ、石を置く・盛る・掘るかわりに潮を1段下げられる。
+// Claude の判断: 下がるのは潮の高さだけで、潮が上がる回数（終わるまでの周の数・点が入る回数）は変えない（変えると席の偏りを減らした回数の決め方が崩れるため）。
+//   そのため局面に low（これまでに下げた段の数）を持ち、潮の高さは tide − low（levelOf）。潮が 0 の高さのときは下げられない。
+//   下げて陸に戻ったマスは、ただの陸（流された石は戻らない）。ありのときだけ局面に ebb: [席ごとの残りの回数]・low を持つ（なしなら今までと同じ局面）。
+//   last は { a: EBB, c: -1, q }。
 
 import { CPU_SETTING, TAP_PEEK_SETTING, mulberry32, col } from './util.js';
 
@@ -30,6 +36,7 @@ export const MAX_H = 12;
 export const PUT = 0;
 export const UP = 1;
 export const DIG = 2;
+export const EBB = 3;
 export const BASE = [2, 9, 7, 4]; // まん中からの離れ（チェビシェフ距離 0〜3）ごとの始めの高さ
 
 // 始めの高さ。左上の 4×4 の区画（まん中の段と列を含む）の分だけ種から決め、ほかは 90° ずつ回して写す
@@ -51,10 +58,13 @@ export function startHeights(seed) {
   return h;
 }
 
-export const isLand = (s, c) => s.h[c] > s.tide;
+// 潮の高さ（引き潮で下げた分を引く）。s.tide は潮が上がった回数
+export const levelOf = (s) => s.tide - (s.low ?? 0);
+export const isLand = (s, c) => s.h[c] > levelOf(s);
+const canEbb = (s) => !!s.ebb && s.ebb[s.turn] > 0 && levelOf(s) > 0;
 // 打てる手
 export function movesOf(s) {
-  const out = [];
+  const out = canEbb(s) ? [EBB * CELLS] : [];
   for (let c = 0; c < CELLS; c++) {
     if (s.stones[c] === null && isLand(s, c)) out.push(PUT * CELLS + c);
     if (s.h[c] < MAX_H) out.push(UP * CELLS + c);
@@ -79,10 +89,11 @@ const W_STONE = 0.9;
 function worth(s, p) {
   const R = roundsOf(s.n);
   let v = s.pts[p];
+  const lv = levelOf(s);
   s.stones.forEach((q, c) => {
     if (q !== p) return;
-    const k = Math.max(0, Math.min(s.h[c] - 1, R) - s.tide);
-    v += k * (s.h[c] - s.tide <= 1 ? W_EDGE : W_STONE);
+    const k = Math.max(0, Math.min(s.h[c] - 1 - lv, R - s.tide)); // 残りの潮のうち、この石が陸に残る回数
+    v += k * (s.h[c] - lv <= 1 ? W_EDGE : W_STONE);
   });
   return v;
 }
@@ -183,6 +194,7 @@ export default {
   seatCount(rules) { return rules?.players ?? 2; },
   settings: [
     { key: 'players', label: '人数', desc: '順番に打つ人数', def: 2, choices: [[2, '2人'], [3, '3人'], [4, '4人']] },
+    { key: 'ebb', label: '引き潮', desc: '1人1回だけ、石を置く・盛る・掘るかわりに潮を1段下げられる（潮が上がる回数は変わらない）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     TAP_PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -191,18 +203,23 @@ export default {
 
   init({ rules = {}, seed = 0 } = {}) {
     const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;
-    return { n, h: startHeights(seed), stones: new Array(CELLS).fill(null), pts: new Array(n).fill(0), tide: 0, first: 0, turn: 0, ply: 0, last: null, washed: [], seed };
+    const s = { n, h: startHeights(seed), stones: new Array(CELLS).fill(null), pts: new Array(n).fill(0), tide: 0, first: 0, turn: 0, ply: 0, last: null, washed: [], seed };
+    return rules.ebb === true ? { ...s, ebb: new Array(n).fill(1), low: 0 } : s;
   },
 
   turn(s) { return s.turn; },
 
   apply(s0, m) {
-    if (!Number.isInteger(m) || m < 0 || m >= 3 * CELLS || s0.tide >= roundsOf(s0.n)) return null;
+    if (!Number.isInteger(m) || m < 0 || m > EBB * CELLS || s0.tide >= roundsOf(s0.n)) return null;
     const a = Math.floor(m / CELLS);
-    const c = m % CELLS;
+    const c = a === EBB ? -1 : m % CELLS;
     const p = s0.turn;
     const s = { ...s0, h: s0.h.slice(), stones: s0.stones.slice(), washed: [] };
-    if (a === PUT) {
+    if (a === EBB) { // 引き潮: 潮の高さを1段下げる（潮が上がった回数 tide はそのまま）
+      if (!canEbb(s0)) return null;
+      s.ebb = s0.ebb.map((v, q) => (q === p ? v - 1 : v));
+      s.low = s0.low + 1;
+    } else if (a === PUT) {
       if (s.stones[c] !== null || !isLand(s, c)) return null;
       s.stones[c] = p;
     } else if (a === UP) {
@@ -253,10 +270,15 @@ export default {
     // 上がった目盛りは青、いま上がったばかりの1つは .now（render が水の満ちる動きを付ける）。右の端に「◯〜 残る」（この高さ以上のマスは最後まで沈まない）
     if (s.gave !== undefined) { /* 参りましたで終わった */ } else if (over) html += '<br>潮が満ちきった';
     else {
+      // 引き潮（詳細設定 ebb）: 数字は潮の高さ（下げた分を引く）、目盛りは上がった回数のまま。最後まで残る高さも下げた分だけ下がる
+      const lv = levelOf(s);
+      const safe = R - (s.low ?? 0) + 1;
       const seg = Array.from({ length: R }, (_, k) => `<i class="${k < s.tide ? 'on' : ''}${s.gain && k === s.tide - 1 ? ' now' : ''}"></i>`).join('');
-      html += `<br><span class="sio-tide" role="img" aria-label="潮 ${s.tide}　あと${R - s.tide}回上がる（高さ ${R + 1} 以上なら最後まで残る）">`
-        + `<b aria-hidden="true">🌊 <span data-roll="sioT" data-v="${s.tide}">${s.tide}</span></b><span class="sio-seg" aria-hidden="true">${seg}<em>${R + 1}〜 残る</em></span></span>`;
+      html += `<br><span class="sio-tide" role="img" aria-label="潮 ${lv}　あと${R - s.tide}回上がる（高さ ${safe} 以上なら最後まで残る）">`
+        + `<b aria-hidden="true">🌊 <span data-roll="sioT" data-v="${lv}">${lv}</span></b><span class="sio-seg" aria-hidden="true">${seg}<em>${safe}〜 残る</em></span></span>`;
     }
+    if (s.ebb && !over) html += `<br><small>引き潮: ${s.ebb.map((v, q) => `${this.players[col(q)]} ${v ? 'あと1回' : '使った'}`).join('　')}</small>`;
+    if (s.last?.a === EBB) html += `<br><small>${this.players[col(s.last.q)]}が潮を1段下げた</small>`;
     if (over) {
       const res = this.result(s);
       const w = res.winner;
@@ -293,6 +315,14 @@ export default {
         b.onclick = () => { ui = { ...ui, act: a }; this.render(root, s, o); };
         bar.append(b);
       });
+      if (canEbb(s)) { // 引き潮（詳細設定 ebb）: 押したらすぐ打つ（マスを選ばない手。重さの手番の「待つ」と同じ形）
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn secondary';
+        b.textContent = '🌊 引き潮（1回だけ）';
+        b.onclick = () => o.onMove(EBB * CELLS);
+        bar.append(b);
+      }
     }
     const grid = document.createElement('div');
     grid.className = 'sio-grid';
@@ -312,14 +342,14 @@ export default {
       if (this.result(s)) grid.dataset.endHold = String(T.end); // 最後の潮: 判子と勝ち負けの音は「+1」が着いてから
     }
     for (let c = 0; c < CELLS; c++) {
-      const life = s.h[c] - s.tide; // あと何回上がったら沈むか（0 以下は海）
+      const life = s.h[c] - levelOf(s); // あと何回上がったら沈むか（0 以下は海）
       const legal = can && (ui.act === PUT ? s.stones[c] === null && life > 0 : ui.act === UP ? s.h[c] < MAX_H : s.h[c] > 0);
       const e = document.createElement(legal ? 'button' : 'div');
-      e.className = 'sio-cell ' + (life <= 0 ? `sea d${Math.min(3, -life)}` : `land l${Math.min(5, life)}`) + (s.h[c] > roundsOf(s.n) ? ' safe' : '');
+      e.className = 'sio-cell ' + (life <= 0 ? `sea d${Math.min(3, -life)}` : `land l${Math.min(5, life)}`) + (s.h[c] > roundsOf(s.n) - (s.low ?? 0) ? ' safe' : '');
       if (s.last?.c === c) e.classList.add('last');
       if (o.fresh && s.last?.c === c && s.last.a !== PUT) e.classList.add(s.last.a === UP ? 'up' : 'dig');
       // 周の最後の手で海のマスを盛った（盛る前も潮が上がったあとも海）マスは沈んだのでないので出さない（2026-11-30 の Codex の点検）
-      if (rise && s.h[c] === s.tide && !(s.last?.a === UP && s.last.c === c)) { e.classList.add('sink'); e.style.setProperty('--dl', T.sink(c) + 'ms'); } // この潮で沈んだマス
+      if (rise && s.last?.a !== EBB && s.h[c] === levelOf(s) && !(s.last?.a === UP && s.last.c === c)) { e.classList.add('sink'); e.style.setProperty('--dl', T.sink(c) + 'ms'); } // この潮で沈んだマス
       const hn = document.createElement('small');
       hn.className = 'sio-h';
       hn.textContent = String(s.h[c]);

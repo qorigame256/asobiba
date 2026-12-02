@@ -22,6 +22,14 @@
 //   1回 18・16・6、2回 27・8・5、5回 20・13・7（平均56手）。2026-11-27 の実測。
 //   動かせる駒が無くても待つが残っていれば負けにならない（待つしかない）。
 //   ありのときだけ局面に wait: [席ごとの残りの回数] を持つ（なしなら今までと同じ局面）。直前の手が待つなら last は { f: -1, d: -1, cap: null, wait: true }。
+//
+// 「取られた重さ」（2026-12-02 の52回目の案「取られた重さは相手の時計へ」。本人が選んだ。詳細設定 burden、最初は なし）:
+//   駒を取られた人は、取られた駒の重さだけ自分の時計が進む（取った人の時計は、いつもどおり動かした駒の重さだけ進む）。
+// Claude の判断: 王を取った手は決着なので時計は動かさない。ありのときだけ局面に burden: true を持つ（なしなら今までと同じ局面）。
+//   時計の差は最大6まで開く（取られた人は3まで先にいて、さらに3進む）ので、ありのときは物差しの目盛りを SPAN_BURDEN にする。
+//   実測（2026-12-02）: つよいどうし 120局で 1番手 29勝・2番手 91勝（なしは 60局で 31・19・引き分け10）、ふつうどうし 100局 62・38、よわいどうし 100局 47・53。
+//   平均の手数は つよいどうしで 52手 → 17手に縮む。つよいどうしは時計が1つ先に進んだ側が 60局全部負けるほど、始めの1手の差が効く。
+//   取られた人の時計を「1だけ」「重さの半分（切り上げ・切り捨て）」進める形も測ったが、どれも 1番手と2番手のどちらかへ 7対3 ほど偏った。
 
 import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged } from './util.js';
 
@@ -35,6 +43,7 @@ const KIND = ['王', '兵', '槍', '騎'];
 export const WEIGHT = [2, 1, 3, 3];
 const MAX_PLY = 200;
 const SPAN = 4; // 物差しの目盛りの数（小さい方の時計から3先まで）
+const SPAN_BURDEN = 7; // 「取られた重さ」があるときの目盛りの数（6先まで）
 const HIST = 14; // 動いた順の帯に出す数（新しい方から。スマホの幅で1行に収まる数。Claude の判断）
 export const WAIT = CELLS * CELLS; // 待つ手
 export const WAITS = 3; // 1人が待てる回数（決め方はファイルの先頭）
@@ -137,6 +146,7 @@ export default {
   players: ['1番手（黒）', '2番手（赤）'],
   settings: [
     { key: 'wait', label: '待つ', desc: '駒を動かさずに、自分の時計を1つ進めて番を回せる', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'burden', label: '取られた重さ', desc: '駒を取られた人は、その駒の重さだけ時計が進む（待たされる）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -155,7 +165,7 @@ export default {
 
   init({ rules = {}, seed = 0 } = {}) {
     const s = { board: startBoard(), t: [0, 0], mv: -1, turn: 0, taken: [[], []], last: null, ply: 0, won: null, hist: [], seed }; // seed は選んでいる駒（ui）を対局ごとに分けるためだけ（ルールには使わない）
-    return rules.wait === true ? { ...s, wait: [WAITS, WAITS] } : s;
+    return { ...s, ...(rules.wait === true ? { wait: [WAITS, WAITS] } : {}), ...(rules.burden === true ? { burden: true } : {}) };
   },
 
   turn(s) { return s.turn; },
@@ -186,6 +196,7 @@ export default {
     const t = s.t.slice();
     t[p] += WEIGHT[kindOf(v)];
     const cap = capV === null ? null : kindOf(capV);
+    if (s.burden && cap !== null && cap !== KING) t[1 - p] += WEIGHT[cap]; // 取られた重さ: 取られた人の時計が進む
     const taken = cap === null ? s.taken : s.taken.map((a, q) => (q === p ? [...a, cap] : a));
     const turn = nextTurn(t, p);
     const ply = s.ply + 1;
@@ -206,6 +217,7 @@ export default {
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
     else if (s.won?.stuck) html += `<br>${this.players[1 - s.won.winner]}は動かせる駒が無くなった`;
     else if (s.last?.wait && !s.won && s.gave === undefined) html += `<br>${s.mv === 0 ? '1番手' : '2番手'}は待った（時計 +1）`;
+    else if (s.burden && s.last?.cap !== null && s.last?.cap !== undefined && s.last.cap !== KING && !s.won) html += `<br>${s.mv === 0 ? '2番手' : '1番手'}は${KIND[s.last.cap]}を取られて時計 +${WEIGHT[s.last.cap]}`;
     return html;
   },
 
@@ -230,6 +242,19 @@ export default {
     const sel = ui.from ?? peekF;
     const add = sel !== null && !over ? WEIGHT[kindOf(s.board[sel])] : 0;
     const base = Math.min(s.t[0], s.t[1]);
+    const span = s.burden ? SPAN_BURDEN : SPAN;
+    const lostW = s.burden && s.last?.cap !== null && s.last?.cap !== undefined && s.last.cap !== KING ? WEIGHT[s.last.cap] : 0; // 直前に取られた駒の重さ（取られた人の時計が進んだ分）
+    // 選んだ駒の行き先に取れる駒があると、取ったときだけ番の行方が変わることがある（取られた重さ）。そのときは「取ればもう1手」と出す
+    const selTurns = (after) => {
+      if (!s.burden) return null;
+      const outs = new Set(targetsOf(s.board, sel).map((d) => {
+        const w = s.board[d] === null || kindOf(s.board[d]) === KING ? 0 : WEIGHT[kindOf(s.board[d])];
+        const t2 = after.slice();
+        t2[1 - s.turn] += w;
+        return nextTurn(t2, s.turn);
+      }));
+      return outs.size > 1 ? '取ればもう1手' : null;
+    };
     const clock = document.createElement('div');
     clock.className = 'om-clock';
     for (const p of [1 - bottom, bottom]) {
@@ -240,17 +265,19 @@ export default {
       name.textContent = p === 0 ? '1番手' : '2番手';
       const track = document.createElement('div');
       track.className = 'om-track';
-      track.style.setProperty('--span', SPAN);
+      track.style.setProperty('--span', span);
       const tok = (val, cls) => {
         const e = document.createElement('span');
         e.className = 'om-tok ' + cls;
-        e.style.setProperty('--x', Math.min(val - base, SPAN - 1));
+        e.style.setProperty('--x', Math.min(val - base, span - 1));
         return e;
       };
       const mine = tok(s.t[p], 'p' + p);
       mine.textContent = s.t[p];
       // 滑り始めは物差しの左端より外にしない（時計が並んで物差しの左端が進んだとき、目盛りの外から滑っていた。2026-11-27 の Codex の点検）
-      if (o.fresh && s.mv === p && s.last) { mine.classList.add('step'); mine.style.setProperty('--dx', -Math.min(s.last.wait ? 1 : WEIGHT[kindOf(s.board[s.last.d])], Math.min(s.t[p] - base, SPAN - 1))); }
+      if (o.fresh && s.mv === p && s.last) { mine.classList.add('step'); mine.style.setProperty('--dx', -Math.min(s.last.wait ? 1 : WEIGHT[kindOf(s.board[s.last.d])], Math.min(s.t[p] - base, span - 1))); }
+      // 取られた重さ: 取られた人の時計も、取られた駒の重さだけ滑る
+      if (o.fresh && lostW && s.mv === 1 - p) { mine.classList.add('step'); mine.style.setProperty('--dx', -Math.min(lostW, Math.min(s.t[p] - base, span - 1))); }
       track.append(mine);
       row.append(name, track);
       // 続けて動けるときの「もう1手！」（2026-11-27 の UI・UX の14回目）: 動かしたあとも同じ人の番のとき、その人の行に跳ねて出す（あなたのターンの帯は長く待ったあとの番でしか出ないため）
@@ -268,7 +295,7 @@ export default {
         track.append(g);
         const tag = document.createElement('span');
         tag.className = 'om-tag';
-        tag.textContent = nextTurn(after, p) === p ? 'もう1手' : '相手へ';
+        tag.textContent = nextTurn(after, p) === p ? 'もう1手' : (selTurns(after) ?? '相手へ');
         row.append(tag);
       }
       clock.append(row);

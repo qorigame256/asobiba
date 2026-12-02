@@ -1,0 +1,99 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "石取り: 分けたときにもとの山の start を減らさない",
+      "file": "app/js/games/nim.js",
+      "old": "s.start.splice(m.pile, 1, s0.start[m.pile] - m.k, m.k);",
+      "new": "s.start.splice(m.pile + 1, 0, m.k);",
+      "expect": ["石取り: 山を分けると、上の k 個がすぐ右の新しい山になって番が回る"]
+    },
+    {
+      "name": "石取り: 山の数の上限を1つ越えて分けられる",
+      "file": "app/js/games/nim.js",
+      "old": "s.piles[pile] >= 2 && s.piles.length < MAX_PILES;",
+      "new": "s.piles[pile] >= 2 && s.piles.length <= MAX_PILES;",
+      "expect": ["石取り: 山が6つあるともう分けられない"]
+    },
+    {
+      "name": "石取り: 読み切りが分ける手を読まない",
+      "file": "app/js/games/nim.js",
+      "old": "if (split && piles[i] >= 2 && piles.length < MAX_PILES) {",
+      "new": "if (false && piles[i] >= 2 && piles.length < MAX_PILES) {",
+      "expect": ["石取り: 分けられるとき、3個と3個は番の人の負けの形"]
+    },
+    {
+      "name": "石取り: 残りを隠すときも分けられる",
+      "file": "app/js/games/nim.js",
+      "old": "s.rules.split === true && multi(s) && !hidden(s);",
+      "new": "s.rules.split === true && multi(s);",
+      "expect": ["石取り: 残りを隠すときは分けられない"]
+    },
+    {
+      "name": "重さの手番: 王を取った手でも取られた人の時計を進める",
+      "file": "app/js/games/omosa.js",
+      "old": "if (s.burden && cap !== null && cap !== KING) t[1 - p]",
+      "new": "if (s.burden && cap !== null) t[1 - p]",
+      "expect": ["重さの手番: 王を取った手では取られた人の時計は進まない"]
+    },
+    {
+      "name": "重さの手番: 取られた人の時計を重さでなく1だけ進める",
+      "file": "app/js/games/omosa.js",
+      "old": "t[1 - p] += WEIGHT[cap]; // 取られた重さ",
+      "new": "t[1 - p] += 1; // 取られた重さ",
+      "expect": ["重さの手番: 騎を取られると時計が3進む"]
+    },
+    {
+      "name": "満ち潮の島: 潮の高さに引き潮の分を入れない",
+      "file": "app/js/games/shio.js",
+      "old": "export const levelOf = (s) => s.tide - (s.low ?? 0);",
+      "new": "export const levelOf = (s) => s.tide - 0;",
+      "expect": ["満ち潮の島: 引き潮のあと潮が上がっても、潮の高さは1段低いまま・石は残って点が入る"]
+    },
+    {
+      "name": "満ち潮の島: 潮が0の高さでも下げられる",
+      "file": "app/js/games/shio.js",
+      "old": "s.ebb[s.turn] > 0 && levelOf(s) > 0;",
+      "new": "s.ebb[s.turn] > 0;",
+      "expect": ["満ち潮の島: 潮が0の高さでは下げられない"]
+    },
+    {
+      "name": "満ち潮の島: 引き潮の残りを減らさない",
+      "file": "app/js/games/shio.js",
+      "old": "s.ebb = s0.ebb.map((v, q) => (q === p ? v - 1 : v));",
+      "new": "s.ebb = s0.ebb.slice();",
+      "expect": ["満ち潮の島: 引き潮のあと潮が上がっても、潮の高さは1段低いまま・石は残って点が入る"]
+    }
+  ]
+}
