@@ -120,6 +120,56 @@ export function hiddenView(s, me = null) {
 const clone = (s) => ({ ...s, piles: s.piles.slice(), start: s.start.slice(), ...(s.got ? { got: s.got.slice() } : {}) });
 
 let picked = null; // { step, pile, k } 取る石を選んでいるところ
+// 山を分けるときの動き（2026-12-02 の UI・UX の18回目）: 描いたあと（requestAnimationFrame）に山と石の位置を山の入れ物から測って覚えておき、
+// 山を分けた手が届いたら、覚えた前の位置から新しい位置へ滑らせる（FLIP）。分けた石は持ち上がって右の新しい山へ、右にあった山は場所をあける。
+// 測るのは描き直しが済んでから（render の途中で大きさを読まない。CLAUDE.md の「壊しやすい所」）。山を分けられる対局だけ覚える
+let seenNim = null; // { step, n: 山の数, cards: [{ x, y }], stones: [[{ x, y }]] }（山の入れ物の左上から）
+
+// 分けた手の動き（上の seenNim の節）。P: 分けた山の番号、k: 新しい山にした数、rest: 分けた山に残った数。
+// 新しい山（P+1）は前の局面に無いので、地と枠と見出しが現れるだけにする（山ごと透かすと中の石まで透けるため）。
+// 石の動きは、その石の山の動きを引いた分だけ付ける（山も石も前の位置から滑るので、足すと2倍動いて見える）
+function slideSplit(cards, before, now, P, k, rest) {
+  const WAIT = 220; // 切れ目の線を見せてから滑らせる
+  const ease = 'cubic-bezier(.4, 0, .2, 1)';
+  const oldPile = (np) => (np <= P ? np : np === P + 1 ? null : np - 1);
+  cards.forEach((card, np) => {
+    const op = oldPile(np);
+    let cdx = 0, cdy = 0;
+    if (op === null) {
+      card.animate([{ backgroundColor: 'transparent', borderColor: 'transparent' }, { offset: 0.4, backgroundColor: 'transparent', borderColor: 'transparent' }, {}], { duration: 520, delay: WAIT, easing: 'ease-out', fill: 'backwards' });
+      card.querySelector('.nim-label')?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: 560, delay: WAIT, fill: 'backwards' });
+    } else if (before.cards[op]) {
+      cdx = before.cards[op].x - now.cards[np].x;
+      cdy = before.cards[op].y - now.cards[np].y;
+      if (cdx || cdy) card.animate([{ transform: `translate(${cdx}px, ${cdy}px)` }, { transform: 'none' }], { duration: 440, delay: WAIT, easing: ease, fill: 'backwards' });
+    }
+    // 分けた山に切れ目の線（残った石のすぐ上）
+    if (np === P) {
+      const stones = card.querySelectorAll('.nim-stone');
+      const top = stones[rest - 1];
+      if (top) {
+        const cut = document.createElement('div');
+        cut.className = 'nim-cut';
+        cut.setAttribute('aria-hidden', 'true');
+        cut.style.top = (now.stones[np][rest - 1].y - now.cards[np].y - 3) + 'px';
+        card.append(cut);
+        cut.animate([{ transform: 'scaleX(0)', opacity: 1 }, { transform: 'scaleX(1)', opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 900, easing: 'ease-out', fill: 'forwards' }).onfinish = () => cut.remove();
+      }
+    }
+    [...card.querySelectorAll('.nim-stone')].forEach((e, j) => {
+      // 前の局面でのこの石の場所（山の番号, 何番目）。分けた山の取られた跡は、分けた数だけ上にあった
+      const [opl, oj] = np < P ? [np, j] : np === P ? [P, j < rest ? j : j + k] : np === P + 1 ? [P, rest + j] : [np - 1, j];
+      const o1 = before.stones[opl]?.[oj];
+      const n1 = now.stones[np]?.[j];
+      if (!o1 || !n1) return;
+      const dx = o1.x - n1.x - cdx, dy = o1.y - n1.y - cdy;
+      if (np === P + 1) { // 分けた石: 持ち上がって右へ滑る（上の石から）
+        e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: `translate(${dx}px, ${dy - 10}px)`, offset: 0.2 }, { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 30}px)`, offset: 0.55 }, { transform: 'none' }],
+          { duration: 600, delay: WAIT + (k - 1 - j) * 60, easing: ease, fill: 'backwards' });
+      } else if (dx || dy) e.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 440, delay: WAIT, easing: ease, fill: 'backwards' });
+    });
+  });
+}
 
 export default {
   id: 'nim',
@@ -292,6 +342,9 @@ export default {
     if (hidden(s) && s.ender === null) { (multi(s) ? this.renderHiddenMulti : this.renderHidden).call(this, root, s, o, nameP, draw); return; }
 
     const total = s.piles.reduce((a, v) => a + v, 0);
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // 山を分けた手で、前の局面（1手前）の位置を覚えていれば滑らせる。覚えていなければ（入り直した など）前と同じく新しい山の石が「ポン」と出る
+    const slide = !!(o.fresh && s.last?.split && !quiet && seenNim?.step === s.step - 1 && seenNim.n === s.piles.length - 1);
     const field = document.createElement('div');
     field.className = 'nim-field' + (multi(s) ? ' nim-three' : ''); // 山3つは横に並べ、石は下から積む
     s.piles.forEach((size, pile) => {
@@ -311,7 +364,7 @@ export default {
         st.className = 'nim-stone' + (gone ? ' gone' : '') + (ok ? ' playable' : '')
           + (picked?.pile === pile && !gone && k <= picked.k ? ' sel' : '')
           + (s.last && !s.last.split && s.last.pile === pile && gone && j < size + s.last.k ? ' taken' + (o.fresh ? ' pop' : '') : '')
-          + (s.last?.split && s.last.pile + 1 === pile && !gone && o.fresh ? ' pop' : ''); // 分けてできた山の石
+          + (s.last?.split && s.last.pile + 1 === pile && !gone && o.fresh && !slide ? ' pop' : ''); // 分けてできた山の石（滑らせるときは付けない）
         if (ok) {
           st.type = 'button';
           st.setAttribute('aria-label', `${k}個取る`);
@@ -323,6 +376,19 @@ export default {
       field.append(row);
     });
     root.append(field);
+    if (splitting(s)) {
+      const before = slide ? seenNim : null;
+      const step = s.step;
+      requestAnimationFrame(() => {
+        if (!field.isConnected) return;
+        const base = field.getBoundingClientRect();
+        const rel = (e) => { const r = e.getBoundingClientRect(); return { x: r.left - base.left, y: r.top - base.top }; };
+        const cards = [...field.children];
+        const now = { step, n: cards.length, cards: cards.map(rel), stones: cards.map((c) => [...c.querySelectorAll('.nim-stone')].map(rel)) };
+        seenNim = now;
+        if (before) slideSplit(cards, before, now, s.last.pile, s.last.k, s.piles[s.last.pile]);
+      });
+    }
 
     const msg = document.createElement('p');
     msg.className = 'cc-log';

@@ -212,13 +212,43 @@ export default {
     // 同じ回を2度動かさない見張りは main.js の fresh に任せる（手数で覚えると、待ったで戻して打ち直した手と「さっきの手」で光らなかった。2026-12-01 の Codex の点検）
     const anim = o.fresh && !quiet && s.ply % 2 === 0 && s.lit > 0 && s.last;
     const STEP = 55; // 光が1マス進む時間（ms）
+    // 光る前の「ため」（2026-12-02 の UI・UX の18回目）: 光る手では、両方の出口が強く光ってから FIRE ms 後に光が出る
+    const FIRE = anim ? 300 : 0;
     const fresh = new Map(); // 今の回に色が付いたマス → 光が着くまでの ms
+    const cross = []; // 同じ回に2本とも通って色が付かなかったマス（18回目）: [マス, 遅く着いた光が来る ms]
     if (anim) {
       // 今の回で色の付いたマスは、光がそのマスに着いたころに色づく
       const got = new Set(s.newc);
       // 同じ光が同じマスを2回通るときは、初めて通ったときに色づく
-      for (let p = 0; p < 2; p++) s.beams[p].forEach((i, j) => { if (got.has(i) && s.pt[i] === p && !fresh.has(i)) fresh.set(i, (j + 1) * STEP); });
+      for (let p = 0; p < 2; p++) s.beams[p].forEach((i, j) => { if (got.has(i) && s.pt[i] === p && !fresh.has(i)) fresh.set(i, FIRE + (j + 1) * STEP); });
+      // 2本とも通って、まだだれの色でもないマス（前の回から無色のまま、もう一度交わったマスも入れる）。火花は遅く着いた方の光が来たときに出す
+      const at1 = new Map();
+      s.beams[1].forEach((i, j) => { if (!at1.has(i)) at1.set(i, j); });
+      const seen = new Set();
+      s.beams[0].forEach((i, j) => {
+        if (seen.has(i) || !at1.has(i) || s.pt[i] !== null) return;
+        seen.add(i);
+        cross.push([i, FIRE + (Math.max(j, at1.get(i)) + 1) * STEP]);
+      });
     }
+    const longest = Math.max(s.beams[0].length, s.beams[1].length);
+    // 決着の数え上げ（18回目。灯りの陣取り・傾ける盤と同じ形）: 最後の光で色づき終わってから、1人ずつ自分の色のマスを1マスずつ光らせ、盤の下の数を0から数え上げる。
+    // 判子と勝ち負けの音は数え終わるまで待たせる（grid の data-end-hold）。参りましたで決まったときは数えない（色の数で決まったのでないため。Claude の判断）
+    const counting = !!(anim && s.won);
+    const cntAt = new Map(); // マス → 光る ms
+    let cntEnd = 0;
+    if (counting) {
+      const step = Math.min(60, 1500 / Math.max(1, s.sc[0] + s.sc[1]));
+      let t = FIRE + (longest + 1) * STEP + 450;
+      for (let p = 0; p < 2; p++) {
+        for (let i = 0; i < k * k; i++) if (s.pt[i] === p) { cntAt.set(i, t); t += step; }
+        t += 260;
+      }
+      cntEnd = t;
+    }
+    // 「先」の印（18回目）: この回に先に打つ人の出口の横に付ける。光る手では前の回の先の人の出口に出し、光り終わったら次の回の先の人の出口へ滑らせる
+    const firstNow = turnAt(s.ply - (s.ply & 1));
+    const senFrom = anim && !s.won ? 1 - firstNow : firstNow;
 
     root.innerHTML = '';
     root.className = 'board ksn';
@@ -229,6 +259,8 @@ export default {
     const frame = document.createElement('div');
     frame.className = 'ksn-frame';
     // 光の出口（上と下のふちの外）: 下に来る人の出口が下、もう1人の出口が上
+    // 回の1手目のあと（次の手で光る間）は両方の出口がためるように明滅し（charge）、光る手では強く光ってから光が出る（fire）。18回目
+    const lamps = [];
     const lamp = (p) => {
       const low = p === bottom;
       const row = document.createElement('div');
@@ -236,9 +268,10 @@ export default {
       for (let c = 0; c < k; c++) {
         const d = document.createElement('div');
         if (c === (bottom === 0 ? EMIT[p] : k - 1 - EMIT[p])) {
-          d.className = `ksn-lamp p${col(p)}`;
+          d.className = `ksn-lamp p${col(p)}` + (anim ? ' fire' : !over && s.ply % 2 === 1 ? ' charge' : '');
           d.textContent = low ? '▲' : '▼';
           d.setAttribute('aria-label', `${this.players[col(p)]}の光の出口`);
+          lamps[p] = d;
         }
         row.append(d);
       }
@@ -257,7 +290,11 @@ export default {
       if (playable) cell.type = 'button';
       if (p !== null) {
         cell.classList.add('paint', 'p' + col(p));
-        if (fresh.has(i)) {
+        if (cntAt.has(i)) { // 決着の数え上げ。今の回に色づいたマスは、色づく動き（ksn-paint）のあとに光る（ksn-cnt）。遅らせる長さは動きの順に並べる
+          cell.classList.add('cnt');
+          if (fresh.has(i)) cell.classList.add('new');
+          cell.style.animationDelay = (fresh.has(i) ? fresh.get(i) + 'ms, ' : '') + Math.round(cntAt.get(i)) + 'ms';
+        } else if (fresh.has(i)) {
           cell.classList.add('new');
           cell.style.animationDelay = fresh.get(i) + 'ms';
         }
@@ -276,10 +313,49 @@ export default {
       } else if (v || p !== null) cell.setAttribute('aria-label', `${where}${v ? (v === 1 ? 'の／' : 'の＼') : ''}${color}`);
       grid.append(cell);
     }
-    // 最後に光った回の光の線（盤に重ねる）
-    if (s.lit > 0) grid.append(this.beamSvg(s, anim, STEP, bottom));
+    // 最後に光った回の光の線（盤に重ねる）。交わったマスの火花も同じ SVG に描く（盤の入れ物に子を足すと、main.js の ghostOne が2回押しの薄い石の盤と並びを比べられなくなるため）
+    if (s.lit > 0) grid.append(this.beamSvg(s, anim, STEP, bottom, FIRE, cross));
     frame.append(lamp(1 - bottom), grid, lamp(bottom));
     root.append(frame);
+    // 「先」の印は出口の中に入れる（出口の外の空いた入れ物に入れると、ghostOne が次の局面の印を薄く写してしまうため）
+    if (!over) {
+      const sen = document.createElement('span');
+      sen.className = 'ksn-sen';
+      sen.textContent = '先';
+      sen.setAttribute('aria-hidden', 'true');
+      lamps[senFrom].append(sen);
+      if (senFrom !== firstNow) {
+        // 光り終わったら次の回の先の人の出口へ滑らせる。測るのは描き直しが済んでから（render の途中で大きさを読まない。CLAUDE.md の「壊しやすい所」）
+        setTimeout(() => {
+          if (!sen.isConnected || !lamps[firstNow].isConnected) return;
+          const a = sen.getBoundingClientRect();
+          lamps[firstNow].append(sen);
+          const b = sen.getBoundingClientRect();
+          sen.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: `translate(${(a.left - b.left) / 2}px, ${(a.top - b.top) / 2}px) scale(1.25)`, offset: 0.5 }, { transform: 'none' }],
+            { duration: 650, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+        }, FIRE + (longest + 1) * STEP + 400);
+      }
+    }
+    // 決着のあとの盤の下の数（数え上げの間は0から増える）。決着の前も隠した入れ物を置く（最後の1手の2回押しで、ghostOne が決着した盤と子の数で並びを比べるため）
+    const row = document.createElement('div');
+    row.className = 'ksn-count';
+    if (!s.won) {
+      row.hidden = true;
+      root.append(row);
+    } else {
+      const nums = [0, 1].map((p) => {
+        const b = document.createElement('b');
+        b.className = 'pl p' + col(p);
+        b.textContent = this.players[col(p)] + ' ';
+        const n = document.createElement('span');
+        n.textContent = counting ? '0' : String(s.sc[p]);
+        b.append(n);
+        row.append(b);
+        return n;
+      });
+      root.append(row);
+      cntAt.forEach((t, i) => setTimeout(() => { const n = nums[s.pt[i]]; if (n.isConnected) n.textContent = String(Number(n.textContent) + 1); }, t));
+    }
     // 置く鏡の向き（押せる間だけ。自分の画面だけで、送らない）
     if (can) {
       const bar = document.createElement('div');
@@ -305,14 +381,12 @@ export default {
       root.append(d);
     }
     // 最後の光の回は、光と色づきが終わるまで判子を待たせる（main.js の data-end-hold）
-    if (anim && s.won) {
-      const longest = Math.max(s.beams[0].length, s.beams[1].length);
-      grid.dataset.endHold = String((longest + 1) * STEP + 700);
-    }
+    if (counting) grid.dataset.endHold = String(Math.round(cntEnd + 200));
   },
 
   // 光の線（SVG）。盤の中を k×k の目で測る（マスの間は無いものとする）。出口の外から入り、出ていく所まで
-  beamSvg(s, anim, STEP, bottom = 0) {
+  // fire: 光が出るまで待つ ms（出口が光る間）。cross: 交わって色が付かなかったマスの火花 [マス, ms]（18回目）
+  beamSvg(s, anim, STEP, bottom = 0, fire = 0, cross = []) {
     const k = s.k;
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');
@@ -339,9 +413,39 @@ export default {
         for (let j = 1; j < pts.length; j++) len += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
         ln.style.setProperty('--len', len.toFixed(2));
         ln.style.animationDuration = Math.round((path.length + 1) * STEP) + 'ms';
+        if (fire) ln.style.animationDelay = fire + 'ms';
         ln.classList.add('go');
       }
       svg.append(ln);
+    }
+    // 交わったマスの火花（18回目）: 白い光が広がり、8本の光の筋が飛び、薄い ✕ が少し残って消える。どれも CSS の動き（--xd だけ遅らせる）
+    for (const [i, ms] of cross) {
+      let x = (i % k) + 0.5, y = Math.floor(i / k) + 0.5;
+      if (bottom === 1) { x = k - x; y = k - y; }
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'ksn-x');
+      g.setAttribute('transform', `translate(${x} ${y})`);
+      g.style.setProperty('--xd', ms + 'ms');
+      const glow = document.createElementNS(NS, 'circle');
+      glow.setAttribute('r', '0.42');
+      glow.setAttribute('class', 'glow');
+      g.append(glow);
+      for (let a = 0; a < 360; a += 45) {
+        const r = document.createElementNS(NS, 'g');
+        r.setAttribute('transform', `rotate(${a})`);
+        const ln = document.createElementNS(NS, 'line');
+        ln.setAttribute('class', 'ray');
+        ln.setAttribute('x1', '0'); ln.setAttribute('y1', '-0.12'); ln.setAttribute('x2', '0'); ln.setAttribute('y2', '-0.3');
+        r.append(ln);
+        g.append(r);
+      }
+      for (const [x1, y1, x2, y2] of [[-0.17, -0.17, 0.17, 0.17], [-0.17, 0.17, 0.17, -0.17]]) {
+        const ln = document.createElementNS(NS, 'line');
+        ln.setAttribute('class', 'mark');
+        ln.setAttribute('x1', x1); ln.setAttribute('y1', y1); ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
+        g.append(ln);
+      }
+      svg.append(g);
     }
     return svg;
   },

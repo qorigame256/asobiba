@@ -1708,7 +1708,9 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .nim-actions { gap: 10px; }
 /* 山3つ（詳細設定「山の数」）: 山を横に3つ並べ、石は下から上へ積む（上の石から取る） */
 .nim-field.nim-three { flex-direction: row; gap: 8px; align-items: stretch; }
-.nim-three .nim-pile { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 4px; }
+.nim-three .nim-pile { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 4px; }
+/* 山を分けた所の切れ目の線（2026-12-02 の UI・UX の18回目。nim.js の slideSplit） */
+.nim-cut { position: absolute; left: 6px; right: 6px; height: 0; border-top: 2px dashed var(--accent); pointer-events: none; z-index: 2; }
 .nim-three .nim-label { text-align: center; margin-bottom: 6px; }
 .nim-three .nim-pile > .nim-stones { flex: 1; flex-direction: column-reverse; flex-wrap: nowrap; align-items: center; }
 .nim-three .nim-hpile { font: inherit; color: inherit; gap: 6px; justify-content: flex-start; }
@@ -4396,6 +4398,11 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .om-dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #2a241c; color: #fff; font-size: .66rem; font-weight: 700; line-height: 1; }
 .om-run.p1 .om-dot { background: #c62d1f; }
 .om-dot.pop { animation: pop .3s ease-out; }
+/* 取られた駒の重り（2026-12-02 の UI・UX の18回目。omosa.js の flyWeight。body に置き、画面の位置で飛ばす） */
+.om-wchip { position: fixed; z-index: 60; width: 26px; height: 22px; border-radius: 6px 6px 4px 4px; background: #5b5148; color: #fff; font-size: .75rem; font-weight: 900;
+  display: grid; place-items: center; box-shadow: 0 2px 3px rgba(0, 0, 0, .3); pointer-events: none; }
+.om-wchip::before { content: ""; position: absolute; top: -6px; left: 50%; width: 10px; height: 7px; margin-left: -5px; border: 2px solid #5b5148; border-bottom: 0; border-radius: 6px 6px 0 0; box-sizing: border-box; }
+.om-wplus { position: fixed; z-index: 60; font-weight: 900; font-size: .95rem; color: #c62d1f; text-shadow: 0 1px 0 #fff; white-space: nowrap; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .om-tok.step, .om-again, .om-dot.pop { animation: none; } .om-tok { transition: none; } }
 /* ---------- 多数決の陣地（tasuu.js。2026-11-27） ---------- */
 /* 5つの陣地を札のように横に並べる。石は下から積む。取った陣地はその人の色で縁取り、並んでだれも取らない陣地は縞 */
@@ -4587,6 +4594,14 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sio-seg i.on { background: #4a90c0; }
 .sio-seg i.now { background: linear-gradient(#7cc0e6, #4a90c0); }
 .sio-seg em { margin-left: 3px; padding: 0 5px; border-radius: 3px; font-style: normal; font-size: .72rem; font-weight: 800; line-height: 12px; height: 12px; color: #fff; background: #6aa24c; }
+/* 引き潮の瞬間（2026-12-02 の UI・UX の18回目。shio.js の ebbNow）: 盤の上の帯と、陸に戻ったマスから外へ引いていく水 */
+.sio .sio-grid.ebb::before { content: attr(data-ebb); position: absolute; left: 50%; top: 10px; z-index: 5; translate: -50% 0; white-space: nowrap; padding: 3px 12px; border-radius: 999px;
+  background: rgba(20, 40, 60, .82); color: #fff; font-weight: 700; font-size: .85rem; pointer-events: none; animation: sio-band 2.2s ease-out both; }
+@keyframes sio-band { 0% { opacity: 0; transform: translateY(-8px); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.board .sio-cell.ebbed { overflow: hidden; }
+.board .sio-cell.ebbed::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; background: #5aa3cf; pointer-events: none;
+  animation: sio-ebb .55s cubic-bezier(.5, 0, .6, 1) var(--dl, 0ms) both; }
+@keyframes sio-ebb { from { transform: none; opacity: 1; } to { transform: translate(var(--wx, 0), var(--wy, 0)); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .sio-stone.pop, .board .sio-cell.up, .board .sio-cell.dig, .board .sio-cell.sink, .sio .sio-grid.rise::after { animation: none; } .sio-stone.wash { animation: none; opacity: 0; } .board .sio-cell { transition: none; } }
 /* ---------- 傾ける盤（katamuki.js。2026-12-01） ---------- */
 /* 濃い木の盆に明るいマス。盤の上下左右に「傾ける」ボタンの帯。盤の地・ボタンの色はどの色の組でも同じ色を直に書く（字の色も直に書く） */
@@ -4667,8 +4682,29 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ksn .p0 { --pc: var(--p0); } .ksn .p1 { --pc: var(--p1); } .ksn .p2 { --pc: var(--p2); } .ksn .p3 { --pc: var(--p3); }
 .ksn .ksn-frame { display: grid; gap: 4px; width: var(--board); margin: 0 auto; }
 .ksn .ksn-lamps { display: grid; grid-template-columns: repeat(var(--k), 1fr); gap: 3px; padding: 0 6px; height: 22px; }
-.ksn .ksn-lamp { display: grid; place-items: center; border-radius: 6px; background: var(--pc); color: #fff; font-size: .7rem; line-height: 1;
+.ksn .ksn-lamp { position: relative; display: grid; place-items: center; border-radius: 6px; background: var(--pc); color: #fff; font-size: .7rem; line-height: 1;
   box-shadow: 0 0 10px 1px color-mix(in srgb, var(--pc) 70%, transparent); }
+/* 光る前の「ため」と「先」の印（2026-12-02 の UI・UX の18回目。kousen.js の render） */
+.ksn .ksn-lamp.charge { animation: ksn-charge .7s ease-in-out infinite alternate; }
+@keyframes ksn-charge { from { filter: brightness(1); box-shadow: 0 0 6px 0 color-mix(in srgb, var(--pc) 50%, transparent); }
+  to { filter: brightness(1.35); box-shadow: 0 0 16px 4px color-mix(in srgb, var(--pc) 90%, transparent); } }
+.ksn .ksn-lamp.fire { animation: ksn-fire .42s ease-out; }
+@keyframes ksn-fire { 35% { transform: scale(1.3); filter: brightness(2); } }
+.ksn .ksn-sen { position: absolute; right: calc(100% + 5px); top: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: .72rem; font-weight: 900; color: #2d2a26; background: #ffe08a; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.ksn .ksn-count { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 8px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+/* 決着の数え上げ（18回目）: 1マスずつ光る。今の回に色づいたマスは色づく動きのあとに（遅らせる長さは kousen.js が書く） */
+.board .ksn-cell.paint.cnt { animation: ksn-cnt .35s ease-out both; }
+.board .ksn-cell.paint.new.cnt { animation: ksn-paint .35s ease-out both, ksn-cnt .35s ease-out both; }
+@keyframes ksn-cnt { 30% { filter: brightness(1.9); } }
+/* 交わって色が付かなかったマスの火花（18回目）。光の線と同じ SVG に描く（盤の目の単位） */
+/* 光と筋は遅らせている間（光が着く前）に見えないよう、fill を forwards だけにして、ふだんの opacity: 0 のまま待たせる */
+.ksn .ksn-x .glow { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: center; animation: ksn-glow .52s ease-out var(--xd) forwards; }
+@keyframes ksn-glow { from { opacity: 1; transform: scale(.2); } to { opacity: 0; transform: scale(1.5); } }
+.ksn .ksn-x .ray { stroke: #fff; stroke-width: .05; stroke-linecap: round; opacity: 0; animation: ksn-ray .42s ease-out var(--xd) forwards; }
+@keyframes ksn-ray { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-.25px); } }
+.ksn .ksn-x .mark { stroke: rgba(255, 255, 255, .8); stroke-width: .06; stroke-linecap: round; opacity: 0; animation: ksn-mark 1.6s linear var(--xd) both; }
+@keyframes ksn-mark { 0% { opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
 .ksn .ksn-grid { position: relative; display: grid; grid-template-columns: repeat(var(--k), 1fr); gap: 3px; aspect-ratio: 1; padding: 6px; box-sizing: border-box;
   background: #141a26; border-radius: 10px; box-shadow: inset 0 0 0 2px #0a0e16, 0 3px 6px rgba(0, 0, 0, .3); touch-action: manipulation; }
 .board .ksn-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 4px; background: #283146; overflow: hidden; }
@@ -4702,4 +4738,4 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ksn .ksn-pick span { font-size: .85rem; opacity: .8; }
 .board button.btn.ksn-ori { min-width: 48px; padding: 4px 12px; font-size: 1.1rem; }
 .board button.btn.ksn-ori.on { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); } /* 傾ける盤の .ktm-pin.on と同じく、.board button.btn.secondary より強く */
-@media (prefers-reduced-motion: reduce) { .board .ksn-cell.paint.new, .ksn-mir.pop, .ksn-mir.spin, .ksn .ksn-ov polyline.go { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .board .ksn-cell.paint.new, .ksn-mir.pop, .ksn-mir.spin, .ksn .ksn-ov polyline.go, .ksn .ksn-lamp.charge, .ksn .ksn-lamp.fire, .board .ksn-cell.paint.cnt { animation: none; } }

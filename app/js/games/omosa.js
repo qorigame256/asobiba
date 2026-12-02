@@ -136,6 +136,61 @@ function score(s, p) {
 
 let ui = { key: null, from: null }; // 選んでいる駒（通信で描き直されても消えないよう外に持つ）
 
+// 取られた駒が重りになって時計へ飛ぶ（2026-12-02 の UI・UX の18回目。render の flyW）。
+// 重りは body に置く（盤の入れ物に子を足すと、main.js の ghostOne が2回押しの薄い駒の盤と並びを比べられなくなるため）。
+// WEIGHT_AT ms に飛び立ち、WEIGHT_LAND ms に印に着いて少し沈み、印と一緒に重さの分だけ滑って消える（印が滑る動きは CSS の om-step を遅らせたもの）
+const WEIGHT_AT = 320;
+const WEIGHT_FLY = 600;
+const WEIGHT_LAND = WEIGHT_AT + WEIGHT_FLY + 160;
+function flyWeight(cell, tok, w) {
+  if (!cell.isConnected || !tok.isConnected) return;
+  const a = cell.getBoundingClientRect();
+  const t = tok.getBoundingClientRect();
+  // 印は重りが着くまで前の位置にいる（om-step を遅らせて止めている。測った t はその前の位置）。滑る長さは印の --dx（物差しの左端で切った目盛りの数）
+  const run = -Number(tok.style.getPropertyValue('--dx') || 0) * t.width;
+  const tx = t.left + t.width / 2 - 13;
+  const ty = t.top - 20;
+  const sx = a.left + a.width / 2 - 13;
+  const sy = a.top + a.height / 2 - 11;
+  const chip = document.createElement('div');
+  chip.className = 'om-wchip';
+  chip.textContent = String(w);
+  chip.setAttribute('aria-hidden', 'true');
+  chip.style.left = sx + 'px';
+  chip.style.top = sy + 'px';
+  document.body.append(chip);
+  const dx = tx - sx, dy = ty - sy;
+  const fly = chip.animate([
+    { transform: 'translate(0, 0) scale(1.5)', opacity: 0.4 },
+    { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 40}px) scale(1.1)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1 },
+  ], { duration: WEIGHT_FLY, easing: 'cubic-bezier(.4, 0, .3, 1)', fill: 'forwards' });
+  // 重りが飛んでいる途中で描き直されて印が無くなったら（次の手が届いた など）、重りもその場で消す
+  const gone = () => { if (!tok.isConnected) { chip.remove(); return true; } return false; };
+  fly.onfinish = () => {
+    if (gone()) return;
+    if (tok.dataset.after) tok.textContent = tok.dataset.after;
+    // 印に乗って少し沈み、印と一緒に滑る（om-step と同じ .45s）。滑り終えたら消える
+    const ride = chip.animate([
+      { transform: `translate(${dx}px, ${dy}px)`, opacity: 1 },
+      { transform: `translate(${dx}px, ${dy + 6}px) scaleY(.85)`, opacity: 1, offset: 0.2 },
+      { transform: `translate(${dx}px, ${dy}px)`, opacity: 1, offset: 0.3 },
+      { transform: `translate(${dx + run}px, ${dy}px)`, opacity: 1, offset: 0.8 },
+      { transform: `translate(${dx + run}px, ${dy + 8}px)`, opacity: 0 },
+    ], { duration: 820, easing: 'ease-out', fill: 'forwards' });
+    ride.onfinish = () => chip.remove();
+    const plus = document.createElement('div');
+    plus.className = 'om-wplus';
+    plus.textContent = '+' + w;
+    plus.setAttribute('aria-hidden', 'true');
+    plus.style.left = (t.left + t.width / 2 + run) + 'px';
+    plus.style.top = (t.top - 22) + 'px';
+    document.body.append(plus);
+    plus.animate([{ opacity: 0, transform: 'translate(-50%, 6px)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.25 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.8 }, { opacity: 0, transform: 'translate(-50%, -8px)' }],
+      { duration: 1400, delay: 300, fill: 'both' }).onfinish = () => plus.remove();
+  };
+}
+
 export default {
   id: 'omosa',
   name: '重さの手番',
@@ -255,6 +310,11 @@ export default {
       }));
       return outs.size > 1 ? '取ればもう1手' : null;
     };
+    // 取られた駒が重りになって飛ぶ（2026-12-02 の UI・UX の18回目）: 取られた駒の重さが、盤のそのマスから取られた人の時計の印へ飛んで乗り、印を重さの分だけ押し進める。
+    // 印が滑るのは重りが着いてから（WEIGHT_LAND ms 遅らせる）。動きを減らす設定のときは前と同じくすぐ滑る
+    const quietMo = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const flyW = !!(o.fresh && lostW && !quietMo);
+    let victimTok = null;
     const clock = document.createElement('div');
     clock.className = 'om-clock';
     for (const p of [1 - bottom, bottom]) {
@@ -277,7 +337,17 @@ export default {
       // 滑り始めは物差しの左端より外にしない（時計が並んで物差しの左端が進んだとき、目盛りの外から滑っていた。2026-11-27 の Codex の点検）
       if (o.fresh && s.mv === p && s.last) { mine.classList.add('step'); mine.style.setProperty('--dx', -Math.min(s.last.wait ? 1 : WEIGHT[kindOf(s.board[s.last.d])], Math.min(s.t[p] - base, span - 1))); }
       // 取られた重さ: 取られた人の時計も、取られた駒の重さだけ滑る
-      if (o.fresh && lostW && s.mv === 1 - p) { mine.classList.add('step'); mine.style.setProperty('--dx', -Math.min(lostW, Math.min(s.t[p] - base, span - 1))); }
+      if (o.fresh && lostW && s.mv === 1 - p) {
+        mine.classList.add('step');
+        mine.style.setProperty('--dx', -Math.min(lostW, Math.min(s.t[p] - base, span - 1)));
+        if (flyW) { // 印の数字も、重りが着くまでは取られる前の時計のまま（flyWeight が着いたときに書き換える）
+          victimTok = mine;
+          mine.style.animationDelay = WEIGHT_LAND + 'ms';
+          mine.style.animationFillMode = 'backwards';
+          mine.textContent = s.t[p] - lostW;
+          mine.dataset.after = String(s.t[p]);
+        }
+      }
       track.append(mine);
       row.append(name, track);
       // 続けて動けるときの「もう1手！」（2026-11-27 の UI・UX の14回目）: 動かしたあとも同じ人の番のとき、その人の行に跳ねて出す（あなたのターンの帯は長く待ったあとの番でしか出ないため）
@@ -285,6 +355,7 @@ export default {
         const again = document.createElement('span');
         again.className = 'om-again';
         again.textContent = 'もう1手！';
+        if (flyW) again.style.animationDelay = (WEIGHT_LAND + 450) + 'ms'; // 取られた重さで番が続いたときは、相手の時計が押し進んでから出す
         row.append(again);
       }
       if (add && p === s.turn) {
@@ -334,6 +405,7 @@ export default {
     const grid = document.createElement('div');
     grid.className = 'sg-grid';
     const caught = o.fresh && s.last?.cap !== null && s.last?.cap !== undefined ? s.last.d : null;
+    let capCell = null; // 取られた駒のマス（重りが飛び立つ所）
     for (let k = 0; k < CELLS; k++) {
       const i = cellAt(k);
       const v = s.board[i];
@@ -345,6 +417,7 @@ export default {
       if (s.last?.d === i && o.fresh) cell.classList.add('pop');
       if (s.last?.d === i) cell.dataset.last = 'still'; // 決め手のスロー（main.js の slowFinish）: 駒は滑ってくるので寄せるだけ
       if (caught === i) cell.classList.add('caught');
+      if (flyW && s.last?.d === i) capCell = cell;
       if (s.won?.king === i) cell.classList.add('om-king');
       if (i === ui.from) cell.classList.add('selected');
       if (isTarget) { cell.classList.add('target'); cell.dataset.drop = i; } // data-drop: つまんだ駒を離せる所
@@ -381,6 +454,11 @@ export default {
       grid.append(cell);
     }
     root.append(grid);
+    if (flyW && victimTok && capCell) {
+      const w = lostW;
+      // 測るのは描き直しが済んでから（render の途中で大きさを読まない）。動かした駒が滑ってきて取ってから飛ばす
+      setTimeout(() => flyWeight(capCell, victimTok, w), WEIGHT_AT);
+    }
     o.peek?.({ f: ui.from, d: null, a: null }); // 相手の迷いが見える: いまの選びを知らせる
   },
 };

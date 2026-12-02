@@ -152,6 +152,7 @@ let ui = { key: null, act: PUT }; // 選んでいる手の種類（通信で描�
    決着の手（最後の潮）では、判子と勝ち負けの音を「+1」が全部着くまで待たせる（盤の data-end-hold。main.js の render）。
    動きを減らす設定の端末では出さない（色はすぐ変わり、点もすぐ変わる）。掘って沈めた手（潮は上がらない）は今までどおり石が流れるだけ。 */
 let riseShown = null; // 潮が上がる動きを出した手（種:手の数）
+let ebbShown = null; // 引き潮の動きを出した手（同じ形。2026-12-02 の UI・UX の18回目）
 const ringOf = (c) => { const r = Math.floor(c / N), k = c % N; return Math.min(r, k, N - 1 - r, N - 1 - k); };
 function riseTimes(s) {
   const n = s.stones.filter((q) => q !== null).length;
@@ -332,9 +333,24 @@ export default {
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const riseKey = `${s.seed}:${s.ply}`;
     // 新しい手でない描き直し（「↺ さっきの手」の1手前の画面 など）で覚えを消す。消さないと、さっきの手をもう一度見せるときに潮が上がらなかった（2026-11-30 の Codex の点検。海戦ゲームの fxKey と同じ）
-    if (!o.fresh) riseShown = null;
+    if (!o.fresh) { riseShown = null; ebbShown = null; }
     const rise =!!(o.fresh && s.gain && !quiet && riseShown !== riseKey);
     if (rise) riseShown = riseKey;
+    // 引き潮の瞬間（2026-12-02 の UI・UX の18回目）: 盤の上に「🌊 ◯の引き潮」の帯（grid の ::before。盤に子を足さない）を出し、陸に戻ったマスの水が、
+    // 島の周りを時計回りに順に外へ引いていく（マスの ::before）。同じ周の最後の手で潮も上がったときは高さが変わらないので、帯だけ出す
+    const ebbNow = !!(o.fresh && s.last?.a === EBB && !quiet && ebbShown !== riseKey);
+    if (ebbNow) ebbShown = riseKey;
+    const ebbAt = new Map(); // 陸に戻ったマス → 水が引き始める ms
+    if (ebbNow) {
+      grid.classList.add('ebb');
+      grid.dataset.ebb = `🌊 ${this.players[col(s.last.q)]}の引き潮`;
+      if (!s.gain) {
+        const back = [];
+        for (let c = 0; c < CELLS; c++) if (s.h[c] === levelOf(s) + 1) back.push(c);
+        const ang = (c) => { const a = Math.atan2((c % N) - (N - 1) / 2, -(Math.floor(c / N) - (N - 1) / 2)); return a < 0 ? a + 2 * Math.PI : a; }; // 上から時計回り
+        back.sort((x, y) => ang(x) - ang(y)).forEach((c, k) => ebbAt.set(c, 300 + k * Math.min(45, 900 / back.length)));
+      }
+    }
     const T = riseTimes(s);
     const gainFrom = []; // 「+1」を飛ばす石
     if (rise) {
@@ -347,7 +363,14 @@ export default {
       const e = document.createElement(legal ? 'button' : 'div');
       e.className = 'sio-cell ' + (life <= 0 ? `sea d${Math.min(3, -life)}` : `land l${Math.min(5, life)}`) + (s.h[c] > roundsOf(s.n) - (s.low ?? 0) ? ' safe' : '');
       if (s.last?.c === c) e.classList.add('last');
-      if (o.fresh && s.last?.c === c && s.last.a !== PUT) e.classList.add(s.last.a === UP ? 'up' : 'dig');
+      if (o.fresh && s.last?.c === c && s.last.a !== PUT && s.last.a !== EBB) e.classList.add(s.last.a === UP ? 'up' : 'dig');
+      if (ebbAt.has(c)) { // 陸に戻ったマス: かぶっていた水が島の外の向きへ引いていく
+        const r = Math.floor(c / N) - (N - 1) / 2, k = (c % N) - (N - 1) / 2, len = Math.hypot(r, k) || 1;
+        e.classList.add('ebbed');
+        e.style.setProperty('--dl', ebbAt.get(c) + 'ms');
+        e.style.setProperty('--wx', `${Math.round((k / len) * 110)}%`);
+        e.style.setProperty('--wy', `${Math.round((r / len) * 110)}%`);
+      }
       // 周の最後の手で海のマスを盛った（盛る前も潮が上がったあとも海）マスは沈んだのでないので出さない（2026-11-30 の Codex の点検）
       if (rise && s.last?.a !== EBB && s.h[c] === levelOf(s) && !(s.last?.a === UP && s.last.c === c)) { e.classList.add('sink'); e.style.setProperty('--dl', T.sink(c) + 'ms'); } // この潮で沈んだマス
       const hn = document.createElement('small');
