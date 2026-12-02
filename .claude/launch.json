@@ -37,6 +37,16 @@
         "native/www"
       ],
       "port": 8090
+    },
+    {
+      "name": "probes",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "../Claudeの使い道/tools/quiet-serve.js",
+        ".",
+        "8095"
+      ],
+      "port": 8095
     }
   ]
 }

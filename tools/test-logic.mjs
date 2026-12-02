@@ -15046,6 +15046,7 @@ await heavy('52回目の案（山を分ける・取られた重さ・引き潮�
   const NM = GAMES.nim;
   const { MAX_PILES, goodMove: nimGood } = await import('../app/js/games/nim.js');
   const OM = GAMES.omosa;
+  const { clockSpan } = await import('../app/js/games/omosa.js');
   const SI = GAMES.shio;
   const { EBB, levelOf, roundsOf } = await import('../app/js/games/shio.js');
   // どれも最初の値（なし）のときは今までと同じ局面
@@ -15114,10 +15115,15 @@ await heavy('52回目の案（山を分ける・取られた重さ・引き潮�
       for (let i = 0; !OM.result(x); i++) {
         const nx = OM.apply(x, OM.cpu(x, OM.turn(x), { cpu: lv, burden: true }));
         assert.ok(nx && i < 200, `重さの手番: 取られた重さありで CPU（${lv}）どうしが最後まで`);
-        assert.ok(Math.abs(nx.t[0] - nx.t[1]) <= 6, '重さの手番: 取られた重さありでも時計の差は6まで');
+        assert.ok(Math.abs(nx.t[0] - nx.t[1]) < clockSpan(nx), '重さの手番: 取られた重さありでも、どちらの時計も物差しの目盛りに収まる');
         x = nx;
       }
     }
+    // 遅れている人が兵で槍・騎を続けて取ると、時計の差は7まで開く（2026-12-02 の Codex の点検の手順）。物差しは差が収まるだけ目盛りを増やす
+    const far = [956, 340, 1137, 153, 1067, 301, 845, 112, 622, 86, 734, 513].reduce((a, mv) => OM.apply(a, mv), OM.init({ rules: { burden: true } }));
+    assert.deepEqual([far.t, clockSpan(far)], [[9, 16], 8], '重さの手番: 時計の差が7に開いたら物差しは8目盛り');
+    assert.equal(clockSpan(OM.init({ rules: { burden: true } })), 7, '重さの手番: 取られた重さありの物差しは、ふだん7目盛り');
+    assert.equal(clockSpan(OM.init({ rules: {} })), 4, '重さの手番: 取られた重さなしの物差しは4目盛り');
   }
 
   // 満ち潮の島の引き潮

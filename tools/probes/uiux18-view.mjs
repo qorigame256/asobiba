@@ -22,6 +22,8 @@ const CASES = {
     mv(sq(0, 2), sq(2, 2)), // 2番手 槍
     mv(sq(3, 3), sq(2, 2)), // 1番手 兵が槍を取る
   ])],
+  // 取られた重さで時計の差が7に開いた局面（9 と 16。2026-12-02 の Codex の点検の手順）。物差しが8目盛りに伸びる
+  'om-far': () => [omosa, seq(omosa, omosa.init({ rules: { burden: true } }), [956, 340, 1137, 153, 1067, 301, 845, 112, 622, 86, 734, 513])],
   // 引き潮: 2人で3周（6手）盛って潮を3段上げ、次の番の人が引き潮を使う
   'sio-ebb': () => {
     const s = seq(shio, shio.init({ rules: { ebb: true }, seed: 3 }), Array.from({ length: 6 }, (_, k) => UP * 49 + 24 + (k % 2)));

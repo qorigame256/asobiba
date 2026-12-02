@@ -59,8 +59,11 @@ export function usable(s, rec) {
   return IS_APP && owns(productOf(s));
 }
 
-function read(k) { try { return localStorage.getItem(k); } catch { return null; } }
-function write(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* 覚えられなくても、いまの画面だけ替える */ } }
+// 書いた値はこの画面の間だけ手元にも持つ（端末に覚えられない環境でも、選んだ色がその場で当たるように。2026-12-02 の Codex の点検。
+// 前は保存先から読み直して当てていたので、書けないと古い色のままだった）
+const mem = new Map();
+function read(k) { if (mem.has(k)) return mem.get(k); try { return localStorage.getItem(k); } catch { return null; } }
+function write(k, v) { mem.set(k, v); try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* 覚えられなくても、いまの画面だけ替える */ } }
 const stored = () => read(KEY);
 
 // いつもの色（ダークモードで暗くしていないときの色）

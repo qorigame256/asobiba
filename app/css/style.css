@@ -4748,7 +4748,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* 入る前に部屋の様子（名前の小窓） */
 .room-peek { display: grid; gap: 2px; margin: 8px 0 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: left; font-size: .85rem; min-height: 2.6em; align-content: center; }
 .room-peek b { font-weight: 700; }
-.room-peek.gone { border-color: #c8412b; color: #c8412b; }
+.room-peek.gone { border-color: var(--red-ink, #c8412b); color: var(--red-ink, #c8412b); } /* 暗い色の組では明るい赤（--red-ink）。前は #c8412b のままで夜・墨と朱・星空で読みにくかった（2026-12-02 の Codex の点検） */
 .room-peek .peek-wait { color: var(--muted); }
 .room-peek > * { animation: peek-in .3s ease-out both; }
 @keyframes peek-in { from { opacity: 0; transform: translateY(-4px); } }

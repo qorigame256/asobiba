@@ -89,7 +89,7 @@ function myDev() {
 
 /* ---------- 再読み込みしても部屋に戻れるよう、タブごとに覚えておく ---------- */
 
-const SAVED_FIELDS = ['myId', 'isHost', 'gameId', 'round', 'first', 'seed', 'order', 'cpus', 'moves', 'members', 'names', 'rules', 'prev', 'carry', 'pick', 'banned', 'clock', 'undo', 'streak', 'beg', 'tally', 'stay', 'line', 'marks', 'timer', 'history', 'ready', 'votes', 'roomName', 'cpuAuto', 'hidden', 'ptsMode', 'freePick', 'devs', 'bannedDevs', 'again', 'away', 'bench', 'draw', 'colors', 'colorKeep', 'lockPw', 'pw'];
+const SAVED_FIELDS = ['myId', 'isHost', 'gameId', 'round', 'first', 'seed', 'order', 'cpus', 'moves', 'members', 'names', 'rules', 'prev', 'carry', 'pick', 'banned', 'clock', 'undo', 'streak', 'beg', 'tally', 'stay', 'line', 'marks', 'timer', 'history', 'ready', 'votes', 'roomName', 'cpuAuto', 'hidden', 'ptsMode', 'freePick', 'devs', 'bannedDevs', 'again', 'away', 'bench', 'draw', 'colors', 'colorKeep', 'lockPw', 'pw', 'locked'];
 const roomKey = (code) => 'bg2-room-' + code;
 function loadRoom(code) {
   try { return JSON.parse(sessionStorage.getItem(roomKey(code))); } catch { return null; }
@@ -838,6 +838,8 @@ function setVote(id, g) {
 //   ゲストは「ゲームを選んで投票」を開くと全部のゲームの札が並び、押すと1票（もう一度押すと取り消し）。開け閉めは S.voteOpen（端末ごと・保存しない）。
 function votedTiles() {
   const n = voteCounts();
+  // 0票になったゲームの印の覚えを忘れる（ホストの画面は0票の札を描かないので voteTile の消し方が通らず、最後の1票を取り消して入れ直すと印が落ちてこなかった。2026-12-02 の Codex の点検）
+  for (const k of voterSeen.keys()) if (k.startsWith('vote:') && !n[k.slice(k.lastIndexOf(':') + 1)]) voterSeen.delete(k);
   const ids = Object.keys(n).sort((a, b) => n[b] - n[a] || gameOrder().indexOf(a) - gameOrder().indexOf(b));
   if (!ids.length) return null;
   const box = document.createElement('div');
@@ -5677,7 +5679,7 @@ function rouletteButton() {
 // 相手の迷いが見える（詳細設定 peek。util.js の PEEK_SETTING）: 番の人の端末が、つまんでいる駒（ゲームが o.peek({ f, d, a }) で知らせる）か
 //   2回押しの1回目の手（{ m }）を送りっぱなしで送り、受け取った端末は描き直して、ゲームに o.peekIn で渡す（{ m } は main.js が .peek-ghost で出す）。
 //   Claude の判断: 同じ中身は続けて送らない。局面が進んだら（ghostKey が変わったら）出さない。自分が送ったものは出さない。
-const TWO_TAP_GAMES = new Set(['tictactoe', 'connect4', 'reversi', 'gomoku', 'cube4', 'dots', 'akari', 'tasuu', 'yajirushi', 'shio', 'katamuki']);
+const TWO_TAP_GAMES = new Set(['tictactoe', 'connect4', 'reversi', 'gomoku', 'cube4', 'dots', 'akari', 'tasuu', 'yajirushi', 'shio', 'katamuki', 'kousen']);
 let tapGhost = null; // { k: どの局面か, sig: 手の JSON, move, at: 押した物の場所 }
 let lastTap = null; // 盤の中で最後に押した物（押した手の印を付けるため。onclick より先に捕まえる）
 el('board').addEventListener('click', (e) => { lastTap = e.target; }, true);
@@ -6899,7 +6901,7 @@ function onMessage(msg) {
       else if (!S.isHost && msg.isHost) { S.hostLeft = false; askState(); } // ホストが入り直した
       break;
     case 'state':
-      if (!S.isHost) adoptState(msg);
+      if (!S.isHost) { adoptState(msg); if (catchWait) flushCatchUp(); } // 見ていない間に起きたこと: 戻ってから最初の state で見比べる（UI・UX の19回目の節）
       break;
     case 'full':
       S.full = true;
@@ -7311,6 +7313,7 @@ setInterval(() => {
 //   入るときは小窓の id をそのまま自分の id にする（部屋の人に入った id の空の札は出さないので、空の札がその人の札に替わる）。
 // Claude の判断: 返事が PEEK_WAIT_MS 来なければ「いまだれもいません」（つながっていない間は決めない）。小窓を開いている間は問い合わせ直して、人数を新しくする。
 //   鍵のかかった部屋は、ホストの名前を返さない（パスワードを知らない人に部屋の人の名前を見せないため）。空の札は3つまで。
+//   返事はゲストの端末も返すので、ゲストが鍵を知る S.locked も部屋の保存（SAVED_FIELDS）に入れる（入れないと、再読み込みした直後、ホストの state が届くまで鍵なしとして名前を返した。2026-12-02 の Codex の点検）。
 const PEEK_WAIT_MS = 6000;
 const KNOCK_EVERY_MS = 4000;
 const KNOCK_MS = 11000;
@@ -7411,23 +7414,44 @@ function appendKnocks(list) {
 }
 
 // 3 見ていない間に起きたことを1行で: 待合室で裏に回ったときの様子（ゲーム・部屋の人・ルール）を覚え、AWAY_MIN_MS より長く裏にいて戻ったら、
-//   CATCH_WAIT_MS 待って（つなぎ直して state が届くのを待つ）から見比べ、変わったことを1行の帯で CATCH_SHOW_MS 出す。
+//   見比べ、変わったことを1行の帯で CATCH_SHOW_MS 出す。
+//   見比べる時: ゲストは、戻ってから最初に届いた state のあと（CATCH_LATE_MS 届かなければそこで）。AWAY_MIN_MS より長く裏にいるとつなぎ方を作り直し（HIDDEN_RECONNECT_MS）、
+//   あいさつ（hello）にホストが必ず state を返すので、それを待つ（前は CATCH_WAIT_MS 決め打ちで、iPhone でつなぎ直しが遅いと古いまま見比べて帯が出なかった。2026-12-02 の Codex の点検のあと本人が推奨を承認）。
+//   ホストは部屋の様子を自分で持っているので、CATCH_WAIT_MS 待って（戻ってから届く出入りの知らせを待つ）見比べる。
 // Claude の判断: 帯は待合室のいちばん上（いまのゲームの札の上）。名前は2人まで出して「ほか◯人」。動きを減らす端末では動かさずに出して消す。
 const AWAY_MIN_MS = 3000;
 const CATCH_WAIT_MS = 1500;
+const CATCH_LATE_MS = 10000;
 const CATCH_SHOW_MS = 6000;
 let awaySnap = null;
+let catchWait = null; // ゲストが戻ってから state を待っている間 { snap, timer }
 let catchUp = null; // { code, html, at }
+// 待っていた見比べをいま行う（ゲストが戻ってから最初の state を受け取ったとき・待ちの上限）
+function flushCatchUp() {
+  const w = catchWait;
+  catchWait = null;
+  if (!w) return;
+  clearTimeout(w.timer);
+  showCatchUp(w.snap);
+}
 function lobbySnap() {
   const names = Object.fromEntries(S.members.map((id) => [id, nameOf(id)]));
   return { code: S.code, gameId: S.gameId, members: S.members.slice(), names, rules: JSON.stringify(rulesOf(S.gameId, S.rules)), at: Date.now() };
 }
 document.addEventListener('visibilitychange', () => {
-  if (!inLobby() || !GAMES[S.gameId]) { awaySnap = null; return; }
-  if (isHidden()) { awaySnap = lobbySnap(); return; }
+  if (!inLobby() || !GAMES[S.gameId]) { awaySnap = null; catchWait = null; return; }
+  if (isHidden()) { // state を待っている間にまた裏に回ったら、前の（古いほうの）様子から見比べる
+    const keep = catchWait?.snap?.code === S.code ? catchWait.snap : null;
+    if (catchWait) clearTimeout(catchWait.timer);
+    catchWait = null;
+    awaySnap = keep ?? lobbySnap();
+    return;
+  }
   const snap = awaySnap;
   awaySnap = null;
-  if (snap?.code === S.code && Date.now() - snap.at > AWAY_MIN_MS) setTimeout(() => showCatchUp(snap), CATCH_WAIT_MS);
+  if (snap?.code !== S.code || Date.now() - snap.at <= AWAY_MIN_MS) return;
+  if (S.isHost) { setTimeout(() => showCatchUp(snap), CATCH_WAIT_MS); return; }
+  catchWait = { snap, timer: setTimeout(flushCatchUp, CATCH_LATE_MS) };
 });
 function showCatchUp(snap) {
   if (!inLobby() || snap.code !== S.code || !GAMES[S.gameId] || isHidden()) return;

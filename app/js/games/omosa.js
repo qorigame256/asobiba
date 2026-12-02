@@ -26,7 +26,8 @@
 // 「取られた重さ」（2026-12-02 の52回目の案「取られた重さは相手の時計へ」。本人が選んだ。詳細設定 burden、最初は なし）:
 //   駒を取られた人は、取られた駒の重さだけ自分の時計が進む（取った人の時計は、いつもどおり動かした駒の重さだけ進む）。
 // Claude の判断: 王を取った手は決着なので時計は動かさない。ありのときだけ局面に burden: true を持つ（なしなら今までと同じ局面）。
-//   時計の差は最大6まで開く（取られた人は3まで先にいて、さらに3進む）ので、ありのときは物差しの目盛りを SPAN_BURDEN にする。
+//   時計の差は3より開く（遅れている人が取るたびに、取られた人の時計がさらに先へ進む。遅れている人が兵で槍・騎を取り続けると差は2ずつ開き、9 と 16 のように7以上にもなる）。
+//   ありのときは物差しの目盛りを SPAN_BURDEN にし、差がそれより開いたら、差が収まるだけ目盛りを増やす（clockSpan。2026-12-02 の Codex の点検のあと本人が推奨を承認。前は右端で印が重なった）。
 //   実測（2026-12-02）: つよいどうし 120局で 1番手 29勝・2番手 91勝（なしは 60局で 31・19・引き分け10）、ふつうどうし 100局 62・38、よわいどうし 100局 47・53。
 //   平均の手数は つよいどうしで 52手 → 17手に縮む。つよいどうしは時計が1つ先に進んだ側が 60局全部負けるほど、始めの1手の差が効く。
 //   取られた人の時計を「1だけ」「重さの半分（切り上げ・切り捨て）」進める形も測ったが、どれも 1番手と2番手のどちらかへ 7対3 ほど偏った。
@@ -43,7 +44,9 @@ const KIND = ['王', '兵', '槍', '騎'];
 export const WEIGHT = [2, 1, 3, 3];
 const MAX_PLY = 200;
 const SPAN = 4; // 物差しの目盛りの数（小さい方の時計から3先まで）
-const SPAN_BURDEN = 7; // 「取られた重さ」があるときの目盛りの数（6先まで）
+const SPAN_BURDEN = 7; // 「取られた重さ」があるときの目盛りの数（6先まで。差がもっと開いたら clockSpan が増やす）
+// 物差しの目盛りの数（どちらの時計も目盛りの中に収まる数）
+export const clockSpan = (s) => (s.burden ? Math.max(SPAN_BURDEN, Math.abs(s.t[0] - s.t[1]) + 1) : SPAN);
 const HIST = 14; // 動いた順の帯に出す数（新しい方から。スマホの幅で1行に収まる数。Claude の判断）
 export const WAIT = CELLS * CELLS; // 待つ手
 export const WAITS = 3; // 1人が待てる回数（決め方はファイルの先頭）
@@ -137,7 +140,7 @@ function score(s, p) {
 let ui = { key: null, from: null }; // 選んでいる駒（通信で描き直されても消えないよう外に持つ）
 
 // 取られた駒が重りになって時計へ飛ぶ（2026-12-02 の UI・UX の18回目。render の flyW）。
-// 重りは body に置く（盤の入れ物に子を足すと、main.js の ghostOne が2回押しの薄い駒の盤と並びを比べられなくなるため）。
+// 重りは body に置き、盤と物差しの外をまたいで画面の座標で飛ばす（重さの手番は「2回押して置く」の TWO_TAP_GAMES に入っていないので、ghostOne とは関係しない）。
 // WEIGHT_AT ms に飛び立ち、WEIGHT_LAND ms に印に着いて少し沈み、印と一緒に重さの分だけ滑って消える（印が滑る動きは CSS の om-step を遅らせたもの）
 const WEIGHT_AT = 320;
 const WEIGHT_FLY = 600;
@@ -277,7 +280,7 @@ export default {
   },
 
   render(root, s, o) {
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 駒を選んだだけの描き直しは新しい手でない（fresh のままだと、取られた重さの重りが選ぶたびに飛び直した。2026-12-02 の Codex の点検。戦争・氷と同じ）
     const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0; // 自分の駒が下に来るように。観戦と同じ画面の対局では 1番手が下。盤の向きを変えた（⇅）ときは o.view の人が下
     const cellAt = (k) => (bottom === 0 ? k : CELLS - 1 - k);
     const over = !!s.won || s.gave !== undefined;
@@ -297,7 +300,7 @@ export default {
     const sel = ui.from ?? peekF;
     const add = sel !== null && !over ? WEIGHT[kindOf(s.board[sel])] : 0;
     const base = Math.min(s.t[0], s.t[1]);
-    const span = s.burden ? SPAN_BURDEN : SPAN;
+    const span = clockSpan(s);
     const lostW = s.burden && s.last?.cap !== null && s.last?.cap !== undefined && s.last.cap !== KING ? WEIGHT[s.last.cap] : 0; // 直前に取られた駒の重さ（取られた人の時計が進んだ分）
     // 選んだ駒の行き先に取れる駒があると、取ったときだけ番の行方が変わることがある（取られた重さ）。そのときは「取ればもう1手」と出す
     const selTurns = (after) => {
