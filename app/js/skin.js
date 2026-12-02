@@ -1,6 +1,7 @@
 // スキン（アプリ全体の色。2026-10-22 本人の決定。.claude/rules/room.md の「本人が決めたこと」の「ランキング・スキン」）。色の値は css/style.css の :root[data-skin="…"]。
 // - はじめから選べる色・遊んで解放する色（records.js の記録で決める）・アプリ版で買う色（1色ずつの買い切り。ウェブ版には出さない）
-// - 選んだ色は localStorage の bg-skin（端末ごと。部屋の人には送らない）。index.html の頭の小さな台本が、画面を描く前に同じ値を当てる（ちらつかないように）
+// - 選んだ色は localStorage の bg-skin（端末ごと。部屋の人には送らない）。index.html の頭の小さな台本が、画面を描く前に同じ値を当てる（ちらつかないように）。
+//   ダークモード（bg-dark・bg-skin-dark）は下の「ダークモード」の節
 // - 買う色を選んでいても、買った記録が iPhone に無いと分かったら（返金など）いつもの色に戻す。聞けるまでは戻さない
 // 人ごとの色（--p0〜--p3）は替えない（友だちと「オレンジの方」と話すとき画面ごとに違うと困るため）。
 
@@ -18,8 +19,8 @@ export const SKINS = [
   { id: 'sora', name: '空色', kind: 'free', sw: ['#eef4fb', '#2f7fd0'] },
   { id: 'wakaba', name: '若葉', kind: 'free', sw: ['#eef6ec', '#3c9a5a'] },
   { id: 'sakura', name: '桜', kind: 'free', sw: ['#fbf0f3', '#d9577f'] },
-  { id: 'yoru', name: '夜', kind: 'free', sw: ['#1d2230', '#5b9cf0'] },
-  { id: 'sumi', name: '墨と朱', kind: 'free', sw: ['#1f1c1a', '#e0663c'] },
+  { id: 'yoru', name: '夜', kind: 'free', dark: true, sw: ['#1d2230', '#5b9cf0'] },
+  { id: 'sumi', name: '墨と朱', kind: 'free', dark: true, sw: ['#1f1c1a', '#e0663c'] },
   { id: 'budou', name: 'ぶどう', kind: 'unlock', need: { played: 10 }, sw: ['#f2eff9', '#7d58c8'] },
   { id: 'lemon', name: 'レモン', kind: 'unlock', need: { played: 30 }, sw: ['#fbf7e2', '#b7860f'] },
   { id: 'mono', name: 'モノクロ', kind: 'unlock', need: { hwins: 5 }, sw: ['#f1f1f1', '#333333'] },
@@ -27,7 +28,7 @@ export const SKINS = [
   { id: 'robo', name: 'ロボ', kind: 'unlock', need: { cpus: 16 }, sw: ['#e9edf2', '#4a6d8c'] },
   { id: 'kin', name: '金', kind: 'buy', sw: ['#fbf6e8', '#a87b1f'] },
   { id: 'yuyake', name: '夕焼け', kind: 'buy', sw: ['linear-gradient(170deg,#ffe3c9,#f6d3e4 55%,#ddd4f3)', '#e0603f'] },
-  { id: 'hoshi', name: '星空', kind: 'buy', sw: ['linear-gradient(#141a3a,#2a2457)', '#f2c14e'] },
+  { id: 'hoshi', name: '星空', kind: 'buy', dark: true, sw: ['linear-gradient(#141a3a,#2a2457)', '#f2c14e'] },
   { id: 'matcha', name: '抹茶', kind: 'buy', sw: ['#e6eddc', '#5d7a32'] },
   { id: 'umi', name: '海', kind: 'buy', sw: ['linear-gradient(180deg,#e3f7fb,#bfe3f2)', '#1690a8'] },
   { id: 'mokume', name: '木目', kind: 'buy', sw: ['repeating-linear-gradient(92deg,#e7d2b0 0 14px,#e2cba6 14px 22px,#ead7b7 22px 37px)', '#8a5a2b'] },
@@ -58,12 +59,66 @@ export function usable(s, rec) {
   return IS_APP && owns(productOf(s));
 }
 
-function stored() { try { return localStorage.getItem(KEY); } catch { return null; } }
+function read(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function write(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* 覚えられなくても、いまの画面だけ替える */ } }
+const stored = () => read(KEY);
 
+// いつもの色（ダークモードで暗くしていないときの色）
 export function currentSkin() {
   const s = byId(stored());
   return s ?? SKINS[0];
 }
+
+// ダークモード（2026-12-02 本人の決定。.claude/rules/room.md の「ダークモード」）: オフ・オン・端末に合わせる の3つで、最初はオフ。
+// 暗くしている間は「暗いときの色」（暗い色の組 = dark: true の中から選ぶ。最初は夜）を当て、いつもの色（bg-skin）はそのまま覚えておく。
+// - 形は localStorage の bg-dark（'on'・'auto'。無ければオフ）、暗いときの色は bg-skin-dark。index.html の頭の小さな台本も同じ決め方で当てる（変えるなら両方）
+// - 端末に合わせるときは、端末の明るい・暗いの設定が変わったらすぐ当て直し、onSkinChange に渡した関数を呼ぶ
+const DARK_KEY = 'bg-dark';
+const DARK_SKIN_KEY = 'bg-skin-dark';
+const DARK_DEF = 'yoru';
+export const DARK_MODES = [['off', 'オフ'], ['on', 'オン'], ['auto', '端末に合わせる']];
+export const darkSkins = () => shownSkins().filter((s) => s.dark);
+export function darkMode() {
+  const m = read(DARK_KEY);
+  return m === 'on' || m === 'auto' ? m : 'off';
+}
+const darkQuery = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);
+export const darkNow = () => darkMode() === 'on' || (darkMode() === 'auto' && !!darkQuery()?.matches);
+export function currentDarkSkin() {
+  const s = byId(read(DARK_SKIN_KEY));
+  return s?.dark ? s : byId(DARK_DEF);
+}
+// いま画面に当たっている色
+export const shownSkin = () => (darkNow() ? currentDarkSkin() : currentSkin());
+const refresh = () => apply(shownSkin());
+
+export function setDarkMode(m) {
+  if (!DARK_MODES.some(([v]) => v === m)) return;
+  write(DARK_KEY, m === 'off' ? null : m);
+  refresh();
+}
+export function setDarkSkin(id) {
+  const s = byId(id);
+  if (!s?.dark || !usable(s)) return false;
+  write(DARK_SKIN_KEY, s.id);
+  refresh();
+  return true;
+}
+
+const changeFns = [];
+export const onSkinChange = (fn) => { changeFns.push(fn); };
+// 端末の設定が変わった知らせ（change）に加え、画面に戻ったときにも見直す（裏に回っている間は知らせが来ないことがあるため。
+// iPhone では設定を変えに行くとアプリが裏に回る）。当たっている色と違うときだけ当て直す
+const darkMq = darkQuery(); // 覚えておく（知らせを受ける相手を手放さない）
+function followDevice() {
+  if (darkMode() !== 'auto') return;
+  const want = shownSkin().id;
+  if ((document.documentElement.dataset.skin ?? 'std') === want) return;
+  refresh();
+  for (const fn of changeFns) fn();
+}
+darkMq?.addEventListener?.('change', followDevice);
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') followDevice(); });
 
 function apply(s) {
   if (s.id === 'std') delete document.documentElement.dataset.skin;
@@ -77,22 +132,18 @@ function apply(s) {
 export function setSkin(id) {
   const s = byId(id);
   if (!usable(s)) return false;
-  try { localStorage.setItem(KEY, s.id); } catch { /* 覚えられなくても、いまの画面だけ替える */ }
-  apply(s);
+  write(KEY, s.id);
+  refresh(); // ダークモードで暗くしている間は、いつもの色を覚えるだけで画面は暗いまま
   return true;
 }
 
-// 起動のときと、買ってあるものが分かったとき。使えない色（解放の条件に届いていない・買っていない）を選んでいたら、いつもの色に戻す。
+// 起動のときと、買ってあるものが分かったとき。使えない色（解放の条件に届いていない・買っていない）を選んでいたら、いつもの色（暗いときの色なら夜）に戻す。
 // 買う色は、iPhone に聞けるまで（ownedChecked）は戻さない（起動のたびに一瞬いつもの色になるのを避ける）
 export function checkSkin() {
-  const s = currentSkin();
-  const waiting = s.kind === 'buy' && IS_APP && !ownedChecked();
-  if (!waiting && !usable(s)) {
-    try { localStorage.removeItem(KEY); } catch { /* 無視 */ }
-    apply(SKINS[0]);
-    return;
-  }
-  apply(s);
+  const lost = (s) => !(s.kind === 'buy' && IS_APP && !ownedChecked()) && !usable(s);
+  if (lost(currentSkin())) write(KEY, null);
+  if (lost(currentDarkSkin())) write(DARK_SKIN_KEY, null);
+  refresh();
 }
 
 // 記録が増えて新しく使えるようになった色（遊んで解放の分）

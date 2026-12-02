@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-title" content="みんなの遊び場">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#f7f2e9">
-  <!-- スキン（アプリ全体の色）を画面を描く前に当てる（ちらつかないように）。使えるかの確かめは js/skin.js の checkSkin -->
-  <script>try { var sk = localStorage.getItem('bg-skin'); if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}</script>
+  <!-- スキン（アプリ全体の色）を画面を描く前に当てる（ちらつかないように）。ダークモードの決め方は js/skin.js の「ダークモード」と同じにする。使えるかの確かめは js/skin.js の checkSkin -->
+  <script>try { var sk = localStorage.getItem('bg-skin'), dm = localStorage.getItem('bg-dark'); if (dm === 'on' || (dm === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) sk = localStorage.getItem('bg-skin-dark') || 'yoru'; if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}</script>
   <link rel="stylesheet" href="css/style.css">
   <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script type="module" src="js/main.js"></script>

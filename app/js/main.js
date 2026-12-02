@@ -43,7 +43,7 @@ import { play, endSound, isMuted, setMuted, isVoice, speak, GREET, getVolume, se
 import { initAds, setAdsMuted, setBanner, countFinished, beforeLeaveResult, canBuyNoAds, hasNoAds, onNoAdsChange, noAdsPrice, buyNoAds, restoreNoAds, onOwnedChange, owns, priceOf, buy, restore } from './ads.js';
 import { initNative, haptic, canHaptic, hapticsOn, setHapticsOn, canAchieve, openAchievements, notePlayed, noteResult, noteRoomSize, canShare, shareScreen, canRank, loadBoard } from './native.js';
 import { readRecords, noteGame, recordKey, rulesText, allBoards, initRecords, onRecords, recentGames as playedLately } from './records.js';
-import { SKINS, shownSkins, needText, usable, currentSkin, setSkin, checkSkin, newlyUnlocked, productOf } from './skin.js';
+import { SKINS, shownSkins, needText, usable, currentSkin, setSkin, checkSkin, newlyUnlocked, productOf, DARK_MODES, darkMode, setDarkMode, darkSkins, currentDarkSkin, setDarkSkin, onSkinChange } from './skin.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 見間違えやすい I O 0 1 を除く
 const CODE_LEN = 5;
@@ -6471,6 +6471,41 @@ function openSkins() {
     const cur = currentSkin().id;
     const list = shownSkins();
     box.innerHTML = '<div class="invite-title">🎨 色を選ぶ</div><p class="invite-note">アプリ全体の色が変わります（自分の画面だけ）。</p>';
+    // ダークモード（2026-12-02。skin.js の「ダークモード」）: オフ・オン・端末に合わせる と、暗いときの色（暗い色の組から）。下の一覧はいつもの色のまま
+    const mode = darkMode();
+    box.insertAdjacentHTML('beforeend', '<div class="rank-head">🌙 ダークモード</div>');
+    const seg = document.createElement('div');
+    seg.className = 'view-seg skin-dark-seg';
+    seg.setAttribute('role', 'radiogroup');
+    seg.setAttribute('aria-label', 'ダークモード');
+    for (const [v, t] of DARK_MODES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'view-opt' + (mode === v ? ' on' : '');
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(mode === v));
+      b.textContent = t;
+      b.onclick = () => { setDarkMode(v); updateSky(); draw(); };
+      seg.append(b);
+    }
+    box.append(seg);
+    if (mode !== 'off') {
+      box.insertAdjacentHTML('beforeend', '<div class="rank-head">暗いときの色</div>');
+      const dgrid = document.createElement('div');
+      dgrid.className = 'skin-grid';
+      const dcur = currentDarkSkin().id;
+      for (const sk of darkSkins().filter((s) => usable(s, rec))) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'skin-btn' + (sk.id === dcur ? ' on' : '');
+        b.setAttribute('aria-pressed', String(sk.id === dcur));
+        b.innerHTML = `<span class="skin-sw" style="background:${sk.sw[0]}"><i style="background:${sk.sw[1]}"></i></span><span class="skin-name">${sk.name}</span>`;
+        b.onclick = () => { setDarkSkin(sk.id); updateSky(); draw(); };
+        dgrid.append(b);
+      }
+      box.append(dgrid);
+      box.insertAdjacentHTML('beforeend', `<p class="invite-note skin-light-note">ここから下は${mode === 'on' ? 'ダークモードをオフにしたとき' : '端末が明るい設定のとき'}の色です。</p>`);
+    }
     for (const [kind, head] of [['free', 'はじめから選べる色'], ['unlock', '遊んで解放する色'], ['buy', '買う色']]) {
       const group = list.filter((s) => s.kind === kind);
       if (!group.length) continue;
@@ -7725,6 +7760,8 @@ showBeginnerBtn();
 
 checkSkin();
 onOwnedChange(checkSkin); // 買う色を選んでいたのに買った記録が無い（返金など）と分かったら、いつもの色に戻す
+// ダークモードを「端末に合わせる」にしていて端末の明るい・暗いが変わったら、時刻の空気と盤（迷路のように色を読んで描くもの）も描き直す
+onSkinChange(() => { updateSky(); if (S && !el('screen-play').hidden) render(); });
 initRecords(GAMES);
 // 遊んで解放する色に届いたら知らせる
 onRecords((before, after) => {
