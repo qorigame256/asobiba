@@ -4739,3 +4739,48 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.btn.ksn-ori { min-width: 48px; padding: 4px 12px; font-size: 1.1rem; }
 .board button.btn.ksn-ori.on { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); } /* 傾ける盤の .ktm-pin.on と同じく、.board button.btn.secondary より強く */
 @media (prefers-reduced-motion: reduce) { .board .ksn-cell.paint.new, .ksn-mir.pop, .ksn-mir.spin, .ksn .ksn-ov polyline.go, .ksn .ksn-lamp.charge, .ksn .ksn-lamp.fire, .board .ksn-cell.paint.cnt { animation: none; } }
+
+/* ---------- UI・UX の19回目（2026-12-02。main.js の「UI・UX の19回目」の節） ---------- */
+/* 入る前に部屋の様子（名前の小窓） */
+.room-peek { display: grid; gap: 2px; margin: 8px 0 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: left; font-size: .85rem; min-height: 2.6em; align-content: center; }
+.room-peek b { font-weight: 700; }
+.room-peek.gone { border-color: #c8412b; color: #c8412b; }
+.room-peek .peek-wait { color: var(--muted); }
+.room-peek > * { animation: peek-in .3s ease-out both; }
+@keyframes peek-in { from { opacity: 0; transform: translateY(-4px); } }
+/* 入ろうとしている人の空の札（待合室） */
+.lobby-list li.knock, .lobby-faces li.knock { border-style: dashed; border-color: var(--muted); color: var(--muted); font-weight: 400; animation: knock-breathe 1.4s ease-in-out infinite; }
+@keyframes knock-breathe { 50% { border-color: var(--accent); } }
+.knock-text::after { content: "…"; display: inline-block; width: 1.1em; overflow: hidden; vertical-align: bottom; animation: knock-dots 1.2s steps(4) infinite; }
+@keyframes knock-dots { from { width: 0; } to { width: 1.1em; } }
+/* 見ていない間に起きたことを1行で */
+.lobby-catchup { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 10px; padding: 7px 12px; border-radius: 10px; background: var(--chip); color: var(--chip-ink); font-size: .86rem; line-height: 1.5; text-align: left;
+  animation: catchup var(--show, 6s) linear both; animation-delay: calc(0ms - var(--age, 0ms)); }
+@keyframes catchup { 0% { opacity: 0; transform: translateY(-6px); } 5%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+/* 名前の札に通信の具合の棒 */
+.sig { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; margin-left: 6px; vertical-align: -1px; }
+.lobby-list li .sig { float: right; margin-top: 5px; }
+.sig i { width: 3px; border-radius: 1px; background: var(--line); }
+.sig i:nth-child(1) { height: 4px; } .sig i:nth-child(2) { height: 8px; } .sig i:nth-child(3) { height: 12px; }
+.sig3 i { background: #2e9a52; }
+.sig2 i:nth-child(-n + 2) { background: #d4a017; }
+.sig1 i:nth-child(1) { background: #c8412b; }
+/* 観戦の列（カードなどの待合室）・CPU が席をゆずる */
+.lobby-watch-head { margin: 10px 0 0; }
+.lobby-list.lobby-watch { margin-top: 4px; }
+.lobby-list.lobby-watch li { font-weight: 400; color: var(--muted); }
+.lobby-list li.cpu-yield { animation: cpu-yield .6s ease-in forwards; animation-delay: calc(0ms - var(--age, 0ms)); }
+@keyframes cpu-yield { 0%, 25% { transform: none; opacity: 1; } 100% { transform: translateX(60%) rotate(3deg); opacity: 0; } }
+/* 部屋を出たらその部屋のまとめの札（ホーム） */
+.room-sum { position: relative; margin-top: 16px; padding: 10px 36px 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); display: grid; gap: 4px; animation: m-enter .55s cubic-bezier(.25, 1.5, .5, 1) both; }
+.room-sum-head { font-weight: 700; /* 名前が入るので見出しの字体（使う字だけ切り出したもの）は使わない */ font-size: 1.02rem; overflow-wrap: anywhere; }
+.room-sum-row { font-size: .85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; overflow-wrap: anywhere; }
+.room-sum-ic { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line); background: var(--field); }
+.room-sum-x { position: absolute; top: 4px; right: 6px; font: inherit; border: 0; background: none; color: var(--muted); padding: 6px; cursor: pointer; }
+/* ホームの札に「まだ遊んでいない」点 */
+.tile-new { position: absolute; top: 6px; left: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+/* 畳んだ詳細設定にも変えたルールを札で */
+.rule-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; font-weight: 400; }
+.lobby-rules[open] .rule-chips { display: none; }
+.rule-chip { font-size: .78rem; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .room-peek > *, .lobby-list li.knock, .lobby-faces li.knock, .knock-text::after, .lobby-catchup, .room-sum { animation: none; } .lobby-catchup { opacity: 1; } }
