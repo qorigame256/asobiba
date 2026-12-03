@@ -15332,6 +15332,175 @@ await heavy('輪投げ', 0.5, async () => {
   console.log('wanage OK');
 });
 
+// テーブルクロス引き（2026-12-04）: 回ごとの並べ方・引く順・点の数え方・手の検め・動きの向き（速いほど・まっすぐほど残る）・CPU どうしで最後まで
+await heavy('テーブルクロス引き', 0.5, async () => {
+  const G = GAMES.cloth;
+  const { LAYOUTS, KINDS, ROUNDS, simulate, pointsOfRes, maxOf, turnOf, roundOf } = await import('../app/js/games/cloth.js');
+  assert.equal(ROUNDS, 3, 'テーブルクロス引き: 1人3回');
+  assert.deepEqual([0, 1, 2].map(maxOf), [8, 17, 28], 'テーブルクロス引き: 回ごとの満点（だんだん豪華）');
+  assert.ok(LAYOUTS.every((l) => l.every((it) => KINDS[it.kind])), 'テーブルクロス引き: 並べ方の物はどれも種類がある');
+  const mid = () => 0.5;
+  const avg = (r, sp, deg) => pointsOfRes(r, simulate(r, sp, (deg * Math.PI) / 180, mid));
+  assert.equal(avg(0, 6, 0), 8, 'テーブルクロス引き: 速くまっすぐ引けば1回目は全部残る');
+  assert.ok(avg(1, 2, 0) < avg(1, 5, 0), 'テーブルクロス引き: ゆっくり引くほど物が残らない');
+  assert.ok(avg(2, 5, 20) < avg(2, 5, 0), 'テーブルクロス引き: ななめに引くほど物が残らない');
+  assert.ok(simulate(1, 1, 0, mid).every((r) => r[2] === 2), 'テーブルクロス引き: とてもゆっくりだと全部クロスごと落ちる');
+  const pull = (s, p, res) => G.apply(s, { p, t: 'pull', n: s.k, sp: 500, a: 0, res });
+  const full = (r, st = 0) => LAYOUTS[r].map((it) => [Math.round(it.x * 10000), Math.round(it.y * 10000), st]);
+  {
+    let s = G.init(3, 1);
+    const order = [];
+    for (let k = 0; k < 9; k++) {
+      order.push(G.turn(s));
+      assert.equal(roundOf(s), Math.floor(k / 3), 'テーブルクロス引き: 1周が1回目（全員同じ並べ方）');
+      s = pull(s, turnOf(s), full(roundOf(s), k % 3 === 0 ? 0 : k % 3 === 1 ? 1 : 2));
+      assert.ok(s, 'テーブルクロス引き: 正しい手は通る');
+    }
+    assert.deepEqual(order, [0, 1, 2, 1, 2, 0, 2, 0, 1], 'テーブルクロス引き: 引く順は周ごとに1人ずつずれる');
+    assert.equal(s.phase, 'end', 'テーブルクロス引き: 全員が3回引いたら終わり');
+    assert.deepEqual(s.scores, [8, 17, 28], 'テーブルクロス引き: 残った物だけが点（倒れた・落ちた物は0点）');
+    assert.deepEqual(G.result(s), { winners: [2], scores: [8, 17, 28] }, 'テーブルクロス引き: 合計の多い人の勝ち');
+  }
+  {
+    const s = G.init(2, 3);
+    assert.equal(pull(s, 1, full(0)), null, 'テーブルクロス引き: 番でない人は引けない');
+    assert.equal(G.apply(s, { p: 0, t: 'pull', n: 1, sp: 500, a: 0, res: full(0) }), null, 'テーブルクロス引き: 何回目かが違う手は弾く');
+    assert.equal(pull(s, 0, full(0).slice(1)), null, 'テーブルクロス引き: 物の数が並べ方と違う手は弾く');
+    assert.equal(pull(s, 0, full(0, 3)), null, 'テーブルクロス引き: 物の状態は 0〜2 だけ');
+    assert.equal(G.apply(s, { p: 0, t: 'pull', n: 0, sp: 50.5, a: 0, res: full(0) }), null, 'テーブルクロス引き: 整数でない速さは弾く');
+    let z = s;
+    while (z.phase === 'play') z = pull(z, turnOf(z), full(roundOf(z), 2));
+    assert.deepEqual(G.result(z), { winners: [], scores: [0, 0], draw: true }, 'テーブルクロス引き: 全員0点なら引き分け');
+  }
+  {
+    let got = 0, max = 0;
+    for (let g = 0; g < quick(40, 10); g++) {
+      const n = 2 + (g % 5);
+      let s = G.init(n, g + 1);
+      for (let guard = 0; guard < 40 && !G.result(s); guard++) {
+        const p = G.turn(s);
+        const nx = G.apply(s, { ...G.cpu(s, p), p });
+        assert.ok(nx, 'テーブルクロス引き: CPU の手は通る');
+        got += pointsOfRes(nx.last.round, nx.last.res); max += maxOf(nx.last.round);
+        s = nx;
+      }
+      assert.ok(G.result(s), 'テーブルクロス引き: CPU どうしで最後まで');
+      assert.equal(s.k, 3 * n, 'テーブルクロス引き: 1人3回引く');
+    }
+    assert.ok(got / max > 0.4 && got / max < 0.85, `テーブルクロス引き: CPU は弱め（取れた点の割合 ${(got / max * 100).toFixed(0)}%）`);
+  }
+  { // CPU の選ぶ速さと向きを、上手な引き方（速さ 6・まっすぐ）と同じ回数だけ試して比べる（2026-12-04 の実測で CPU 約70%・上手 約89%。CPU をいつも速く引かせると約80%）
+    const s0 = G.init(2, 1);
+    let cpuGot = 0, goodGot = 0, max = 0;
+    for (let k = 0; k < 900; k++) {
+      const r = k % 3, s = { ...s0, k: 2 * r }, m = G.cpu(s, turnOf(s));
+      cpuGot += pointsOfRes(r, simulate(r, m.sp / 100, m.a / 1000));
+      goodGot += pointsOfRes(r, simulate(r, 6, 0));
+      max += maxOf(r);
+    }
+    assert.ok((goodGot - cpuGot) / max > 0.13, `テーブルクロス引き: CPU は上手な引き方より取れない [CPU ${(cpuGot / max * 100).toFixed(0)}%・上手 ${(goodGot / max * 100).toFixed(0)}%]`);
+  }
+  console.log('cloth OK');
+});
+
+// 王様ゲーム（2026-12-04）: 王様が全員に2周・番号は王様以外に 1〜人数−1・命令と挑戦の手・時間切れ・落書きの数え方と順位・CPU どうしで最後まで
+await heavy('王様ゲーム', 0.5, async () => {
+  const G = GAMES.ousama;
+  const { CHALLENGES, ROUNDS, roundness, swing, kingOf } = await import('../app/js/games/ousama.js');
+  assert.equal(CHALLENGES.length, 6, '王様ゲーム: お題は6つ');
+  assert.ok(CHALLENGES.every((c) => c.lv.length === 3), '王様ゲーム: どのお題も3つの難しさ');
+  for (const n of [3, 5, 8]) {
+    const s = G.init(n, 7 + n);
+    assert.equal(s.kings.length, ROUNDS * n, '王様ゲーム: 命令は人数×2回');
+    for (let c = 0; c < ROUNDS; c++) assert.deepEqual(s.kings.slice(c * n, (c + 1) * n).sort(), [...Array(n).keys()].sort(), '王様ゲーム: 1周で全員が1回ずつ王様');
+    assert.ok(s.kings.every((k, i) => i === 0 || k !== s.kings[i - 1]), '王様ゲーム: 同じ人が続けて王様にならない');
+    s.nums.forEach((a, i) => {
+      assert.equal(a[s.kings[i]], 0, '王様ゲーム: 王様には番号が無い');
+      assert.deepEqual(a.filter((v) => v).sort((x, y) => x - y), Array.from({ length: n - 1 }, (_, j) => j + 1), '王様ゲーム: 王様以外に 1〜人数−1 の番号');
+    });
+    assert.ok(s.cands.every((c) => c.length === 3 && new Set(c).size === 3), '王様ゲーム: お題の候補は3つ（重ならない）');
+  }
+  {
+    let s = G.init(4, 11);
+    const k = kingOf(s);
+    const other = (k + 1) % 4;
+    assert.equal(G.apply(s, { p: other, t: 'order', i: 0, num: 1, ch: 0, lv: 1 }), null, '王様ゲーム: 王様でない人は命令できない');
+    assert.equal(G.apply(s, { p: k, t: 'order', i: 0, num: 4, ch: 0, lv: 1 }), null, '王様ゲーム: 無い番号は弾く');
+    assert.equal(G.apply(s, { p: k, t: 'order', i: 0, num: 1, ch: 3, lv: 1 }), null, '王様ゲーム: 候補の外のお題は弾く');
+    assert.equal(G.apply(s, { p: k, t: 'order', i: 1, num: 1, ch: 0, lv: 1 }), null, '王様ゲーム: 何回目かが違う手は弾く');
+    s = G.apply(s, { p: k, t: 'order', i: 0, num: 2, ch: 1, lv: 2 });
+    const tg = s.nums[0].indexOf(2);
+    assert.deepEqual([s.phase, s.order.target, s.order.ch, s.order.lv, G.turn(s)], ['play', tg, s.cands[0][1], 2, tg], '王様ゲーム: 番号の人が指名される');
+    assert.equal(G.apply(s, { p: k, t: 'done', i: 0, ok: true, v: 1 }), null, '王様ゲーム: 指名されていない人は結果を送れない');
+    assert.equal(G.apply(s, { p: tg, t: 'done', i: 0, ok: 1, v: 1 }), null, '王様ゲーム: できたかは true か false');
+    const fail = G.apply(s, { p: tg, t: 'done', i: 0, ok: false, v: 5 });
+    assert.deepEqual([fail.marks[tg], fail.phase, fail.i, fail.last.ok], [1, 'pick', 1, false], '王様ゲーム: 失敗したら落書きが1つ増えて次の命令へ');
+    const win = G.apply(s, { p: tg, t: 'done', i: 0, ok: true, v: 5 });
+    assert.deepEqual(win.marks, [0, 0, 0, 0], '王様ゲーム: 成功なら落書きは増えない');
+    assert.equal(G.apply(s, { p: 2, t: 'timeout', i: 0, ph: 'play' }), null, '王様ゲーム: 時間切れは進行役だけ');
+    const late = G.apply(s, { p: -1, t: 'timeout', i: 0, ph: 'play' });
+    assert.deepEqual([late.marks[tg], late.last.late], [1, true], '王様ゲーム: 挑戦の時間切れは失敗');
+    const s0 = G.init(4, 11);
+    const auto = G.apply(s0, { p: -1, t: 'timeout', i: 0, ph: 'pick' });
+    assert.deepEqual([auto.phase, auto.order.num, auto.order.ch, auto.order.lv], ['play', 1, s0.cands[0][0], 1], '王様ゲーム: 王様が選ばなければ 1番・最初のお題・ふつう');
+    assert.deepEqual(G.referee(s0), { key: 'pick:0', ms: 45000, move: { t: 'timeout', i: 0, ph: 'pick' } }, '王様ゲーム: 王様は45秒');
+    assert.equal(G.referee(s).ms, 60000, '王様ゲーム: 挑戦は60秒');
+  }
+  { // 落書きの少ない人の勝ち・順位
+    let s = G.init(3, 5);
+    const fails = [1, 0, 2];
+    const left = fails.slice();
+    while (s.phase !== 'end') {
+      s = G.apply(s, { p: kingOf(s), t: 'order', i: s.i, num: 1, ch: 0, lv: 0 });
+      const t = s.order.target;
+      const ok = !(left[t] > 0);
+      if (!ok) left[t]--;
+      s = G.apply(s, { p: t, t: 'done', i: s.i, ok, v: 0 });
+    }
+    const got = s.marks;
+    const res = G.result(s);
+    assert.deepEqual(res.winners, got.map((v, p) => (v === Math.min(...got) ? p : -1)).filter((p) => p >= 0), '王様ゲーム: 落書きの少ない人の勝ち');
+    assert.deepEqual(res.place, got.map((v) => 1 + got.filter((x) => x < v).length), '王様ゲーム: 順位は落書きの少ない順');
+  }
+  { // 全員同じなら引き分け
+    let s = G.init(3, 9);
+    while (s.phase !== 'end') {
+      s = G.apply(s, { p: kingOf(s), t: 'order', i: s.i, num: 1, ch: 0, lv: 0 });
+      s = G.apply(s, { p: s.order.target, t: 'done', i: s.i, ok: true, v: 0 });
+    }
+    assert.equal(G.result(s).draw, true, '王様ゲーム: 全員の落書きが同じなら引き分け');
+  }
+  { // 一筆で丸・真ん中で止める の数え方
+    const circle = Array.from({ length: 60 }, (_, i) => [0.5 + 0.3 * Math.cos((i / 59) * 2 * Math.PI), 0.5 + 0.3 * Math.sin((i / 59) * 2 * Math.PI)]);
+    assert.ok(roundness(circle) >= 95, `王様ゲーム: きれいな丸はまんまる度が高い（${roundness(circle)}）`);
+    const square = [];
+    for (let i = 0; i < 60; i++) { const u = i / 15, side = Math.floor(u), f = u - side; square.push([[0.2 + 0.6 * f, 0.2], [0.8, 0.2 + 0.6 * f], [0.8 - 0.6 * f, 0.8], [0.2, 0.8 - 0.6 * f]][side % 4]); }
+    assert.ok(roundness(square) < 85, `王様ゲーム: 四角はまんまる度が低い（${roundness(square)}）`);
+    assert.ok(roundness(circle.slice(0, 20)) < 50, `王様ゲーム: 3分の1の弧はまんまる度が低い（${roundness(circle.slice(0, 20))}）`);
+    assert.ok(roundness([...circle, ...circle.slice().reverse()]) < 20, `王様ゲーム: 一周して同じ道を戻った線（回った角度が0）はまんまる度が低い [${roundness([...circle, ...circle.slice().reverse()])}]`);
+    assert.equal(roundness([[0.5, 0.5]]), 0, '王様ゲーム: 点だけは0');
+    assert.deepEqual([swing(0, 1000), swing(250, 1000), swing(500, 1000), swing(750, 1000)], [0, 0.5, 1, 0.5], '王様ゲーム: 印は行って戻る');
+  }
+  {
+    let fails = 0, all = 0;
+    for (let g = 0; g < quick(40, 10); g++) {
+      const n = 3 + (g % 6);
+      let s = G.init(n, g + 1);
+      for (let guard = 0; guard < 40 && !G.result(s); guard++) {
+        const p = G.turn(s);
+        const nx = G.apply(s, { ...G.cpu(s, p), p });
+        assert.ok(nx, '王様ゲーム: CPU の手は通る');
+        if (nx.phase !== 'play' && nx.last?.i === s.i) { all++; if (!nx.last.ok) fails++; }
+        s = nx;
+      }
+      assert.ok(G.result(s), '王様ゲーム: CPU どうしで最後まで');
+      assert.equal(s.log.length, 2 * n, '王様ゲーム: 命令は人数×2回');
+    }
+    assert.ok(fails / all > 0.3 && fails / all < 0.65, `王様ゲーム: CPU はほどほどに失敗する（${(fails / all * 100).toFixed(0)}%）`);
+  }
+  console.log('ousama OK');
+});
+
 // 2026-11-26 の UI・UX の13回目（10を作れの合わさる順・早送りの元になる解き方・将棋の詰みの理由）。中身は tools/probes/uiux13-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux13-logic.mjs');
 // 2026-11-27 の UI・UX の14回目（重さの手番の動いた順・色うつり四目の崩した並びとあぶない所）。中身は tools/probes/uiux14-logic.mjs（壊す確認はそちらだけで流す）

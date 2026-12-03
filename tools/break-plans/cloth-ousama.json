@@ -1,0 +1,113 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*?)(?: \\[[^\\]]*\\])?$",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "倒れた物にも点",
+      "file": "app/js/games/cloth.js",
+      "old": "a + (r[2] === 0 ?",
+      "new": "a + (r[2] !== 2 ?",
+      "expect": ["テーブルクロス引き: 残った物だけが点（倒れた・落ちた物は0点）"]
+    },
+    {
+      "name": "引く順を周ごとにずらさない",
+      "file": "app/js/games/cloth.js",
+      "old": "export const turnOf = (s) => (Math.floor(s.k / s.n) + (s.k % s.n)) % s.n;",
+      "new": "export const turnOf = (s) => (s.k % s.n) % s.n;",
+      "expect": ["テーブルクロス引き: 引く順は周ごとに1人ずつずれる"]
+    },
+    {
+      "name": "並べ方が引くたびに変わる",
+      "file": "app/js/games/cloth.js",
+      "old": "export const roundOf = (s) => Math.min(ROUNDS - 1, Math.floor(s.k / s.n));",
+      "new": "export const roundOf = (s) => s.k % ROUNDS;",
+      "expect": ["テーブルクロス引き: 1周が1回目（全員同じ並べ方）"]
+    },
+    {
+      "name": "物の数を検めない",
+      "file": "app/js/games/cloth.js",
+      "old": "m.res.length !== want",
+      "new": "m.res.length < 1",
+      "expect": ["テーブルクロス引き: 物の数が並べ方と違う手は弾く"]
+    },
+    {
+      "name": "ゆっくり引いても物が動かない",
+      "file": "app/js/games/cloth.js",
+      "old": "    const t = c / along;",
+      "new": "    const t = c / 9;",
+      "expect": ["テーブルクロス引き: ゆっくり引くほど物が残らない"]
+    },
+    {
+      "name": "CPU がいつも速く引く",
+      "file": "app/js/games/cloth.js",
+      "old": "const sp = clamp(3.2 + Math.random() * 2.4, 0.5, MAX_SP);",
+      "new": "const sp = clamp(5.8 + Math.random() * 0.3, 0.5, MAX_SP);",
+      "expect": ["テーブルクロス引き: CPU は上手な引き方より取れない"]
+    },
+    {
+      "name": "成功しても落書き",
+      "file": "app/js/games/ousama.js",
+      "old": "  if (!ok) s.marks[o.target] += 1;",
+      "new": "  s.marks[o.target] += 1;",
+      "expect": ["王様ゲーム: 成功なら落書きは増えない"]
+    },
+    {
+      "name": "王様にも番号",
+      "file": "app/js/games/ousama.js",
+      "old": "const others = Array.from({ length: n }, (_, p) => p).filter((p) => p !== k);",
+      "new": "const others = Array.from({ length: n }, (_, p) => p).filter((p) => p !== (k + 1) % n);",
+      "expect": ["王様ゲーム: 王様には番号が無い"]
+    },
+    {
+      "name": "挑戦の時間切れを成功にする",
+      "file": "app/js/games/ousama.js",
+      "old": "finish(s0, false, null, true)",
+      "new": "finish(s0, true, null, true)",
+      "expect": ["王様ゲーム: 挑戦の時間切れは失敗"]
+    },
+    {
+      "name": "順位を落書きの多い順にする",
+      "file": "app/js/games/ousama.js",
+      "old": "const place = s.marks.map((v) => 1 + s.marks.filter((x) => x < v).length);",
+      "new": "const place = s.marks.map((v) => 1 + s.marks.filter((x) => x > v).length);",
+      "expect": ["王様ゲーム: 順位は落書きの少ない順"]
+    },
+    {
+      "name": "まんまる度が一周したかを見ない",
+      "file": "app/js/games/ousama.js",
+      "old": "* 2.2) * cover -",
+      "new": "* 2.2) * 1 -",
+      "expect": ["王様ゲーム: 一周して同じ道を戻った線（回った角度が0）はまんまる度が低い"]
+    }
+  ]
+}

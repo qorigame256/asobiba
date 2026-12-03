@@ -1860,7 +1860,7 @@ const READING = {
   hitblow: 'ひっとあんどぶろー すうじ', sensou: 'せんそう わりばし ゆび てあそび', yubisuma: 'ゆびすま てあそび', tamebeam: 'ためてびーむ てあそび', memory: 'しんけいすいじゃく ' + CARD_WORDS,
   yacht: 'よっと さいころ', seri: 'せりあい ' + CARD_WORDS, nim: 'いしとりげーむ', flags: 'はたあげ', kanji: 'なんどくかんじ くいず', make10: 'てんぱずる めいくてん すうじ けいさん さんすう', targets: 'まとのはやおし まとあて', mikiri: 'みきり はやおし せつなのみきり いあい', iroji: 'いろちがいはやおし いろ はやおし', bingo: 'びんご', sugoroku: 'すごろく さいころ', taru: 'かいぞくのたる たる けん', meiro: 'めいろはやぬけ めいろ',
   heitai: 'へいのふりわけ へいたい せんじょう よみあい', oni: 'みえないおにごっこ おにごっこ おに ばん', race: 'ほうがんしれーす れーす くるま ばん',
-  cup: 'こっぷのどれ こっぷ かっぷ たま しゃっふる', seesaw: 'しーそーにのせる しーそー おもり ばらんす', wanage: 'わなげ わ なげる よこどり えんにち まつり',
+  cup: 'こっぷのどれ こっぷ かっぷ たま しゃっふる', seesaw: 'しーそーにのせる しーそー おもり ばらんす', wanage: 'わなげ わ なげる よこどり えんにち まつり', cloth: 'てーぶるくろすひき くろす てーぶる さら えんかい かくしげい', ousama: 'おうさまげーむ おうさま めいれい らくがき えんかい',
   katachi: 'かたちかき かたち えかき まる さんかく しかく ほし はーと ひとふで', rhythm: 'りずむまね りずむ たいこ おと たいみんぐ',
   tokei: 'とけいあわせ とけい じこく はり じかん', tenbin: 'てんびんあて てんびん にせもの おもさ すいり',
   matchbo: 'まっちぼうぱずるはやとき まっち ぼう しき けいさん ひらめき', okane: 'おかねぴったりばらい おかね こぜに さつ かいもの けいさん',
@@ -2921,7 +2921,9 @@ function turnBand(game, st, res) {
     }
     const card = document.createElement('div');
     card.className = 'turn-card' + (i === t ? ' now' : '') + (i === me ? ' mine' : '');
-    const label = !game.multi ? game.players?.[col(i)] : null; // 続けて遊ぶ間は、その人の色と形を変えない（2026-11-13）
+    // 続けて遊ぶ間は、その人の色と形を変えない（2026-11-13）。カードゲームは席の番号を出すが、ゲームが bandMark(局面, 席) → 1文字の印 を持てばそれにする
+    // （王様ゲーム。席の番号が王様の付ける「何番」と紛らわしいため、王様に 👑・ほかの人に 🙂。2026-12-04 Claude の判断）
+    const label = !game.multi ? game.players?.[col(i)] : game.bandMark?.(st, i) ?? null;
     const mark = document.createElement('span');
     mark.className = 'turn-mark';
     // 印は色の丸か短い記号（○・× など）。「先手」のような言葉は席の番号にし、同じ画面の対局では名前の所に言葉を出す

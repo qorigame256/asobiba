@@ -4866,3 +4866,44 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .lobby-rules[open] .rule-chips { display: none; }
 .rule-chip { font-size: .78rem; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .room-peek > *, .lobby-list li.knock, .lobby-faces li.knock, .knock-text::after, .lobby-catchup, .room-sum { animation: none; } .lobby-catchup { opacity: 1; } }
+/* 王様ゲーム（ousama.js） */
+.ou-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin: 4px 0 8px; }
+.ou-who { display: flex; flex-direction: column; align-items: center; width: 70px; padding: 4px 2px; border-radius: 12px; border: 1.5px solid transparent; }
+.ou-who.me { border-color: var(--line); background: var(--field); }
+.ou-who.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft, #fff1e8); }
+.ou-face { width: 58px; height: 58px; overflow: visible; }
+.ou-face .ou-new > * { stroke-dasharray: 160; stroke-dashoffset: 160; animation: ou-draw .9s ease-out forwards; }
+.ou-face .ou-new text, .ou-face .ou-new circle[fill="#222"] { animation: ou-pop .5s ease-out both; }
+@keyframes ou-draw { to { stroke-dashoffset: 0; } }
+@keyframes ou-pop { 0% { opacity: 0; transform: scale(.3); transform-origin: 50% 50%; } 100% { opacity: 1; transform: none; } }
+.ou-name { font-size: .78rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ou-cnt { font-size: .7rem; color: var(--muted); min-height: 1em; }
+.ou-last { min-height: 1.4em; text-align: center; font-size: .88rem; margin: 0 4px 6px; }
+.ou-ok { color: #2e9a52; }
+.ou-ng { color: #c8412b; }
+.ou-stage { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: center; }
+.ou-head { font-weight: 700; font-size: 1.02rem; }
+.ou-reveal { font-size: 1.15rem; font-weight: 700; animation: ou-pop .5s .4s ease-out both; }
+.ou-mynum { font-size: 1.3rem; font-weight: 700; padding: 6px 16px; border-radius: 999px; background: var(--field); border: 1px solid var(--line); }
+.ou-note { font-size: .82rem; color: var(--muted); min-height: 1.2em; }
+.ou-row { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.ou-label { font-size: .8rem; color: var(--muted); }
+.ou-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.board button.btn.ou-opt { padding: 7px 12px; font-size: .9rem; }
+.board button.btn.ou-opt.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.ou-area { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; min-height: 160px; }
+.ou-big { font-size: 2.4rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.ou-big.go { color: #c8412b; transform: scale(1.15); }
+.ou-paper { touch-action: none; background: #fffdf6; border: 1.5px dashed var(--line); border-radius: 12px; }
+.ou-bar { position: relative; width: min(300px, 90%); height: 30px; border-radius: 999px; background: var(--field); border: 1.5px solid var(--line); overflow: hidden; }
+.ou-zone { position: absolute; top: 0; bottom: 0; background: #ffd75e; }
+.ou-mark { position: absolute; top: 2px; bottom: 2px; width: 6px; margin-left: -3px; border-radius: 3px; background: #c8412b; }
+.ou-grid { display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; touch-action: manipulation; }
+.board button.ou-cell { width: 64px; height: 64px; border-radius: 12px; background: var(--field); border: 1.5px solid var(--line); transition: background .12s; }
+.board button.ou-cell.lit { background: #ffd75e; }
+.board button.ou-cell.hit { background: #8fd19e; }
+.board button.ou-cell.miss { background: #f08a7a; }
+.board button.btn.ou-tap { min-width: 180px; padding: 18px 24px; font-size: 1.2rem; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.ou-time { width: min(300px, 90%); height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) calc(var(--left, 1) * 100%), var(--field) 0); }
+@media (prefers-reduced-motion: reduce) { .ou-face .ou-new > *, .ou-reveal { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; } }
+.board .ou-stage button:disabled { opacity: .45; cursor: default; }
