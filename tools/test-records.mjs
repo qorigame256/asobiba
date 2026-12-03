@@ -9,6 +9,8 @@ globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) 
 const { GAMES } = await import('../app/js/games/index.js');
 const { recordKey, boardId, rulesText, allBoards, noteGame, readRecords, WINS_LB, LB_PREFIX } = await import('../app/js/records.js');
 const defs = (g) => Object.fromEntries(g.settings.map((x) => [x.key, x.def]));
+const T = (() => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; })(); // 端末の時刻の今日
+const save = (f) => localStorage.setItem('bg-records', JSON.stringify(f(JSON.parse(localStorage.getItem('bg-records')))));
 
 // ① ランキングの番号: 勝った回数1つ＋ヨット2・玉入れ3・弾幕回避9・記憶リレー6・ブラックジャック3 = 24（変えたら本人の登録の作業が変わる）
 const boards = allBoards(GAMES);
@@ -46,6 +48,13 @@ assert.equal(noteGame('c', { won: false, withHuman: true, best: best(250) }).isN
 noteGame('d', { won: false, withHuman: false, best: null });
 r = readRecords();
 assert.deepEqual([r.played, r.hwins, r.best['yacht|short=off|bonusYacht=off|joker=off'].v], [4, 1, 250]);
+// 前の記録（UI・UX の21回目）: 更新したら前の数字と日付を残す。初めての記録には付けない
+assert.deepEqual(r.best['yacht|short=off|bonusYacht=off|joker=off'], { v: 250, d: T, pv: 200, pd: T }, '更新したら前の数字と日付');
+noteGame('c2', { won: false, withHuman: true, best: best(10, { ...defs(yacht), short: true }) });
+assert.deepEqual(readRecords().best['yacht|short=on|bonusYacht=off|joker=off'], { v: 10, d: T }, '初めての記録には前の記録を付けない');
+save((a) => ({ ...a, best: { ...a.best, x: { v: 5, d: '2026-01-02T00:00', pv: 3, pd: 'x' }, y: { v: 6, d: T, pv: 1.5 } } }));
+r = readRecords();
+assert.deepEqual([r.best.x, r.best.y], [{ v: 5, d: '2026-01-02', pv: 3, pd: '' }, { v: 6, d: T }], 'おかしな前の記録は捨てる');
 
 // CPU 図鑑: 倒した回数を数え、初めての CPU だけ fresh に入る。⭐（hard）は一度付いたら消えない。同じ対局は数えない
 assert.deepEqual(r.cpus, {}, '最初は空');
@@ -54,7 +63,22 @@ assert.deepEqual(noteGame('e', { won: true, withHuman: false, best: null, beat: 
 assert.deepEqual(noteGame('f', { won: true, withHuman: false, best: null, beat: ['ピコ', 'ピコ'], hard: true }).fresh, [], '2回目は初めてではない');
 noteGame('g', { won: true, withHuman: false, best: null, beat: ['ピコ'], hard: false });
 r = readRecords();
-assert.deepEqual(r.cpus, { 'ピコ': { n: 3, hard: true }, 'ビット': { n: 1, hard: false } }, '同じ対局で同じ名前は1回・⭐は消えない');
+assert.deepEqual(r.cpus, { 'ピコ': { n: 3, hard: true, d: T }, 'ビット': { n: 1, hard: false, d: T } }, '同じ対局で同じ名前は1回・⭐は消えない');
+// 倒したゲームとはじめて倒した日（UI・UX の21回目）: ゲームは新しい順に8つまで・同じゲームは前へ。前から図鑑にいた CPU（d が無い）にはあとから日を付けない
+save((a) => ({ ...a, cpus: { ...a.cpus, 'ルル': { n: 2, hard: false } } }));
+for (const [i, gid] of ['reversi', 'gomoku', 'reversi', ...'abcdefgh'.split('')].entries()) noteGame('cg' + i, { won: true, withHuman: false, best: null, beat: ['ルル', 'ピコ'], gameId: gid });
+r = readRecords();
+assert.deepEqual(r.cpus['ルル'], { n: 13, hard: false, g: ['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a'] }, '前からいた CPU には日を付けず、ゲームは新しい8つ');
+assert.equal(JSON.parse(localStorage.getItem('bg-records')).cpus['ルル'].g.length, 8, '残すときも8つまで');
+noteGame('cg-r', { won: true, withHuman: false, best: null, beat: ['ピコ'], gameId: 'c' });
+assert.deepEqual(readRecords().cpus['ピコ'].g, ['c', 'h', 'g', 'f', 'e', 'd', 'b', 'a'], '同じゲームは前へ動かす（2回入れない）');
+assert.equal(readRecords().cpus['ピコ'].d, T, 'はじめて倒した日は変わらない');
+save((a) => ({ ...a, cpus: { 'ピコ': { n: 1, hard: false, g: ['x', 3, 'x', null], d: 'nope' } } }));
+assert.deepEqual(readRecords().cpus, { 'ピコ': { n: 1, hard: false, g: ['x'] } }, 'おかしなゲームと日は捨てる');
+save((a) => ({ ...a, cpus: { 'ピコ': { n: 1, hard: false, g: 'abcdefghij'.split('') } } }));
+assert.equal(readRecords().cpus['ピコ'].g.join(''), 'abcdefgh', '読み込むときも8つまで');
+save((a) => ({ ...a, cpus: {}, games: {}, recent: [] })); // 下のゲームごとの成績の確認は空から始める
+r = readRecords();
 
 // ゲームごとの成績（27回目の案）: ゲームの id ごとに遊んだ数と勝った数。同じ対局は数えない。gameId が無ければ数えない
 assert.deepEqual(r.games, {}, 'gameId を渡していない対局は数えない');

@@ -177,6 +177,9 @@ p { margin: 0; }
 .game-cats::-webkit-scrollbar { display: none; }
 .cat-btn { flex: none; font: inherit; font-size: .82rem; font-weight: 700; padding: 5px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
 .cat-btn:active { background: var(--line); }
+/* ホームに人数で絞る札（2026-12-03。main.js の renderPeople）。押している札は色を付ける */
+.game-people { display: flex; gap: 6px; flex-wrap: wrap; }
+.people-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .cat-h { font-size: .9rem; font-weight: 800; color: var(--muted); margin: 14px 2px 8px; scroll-margin-top: calc(118px + env(safe-area-inset-top)); }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 600px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
@@ -1049,6 +1052,8 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .face-look { position: absolute; top: -9px; right: -6px; font-size: .78rem; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 4px; animation: face-look .3s ease-out; }
 @keyframes face-look { from { transform: scale(0); } }
 @media (prefers-reduced-motion: reduce) { .face-look { animation: none; } }
+/* このゲームがはじめて（2026-12-03。main.js の isNewTo）。若葉の緑は字も地も直に書く（どの色の組でも同じ見た目） */
+.face-new { margin-left: 6px; font-size: .72rem; font-weight: 700; color: #1e6b37; background: #dff3e5; border: 1px solid #9fd4ae; border-radius: 999px; padding: 0 7px; white-space: nowrap; }
 .lobby-total { font-weight: 700; text-align: center; margin-top: 8px; }
 .lobby-vote { margin: 8px 0 0; font-size: .9rem; } /* 次のゲームの投票 */
 /* 待合室の「いま選んでいるゲーム」（2026-11-03）。ゲームが替わったら2秒光る */
@@ -2475,6 +2480,15 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .invite-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 10px; }
 .invite-qr { width: 220px; height: 220px; margin: 0 auto; display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 8px; }
 .invite-qr svg { width: 100%; height: 100%; display: block; }
+/* 招待の QR コードを押すと画面いっぱいに（2026-12-03。main.js の invite）。QR は読み取りやすいよう、どの色の組でも白地に黒 */
+.invite-qr.can-zoom { cursor: zoom-in; }
+.invite-qr.can-zoom:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.qr-full { position: fixed; inset: 0; z-index: 90; background: #fff; color: #222; display: grid; place-content: center; justify-items: center; gap: 10px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); cursor: zoom-out; animation: qr-zoom .28s ease-out both; }
+.qr-full svg { width: min(86vw, 70vh, 520px); height: auto; aspect-ratio: 1; display: block; }
+.qr-full-code { font-size: 1.6rem; letter-spacing: .15em; }
+.qr-full-note { font-size: .85rem; color: #666; }
+@keyframes qr-zoom { from { transform: scale(.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .qr-full { animation: none; } }
 .invite-wait { color: var(--muted); font-size: .85rem; padding: 12px; }
 .invite-note { color: var(--muted); font-size: .85rem; margin: 10px 0 6px; }
 :where(a) { color: var(--accent); text-underline-offset: 3px; } /* ブラウザの青いリンクのままにしない（2026-11-17 見た目の点検。お問い合わせの小窓のプライバシーポリシー） */
@@ -2493,6 +2507,12 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .award-list { list-style: none; margin: 12px 0 4px; padding: 0; text-align: left; }
 .award-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--hi, #fff7e0); margin-bottom: 6px; }
 .award-row:first-child { background: #ffe9a8; font-size: 1.08rem; }
+/* お開きの表彰を3位から順にめくる（2026-12-03。main.js の showAward）。伏せた札が --aw-d のあとに上へめくれて消える。小窓を押したら（.aw-all）すぐ全部めくる */
+.award-row.aw-flip { position: relative; perspective: 500px; }
+.aw-cover { position: absolute; inset: 0; border-radius: 10px; background: var(--line); color: var(--muted); font-weight: 700; display: grid; place-items: center; transform-origin: 50% 0; backface-visibility: hidden;
+  animation: aw-open .5s ease-in forwards; animation-delay: var(--aw-d, 0ms); cursor: pointer; }
+.aw-all .aw-cover { animation-delay: 0ms; animation-duration: .15s; }
+@keyframes aw-open { to { transform: rotateX(-90deg); opacity: 0; visibility: hidden; } }
 .award-medal { font-size: 1.4rem; line-height: 1; }
 .award-place { font-weight: 700; white-space: nowrap; }
 .award-who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -2586,6 +2606,13 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .rank-game ul, .rank-ol { list-style: none; margin: 2px 0 0; padding: 0; }
 .rank-game li, .rank-ol li { display: flex; justify-content: space-between; gap: 8px; font-size: .88rem; padding: 3px 8px; border-bottom: 1px dashed var(--line); }
 .rank-rule { color: var(--muted); min-width: 0; }
+/* 自己ベストに前の記録からの伸び（2026-12-03。main.js の openRanking）。伸びは緑、前の記録は小さく下に */
+.rank-val { display: grid; grid-template-columns: auto auto; justify-content: end; align-items: baseline; column-gap: 4px; text-align: right; font-variant-numeric: tabular-nums; }
+.rank-gain { font-size: .74rem; font-weight: 700; color: #2e9a52; }
+.rank-prev { grid-column: 1 / -1; font-size: .7rem; color: var(--muted); }
+.rank-val b.rank-new { animation: rank-pop .4s ease-out; }
+@keyframes rank-pop { 40% { transform: scale(1.18); color: var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .rank-val b.rank-new { animation: none; } }
 .rank-none { color: var(--muted); }
 .rank-pick select { width: 100%; font: inherit; font-size: .88rem; padding: 6px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); }
 .rank-scope { display: flex; gap: 6px; margin: 8px 0; }
@@ -2604,6 +2631,16 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .zukan-face { font-size: 1.6rem; line-height: 1.2; }
 .zukan-card:not(.got) .zukan-face { opacity: .5; }
 .zukan-n { font-size: .72rem; color: var(--muted); }
+/* CPU 図鑑の札を押すと裏返る（2026-12-03。main.js の openZukan）。表と裏を同じ升に重ね、押すと札ごと横に回る */
+.zukan-card.zk-flip { padding: 0; border: 0; background: none; perspective: 600px; }
+.zk-in { font: inherit; color: inherit; background: none; border: 0; padding: 0; width: 100%; height: 100%; cursor: pointer; display: grid; transform-style: preserve-3d; transition: transform .5s ease-in-out; }
+.zk-in[aria-pressed="true"] { transform: rotateY(180deg); }
+.zk-in:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.zk-face, .zk-back { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 4px; border-radius: 10px; border: 1.5px solid var(--accent); background: var(--field); backface-visibility: hidden; }
+.zk-back { transform: rotateY(180deg); background: color-mix(in srgb, var(--accent) 10%, var(--field)); }
+.zk-back b { font-size: .86rem; word-break: keep-all; }
+.zk-games { font-size: 1.05rem; letter-spacing: 1px; line-height: 1.3; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .zk-in { transition: none; } }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .skin-btn { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer; }
 .skin-btn.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
@@ -2643,6 +2680,16 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .profile-pop b { font-size: .95rem; overflow-wrap: anywhere; }
 @keyframes pp-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .profile-pop { animation: none; } }
+/* 名前の札に「あなたとの対戦成績」（2026-12-03。main.js の versusMe）。勝ちは緑・負けは赤（暗い色の組でも読めるよう字は太く） */
+.pf-vs { display: grid; gap: 3px; margin-top: 4px; padding-top: 5px; border-top: 1px dashed var(--line); }
+.pf-vs-row { display: flex; justify-content: space-between; gap: 8px; }
+.profile-pop .pf-vs b { font-size: inherit; }
+.pf-vs .pf-w { color: #2e9a52; } .pf-vs .pf-l { color: #d14a32; }
+.pf-vs-bar { display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.pf-vs-bar i { display: block; height: 100%; width: var(--w); animation: pf-grow .7s ease-out both; }
+.pf-vs-bar i.pf-w { background: #2e9a52; } .pf-vs-bar i.pf-l { background: #d14a32; animation-delay: .2s; }
+@keyframes pf-grow { from { width: 0; } }
+@media (prefers-reduced-motion: reduce) { .pf-vs-bar i { animation: none; } }
 /* よそ見中の印（2026-11-17。main.js の offscreen）: 札を薄く灰色にし、右の縁に 💤 を浮かべる（上の縁は王冠・印・炎、下の縁は「…」が使う） */
 .turn-card.off { opacity: .45; }
 .turn-card.off > :not(.turn-off) { filter: grayscale(.85); }
@@ -3487,6 +3534,19 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .wait-hop .wh-sh { position: absolute; bottom: 2px; width: 34px; height: 7px; border-radius: 50%; background: rgba(0, 0, 0, .18); animation: wh-sh 1.1s cubic-bezier(.45, 0, .55, 1) infinite; }
 @keyframes wh-hop { 0%, 100% { transform: translateY(26px) scale(1.12, .88); } 15% { transform: translateY(20px) scale(.95, 1.06); } 50% { transform: translateY(0) rotate(8deg); } 85% { transform: translateY(22px); } }
 @keyframes wh-sh { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(.55); opacity: .4; } }
+/* つながるまでの2つの段（2026-12-03。main.js の connSteps）。済んだ段は緑の ✓、いまの段は脈打つ、つながらなかった段は赤の ✕ */
+.conn-steps { display: flex; align-items: flex-start; justify-content: center; gap: 6px; margin: 2px 0 8px; font-size: .78rem; }
+.cs-step { display: grid; justify-items: center; gap: 2px; color: var(--muted); }
+.cs-step i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); background: var(--field); display: grid; place-items: center; font-style: normal; font-size: .66rem; font-weight: 800; box-sizing: border-box; }
+.cs-step.done i { background: #2e9a52; border-color: #2e9a52; color: #fff; }
+.cs-step.now { color: var(--ink); font-weight: 700; }
+.cs-step.now i { border-color: var(--accent); animation: cs-ping 1s ease-in-out infinite; }
+.cs-step.bad { color: #c8412b; font-weight: 700; } .cs-step.bad i { border-color: #c8412b; color: #c8412b; }
+.cs-bar { width: 34px; height: 2px; margin-top: 9px; background: var(--line); }
+.cs-bar.done { background: #2e9a52; }
+@keyframes cs-ping { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .cs-step.now i { animation: none; } }
+.conn-late { margin: 6px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
 /* 前の対局の勝者に王冠（2026-11-10。main.js の addCrown）: 決着のあとの帯で、勝った人の札の左上の角に落ちてくる（炎は右上なので重ならない） */
 .turn-card.won { opacity: 1; border-color: var(--win); }
 .turn-crown { position: absolute; top: -16px; left: -10px; font-size: 1.3rem; line-height: 1; rotate: -18deg; pointer-events: none; z-index: 1; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .25)); animation: tc-drop .6s cubic-bezier(.3, 1.5, .5, 1) both; }

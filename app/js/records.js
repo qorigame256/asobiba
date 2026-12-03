@@ -6,7 +6,9 @@
 //   オンラインで自分の席の分だけ（同じ画面の対局は、どの席が自分か分からないので入れない）
 // Game Center のランキングは「勝った回数」と、record.gc の設定ごとの自己ベスト（ほかの設定が最初の値の対局だけ。本人の決定）。
 // 番号は LB_PREFIX ＋ ゲーム ＋ gc の設定（App Store Connect に同じ番号で、「いちばん大きい数字を残す」形で登録する。本人の作業。登録したら変えられない）。
+//   2026-12-03（UI・UX の21回目）から、更新したときの前の数字と日付（pv・pd）も残す（ランキングに伸びた分を出す）
 // - CPU 図鑑（cpus。2026-10-22 本人の決定）: オンラインで対局者として勝った対局にいた CPU（いっしょに勝った CPU は除く）の名前 → { n: 倒した回数, hard: 強さ「つよい」で倒したことがあるか }。
+//   2026-12-03（UI・UX の21回目）から、倒したゲームの id（g。新しい順に CPU_GAMES_MAX 個）と、はじめて倒した日（d）も残す（図鑑の札の裏に出す）
 //   部屋を出た人の代わりに打った CPU は入らない（席は人のまま）。名前は main.js の CPU_NAMES
 // - ゲームごとの成績（games。2026-10-22 の27回目の案）: ゲームの id → { p: 遊んだ対局（played と同じ数え方）, w: 勝った対局（オンラインで自分が勝ったもの。CPU だけが相手でも数える） }。
 //   ランキングの画面に出すだけ（Game Center には送らない）。同じ画面の対局は、どの席が自分か分からないので p にだけ数える
@@ -17,6 +19,10 @@ import { reportScores, onGcSignedIn } from './native.js';
 
 const KEY = 'bg-records';
 const RECENT_MAX = 5;
+const CPU_GAMES_MAX = 8; // CPU 図鑑の裏に出す倒したゲームの数（新しく倒したものを先に）
+const dayOf = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : '');
+// 端末の時刻の日付（2026-12-03 まで自己ベストの d は世界標準時の日付で、日本の朝9時前は前の日になっていた。日付を画面に出すようにしたので直した）
+const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
 export const LB_PREFIX = 'io.github.qorigame256.asobiba.lb.';
 export const WINS_LB = LB_PREFIX + 'wins';
 
@@ -25,11 +31,21 @@ function load() {
   try { a = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { /* 壊れていたら0から */ }
   const best = {};
   if (a?.best && typeof a.best === 'object') {
-    for (const [k, v] of Object.entries(a.best)) if (typeof k === 'string' && Number.isInteger(v?.v)) best[k] = { v: v.v, d: typeof v.d === 'string' ? v.d.slice(0, 10) : '' };
+    for (const [k, v] of Object.entries(a.best)) {
+      if (typeof k !== 'string' || !Number.isInteger(v?.v)) continue;
+      best[k] = { v: v.v, d: dayOf(v.d) };
+      if (Number.isInteger(v.pv)) Object.assign(best[k], { pv: v.pv, pd: dayOf(v.pd) }); // 前の記録（2026-12-03 から取る）
+    }
   }
   const cpus = {};
   if (a?.cpus && typeof a.cpus === 'object') {
-    for (const [k, v] of Object.entries(a.cpus)) if (typeof k === 'string' && Number.isInteger(v?.n) && v.n > 0) cpus[k] = { n: v.n, hard: v.hard === true };
+    for (const [k, v] of Object.entries(a.cpus)) {
+      if (typeof k !== 'string' || !Number.isInteger(v?.n) || v.n <= 0) continue;
+      cpus[k] = { n: v.n, hard: v.hard === true };
+      // 倒したゲームとはじめて倒した日（2026-12-03 から取る。それより前に倒した CPU には無い）
+      if (Array.isArray(v.g)) cpus[k].g = [...new Set(v.g.filter((x) => typeof x === 'string'))].slice(0, CPU_GAMES_MAX);
+      if (dayOf(v.d)) cpus[k].d = dayOf(v.d);
+    }
   }
   const seen = Array.isArray(a?.seen) ? a.seen.filter((x) => typeof x === 'string').slice(-20) : []; // 数えた対局（描き直しで2回数えない）
   const games = {};
@@ -148,6 +164,10 @@ export function noteGame(key, { won, withHuman, best, beat = [], hard = false, g
     const c = a.cpus[name];
     if (!c) fresh.push(name);
     a.cpus[name] = { n: (c?.n ?? 0) + 1, hard: !!c?.hard || hard };
+    const g = typeof gameId === 'string' ? [gameId, ...(c?.g ?? []).filter((x) => x !== gameId)].slice(0, CPU_GAMES_MAX) : c?.g;
+    if (g) a.cpus[name].g = g;
+    const d = c ? c.d : today(); // はじめて倒した日は、2026-12-03 より前から図鑑にいた CPU には付けない（その日ではないため）
+    if (d) a.cpus[name].d = d;
   }
   a.played++;
   if (won && withHuman) a.hwins++;
@@ -156,8 +176,9 @@ export function noteGame(key, { won, withHuman, best, beat = [], hard = false, g
   if (best && Number.isInteger(best.value)) {
     const k = recordKey(best.game, best.rules);
     if (!a.best[k] || best.value > a.best[k].v) {
-      isNew = !!a.best[k]; // 初めての記録は「自己ベスト更新」と言わない
-      a.best[k] = { v: best.value, d: new Date().toISOString().slice(0, 10) };
+      const old = a.best[k];
+      isNew = !!old; // 初めての記録は「自己ベスト更新」と言わない
+      a.best[k] = { v: best.value, d: today(), ...(old ? { pv: old.v, pd: old.d } : {}) }; // 前の記録（ランキングに伸びた分を出す。2026-12-03）
     }
     const id = boardId(best.game, best.rules);
     if (id) out.push({ id, value: a.best[k].v });

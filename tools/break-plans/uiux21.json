@@ -1,0 +1,79 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/test-records.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/records.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-records.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "自己ベストを更新しても前の記録を残さない",
+      "file": "app/js/records.js",
+      "old": "...(old ? { pv: old.v, pd: old.d } : {})",
+      "new": "...{}",
+      "expect": ["更新したら前の数字と日付"]
+    },
+    {
+      "name": "初めての記録にも前の記録を付ける",
+      "file": "app/js/records.js",
+      "old": "...(old ? { pv: old.v, pd: old.d } : {})",
+      "new": "...{ pv: old?.v ?? 0, pd: old?.d ?? '' }",
+      "expect": ["初めての記録には前の記録を付けない"]
+    },
+    {
+      "name": "読み込むときおかしな前の記録を捨てない",
+      "file": "app/js/records.js",
+      "old": "if (Number.isInteger(v.pv))",
+      "new": "if (v.pv != null)",
+      "expect": ["おかしな前の記録は捨てる"]
+    },
+    {
+      "name": "前から図鑑にいた CPU にも今日の日付を付ける",
+      "file": "app/js/records.js",
+      "old": "const d = c ? c.d : today();",
+      "new": "const d = c?.d ?? today();",
+      "expect": ["前からいた CPU には日を付けず、ゲームは新しい8つ"]
+    },
+    {
+      "name": "倒したゲームを8つで切らない",
+      "file": "app/js/records.js",
+      "old": ".slice(0, CPU_GAMES_MAX) : c?.g;",
+      "new": " : c?.g;",
+      "expect": ["残すときも8つまで"]
+    },
+    {
+      "name": "読み込むとき倒したゲームを8つで切らない",
+      "file": "app/js/records.js",
+      "old": "typeof x === 'string'))].slice(0, CPU_GAMES_MAX);",
+      "new": "typeof x === 'string'))];",
+      "expect": ["読み込むときも8つまで"]
+    },
+    {
+      "name": "前に倒したゲームをもう一度倒しても前へ動かさない",
+      "file": "app/js/records.js",
+      "old": "[gameId, ...(c?.g ?? []).filter((x) => x !== gameId)]",
+      "new": "((c?.g ?? []).includes(gameId) ? c.g : [gameId, ...(c?.g ?? [])])",
+      "expect": ["同じゲームは前へ動かす（2回入れない）"]
+    },
+    {
+      "name": "読み込むときおかしな倒したゲームを捨てない",
+      "file": "app/js/records.js",
+      "old": "[...new Set(v.g.filter((x) => typeof x === 'string'))]",
+      "new": "[...new Set(v.g)]",
+      "expect": ["おかしなゲームと日は捨てる"]
+    }
+  ]
+}
