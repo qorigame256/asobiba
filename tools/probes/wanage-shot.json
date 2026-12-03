@@ -1,0 +1,15 @@
+[
+  {"wait": 2500},
+  {"shot": "start"},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<60&&!/あなた/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);await sl(300);const c=document.querySelector('#board canvas');const r=c.getBoundingClientRect();const w=r.width;let x=r.left+0.5*w,y=r.top+1.42*w;const ev=(t)=>c.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,pointerId:1,bubbles:true,isPrimary:true}));ev('pointerdown');for(let i=0;i<6;i++){await sl(16);y-=0.042*w;x-=0.006*w;ev('pointermove');}await sl(16);y-=0.042*w;ev('pointerup');return document.querySelector('#status')?.textContent})()", "as": "throw1"},
+  {"wait": 450},
+  {"shot": "flight"},
+  {"wait": 1500},
+  {"shot": "landed1"},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));await sl(500);for(let t=0;t<60&&!/あなた/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);await sl(300);const c=document.querySelector('#board canvas');const r=c.getBoundingClientRect();const w=r.width;let x=r.left+0.3*w,y=r.top+1.42*w;const ev=(t)=>c.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,pointerId:1,bubbles:true,isPrimary:true}));ev('pointerdown');for(let i=0;i<6;i++){await sl(16);y-=0.024*w;x-=0.003*w;ev('pointermove');}await sl(16);y-=0.024*w;ev('pointerup');return document.querySelector('#board .wn-info')?.textContent})()", "as": "throw2"},
+  {"wait": 2200},
+  {"shot": "landed2"},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<120&&!/もう一回|勝ち|引き分け/.test(document.body.innerText);t++)await sl(250);return document.querySelector('#status')?.textContent})()", "as": "end"},
+  {"wait": 1500},
+  {"shot": "end", "full": true}
+]

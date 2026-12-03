@@ -1,0 +1,13 @@
+[
+  {"wait": 2500},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<34&&!/あなたのターン/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);await sl(1200);const c=document.querySelector('#board canvas');const r=c.getBoundingClientRect();const w=r.width;let x=r.left+0.62*w,y=r.top+1.42*w;const ev=(t)=>c.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,pointerId:1,bubbles:true,isPrimary:true}));ev('pointerdown');for(let i=0;i<6;i++){await sl(16);y-=0.034*w;x+=0.002*w;ev('pointermove');}await sl(16);y-=0.034*w;ev('pointerup');return 'ok'})()", "as": "t1"},
+  {"wait": 2500},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<34&&!/あなたのターン/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);await sl(1200);const c=document.querySelector('#board canvas');const r=c.getBoundingClientRect();const w=r.width;let x=r.left+0.5*w,y=r.top+1.42*w;const ev=(t)=>c.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,pointerId:1,bubbles:true,isPrimary:true}));ev('pointerdown');for(let i=0;i<6;i++){await sl(16);y-=0.044*w;x-=0.004*w;ev('pointermove');}await sl(16);y-=0.044*w;ev('pointerup');return 'ok'})()", "as": "t2"},
+  {"wait": 2500},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<34&&!/あなたのターン/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);await sl(1200);const c=document.querySelector('#board canvas');const r=c.getBoundingClientRect();const w=r.width;let x=r.left+0.5*w,y=r.top+1.42*w;const ev=(t)=>c.dispatchEvent(new PointerEvent(t,{clientX:x,clientY:y,pointerId:1,bubbles:true,isPrimary:true}));ev('pointerdown');for(let i=0;i<6;i++){await sl(16);y-=0.044*w;x+=0.004*w;ev('pointermove');}await sl(16);y-=0.044*w;ev('pointerup');return 'ok'})()", "as": "t3"},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<36&&!/勝ち|引き分け|同点/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);return document.querySelector('#status')?.textContent})()", "as": "end1"},
+  {"eval": "(async()=>{const sl=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let t=0;t<36&&!/勝ち|引き分け|同点/.test(document.querySelector('#status')?.textContent||'');t++)await sl(250);return document.querySelector('#status')?.textContent})()", "as": "end2"},
+  {"wait": 2500},
+  {"shot": "end"},
+  {"shot": "endfull", "full": true}
+]

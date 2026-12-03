@@ -1,0 +1,414 @@
+// 輪投げ（輪投げの横取り）。順番に輪を投げ、景品の棒にかかればその景品は自分のもの。だれかの輪がかかった棒に重ねてかければ横取り。2〜6人・足りない分は CPU（弱め）。
+// 2026-12-03 本人の決定（Claude が出した「昔ながらのおもちゃ・パーティー」の案から本人が選んだ。分かれ目は Claude の問いに本人が答えた）:
+//   - 2〜6人。順番に1本ずつ投げる。
+//   - 指（PC はマウス）で輪を前へなでて投げる（ボウリングと同じ操作）。なでた向きで飛ぶ向き、なでた速さで飛ぶ遠さが決まる。
+//   - 棒は手前ほど低い点・奥ほど高い点（1・3・5点）。最後に、各棒のいちばん上にかかった輪の人がその棒の点をもらう（重ねてかければ横取り）。
+//   - 1人5本（詳細設定で 3本・5本・8本。鍵は rounds）。
+// Claude の判断:
+//   - 場は上から見た縁日の台。棒は8本: 手前3本（1点）・まん中3本（3点）・奥2本（5点）。
+//   - 輪は押した所の横の位置から出る（手もとの帯の中だけで押せる）。向きはまっすぐから左右35°まで。遠さはなでた速さで決まり、場の外へは出ない（ふちで止まる）。
+//   - 輪の落ちる所は、投げた人の端末で少しぶらす（向き ±1.5°・遠さ ±4%）。ぶれたあとの落ちた所を手として送る（ボウリング・ビリヤードと同じく、端末どうしで結果が食い違わないように）。
+//   - 落ちた所（輪の真ん中）から棒までが CATCH より近ければその棒にかかる（いちばん近い棒。同じなら番号の小さい棒）。どの棒にもかからなかった輪は、その場に残る（見た目だけ）。
+//   - 自分の輪がいちばん上の棒に重ねても、点は変わらない（守りになる）。
+//   - 投げる順は1周ごとに1人ずつずらす（最後に投げる人が毎周同じにならないように）。
+//   - 点の札は「いま持っている点」（各棒のいちばん上の輪で数える。横取りされると減る）。全員が投げ終えたら、その点の多い人の勝ち（同じなら同点で1位。全員0点なら引き分け）。
+//   - CPU は、自分のものでない棒のうち「点 ×（横取りなら1.5倍）× かかりやすさ」が大きい棒をねらう（4回に1回は適当な棒）。向きと遠さに人より大きいずれを入れて弱める。
+// 手: { p, t: 'toss', n: 何本目（全員の通し。0 から）, sx: 投げた横の位置, x, y: 落ちた所（どれも盤の横幅を 10000 とした整数） }
+//   n が局面の投げた数と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。かかった棒は apply が落ちた所から決める。
+
+import { scoreChips, leaders, winnersText, SEAT_COLORS } from './party.js';
+import { fitCanvas, toBoard, clamp } from './action.js';
+import { play } from '../sound.js';
+
+export const H = 1.55; // 場の縦の長さ（横幅 1 に対して）
+export const START_Y = 1.42; // 輪を投げ出す高さ
+const HAND_Y = 1.22; // ここより手前（下）を押すと投げ始められる
+const U = 10000;
+export const CATCH = 0.045; // 輪の真ん中と棒がこれより近ければかかる
+const RING_R = 0.05;
+const FLIGHT = 900; // 輪が飛んでいる時間（ms）
+const MAX_ANGLE = (35 * Math.PI) / 180;
+const CPU_ANG = (3.5 * Math.PI) / 180, CPU_DIST = 0.06; // CPU の向きと遠さのずれ（散らばり）
+const ROUNDS = [[3, '3本'], [5, '5本'], [8, '8本']];
+export const roundsOf = (r) => (ROUNDS.some(([v]) => v === Number(r?.rounds)) ? Number(r.rounds) : 5);
+// 棒: 手前3本 1点・まん中3本 3点・奥2本 5点
+export const PEGS = [
+  { x: 0.2, y: 1.0, v: 1, prize: '🎀' }, { x: 0.5, y: 1.0, v: 1, prize: '🎈' }, { x: 0.8, y: 1.0, v: 1, prize: '🍭' },
+  { x: 0.2, y: 0.7, v: 3, prize: '🧸' }, { x: 0.5, y: 0.7, v: 3, prize: '🎁' }, { x: 0.8, y: 0.7, v: 3, prize: '🚂' },
+  { x: 0.35, y: 0.4, v: 5, prize: '🏆' }, { x: 0.65, y: 0.4, v: 5, prize: '👑' },
+];
+
+// なでた速さ（横幅 / 秒）→ 飛ぶ遠さ
+export const distOf = (sp) => clamp((sp - 0.5) * 0.36 + 0.25, 0.2, 1.35);
+// 投げた横の位置・向き・遠さ → 落ちた所（盤の整数）
+export function landing(sx, ang, dist) {
+  const x = clamp(sx + Math.sin(ang) * dist, 0.03, 0.97);
+  const y = clamp(START_Y - Math.cos(ang) * dist, 0.03, H - 0.03);
+  return { x: Math.round(x * U), y: Math.round(y * U) };
+}
+// 落ちた所（整数）でかかる棒の番号。かからなければ -1。整数だけで数えるので、どの端末でも同じになる
+export function pegAt(x, y) {
+  const lim = Math.round(CATCH * U) ** 2;
+  let best = -1, bd = Infinity;
+  PEGS.forEach((g, i) => {
+    const dx = x - Math.round(g.x * U), dy = y - Math.round(g.y * U);
+    const d = dx * dx + dy * dy;
+    if (d < lim && d < bd) { best = i; bd = d; }
+  });
+  return best;
+}
+
+const total = (s) => roundsOf(s.rules) * s.n;
+export const turnOf = (s) => (Math.floor(s.k / s.n) + (s.k % s.n)) % s.n;
+// p がもう投げた本数（周 r の中で p は (p − r) mod 人数 番目に投げる）
+export function thrownBy(s, p) {
+  const r = Math.floor(s.k / s.n);
+  return r + (((p - (r % s.n)) + s.n) % s.n < s.k % s.n ? 1 : 0);
+}
+const topOf = (stack) => (stack.length ? stack[stack.length - 1] : null);
+// いま持っている点（各棒のいちばん上の輪で数える）
+export function pointsOf(s) {
+  const pts = Array(s.n).fill(0);
+  s.stacks.forEach((st, i) => { const t = topOf(st); if (t !== null) pts[t] += PEGS[i].v; });
+  return pts;
+}
+const meOf = (o) => (o.me >= 0 && !o.watching ? o.me : null);
+const now = () => performance.now();
+const col = (p) => SEAT_COLORS[p % SEAT_COLORS.length];
+
+// 棒のすぐそばで外れた輪（輪の円が棒を囲んで見える所）は、棒から弾かれた所に描く（見た目だけ。局面の位置は変えない）。
+// 輪の半径（RING_R）はかかる距離（CATCH）より大きいので、そのまま描くと「棒を囲んでいるのに外れ」に見えるため
+const NEAR = RING_R + 0.025;
+export function nearPeg(x, y) {
+  let best = null;
+  for (const g of PEGS) {
+    const d = Math.hypot(x - g.x, y - g.y);
+    if (d < NEAR && (!best || d < best.d)) best = { g, d };
+  }
+  return best;
+}
+function bounced(x, y) {
+  const n = nearPeg(x, y);
+  if (!n) return { x, y };
+  const ux = n.d > 1e-6 ? (x - n.g.x) / n.d : 0, uy = n.d > 1e-6 ? (y - n.g.y) / n.d : 1;
+  return { x: n.g.x + ux * NEAR, y: n.g.y + uy * NEAR };
+}
+
+/* ---------- 画面 ---------- */
+
+let ui = null;
+
+function drawRing(ctx, k, x, y, color, { scale = 1, tilt = 1, alpha = 1, lw = 0.016 } = {}) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // 濃いふち（黄色など明るい色の輪も、台の色に溶けないように）
+  ctx.strokeStyle = 'rgba(40,20,0,.55)';
+  ctx.lineWidth = Math.max(3, lw * k * scale + 2);
+  ctx.beginPath();
+  ctx.ellipse(x * k, y * k, RING_R * k * scale, RING_R * k * scale * tilt, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2, lw * k * scale);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.45)';
+  ctx.lineWidth = Math.max(1, lw * k * scale * 0.3);
+  ctx.beginPath();
+  ctx.ellipse(x * k, y * k - lw * k * scale * 0.15, RING_R * k * scale, RING_R * k * scale * tilt, 0, Math.PI * 1.1, Math.PI * 1.9);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw() {
+  const { s, o } = ui.cur;
+  const ctx = ui.ctx;
+  const k = ui.scale;
+  const font = (px, bold = true) => `${bold ? 'bold ' : ''}${px}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+  // 飛んでいる間は、その輪をまだ場に置かない
+  const hide = ui.anim ? ui.anim.k : -1;
+  // 台（ござ）と、手もとの帯
+  ctx.fillStyle = '#7a2e22';
+  ctx.fillRect(0, 0, k, k * H);
+  ctx.fillStyle = '#e8d4a6';
+  ctx.fillRect(0.02 * k, 0.02 * k, 0.96 * k, (HAND_Y - 0.04) * k);
+  ctx.strokeStyle = 'rgba(120,80,30,.18)'; ctx.lineWidth = 1;
+  for (let y = 0.06; y < HAND_Y - 0.03; y += 0.04) { ctx.beginPath(); ctx.moveTo(0.02 * k, y * k); ctx.lineTo(0.98 * k, y * k); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,.08)';
+  ctx.fillRect(0.02 * k, (HAND_Y - 0.02) * k, 0.96 * k, (H - HAND_Y) * k);
+  ctx.setLineDash([k * 0.015, k * 0.012]);
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0.04 * k, (HAND_Y - 0.02) * k); ctx.lineTo(0.96 * k, (HAND_Y - 0.02) * k); ctx.stroke();
+  ctx.setLineDash([]);
+  // 外れた輪（その場に残る）
+  for (const [i, [p, x, y]] of s.floor.entries()) {
+    if (s.floorK[i] === hide) continue;
+    const at = bounced(x / U, y / U);
+    drawRing(ctx, k, at.x, at.y, col(p), { tilt: 0.85, alpha: 0.6 });
+  }
+  // 棒と景品
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  PEGS.forEach((g, i) => {
+    const st = s.stacks[i].filter((_, j) => s.stackK[i][j] !== hide);
+    const owner = topOf(st);
+    // 景品（色の絵文字も fillStyle の透けを受けるので、透けない色にしてから描く）
+    ctx.fillStyle = '#000';
+    ctx.font = font(Math.round(k * 0.075), false);
+    ctx.fillText(g.prize, g.x * k, (g.y - 0.075) * k);
+    // 点の札
+    ctx.font = font(Math.max(10, Math.round(k * 0.032)));
+    const tag = `${g.v}点`;
+    const tw = ctx.measureText(tag).width + k * 0.02;
+    ctx.fillStyle = owner === null ? 'rgba(60,40,20,.75)' : col(owner);
+    ctx.beginPath(); ctx.roundRect?.(g.x * k - tw / 2, (g.y + 0.04) * k, tw, k * 0.042, k * 0.012); if (!ctx.roundRect) ctx.rect(g.x * k - tw / 2, (g.y + 0.04) * k, tw, k * 0.042); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(tag, g.x * k, (g.y + 0.061) * k);
+    // かかった輪（古いものから下に。少しずつずらして重なりが見えるように）
+    st.forEach((p, j) => {
+      const top = j === st.length - 1;
+      drawRing(ctx, k, g.x, g.y + 0.012 - Math.min(j, 6) * 0.004, col(p), { tilt: 0.55, alpha: top ? 1 : 0.6, lw: top ? 0.018 : 0.012 });
+    });
+    // 棒（上から見た丸）
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    ctx.beginPath(); ctx.arc((g.x + 0.006) * k, (g.y + 0.006) * k, 0.016 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#a8743d';
+    ctx.beginPath(); ctx.arc(g.x * k, g.y * k, 0.015 * k, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d7a868';
+    ctx.beginPath(); ctx.arc((g.x - 0.004) * k, (g.y - 0.004) * k, 0.007 * k, 0, Math.PI * 2); ctx.fill();
+  });
+  // 飛んでいる輪
+  if (ui.anim) {
+    const a = ui.anim;
+    const t = clamp((now() - a.at) / FLIGHT, 0, 1);
+    const e = 1 - (1 - t) * (1 - t);
+    const to = a.res === 'miss' ? bounced(a.x, a.y) : a; // 外れた輪は、場に残る所（弾かれた所）へ飛ばす
+    const x = a.sx + (to.x - a.sx) * e, y = START_Y + (to.y - START_Y) * e;
+    const h = Math.sin(Math.PI * t);
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.ellipse(x * k, y * k, RING_R * k, RING_R * k * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+    drawRing(ctx, k, x, y - h * 0.12, col(a.p), { scale: 1 + h * 0.5, tilt: 0.35 + 0.5 * Math.abs(Math.cos(t * Math.PI * 3)) });
+  }
+  // なでている間の輪（手もと）
+  const mine = ui.mine && !ui.anim && s.phase === 'play';
+  if (mine) drawRing(ctx, k, ui.handX, ui.handY, col(ui.me), { tilt: 0.6 });
+  // 文字
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#fff';
+  if (now() - ui.msgAt < 2200 && ui.msg && !ui.anim) {
+    ctx.font = font(Math.round(k * 0.055));
+    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = k * 0.01;
+    ctx.strokeText(ui.msg, k / 2, 0.58 * k, k * 0.92); ctx.fillText(ui.msg, k / 2, 0.58 * k, k * 0.92);
+  } else if (mine && !ui.drag) {
+    ctx.font = font(Math.max(11, Math.round(k * 0.034)), false);
+    ctx.fillText('輪を押して、前へなでて投げる', k / 2, (H - 0.025) * k, k * 0.9);
+  }
+}
+
+function loop(token) {
+  if (ui !== token || !ui.canvas.isConnected) return;
+  if (ui.wrap.clientWidth !== ui.boxW) resize();
+  if (ui.anim && now() - ui.anim.at > FLIGHT) {
+    const a = ui.anim;
+    ui.anim = null;
+    play(a.res === 'steal' ? 'hit' : a.res === 'ring' ? 'chip' : 'place');
+    if (a.send) ui.cur.o.onMove(a.send); // 自分の輪の一言は、局面が戻ってきたとき（render）に出す
+    else ui.msgAt = now();
+  }
+  draw();
+  requestAnimationFrame(() => loop(token));
+}
+
+function resize() {
+  if (!ui?.canvas.isConnected) return;
+  ui.scale = fitCanvas(ui.canvas, ui.ctx, H, { below: 20, maxW: 420 });
+  ui.boxW = ui.wrap.clientWidth;
+}
+if (typeof window !== 'undefined') window.addEventListener('resize', resize);
+
+// その投げがどうなるか（かかった・横取り・外れ）
+function outcome(s, p, x, y) {
+  const i = pegAt(x, y);
+  if (i < 0) return { peg: -1, res: 'miss', from: null };
+  const before = topOf(s.stacks[i]);
+  return { peg: i, res: before !== null && before !== p ? 'steal' : 'ring', from: before };
+}
+
+// 投げた結果の一言（全員の画面に出す）
+function tossMsg(s, nameP) {
+  const x = s.last;
+  if (!x) return '';
+  if (x.peg < 0) return `${nameP(x.p)}: ${nearPeg(x.x / U, x.y / U) ? 'おしい！' : 'はずれ'}`;
+  const v = PEGS[x.peg].v;
+  if (x.from !== null && x.from !== x.p) return `${nameP(x.p)}が${nameP(x.from)}から${v}点を横取り！`;
+  return `${nameP(x.p)}: ${v}点の棒にかかった！`;
+}
+
+export default {
+  id: 'wanage',
+  name: '輪投げ',
+  icon: '⭕',
+  desc: '順番に輪を投げて景品の棒にかける。だれかの輪に重ねてかければ横取り',
+  settings: [
+    { key: 'rounds', label: '1人の輪の数', desc: '1人が投げる輪の数。多いほど横取りの取り合いが長く続く', def: 5, choices: ROUNDS },
+  ],
+  ready: true,
+  multi: true,
+  minPlayers: 2,
+  maxPlayers: 6,
+
+  init(n, seed, { rules = {} } = {}) {
+    return {
+      n, seed, rules: { rounds: roundsOf(rules) }, k: 0, phase: 'play',
+      stacks: PEGS.map(() => []), stackK: PEGS.map(() => []), floor: [], floorK: [], last: null, step: 0,
+    };
+  },
+
+  turn(s) { return s.phase === 'play' ? turnOf(s) : null; },
+  canAct(s, p) { return s.phase === 'play' && turnOf(s) === p; },
+  turnHead(s) { return s.phase === 'play' ? `${Math.floor(s.k / s.n) + 1}本目 / ${roundsOf(s.rules)}` : ''; },
+  result(s) {
+    if (s.phase !== 'end') return null;
+    const scores = pointsOf(s);
+    if (scores.every((v) => v === 0)) return { winners: [], scores, draw: true };
+    return { winners: leaders(scores), scores };
+  },
+  resultText(res, me, pn) { return res.draw ? '全員0点で引き分け' : winnersText(res.winners, me, pn); },
+  sound() { return null; }, // 投げる音・かかる音は輪の動きを見せる中で鳴らす
+  // CPU は前の輪が落ちるのを見せ終わってから投げる
+  cpuDelay() { return 1300 + FLIGHT; },
+
+  apply(s0, m) {
+    if (!m || m.t !== 'toss' || !this.canAct(s0, m.p) || m.n !== s0.k) return null;
+    if (![m.sx, m.x, m.y].every(Number.isInteger)) return null;
+    if (m.sx < 0.1 * U || m.sx > 0.9 * U || m.x < 0 || m.x > U || m.y < 0 || m.y > Math.round(H * U)) return null;
+    const r = outcome(s0, m.p, m.x, m.y);
+    const s = { ...s0, k: s0.k + 1, step: s0.step + 1, stacks: s0.stacks.map((a) => a.slice()), stackK: s0.stackK.map((a) => a.slice()), floor: s0.floor.slice(), floorK: s0.floorK.slice() };
+    if (r.peg >= 0) { s.stacks[r.peg].push(m.p); s.stackK[r.peg].push(s0.k); } else { s.floor.push([m.p, m.x, m.y]); s.floorK.push(s0.k); }
+    s.last = { p: m.p, k: s0.k, sx: m.sx, x: m.x, y: m.y, peg: r.peg, from: r.from };
+    if (s.k >= total(s)) s.phase = 'end';
+    return s;
+  },
+
+  // CPU: 自分のものでない棒のうち、点 ×（横取りなら1.5倍）× かかりやすさ が大きい棒をねらう。4回に1回は適当な棒。ずれは人より大きめ
+  cpu(s, p) {
+    if (!this.canAct(s, p)) return null;
+    const sx = 0.38 + Math.random() * 0.24;
+    const scored = PEGS.map((g, i) => {
+      const t = topOf(s.stacks[i]);
+      const d = Math.hypot(g.x - sx, START_Y - g.y);
+      const ease = clamp(0.75 - d * 0.5, 0.15, 0.6);
+      const val = t === p ? 0.2 : g.v * (t === null ? 1 : 1.5);
+      return { i, w: val * ease };
+    });
+    const pick = Math.random() < 0.25 ? scored[Math.floor(Math.random() * scored.length)] : scored.reduce((a, b) => (b.w > a.w ? b : a));
+    const g = PEGS[pick.i];
+    const dx = g.x - sx, dy = START_Y - g.y;
+    const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 0.5; // 散らばりが 1 の山なりの乱数
+    const ang = clamp(Math.atan2(dx, dy) + gauss() * CPU_ANG, -MAX_ANGLE, MAX_ANGLE);
+    const dist = Math.hypot(dx, dy) * (1 + gauss() * CPU_DIST);
+    const at = landing(sx, ang, dist);
+    return { t: 'toss', n: s.k, sx: Math.round(sx * U), x: at.x, y: at.y };
+  },
+
+  render(root, s, o) {
+    const me = meOf(o);
+    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const res = this.result(s);
+    const pts = pointsOf(s);
+    const chips = scoreChips(o, pts, { turn: s.phase === 'play' ? turnOf(s) : null, won: res ? res.winners : [] });
+    chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${col(p)}`; }); // 輪の色（ダーツ・イライラ棒と同じ印）
+    const info = document.createElement('p');
+    info.className = 'cc-log wn-info';
+    const myTurn = me !== null && o.canMove && this.canAct(s, me);
+    const left = me !== null ? roundsOf(s.rules) - thrownBy(s, me) : 0;
+    info.textContent = s.phase === 'end' ? '' : `${tossMsg(s, nameP)}${s.last ? '　' : ''}${me !== null ? `のこり ${left} 本` : ''}`;
+    const key = `${s.seed}:${me}`;
+    const fresh = !(ui?.key === key && root.contains(ui.canvas));
+    if (fresh) {
+      root.innerHTML = '';
+      root.className = 'board ac wn';
+      const wrap = document.createElement('div');
+      wrap.className = 'ac-field';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'ac-canvas';
+      wrap.append(canvas);
+      root.append(chips, info, wrap);
+      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, msg: '', msgAt: -1e9, shown: s.k, handX: 0.5, handY: START_Y, drag: null };
+      resize();
+      hook(canvas);
+      loop(ui);
+    } else {
+      chips.scrollLeft = ui.chips.scrollLeft;
+      ui.chips.replaceWith(chips);
+      ui.chips = chips;
+      ui.info.replaceWith(info);
+      ui.info = info;
+      ui.cur = { s, o };
+    }
+    // ほかの人（CPU を含む）が投げた輪: 飛ぶ様子を見せてから場に置く
+    if (s.k > ui.shown) {
+      ui.shown = s.k;
+      const x = s.last;
+      if (x && x.k === s.k - 1 && !fresh) {
+        ui.anim = { k: x.k, p: x.p, sx: x.sx / U, x: x.x / U, y: x.y / U, at: now(), res: x.peg < 0 ? 'miss' : x.from !== null && x.from !== x.p ? 'steal' : 'ring', send: null };
+        play('draw');
+      }
+    }
+    if (s.last && (ui.lastMsgK ?? -1) < s.last.k) {
+      ui.lastMsgK = s.last.k;
+      ui.msg = tossMsg(s, nameP);
+      if (!ui.anim) ui.msgAt = now();
+    }
+    ui.mine = myTurn;
+  },
+};
+
+// 押す・なでる・離す（ボウリングと同じ。離す前の0.1秒の指の動きで向きと速さが決まる）
+function hook(canvas) {
+  const reset = () => { ui.handX = 0.5; ui.handY = START_Y; };
+  const ready = () => ui.mine && !ui.anim && ui.cur.s.phase === 'play';
+  canvas.addEventListener('pointerdown', (e) => {
+    if (ui.drag || !ready()) return;
+    const b = toBoard(canvas, e);
+    if (b.y < HAND_Y - 0.05) return; // 手もとの辺りだけで押せる
+    ui.drag = { id: e.pointerId, pts: [{ t: now(), x: b.x, y: b.y }] };
+    ui.handX = clamp(b.x, 0.1, 0.9);
+    ui.handY = START_Y;
+    try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (ui.drag?.id !== e.pointerId) return;
+    const b = toBoard(canvas, e);
+    const t = now();
+    ui.drag.pts.push({ t, x: b.x, y: b.y });
+    ui.drag.pts = ui.drag.pts.filter((q) => t - q.t < 150);
+    ui.handX = clamp(b.x, 0.1, 0.9);
+    ui.handY = clamp(b.y, HAND_Y + 0.02, START_Y + 0.08);
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (ui.drag?.id !== e.pointerId) return;
+    const t = now();
+    const b = toBoard(canvas, e);
+    ui.drag.pts.push({ t, x: b.x, y: b.y });
+    const pts = ui.drag.pts.filter((q) => t - q.t <= 100);
+    ui.drag = null;
+    const sx = ui.handX;
+    reset();
+    if (pts.length < 2 || !ready()) return;
+    const a = pts[0], z = pts[pts.length - 1];
+    const dtv = Math.max(0.016, (z.t - a.t) / 1000);
+    const vx = (z.x - a.x) / dtv, vy = (z.y - a.y) / dtv;
+    const sp = Math.hypot(vx, vy);
+    if (vy > -0.4 || sp < 0.5) return; // ゆっくりすぎる・下へなでた
+    const ang = clamp(Math.atan2(vx, -vy), -MAX_ANGLE, MAX_ANGLE) + ((Math.random() * 2 - 1) * 1.5 * Math.PI) / 180;
+    const dist = distOf(sp) * (1 + (Math.random() * 2 - 1) * 0.04);
+    const s = ui.cur.s;
+    const isx = Math.round(sx * U);
+    const at = landing(isx / U, ang, dist);
+    const r = outcome(s, ui.me, at.x, at.y);
+    ui.anim = { k: s.k, p: ui.me, sx: isx / U, x: at.x / U, y: at.y / U, at: now(), res: r.res, send: { t: 'toss', n: s.k, sx: isx, x: at.x, y: at.y } };
+    ui.shown = s.k + 1; // 自分の投げた輪は飛ばし直さない
+    play('draw');
+  });
+  canvas.addEventListener('pointercancel', () => { ui.drag = null; reset(); });
+}

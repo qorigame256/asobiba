@@ -15156,6 +15156,76 @@ await heavy('52回目の案（山を分ける・取られた重さ・引き潮�
   console.log('52nd settings OK');
 });
 
+// 輪投げ（2026-12-03）: かかる棒の決め方・投げる順が周ごとにずれる・いちばん上の輪の人の点（横取り）・外れはその場に残る・本数で終わる・CPU どうしで最後まで
+await heavy('輪投げ', 0.5, async () => {
+  const G = GAMES.wanage;
+  const { PEGS, CATCH, pegAt, landing, pointsOf, thrownBy, turnOf, START_Y } = await import('../app/js/games/wanage.js');
+  const U = 10000;
+  const at = (i, dx = 0, dy = 0) => [Math.round(PEGS[i].x * U) + dx, Math.round(PEGS[i].y * U) + dy];
+  assert.deepEqual(PEGS.map((g) => g.v), [1, 1, 1, 3, 3, 3, 5, 5], '輪投げ: 手前3本 1点・まん中3本 3点・奥2本 5点');
+  assert.ok(PEGS.every((g, i) => PEGS.every((h, j) => i === j || Math.hypot(g.x - h.x, g.y - h.y) > CATCH * 2)), '輪投げ: 1つの輪が2本の棒にかかる所は無い');
+  assert.equal(pegAt(...at(6)), 6, '輪投げ: 棒の真上に落ちればかかる');
+  const r = Math.round(CATCH * U);
+  assert.equal(pegAt(...at(6, r - 1, 0)), 6, '輪投げ: CATCH より近ければかかる');
+  assert.equal(pegAt(...at(6, r, 0)), -1, '輪投げ: CATCH ちょうどでは外れ');
+  assert.equal(pegAt(5000, Math.round(START_Y * U)), -1, '輪投げ: 手もとには棒が無い');
+  const far = landing(0.5, 0, 5);
+  assert.ok(far.y >= 0 && far.x >= 0 && far.x <= U, '輪投げ: 遠すぎても場の中で止まる');
+  // 投げる順: 3人なら 0,1,2 → 1,2,0 → 2,0,1
+  {
+    let s = G.init(3, 1, { rules: { rounds: 3 } });
+    const order = [];
+    for (let k = 0; k < 9; k++) {
+      order.push(G.turn(s));
+      for (let p = 0; p < 3; p++) assert.equal(thrownBy(s, p), order.filter((q) => q === p).length - (p === order[k] ? 1 : 0), '輪投げ: 投げた本数の数え方');
+      s = G.apply(s, { p: turnOf(s), t: 'toss', n: k, sx: 5000, x: 5000, y: 1000 });
+    }
+    assert.deepEqual(order, [0, 1, 2, 1, 2, 0, 2, 0, 1], '輪投げ: 投げる順は周ごとに1人ずつずれる');
+    assert.equal(s.phase, 'end', '輪投げ: 全員が本数を投げたら終わり');
+    assert.deepEqual(G.result(s), { winners: [], scores: [0, 0, 0], draw: true }, '輪投げ: 全員0点なら引き分け');
+    assert.equal(s.floor.length, 9, '輪投げ: 外れた輪はその場に残る');
+  }
+  {
+    let s = G.init(2, 5, { rules: {} });
+    assert.equal(s.rules.rounds, 5, '輪投げ: 最初は1人5本');
+    const toss = (st, p, xy, sx = 5000) => G.apply(st, { p, t: 'toss', n: st.k, sx, x: xy[0], y: xy[1] });
+    assert.equal(toss(s, 1, at(6)), null, '輪投げ: 番でない人は投げられない');
+    assert.equal(G.apply(s, { p: 0, t: 'toss', n: 1, sx: 5000, x: 5000, y: 5000 }), null, '輪投げ: 何本目かが違う手は弾く');
+    assert.equal(G.apply(s, { p: 0, t: 'toss', n: 0, sx: 5000, x: 50.5, y: 5000 }), null, '輪投げ: 整数でない位置は弾く');
+    assert.equal(toss(s, 0, at(6), 200), null, '輪投げ: 手もとの外からは投げられない');
+    s = toss(s, 0, at(6)); // 0 が 5点
+    assert.deepEqual(pointsOf(s), [5, 0], '輪投げ: かかった棒の点が入る');
+    s = toss(s, 1, at(6, 30, -20)); // 1 が重ねて横取り
+    assert.deepEqual([pointsOf(s), s.last.from, s.stacks[6]], [[0, 5], 0, [0, 1]], '輪投げ: 重ねてかけたら横取り（いちばん上の人の点）');
+    s = toss(s, 1, at(3)); // 2周目は 1 から
+    s = toss(s, 0, at(4));
+    s = toss(s, 0, at(0)); // 3周目は 0 から
+    s = toss(s, 1, at(6));
+    assert.deepEqual([pointsOf(s), s.last.from], [[1 + 3, 3 + 5], 1], '輪投げ: 自分の輪に重ねても点は変わらない');
+    while (s.phase === 'play') s = toss(s, turnOf(s), [5000, 2000]);
+    assert.deepEqual(G.result(s), { winners: [1], scores: [4, 8] }, '輪投げ: 点の多い人の勝ち');
+  }
+  {
+    let hit = 0, all = 0;
+    for (let g = 0; g < quick(60, 15); g++) {
+      const n = 2 + (g % 5);
+      let s = G.init(n, g + 1, { rules: { rounds: [3, 5, 8][g % 3] } });
+      for (let guard = 0; guard < 60 && !G.result(s); guard++) {
+        const p = G.turn(s);
+        const nx = G.apply(s, { ...G.cpu(s, p), p });
+        assert.ok(nx, '輪投げ: CPU の手は通る');
+        all++;
+        if (nx.last.peg >= 0) hit++;
+        s = nx;
+      }
+      assert.ok(G.result(s), '輪投げ: CPU どうしで最後まで');
+      assert.equal(s.k, [3, 5, 8][g % 3] * n, '輪投げ: 1人の輪の数だけ投げる');
+    }
+    assert.ok(hit / all > 0.15 && hit / all < 0.55, `輪投げ: CPU は弱め（かかった割合 ${(hit / all * 100).toFixed(0)}%）`);
+  }
+  console.log('wanage OK');
+});
+
 // 2026-11-26 の UI・UX の13回目（10を作れの合わさる順・早送りの元になる解き方・将棋の詰みの理由）。中身は tools/probes/uiux13-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux13-logic.mjs');
 // 2026-11-27 の UI・UX の14回目（重さの手番の動いた順・色うつり四目の崩した並びとあぶない所）。中身は tools/probes/uiux14-logic.mjs（壊す確認はそちらだけで流す）

@@ -1,0 +1,84 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "CATCH ちょうどでもかかる",
+      "file": "app/js/games/wanage.js",
+      "old": "if (d < lim && d < bd)",
+      "new": "if (d <= lim && d < bd)",
+      "expect": ["輪投げ: CATCH ちょうどでは外れ"]
+    },
+    {
+      "name": "投げる順を周ごとにずらさない",
+      "file": "app/js/games/wanage.js",
+      "old": "export const turnOf = (s) => (Math.floor(s.k / s.n) + (s.k % s.n)) % s.n;",
+      "new": "export const turnOf = (s) => (s.k % s.n) % s.n;",
+      "expect": ["輪投げ: 投げた本数の数え方"]
+    },
+    {
+      "name": "いちばん下の輪の人の点にする",
+      "file": "app/js/games/wanage.js",
+      "old": "const topOf = (stack) => (stack.length ? stack[stack.length - 1] : null);",
+      "new": "const topOf = (stack) => (stack.length ? stack[0] : null);",
+      "expect": ["輪投げ: 重ねてかけたら横取り（いちばん上の人の点）"]
+    },
+    {
+      "name": "本数を投げても終わらない",
+      "file": "app/js/games/wanage.js",
+      "old": "if (s.k >= total(s)) s.phase = 'end';",
+      "new": "if (s.k > total(s)) s.phase = 'end';",
+      "expect": ["輪投げ: 全員が本数を投げたら終わり"]
+    },
+    {
+      "name": "何本目かの違う手を受け付ける",
+      "file": "app/js/games/wanage.js",
+      "old": "!this.canAct(s0, m.p) || m.n !== s0.k) return null;",
+      "new": "!this.canAct(s0, m.p) || false) return null;",
+      "expect": ["輪投げ: 何本目かが違う手は弾く"]
+    },
+    {
+      "name": "最初の本数が3本",
+      "file": "app/js/games/wanage.js",
+      "old": "Number(r.rounds) : 5);",
+      "new": "Number(r.rounds) : 3);",
+      "expect": ["輪投げ: 最初は1人5本"]
+    },
+    {
+      "name": "CPU のずれを無くす（強すぎる）",
+      "file": "app/js/games/wanage.js",
+      "old": "const CPU_ANG = (3.5 * Math.PI) / 180, CPU_DIST = 0.06;",
+      "new": "const CPU_ANG = (0.2 * Math.PI) / 180, CPU_DIST = 0.002;"
+    }
+  ]
+}
