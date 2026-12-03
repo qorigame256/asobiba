@@ -15,9 +15,11 @@
 // 線の番号: 横線が先で (段 0〜h) × (列 0〜w-1) → 段*w+列。そのあとに縦線 (段 0〜h-1) × (列 0〜w) → 横線の数 + 段*(w+1)+列。
 // 四角の番号: 段*w+列。手 = 線の番号。
 
-import { CPU_SETTING, TAP_PEEK_SETTING, mulberry32, col } from './util.js';
+// 演出（2026-12-03 の UI・UX の20回目。本人が選んだ。分かれ目は Claude の判断。下の「演出」の節）: どくろ・金の四角を閉じた瞬間と、決着の数え上げ。
+import { CPU_SETTING, TAP_PEEK_SETTING, mulberry32, col, flyText } from './util.js';
 
 const AUTO = { 2: 4, 3: 5, 4: 6 };
+const NAMES = ['赤', '青', '緑', '紫']; // 席の色の呼び名（info の「赤 3」と演出の点の書き換えで同じものを使う）
 const SIZE_CHOICES = [['auto', 'おまかせ（2人 4×4・3人 5×5・4人 6×6）'], [3, '3×3'], [4, '4×4'], [5, '5×5'], [6, '6×6']];
 
 const hCount = (s) => (s.h + 1) * s.w;
@@ -162,7 +164,7 @@ export default {
   desc: '点と点を線でつなぎ、四角を閉じたら自分のもの。四角が多い人の勝ち。2〜4人',
   ready: true,
   keepColor: true, // 続けて遊ぶ間は、その人の色と形を変えない（util.js の col。2026-11-13）
-  players: ['赤', '青', '緑', '紫'],
+  players: NAMES,
   seatCount(rules) { return rules?.players ?? 2; },
   settings: [
     { key: 'players', label: '人数', desc: '順番に線を引く人数', def: 2, choices: [[2, '2人'], [3, '3人'], [4, '4人']] },
@@ -276,5 +278,120 @@ export default {
         root.append(e);
       }
     }
+    const els = [...root.querySelectorAll('.dt-box')]; // 四角の番号の順
+    if (!s.boxes.some((q) => q !== null)) { held.fill(0); heldGen++; }
+    cur = s;
+    if (fresh !== null && !res) hitSpecial(s, fresh, els);
+    countUp(s, res, o, root, els);
+    queueMicrotask(showHeld); // 状態の欄は盤のあとに同じ流れで作られるので、作り終えた直後（画面に出る前）に数字を書き換える
   },
 };
+
+/* ---------- 演出（2026-12-03 の UI・UX の20回目。本人が選んだ。分かれ目は Claude の判断） ----------
+   点は状態の欄の「赤 3」（info の b.pl）に出ているので、演出の間はその数字を書き換えて見せる（局面は変えない）。
+   - どくろ・金の四角を閉じた瞬間: 💀 が揺れる（★ はふくらむ）。0.35秒後に赤い「−2」が四角から閉じた人の点へ落ち、着いたら点が減って数字が揺れる（金は金色の「+2」が上がる）。
+     それまで点の数字は、その分を引いた（足した）前の値を見せる。決着の手では出さない（下の数え上げが同じことを見せる）。
+   - 決着の数え上げ: 新しく届いた手で盤が埋まったら、状態の欄の点を全員0にして、席の順に自分の四角を1つずつ光らせて点を足し、どくろの四角は最後にまとめて光らせて「−2」を落とす。
+     1つの間は四角の数で決め（全部で2.4秒ほど。70〜220ms）、数え終わるまで勝った人の四角の縁取りと判子・勝ち負けの音を待たせる（盤の data-end-hold。main.js の render）。
+     描き直しで盤が作り直されても、始めた時刻（cnt.at）から続きを出す。参りましたで決まったときは数えない。
+   - 動きを減らす設定の端末では、どちらも出さない。 */
+const quiet = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scoreEl = (p) => [...document.querySelectorAll('#status .status-sub b.pl.p' + col(p))].find((e) => /\s-?\d+$/.test(e.textContent)) ?? null;
+const setScore = (p, v) => { // 点と線の盤が出ていないとき（ほかのゲームへ移った）は書かない。同じ字なら書かない（下の見張りが自分の書き換えで回り続けないように）
+  if (!document.querySelector('.board.dt')) return null;
+  const e = scoreEl(p), t = `${NAMES[col(p)]} ${v}`;
+  if (e && e.textContent !== t) e.textContent = t;
+  return e;
+};
+// 状態の欄は盤を描き直さずに作り直されることもある（考えた時間の時計 など）。飛んでいる途中の点・数え上げがある間は欄の書き換えを見張り、そのたびに出す点を戻す
+// （MutationObserver の知らせは画面に描く前に来るので、本当の点が一瞬見えることはない）。何も無くなったら見張りをやめる
+let watcher = null;
+function watchStatus() {
+  const st = document.getElementById('status');
+  if (watcher || !st || typeof MutationObserver !== 'function') return;
+  watcher = new MutationObserver(() => {
+    if (held.some((h) => h) || counting()) showHeld();
+    else { watcher.disconnect(); watcher = null; }
+  });
+  watcher.observe(st, { childList: true, subtree: true, characterData: true });
+}
+const liveBox = (b) => document.querySelectorAll('.board.dt .dt-box')[b] ?? null; // 描き直しで作り直された盤の、いまの四角
+const midOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+const shake = (e) => { if (!e) return; e.classList.remove('fly-hit'); requestAnimationFrame(() => e.classList.add('fly-hit')); };
+
+function hitSpecial(s, i, els) {
+  const sp = boxesOf(s, i).filter((b) => s.boxes[b] !== null && valueOf(s, b) !== 1);
+  if (!sp.length || quiet()) return;
+  const p = s.boxes[sp[0]];
+  for (const b of sp) els[b].classList.add(valueOf(s, b) < 0 ? 'skull-hit' : 'gold-hit');
+  const gen = heldGen;
+  for (const b of sp) held[p] += valueOf(s, b);
+  watchStatus();
+  requestAnimationFrame(() => { // 飛ぶ字の行き先（状態の欄の数字）は描き終えてから測る
+    sp.forEach((b, k) => {
+      const v = valueOf(s, b);
+      const land = () => { if (gen !== heldGen) return; held[p] -= v; if (!counting()) shake(setScore(p, scoresOf(cur)[p] - held[p])); }; // 数え上げが始まっていたら、数えた点のほうを出したままにする
+      const from = liveBox(b);
+      if (!from) { land(); return; }
+      flyText(v < 0 ? '−2' : '+2', midOf(from), scoreEl(p), {
+        drop: v < 0, color: v < 0 ? '#d63a2a' : '#c99400', delay: 350 + k * 150, ms: 700, onLand: land,
+      });
+    });
+  });
+}
+// 飛んでいる途中の点（held。席ごと）は、状態の欄に出す点から引いておく。着く前にほかの四角が閉じて描き直されても、本当の点 − 飛んでいる分 を出す
+// （前は着いたときに「閉じた瞬間の点 + 2」を書いていて、その間に閉じた四角の分が消えた）。新しい対局（四角が1つも取られていない）で 0 に戻し、heldGen で前の対局の字を無視する
+const held = [0, 0, 0, 0];
+let heldGen = 0, cur = null;
+function showHeld() {
+  if (!cur) return;
+  if (counting()) { cnt.sums.forEach((v, p) => setScore(p, v)); return; } // 数え上げの間は数えた点
+  const sc = scoresOf(cur);
+  held.forEach((h, p) => { if (h && p < cur.n) setScore(p, sc[p] - h); });
+}
+const keyOf = (s) => `${s.boxes.join(',')}|${s.gold}|${s.skull}`;
+const counting = () => !!(cur && cnt && Date.now() - cnt.at < cnt.total && cnt.key === keyOf(cur));
+
+let cnt = null; // いまの数え上げ { key, at, order: [{ b, p, v }], step, t0, total, timer, sums, fired }
+function countUp(s, res, o, root, els) {
+  if (!res || s.gave !== undefined) return;
+  const key = keyOf(s);
+  if (o.fresh && !quiet() && cnt?.key !== key) {
+    const order = [];
+    for (let p = 0; p < s.n; p++) s.boxes.forEach((q, b) => { if (q === p && valueOf(s, b) !== SKULL) order.push({ b, p, v: valueOf(s, b) }); });
+    s.boxes.forEach((q, b) => { if (q !== null && valueOf(s, b) === SKULL) order.push({ b, p: q, v: SKULL }); });
+    const step = Math.max(70, Math.min(220, Math.round(2400 / order.length)));
+    if (cnt?.timer) clearInterval(cnt.timer);
+    cnt = { key, at: Date.now(), order, step, t0: 300, total: 300 + order.length * step + 800, sums: Array(s.n).fill(0), fired: 0, timer: null, winners: res.scores.map((v, p) => (v === Math.max(...res.scores) ? p : -1)).filter((p) => p >= 0) };
+    cnt.timer = setInterval(() => tickCount(cnt), 40);
+    watchStatus();
+  }
+  if (cnt?.key !== key) return;
+  const t = Date.now() - cnt.at;
+  if (t >= cnt.total) return;
+  for (const e of els) e.classList.remove('win', 'pop');
+  cnt.order.forEach(({ b, v }, k) => {
+    els[b].classList.add('cnt');
+    if (v === SKULL) els[b].classList.add('cnt-skull');
+    els[b].style.animationDelay = `${cnt.t0 + k * cnt.step - t}ms`;
+  });
+  const dot = root.querySelector('.dt-dot');
+  if (dot) dot.dataset.endHold = String(cnt.total - t);
+}
+function tickCount(c) {
+  if (cnt !== c) { clearInterval(c.timer); return; }
+  const t = Date.now() - c.at;
+  while (c.fired < c.order.length && t >= c.t0 + c.fired * c.step + 120) {
+    const { b, p, v } = c.order[c.fired++];
+    if (v !== SKULL) { c.sums[p] += v; continue; }
+    const from = liveBox(b);
+    if (from) flyText('−2', midOf(from), scoreEl(p), { drop: true, color: '#d63a2a', ms: 600, onLand: () => { c.sums[p] += v; if (cnt === c) shake(setScore(p, c.sums[p])); } });
+    else c.sums[p] += v;
+  }
+  if (t >= c.total) {
+    clearInterval(c.timer);
+    c.sums = c.sums.map((_, p) => c.order.filter((x) => x.p === p).reduce((a, x) => a + x.v, 0)); // 飛ぶ字が止まっていても、最後は正しい点にする
+    c.winners.forEach((p) => c.order.forEach(({ b, p: q }) => { if (q === p) liveBox(b)?.classList.add('win'); }));
+  }
+  c.sums.forEach((v, p) => setScore(p, v));
+}

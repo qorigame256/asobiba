@@ -15,9 +15,17 @@
 //   - CPU は、自分のものでない棒のうち「点 ×（横取りなら1.5倍）× かかりやすさ」が大きい棒をねらう（4回に1回は適当な棒）。向きと遠さに人より大きいずれを入れて弱める。
 // 手: { p, t: 'toss', n: 何本目（全員の通し。0 から）, sx: 投げた横の位置, x, y: 落ちた所（どれも盤の横幅を 10000 とした整数） }
 //   n が局面の投げた数と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。かかった棒は apply が落ちた所から決める。
+// 演出（2026-12-03 の UI・UX の20回目。本人が選んだ。分かれ目は Claude の判断）。どれも見た目だけで、局面と手は変えない:
+//   - かかった輪は、棒の上に着いてから SETTLE の間、揺れながら棒を下り、先の輪（無ければ台）に当たって小さく光って止まる。かかる音は止まったときに鳴らす。
+//   - 横取り: 止まった瞬間、下になった輪が押し下げられ、前の持ち主の札が揺れて点が減り、その点（「3点」）が横取りした人の札へ飛ぶ。着いたら横取りした人の札に「+3」。
+//   - 点数の札は、飛んでいる・下りている輪をまだ数えない（chipPts。局面より先に点が動くと、輪が着く前に結果が分かるため）。
+//   - 決着: 最後の輪が止まり（横取りなら点が札に着き）0.7秒たったら、札の点を0に戻して、点の高い棒から（同じ点なら番号順に）COUNT_STEP ごとに、いちばん上の輪が光ってその点が持ち主の札へ飛び、札の点が0から増えていく。
+//     数え終わるまで勝った人の札の光と判子・勝ち負けの音を待たせる（盤の data-end-hold。main.js の render）。新しく届いた手で決着したときだけ数える。
+//   - 動きを減らす設定の端末では、下りる動き・飛ぶ字・数え上げをしない。
 
 import { scoreChips, leaders, winnersText, SEAT_COLORS } from './party.js';
 import { fitCanvas, toBoard, clamp } from './action.js';
+import { flyText } from './util.js';
 import { play } from '../sound.js';
 
 export const H = 1.55; // 場の縦の長さ（横幅 1 に対して）
@@ -27,6 +35,11 @@ const U = 10000;
 export const CATCH = 0.045; // 輪の真ん中と棒がこれより近ければかかる
 const RING_R = 0.05;
 const FLIGHT = 900; // 輪が飛んでいる時間（ms）
+const quiet = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SETTLE_MS = 650; // かかった輪が棒を下りる時間（ms）
+const settleMs = () => (quiet() ? 0 : SETTLE_MS);
+const COUNT_STEP = 420; // 決着の数え上げで、棒1本ごとの間（ms）
+const COUNT_FLY = 600; // 数え上げの点が札へ飛ぶ時間（ms）
 const MAX_ANGLE = (35 * Math.PI) / 180;
 const CPU_ANG = (3.5 * Math.PI) / 180, CPU_DIST = 0.06; // CPU の向きと遠さのずれ（散らばり）
 const ROUNDS = [[3, '3本'], [5, '5本'], [8, '8本']];
@@ -162,10 +175,39 @@ function draw() {
     ctx.fillStyle = '#fff';
     ctx.fillText(tag, g.x * k, (g.y + 0.061) * k);
     // かかった輪（古いものから下に。少しずつずらして重なりが見えるように）
+    const ringY = (j) => g.y + 0.012 - Math.min(j, 6) * 0.004;
+    const fx = ui.fx?.peg === i ? ui.fx : null; // いま止まった輪（横取りなら下の輪を押し下げる・当たった所が光る）
+    const ft = fx ? (now() - fx.at) / 350 : 1;
+    const glow = countGlow(i); // 決着の数え上げで、いま数えている棒
     st.forEach((p, j) => {
       const top = j === st.length - 1;
-      drawRing(ctx, k, g.x, g.y + 0.012 - Math.min(j, 6) * 0.004, col(p), { tilt: 0.55, alpha: top ? 1 : 0.6, lw: top ? 0.018 : 0.012 });
+      const push = fx?.steal && j === fx.j - 1 && ft < 1 ? Math.sin(Math.PI * ft) * 0.014 : 0;
+      if (top && glow) { ctx.save(); ctx.shadowColor = '#fff3a0'; ctx.shadowBlur = k * 0.06 * glow; }
+      drawRing(ctx, k, g.x, ringY(j) + push, col(p), { tilt: 0.55, alpha: top ? 1 : 0.6, lw: top ? 0.018 : 0.012, scale: top && glow ? 1 + 0.12 * glow : 1 });
+      if (top && glow) ctx.restore();
     });
+    // 棒を下りている輪（揺れながら下り、先の輪か台に当たって止まる）
+    const a = ui.anim;
+    if (a && a.peg === i && now() - a.at >= FLIGHT) {
+      const u = clamp((now() - a.at - FLIGHT) / Math.max(1, settleMs()), 0, 1);
+      const drop = (1 - (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2)) * 0.035;
+      const wob = Math.sin(u * Math.PI * 7) * (1 - u);
+      drawRing(ctx, k, g.x + wob * 0.01, ringY(st.length) - drop, col(a.p), { tilt: 0.55 + wob * 0.2, lw: 0.018, scale: 1 + drop * 4 });
+    }
+    if (fx && ft < 1) { // 当たった所が小さく光る
+      ctx.save();
+      ctx.globalAlpha = 1 - ft;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(1.5, k * 0.005);
+      for (let q = 0; q < 6; q++) {
+        const an = (q * Math.PI) / 3 + 0.3, r0 = RING_R * (1.15 + ft * 0.2), r1 = RING_R * (1.4 + ft * 0.45);
+        ctx.beginPath();
+        ctx.moveTo((g.x + Math.cos(an) * r0) * k, (ringY(fx.j) + Math.sin(an) * r0 * 0.6) * k);
+        ctx.lineTo((g.x + Math.cos(an) * r1) * k, (ringY(fx.j) + Math.sin(an) * r1 * 0.6) * k);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     // 棒（上から見た丸）
     ctx.fillStyle = 'rgba(0,0,0,.25)';
     ctx.beginPath(); ctx.arc((g.x + 0.006) * k, (g.y + 0.006) * k, 0.016 * k, 0, Math.PI * 2); ctx.fill();
@@ -174,8 +216,8 @@ function draw() {
     ctx.fillStyle = '#d7a868';
     ctx.beginPath(); ctx.arc((g.x - 0.004) * k, (g.y - 0.004) * k, 0.007 * k, 0, Math.PI * 2); ctx.fill();
   });
-  // 飛んでいる輪
-  if (ui.anim) {
+  // 飛んでいる輪（かかった輪は、棒の上に着いたら上の「棒を下りている輪」で描く）
+  if (ui.anim && (now() - ui.anim.at < FLIGHT || ui.anim.peg < 0)) {
     const a = ui.anim;
     const t = clamp((now() - a.at) / FLIGHT, 0, 1);
     const e = 1 - (1 - t) * (1 - t);
@@ -205,13 +247,18 @@ function draw() {
 function loop(token) {
   if (ui !== token || !ui.canvas.isConnected) return;
   if (ui.wrap.clientWidth !== ui.boxW) resize();
-  if (ui.anim && now() - ui.anim.at > FLIGHT) {
-    const a = ui.anim;
-    ui.anim = null;
-    play(a.res === 'steal' ? 'hit' : a.res === 'ring' ? 'chip' : 'place');
-    if (a.send) ui.cur.o.onMove(a.send); // 自分の輪の一言は、局面が戻ってきたとき（render）に出す
-    else ui.msgAt = now();
+  const a = ui.anim;
+  if (a && !a.sent && now() - a.at > FLIGHT) {
+    a.sent = true;
+    if (a.send) ui.cur.o.onMove(a.send); // 手は棒の上に着いた時に送る（下りる間を待たない）。自分の輪の一言は、局面が戻ってきたとき（render）か止まったときに出す
+    if (a.peg < 0) { // 外れた輪はここで終わり
+      ui.anim = null;
+      play('place');
+      if (!a.send) ui.msgAt = now();
+    }
   }
+  if (ui.anim && ui.anim.peg >= 0 && now() - ui.anim.at > FLIGHT + settleMs()) landed(ui.anim);
+  countStep();
   draw();
   requestAnimationFrame(() => loop(token));
 }
@@ -222,6 +269,102 @@ function resize() {
   ui.boxW = ui.wrap.clientWidth;
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', resize);
+
+/* ---------- 点数の札と、止まった・数え上げの演出（2026-12-03 の UI・UX の20回目。先頭のコメント） ---------- */
+
+// 札に出す点: 飛んでいる・下りている輪はまだ数えない。止まったのに局面がまだ戻っていない自分の輪（virt）は数える。横取りの点が飛んでいる間（pending）は、横取りした人に足さない
+function chipPts() {
+  const { s } = ui.cur;
+  if (ui.count) return ui.count.sums.slice();
+  const hideK = ui.anim ? ui.anim.k : -1;
+  const pts = Array(s.n).fill(0);
+  PEGS.forEach((g, i) => {
+    const st = s.stacks[i].filter((_, j) => s.stackK[i][j] !== hideK);
+    if (ui.virt?.peg === i && s.k <= ui.virt.k) st.push(ui.virt.p);
+    const t = topOf(st);
+    if (t !== null) pts[t] += g.v;
+  });
+  if (ui.pending) pts[ui.pending.p] -= ui.pending.v;
+  return pts;
+}
+function refreshChips(fresh) {
+  const { s, o } = ui.cur;
+  const fin = pointsOf(s);
+  const won = s.phase === 'end' && !ui.count && !ui.countWant && fin.some((v) => v) ? leaders(fin) : [];
+  const chips = scoreChips({ ...o, fresh }, chipPts(), { turn: s.phase === 'play' ? turnOf(s) : null, won });
+  chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${col(p)}`; }); // 輪の色（ダーツ・イライラ棒と同じ印）
+  if (ui.chips?.isConnected) {
+    chips.scrollLeft = ui.chips.scrollLeft;
+    ui.chips.replaceWith(chips);
+  }
+  ui.chips = chips;
+}
+const chipOf = (p) => ui.chips?.children[p] ?? null;
+const midOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+
+// かかった輪が止まった
+function landed(a) {
+  const tok = ui;
+  const s = ui.cur.s;
+  ui.anim = null;
+  play(a.res === 'steal' ? 'hit' : 'chip');
+  ui.msgAt = now();
+  const st = s.stacks[a.peg].filter((_, j) => s.stackK[a.peg][j] !== a.k);
+  const from = topOf(st);
+  const steal = from !== null && from !== a.p;
+  ui.fx = { peg: a.peg, j: st.length, at: now(), steal };
+  ui.calmAt = now();
+  if (s.k <= a.k) ui.virt = { k: a.k, peg: a.peg, p: a.p };
+  if (!steal) { refreshChips(true); return; }
+  const v = PEGS[a.peg].v;
+  ui.pending = { p: a.p, v };
+  refreshChips(false);
+  const victim = chipOf(from);
+  victim?.classList.add('fly-hit');
+  if (!victim) { ui.pending = null; refreshChips(true); return; }
+  flyText(`${v}点`, midOf(victim), chipOf(a.p), { onLand: () => { if (ui !== tok) return; ui.pending = null; ui.calmAt = now(); refreshChips(true); } });
+}
+
+// 決着の数え上げ（最後の輪が止まり、横取りの点が着いてから始める）
+function countStep() {
+  const c = ui.count;
+  if (!c) {
+    if (!ui.countWant || ui.anim || ui.pending || now() - ui.calmAt < 700) return; // 最後の輪の「+3」を見せてから数え始める
+    const s = ui.cur.s;
+    const owner = PEGS.map((_, i) => topOf(s.stacks[i]));
+    const order = PEGS.map((_, i) => i).filter((i) => owner[i] !== null).sort((x, y) => PEGS[y].v - PEGS[x].v || x - y);
+    if (!order.length) { ui.countWant = false; refreshChips(false); return; }
+    ui.count = { at: now() + 250, order, owner, next: 0, landed: 0, sums: Array(s.n).fill(0) };
+    refreshChips(false);
+    return;
+  }
+  const tok = ui;
+  while (c.next < c.order.length && now() >= c.at + c.next * COUNT_STEP) {
+    const i = c.order[c.next++];
+    const g = PEGS[i], p = c.owner[i];
+    const r = ui.canvas.getBoundingClientRect();
+    flyText('+' + g.v, { x: r.left + g.x * ui.scale, y: r.top + (g.y - 0.03) * ui.scale }, chipOf(p), {
+      ms: COUNT_FLY,
+      onLand: () => {
+        if (ui !== tok || ui.count !== c) return;
+        c.sums[p] += g.v;
+        c.landed++;
+        if (c.landed < c.order.length) { refreshChips(true); return; }
+        ui.count = null; // 数え終わった: 札は局面の点（同じ値）に戻し、勝った人の札を光らせる
+        ui.countWant = false;
+        refreshChips(true);
+      },
+    });
+  }
+}
+// 数え上げで、いま数えている棒の光の強さ（0〜1）
+function countGlow(i) {
+  const c = ui.count;
+  const idx = c ? c.order.indexOf(i) : -1;
+  if (idx < 0) return 0;
+  const t = (now() - c.at - idx * COUNT_STEP) / (COUNT_STEP + 200);
+  return t >= 0 && t <= 1 ? Math.sin(Math.PI * t) : 0;
+}
 
 // その投げがどうなるか（かかった・横取り・外れ）
 function outcome(s, p, x, y) {
@@ -273,7 +416,7 @@ export default {
   resultText(res, me, pn) { return res.draw ? '全員0点で引き分け' : winnersText(res.winners, me, pn); },
   sound() { return null; }, // 投げる音・かかる音は輪の動きを見せる中で鳴らす
   // CPU は前の輪が落ちるのを見せ終わってから投げる
-  cpuDelay() { return 1300 + FLIGHT; },
+  cpuDelay() { return 1300 + FLIGHT + SETTLE_MS; },
 
   apply(s0, m) {
     if (!m || m.t !== 'toss' || !this.canAct(s0, m.p) || m.n !== s0.k) return null;
@@ -312,9 +455,6 @@ export default {
     const me = meOf(o);
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const res = this.result(s);
-    const pts = pointsOf(s);
-    const chips = scoreChips(o, pts, { turn: s.phase === 'play' ? turnOf(s) : null, won: res ? res.winners : [] });
-    chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${col(p)}`; }); // 輪の色（ダーツ・イライラ棒と同じ印）
     const info = document.createElement('p');
     info.className = 'cc-log wn-info';
     const myTurn = me !== null && o.canMove && this.canAct(s, me);
@@ -330,15 +470,14 @@ export default {
       const canvas = document.createElement('canvas');
       canvas.className = 'ac-canvas';
       wrap.append(canvas);
+      const chips = document.createElement('div'); // 下の refreshChips で差し替える
       root.append(chips, info, wrap);
-      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, msg: '', msgAt: -1e9, shown: s.k, handX: 0.5, handY: START_Y, drag: null };
+      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, msg: '', msgAt: -1e9, shown: s.k, handX: 0.5, handY: START_Y, drag: null,
+        fx: null, virt: null, pending: null, count: null, countWant: false, counted: false, calmAt: -1e9 };
       resize();
       hook(canvas);
       loop(ui);
     } else {
-      chips.scrollLeft = ui.chips.scrollLeft;
-      ui.chips.replaceWith(chips);
-      ui.chips = chips;
       ui.info.replaceWith(info);
       ui.info = info;
       ui.cur = { s, o };
@@ -348,7 +487,8 @@ export default {
       ui.shown = s.k;
       const x = s.last;
       if (x && x.k === s.k - 1 && !fresh) {
-        ui.anim = { k: x.k, p: x.p, sx: x.sx / U, x: x.x / U, y: x.y / U, at: now(), res: x.peg < 0 ? 'miss' : x.from !== null && x.from !== x.p ? 'steal' : 'ring', send: null };
+        if (ui.anim?.peg >= 0) landed(ui.anim); // 前の輪がまだ下りている間に次の輪が来たら、前の輪はすぐ止める
+        ui.anim = { k: x.k, p: x.p, sx: x.sx / U, x: x.x / U, y: x.y / U, at: now(), res: x.peg < 0 ? 'miss' : x.from !== null && x.from !== x.p ? 'steal' : 'ring', peg: x.peg, send: null };
         play('draw');
       }
     }
@@ -357,6 +497,15 @@ export default {
       ui.msg = tossMsg(s, nameP);
       if (!ui.anim) ui.msgAt = now();
     }
+    // 決着の数え上げ: 新しく届いた手で決着したときだけ。判子と勝ち負けの音は数え終わるまで待たせる（main.js が盤の中の data-end-hold を見る）
+    if (res && o.fresh && !ui.counted && !quiet()) {
+      ui.counted = true;
+      ui.countWant = true;
+      const left = ui.anim ? Math.max(0, FLIGHT + settleMs() - (now() - ui.anim.at)) : 0;
+      const pegs = PEGS.filter((_, i) => s.stacks[i].length).length;
+      ui.wrap.dataset.endHold = String(Math.round(left + 700 + 700 + 250 +pegs * COUNT_STEP + COUNT_FLY + 200));
+    }
+    refreshChips(o.fresh);
     ui.mine = myTurn;
   },
 };
@@ -406,7 +555,7 @@ function hook(canvas) {
     const isx = Math.round(sx * U);
     const at = landing(isx / U, ang, dist);
     const r = outcome(s, ui.me, at.x, at.y);
-    ui.anim = { k: s.k, p: ui.me, sx: isx / U, x: at.x / U, y: at.y / U, at: now(), res: r.res, send: { t: 'toss', n: s.k, sx: isx, x: at.x, y: at.y } };
+    ui.anim = { k: s.k, p: ui.me, sx: isx / U, x: at.x / U, y: at.y / U, at: now(), res: r.res, peg: r.peg, send:{ t: 'toss', n: s.k, sx: isx, x: at.x, y: at.y } };
     ui.shown = s.k + 1; // 自分の投げた輪は飛ばし直さない
     play('draw');
   });

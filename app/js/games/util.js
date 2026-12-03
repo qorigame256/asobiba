@@ -386,3 +386,35 @@ export function promoFlip(el, key, fresh, show, wait = 0) {
   el.style.animationDelay = `${Math.round(wait - t)}ms`;
   setTimeout(() => { if (el.isConnected) show(true); }, Math.max(0, wait + PROMO_MS / 2 - t));
 }
+
+// 字を画面の1点から別の要素へ飛ばす（2026-12-03 の UI・UX の20回目。輪投げの横取り・決着の数え上げ、点と線のどくろ・金の四角）。
+// from = 画面の座標 { x, y }（getBoundingClientRect と同じ座標）。to = 着く要素（無い・画面から外れたときは from の少し上で消える）。
+// 着いたら onLand を呼ぶ（要素の数字を書き換える・揺らす など）。drop = 落ちる動き（どくろの −2）。上がる動きは山なり。
+// 字は body に position: fixed で重ねる（盤は描き直しのたびに作り直されるので、盤の中に置くと途中で消える）。動きを減らす設定の端末では飛ばさず、すぐ onLand を呼ぶ
+export function flyText(text, from, to, { color = '#e08a00', ms = 650, delay = 0, onLand = null, drop = false } = {}) {
+  const quiet = typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (quiet || typeof document === 'undefined') { onLand?.(); return; }
+  setTimeout(() => {
+    const r = to?.isConnected ? to.getBoundingClientRect() : null;
+    const dx = r ? r.left + r.width / 2 - from.x : 0, dy = r ? r.top + r.height / 2 - from.y : -40;
+    const e = document.createElement('span');
+    e.className = 'fly-text';
+    e.textContent = text;
+    e.style.color = color;
+    e.style.left = from.x + 'px';
+    e.style.top = from.y + 'px';
+    document.body.append(e);
+    const at = (x, y, sc = 1) => `translate(-50%, -50%) translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${sc})`;
+    const mid = drop ? at(dx * 0.35, dy * 0.2) : at(dx * 0.5, Math.min(dy * 0.5, 0) - 36, 1.15);
+    const a = e.animate([
+      { transform: at(0, 0, 0.5), opacity: 0 },
+      { transform: at(0, drop ? -6 : -10, 1.15), opacity: 1, offset: 0.18 },
+      { transform: mid, opacity: 1, offset: 0.55 },
+      { transform: at(dx, dy, 0.85), opacity: r ? 0.9 : 0 },
+    ], { duration: ms, easing: drop ? 'ease-in' : 'ease-in-out', fill: 'forwards' });
+    let done = false;
+    const land = () => { if (done) return; done = true; e.remove(); onLand?.(); };
+    a.onfinish = land;
+    setTimeout(land, ms + 400); // 裏のタブで動きが止まっても、着いたことにする
+  }, delay);
+}
