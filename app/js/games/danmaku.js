@@ -709,7 +709,7 @@ export default {
     label: '生き残った時間',
     of: (s, p, moves = []) => s.dead[p] ?? moves.findLast((m) => m?.t === 'last' && m.p === p)?.ms ?? durOf(s) * 1000,
     fmt: (v) => `${(Math.floor(v / 100) / 10).toFixed(1)}秒`,
-    keys: ['time', 'lives', 'level', 'dark', 'slow', 'turret'], gc: ['level', 'time'],
+    keys: ['time', 'lives', 'level', 'dark', 'slow', 'turret'], gc: ['level', 'time'], late: ['turret'], // turret は 2026-12-03 に足した（なしのときは前の鍵のまま。records.js の recordKey）
   },
   maxPlayers: 10,
   settings: [

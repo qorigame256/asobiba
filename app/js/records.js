@@ -77,9 +77,13 @@ const normOf = (rec, rules) => (rec.norm ? rec.norm(rules) : rules);
 const defsOf = (game) => Object.fromEntries((game.settings ?? []).map((x) => [x.key, x.def]));
 
 // 記録を分ける鍵（ゲーム＋詳細設定の組み合わせ）。rules は main.js の rulesOf で整えた値
+// record.late: あとから keys に足した設定。最初の値のときは鍵に入れない（足す前に取った自己ベストと同じ鍵のままにする。2026-12-03 の Codex の点検。弾幕回避の turret）
 export function recordKey(game, rules) {
-  const r = normOf(game.record, rules);
-  return [game.id, ...game.record.keys.map((k) => `${k}=${val(r[k])}`)].join('|');
+  const rec = game.record;
+  const r = normOf(rec, rules);
+  const def = defsOf(game);
+  const keys = rec.keys.filter((k) => !(rec.late?.includes(k) && val(r[k]) === val(def[k])));
+  return [game.id, ...keys.map((k) => `${k}=${val(r[k])}`)].join('|');
 }
 
 // Game Center のランキングの番号。gc に入っていない設定が最初の値でなければ null（送らない）

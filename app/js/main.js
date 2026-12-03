@@ -2312,6 +2312,22 @@ function finalMark(text) {
   return text;
 }
 
+// 結果の文も判子と同じだけ待たせる（2026-12-03 の Codex の点検のあと本人が推奨を承認。前は data-end-hold の数え上げ・輪が下りる間に、状態の欄に「○○の勝ち」と成績が先に出ていた）。
+// 待つ間に描き直されても隠したままにするため、いつまで隠すかを対局ごとに覚える。隠すのは見えなくするだけで、欄の高さは変えない
+let endText = null;
+function holdEndText(status, res, endHold) {
+  if (!res) return;
+  const key = resultKey();
+  if (endHold) endText = { key, until: Date.now() + endHold };
+  const left = endText?.key === key ? endText.until - Date.now() : 0;
+  if (left <= 0) return;
+  const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally');
+  status.querySelectorAll(':scope > .status-main, :scope > .tally').forEach((x) => { x.style.visibility = 'hidden'; });
+  const e = endText;
+  clearTimeout(holdEndText.timer);
+  holdEndText.timer = setTimeout(() => { if (endText === e) parts().forEach((x) => x.style.removeProperty('visibility')); }, left);
+}
+
 function statusHtml(game, st, res) {
   const me = myPlayer();
   let main;
@@ -2825,6 +2841,7 @@ function renderPage() {
   // 決着の演出を盤が見せている間（灯りの陣取りの数え上げ。2026-11-27 の UI・UX の14回目）: ゲームが盤の中の要素に data-end-hold（ms）を付けたら、勝ち負けの音・判子をその分待たせる
   const endHold = fresh && res && !hold && !lessMotion() ? Number(board.querySelector('[data-end-hold]')?.dataset.endHold) || 0 : 0;
   if (hold || endHold) status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', (hold || endHold) + 'ms'); // 名場面は判子のあと（決め手のスローでは判子が遅れるので、その分待つ。2026-11-12 の Codex の点検）
+  holdEndText(status, res, endHold);
   rollNums(status); // 点の数字が回る（2026-11-10）
   rollNums(board);
   if (beginner && opts.canMove && BEG_GAMES.has(S.gameId) && [...board.querySelectorAll('.playable, .usable, button')].some((e) => getComputedStyle(e).getPropertyValue('--beg').trim() === '1')) {

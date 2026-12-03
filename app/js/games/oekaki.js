@@ -666,7 +666,7 @@ function hookPen(canvas) {
     ui.curG = null;
     strokeTo(ui.ctx, ui.pts, ui.c, ui.w);
     clearInterval(timer);
-    timer = setInterval(() => flush(false), 500);
+    timer = setInterval(() => { if (!canvas.isConnected) { clearInterval(timer); return; } flush(false); }, 500); // 描いている途中で画面が作り直されたら止める（離した知らせが来ず、送り続けていた。2026-12-03 の Codex の点検）
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!ui.pts.length || !canvas.classList.contains('drawing')) return;

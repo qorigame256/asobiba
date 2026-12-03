@@ -1,0 +1,35 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/test-records.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/test-records.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "あとから足した設定も鍵に入れる",
+      "file": "app/js/records.js",
+      "old": "!(rec.late?.includes(k) && val(r[k]) === val(def[k]))",
+      "new": "true",
+      "expect": [
+        "砲台なしの鍵は砲台を足す前と同じ"
+      ]
+    },
+    {
+      "name": "弾幕回避の late を外す",
+      "file": "app/js/games/danmaku.js",
+      "old": "late: ['turret'],",
+      "new": "late: [],",
+      "expect": [
+        "砲台なしの鍵は砲台を足す前と同じ"
+      ]
+    }
+  ]
+}

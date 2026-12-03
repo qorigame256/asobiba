@@ -4351,7 +4351,10 @@ assert.equal(DT.result(s).winner, dotScores(s).filter((v) => v === top).length =
   // ふつう以上の CPU は、ほかに安全な線があればどくろを閉じない・ふつうの四角とどくろが両方閉じられるならふつうの四角を取る
   let z = { ...DT.init({ rules: { skull: true, size: 3 }, seed: 1 }), skull: [0] };
   for (const m of [0, 3, 12]) z = DT.apply(z, m); // どくろの四角0が3辺（残りは右13）
-  for (const lv of ['normal', 'strong']) for (let k = 0; k < 20; k++) assert.notEqual(DT.cpu(z, z.turn, { cpu: lv }), 13, `${lv} の CPU は安全な線があればどくろを閉じない`);
+  // ふつうは1割の手を空いた線（21本）から適当に選ぶので、13番も200回に1回ほど引く（2026-12-03 の Codex の点検: 20回1度も引かないと見ると約1割の流しで落ちていた）。
+  // 適当に選ぶ分より多く閉じていないかを見る（損得を見ないと毎回閉じる）。壊す確認でこちらが先に落ちるよう、strong より前に置く
+  { let n13 = 0; for (let k = 0; k < 200; k++) if (DT.cpu(z, z.turn, { cpu: 'normal' }) === 13) n13++; assert.ok(n13 < 15, `normal の CPU は安全な線があればどくろを閉じない（200回中 ${n13}回）`); }
+  for (let k = 0; k < 20; k++) assert.notEqual(DT.cpu(z, z.turn, { cpu: 'strong' }), 13, 'strong の CPU は安全な線があればどくろを閉じない');
   let w = { ...DT.init({ rules: { skull: true, size: 3 }, seed: 1 }), skull: [0] };
   for (const m of [0, 3, 12, 8, 11, 22]) w = DT.apply(w, m); // どくろ0（残りは右13）とふつうの四角8（残りは右23）が3辺
   for (const lv of ['normal', 'strong']) for (let k = 0; k < 10; k++) assert.equal(DT.cpu(w, w.turn, { cpu: lv }), 23, `${lv} の CPU はどくろでなくふつうの四角を取る`);
@@ -15301,6 +15304,12 @@ await heavy('輪投げ', 0.5, async () => {
     assert.deepEqual([pointsOf(s), s.last.from], [[1 + 3, 3 + 5], 1], '輪投げ: 自分の輪に重ねても点は変わらない');
     while (s.phase === 'play') s = toss(s, turnOf(s), [5000, 2000]);
     assert.deepEqual(G.result(s), { winners: [1], scores: [4, 8] }, '輪投げ: 点の多い人の勝ち');
+  }
+  { // 1位が並んだら全員が勝ち（5・5・0点。2026-12-03 の Codex の点検で、CPU どうしの確認は決着の有無しか見ていなかった）
+    const toss = (st, p, xy) => G.apply(st, { p, t: 'toss', n: st.k, sx: 5000, x: xy[0], y: xy[1] });
+    let s = G.init(3, 1, { rules: { rounds: 3 } });
+    while (s.phase === 'play') { const p = turnOf(s); s = toss(s, p, p === 0 ? at(6) : p === 1 ? at(7) : [5000, 2000]); }
+    assert.deepEqual(G.result(s), { winners: [0, 1], scores: [5, 5, 0] }, '輪投げ: 1位が並んだら全員が勝ち');
   }
   {
     let hit = 0, all = 0;

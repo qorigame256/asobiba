@@ -28,7 +28,7 @@
     "node",
     "tools/test-logic.mjs"
   ],
-  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: ([^（]*)",
   "timeoutSec": 300,
   "stopEarly": true,
   "breaks": [

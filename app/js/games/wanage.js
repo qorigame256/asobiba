@@ -6,7 +6,7 @@
 //   - 1人5本（詳細設定で 3本・5本・8本。鍵は rounds）。
 // Claude の判断:
 //   - 場は上から見た縁日の台。棒は8本: 手前3本（1点）・まん中3本（3点）・奥2本（5点）。
-//   - 輪は押した所の横の位置から出る（手もとの帯の中だけで押せる）。向きはまっすぐから左右35°まで。遠さはなでた速さで決まり、場の外へは出ない（ふちで止まる）。
+//   - 輪は押した所の横の位置から出る（手もとの帯の中だけで押せる。押したまま横へ動かすと輪も付いて動き、離した時の横の位置から出る。ボウリングと同じ）。向きはまっすぐから左右35°まで。遠さはなでた速さで決まり、場の外へは出ない（ふちで止まる）。
 //   - 輪の落ちる所は、投げた人の端末で少しぶらす（向き ±1.5°・遠さ ±4%）。ぶれたあとの落ちた所を手として送る（ボウリング・ビリヤードと同じく、端末どうしで結果が食い違わないように）。
 //   - 落ちた所（輪の真ん中）から棒までが CATCH より近ければその棒にかかる（いちばん近い棒。同じなら番号の小さい棒）。どの棒にもかからなかった輪は、その場に残る（見た目だけ）。
 //   - 自分の輪がいちばん上の棒に重ねても、点は変わらない（守りになる）。
@@ -309,7 +309,8 @@ function landed(a) {
   ui.anim = null;
   play(a.res === 'steal' ? 'hit' : 'chip');
   ui.msgAt = now();
-  const st = s.stacks[a.peg].filter((_, j) => s.stackK[a.peg][j] !== a.k);
+  // この輪より前にかかっていた輪だけ（早送りの CPU が続けて同じ棒にかけると、局面には後の輪も入っている。2026-12-03 の Codex の点検）
+  const st = s.stacks[a.peg].filter((_, j) => s.stackK[a.peg][j] < a.k);
   const from = topOf(st);
   const steal = from !== null && from !== a.p;
   ui.fx = { peg: a.peg, j: st.length, at: now(), steal };
@@ -473,7 +474,8 @@ export default {
       const chips = document.createElement('div'); // 下の refreshChips で差し替える
       root.append(chips, info, wrap);
       ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, msg: '', msgAt: -1e9, shown: s.k, handX: 0.5, handY: START_Y, drag: null,
-        fx: null, virt: null, pending: null, count: null, countWant: false, counted: false, calmAt: -1e9 };
+        fx: null, virt: null, pending: null, count: null, countWant: false, counted: false, calmAt: -1e9,
+        lastMsgK: s.last?.k ?? -1 }; // 盤を作った時（待合室から戻った・読み込み直した）の最後の投げは、見ていない手なので一言を出さない（room.md。2026-12-03 の Codex の点検）
       resize();
       hook(canvas);
       loop(ui);

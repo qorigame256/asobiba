@@ -628,6 +628,7 @@ export default {
     if (Array.isArray(d?.t)) {
       for (const e of d.t) {
         if (!Array.isArray(e) || !ok(e[0]) || typeof e[1] !== 'string' || e[1].length > 24 || ui.balls.length > 120) continue;
+        if (s.used?.includes(e[1])) continue; // もうだれかに当たった雪玉が遅れて届いても出さない（出すと自分にも当たって見え、手は弾かれる。2026-12-03 の Codex の点検）
         const [x, y, vx, vy] = e.slice(2, 6).map(Number);
         if (![x, y, vx, vy].every(Number.isFinite)) continue;
         const sp = Math.hypot(vx, vy) || 1;

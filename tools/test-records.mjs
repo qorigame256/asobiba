@@ -34,6 +34,12 @@ assert.equal(recordKey(yacht, { ...defs(yacht), short: true, joker: true }), 'ya
 assert.equal(rulesText(yacht, recordKey(yacht, defs(yacht))), '最初の設定');
 assert.equal(rulesText(dm, recordKey(dm, { ...defs(dm), level: 'hard', dark: 'on' })), '難しさ: むずかしい・暗やみ: あり');
 assert.equal(rulesText(yacht, recordKey(yacht, { ...defs(yacht), short: true })), '短い版: あり');
+// あとから足した設定（record.late）は、最初の値なら足す前と同じ鍵（弾幕回避の砲台。2026-12-03 の Codex の点検）
+const dmDefs = defs(dm);
+assert.ok(!('turret' in dmDefs) || dmDefs.turret === 'off');
+assert.equal(recordKey(dm, dmDefs), `danmaku|time=${dmDefs.time}|lives=${dmDefs.lives}|level=${dmDefs.level}|dark=${dmDefs.dark === true ? 'on' : dmDefs.dark === false ? 'off' : dmDefs.dark}|slow=${dmDefs.slow === true ? 'on' : dmDefs.slow === false ? 'off' : dmDefs.slow}`, '砲台なしの鍵は砲台を足す前と同じ');
+assert.ok(recordKey(dm, { ...dmDefs, turret: 'on' }).endsWith('|turret=on'), '砲台ありは鍵を分ける');
+assert.equal(rulesText(dm, recordKey(dm, { ...dmDefs, turret: 'on' })), 'やられたら砲台: あり');
 
 // ③ 数え方
 const best = (value, rules = defs(yacht)) => ({ game: yacht, rules, value });

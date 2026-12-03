@@ -171,7 +171,7 @@ export default {
     { key: 'size', label: '盤', desc: '四角の数（よこ×たて）', def: 'auto', choices: SIZE_CHOICES },
     { key: 'swap', label: '四角を取っても交代', desc: '四角を取っても続けて引けず、次の人の番になる', def: false },
     { key: 'gold', label: '金の四角', desc: '取ると2点になる金の四角が、盤のどこかに数個ある（場所は毎回変わる）。点の多い人の勝ち', def: false, choices: [[false, 'なし'], [true, 'あり']] },
-    { key: 'skull', label: 'どくろの四角', desc: '閉じると −2点になるどくろの四角が、盤のどこかに数個ある（場所は毎回変わる）。閉じた人も続けてもう1本引く。点の多い人の勝ち', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'skull', label: 'どくろの四角', desc: '閉じると −2点になるどくろの四角が、盤のどこかに数個ある（場所は毎回変わる）。閉じたあとの番はふつうの四角と同じ。点の多い人の勝ち', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     TAP_PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -381,17 +381,19 @@ function countUp(s, res, o, root, els) {
 function tickCount(c) {
   if (cnt !== c) { clearInterval(c.timer); return; }
   const t = Date.now() - c.at;
+  // いま出ている盤が数えている局面でない（ふりかえりで前の盤を見ている など）間は、点と光を書かない（2026-12-03 の Codex の点検）。数えた点は進めておき、決着の盤へ戻ったら続きから出す
+  const shown = !!cur && keyOf(cur) === c.key;
   while (c.fired < c.order.length && t >= c.t0 + c.fired * c.step + 120) {
     const { b, p, v } = c.order[c.fired++];
     if (v !== SKULL) { c.sums[p] += v; continue; }
-    const from = liveBox(b);
-    if (from) flyText('−2', midOf(from), scoreEl(p), { drop: true, color: '#d63a2a', ms: 600, onLand: () => { c.sums[p] += v; if (cnt === c) shake(setScore(p, c.sums[p])); } });
+    const from = shown ? liveBox(b) : null;
+    if (from) flyText('−2', midOf(from), scoreEl(p), { drop: true, color: '#d63a2a', ms: 600, onLand: () => { c.sums[p] += v; if (cnt === c && cur && keyOf(cur) === c.key) shake(setScore(p, c.sums[p])); } });
     else c.sums[p] += v;
   }
   if (t >= c.total) {
     clearInterval(c.timer);
     c.sums = c.sums.map((_, p) => c.order.filter((x) => x.p === p).reduce((a, x) => a + x.v, 0)); // 飛ぶ字が止まっていても、最後は正しい点にする
-    c.winners.forEach((p) => c.order.forEach(({ b, p: q }) => { if (q === p) liveBox(b)?.classList.add('win'); }));
+    if (shown) c.winners.forEach((p) => c.order.forEach(({ b, p: q }) => { if (q === p) liveBox(b)?.classList.add('win'); }));
   }
-  c.sums.forEach((v, p) => setScore(p, v));
+  if (shown) c.sums.forEach((v, p) => setScore(p, v));
 }

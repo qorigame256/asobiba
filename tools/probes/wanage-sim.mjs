@@ -38,16 +38,21 @@ for (const [i, g] of PEGS.entries()) {
   }
   aim[g.v][0] += 2000; aim[g.v][1] += hit;
 }
-// CPU のかかった割合（棒の点ごと）
+// CPU が狙った棒にかかった割合（狙った棒の点ごと）
 const cpuHit = { 1: [0, 0], 3: [0, 0], 5: [0, 0] };
 for (let t = 0; t < 4000; t++) {
   const s = G.init(2, t + 7, { rules: { rounds: 5 } });
-  const m = G.cpu(s, 0);
-  const i = pegAt(m.x, m.y);
-  // ねらいはいちばん近い棒と見なす
-  const near = PEGS.map((g, j) => [Math.hypot(m.x / 1e4 - g.x, m.y / 1e4 - g.y), j]).sort((a, b) => a[0] - b[0])[0][1];
-  cpuHit[PEGS[near].v][0]++;
-  if (i >= 0) cpuHit[PEGS[i].v][1]++;
+  // ねらった棒: cpu() が引いた乱数を覚えて、cpu() と同じ選び方をなぞる（1つ目が投げる横の位置、2つ目が「適当な棒」にするか、そうなら3つ目が棒の番号）
+  const draws = [];
+  const real = Math.random;
+  Math.random = () => { const v = real(); draws.push(v); return v; };
+  let m;
+  try { m = G.cpu(s, 0); } finally { Math.random = real; }
+  const sx = draws[0] * 0.24 + 0.38;
+  const ease = (g) => Math.min(0.6, Math.max(0.15, 0.75 - Math.hypot(g.x - sx, START_Y - g.y) * 0.5));
+  const target = draws[1] < 0.25 ? Math.floor(draws[2] * PEGS.length) : PEGS.map((g, j) => [g.v * ease(g), j]).reduce((a, b) => (b[0] > a[0] ? b : a))[1];
+  cpuHit[PEGS[target].v][0]++;
+  if (pegAt(m.x, m.y) === target) cpuHit[PEGS[target].v][1]++;
 }
 console.log(`局 ${ends}・投げた ${tosses}・横取り ${steals}（${((steals / tosses) * 100).toFixed(1)}%）・全員0点 ${draws}・同点で1位 ${ties}`);
 for (const v of [1, 3, 5]) console.log(`${v}点の棒: 人がぴったり狙うと ${((aim[v][1] / aim[v][0]) * 100).toFixed(0)}% ／ CPU ${((cpuHit[v][1] / Math.max(1, cpuHit[v][0])) * 100).toFixed(0)}%（${cpuHit[v][0]}回）`);
