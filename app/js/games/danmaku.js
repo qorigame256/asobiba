@@ -21,6 +21,17 @@
 // 詳細設定「暗やみ」（2026-10-08 の25回目の案。最初は なし＝前と全く同じ。細かい所は Claude の判断）: ありなら、自分の自機のまわり
 //   （LIGHT_IN まではよく見え、LIGHT_OUT でほぼ真っ暗）しか見えない。弾・ほかの人の自機も暗やみの中では見えない。見た目だけで、手と順位は変わらない。
 //   脱落した人・観戦の人は暗くしない（全部見られる）。CPU は暗やみでは近くの弾に気づくのが遅い（気づく距離 CPU_SENSE → CPU_SENSE_DARK）。
+// 詳細設定「やられたら砲台」（2026-12-03 の53回目の案。本人が選んだ。鍵は turret、最初は なし＝前と全く同じ。局面に shots も持たない）:
+//   脱落した人は砲台になり、盤を押すと、押した所の真上（盤の上のふち）から下へ弾を3つ扇に撃てる。残っている人のじゃまをする。
+//   Claude の判断（2026-12-03）:
+//   - 撃てるのは COOL_SEC（3秒）に1回。撃った弾は撃った人の席の色で、白い輪を付けてほかの弾と見分ける。当たったときの扱いはほかの弾と同じ。
+//   - 撃ったことは手 { p, t: 'shot', x: 押した所の横の位置（0〜1）, ms: 撃った時刻, k: その人の何回目の弾か（0から） } で送る（勝ち負けに関わるので stream にしない）。
+//     局面の shots に [{ p, x, k, ms }] と覚える。k が合わない手・3秒たたない手・脱落する前の時刻の手・残っている人の手は弾く。
+//   - 弾が画面に出るのは、各自の端末がその手を受け取った時刻（撃った人の端末では押した時刻）。弾はもともと各自の端末の時計で動いていて、
+//     当たり判定も自分の端末だけでしているので、通信の遅れは「弾が少し遅れて出る」だけになる。スローを使った人の画面では、ほかの弾と同じく遅くなる。
+//     読み込み直したときに局面にもうある弾は、撃った人の時刻（ms）に出たものとして扱う（もう盤の外へ出ていることが多い）。
+//   - CPU（と部屋を出た人の席）の砲台は、ホストの端末で 4〜7秒に1回、残っている人のだれか（見えている位置。見えなければ盤のどこか）の真上あたりへ撃つ。
+//   - 2人では、1人が脱落した時点で決着するので砲台の出番は無い（3人以上で効く）。
 
 import { mulberry32 } from './util.js';
 import { since, scoreChips, esc, leftFlash } from './party.js';
@@ -43,6 +54,10 @@ const SLOW_NOTE_MS = 2500; // 「○○ がスロー！」を出す長さ
 export const LIGHT_IN = 0.17; // 暗やみ: ここまでは明るい（盤の横幅を1として）
 export const LIGHT_OUT = 0.3; // 暗やみ: ここから外はほぼ真っ暗
 const DARK = 'rgba(4,6,14,'; // 暗やみの色（あとに透明さを足す）
+export const COOL_SEC = 3; // 砲台: 次に撃てるまでの秒数
+const SHOT_V = 0.36; // 砲台の弾の速さ（盤の横幅 / 秒）
+const SHOT_SPREAD = 0.22; // 砲台の弾の扇の開き（ラジアン。まん中と左右）
+const SHOT_R = 0.016; // 砲台の弾の半径
 
 // スローを at 秒（実の時計。null なら使っていない）に使ったときの、実の時刻 sec での「弾の時計」（戻らない）
 export function slowClock(sec, at) {
@@ -51,6 +66,58 @@ export function slowClock(sec, at) {
 }
 const slowOn = (s) => Array.isArray(s.slow); // スロー ありの局面だけ slow を持つ
 const darkOn = (s) => s.rules.dark === 'on';
+const turretOn = (s) => Array.isArray(s.shots); // やられたら砲台 ありの局面だけ shots を持つ
+const shotsBy = (s, p) => s.shots.filter((x) => x.p === p);
+
+/* ---------- 砲台の弾（各自の端末で、手を受け取った時刻に出す） ---------- */
+
+// 1回撃った弾3つ。at = 出た実の秒（その端末の時計）。弾の時計に直すのは extraActive
+export function shotBullets(x, at, p) {
+  const life = (H + 0.1) / (SHOT_V * Math.cos(SHOT_SPREAD));
+  return [-1, 0, 1].map((i) => {
+    const a = Math.PI / 2 + i * SHOT_SPREAD;
+    return { at, x, y: -0.03, vx: Math.cos(a) * SHOT_V, vy: Math.sin(a) * SHOT_V, r: SHOT_R, c: SEAT_COLORS[p % SEAT_COLORS.length], life, shot: true };
+  });
+}
+const shotReg = new Map(); // 種 → { seen: 出した弾の 'p:k' の集まり, list: 出した弾 }
+// 局面の shots のうち、まだ出していない弾を nowSec（実の秒）に出す。初めて見た局面にもうある弾は、撃った人の時刻に出たものとする
+function syncShots(s, nowSec) {
+  if (!turretOn(s)) return null;
+  let R = shotReg.get(s.seed);
+  const fresh = !R;
+  if (fresh) {
+    R = { seen: new Set(), list: [] };
+    shotReg.set(s.seed, R);
+    if (shotReg.size > 4) shotReg.delete(shotReg.keys().next().value);
+  }
+  for (const sh of s.shots) {
+    const key = `${sh.p}:${sh.k}`;
+    if (R.seen.has(key)) continue;
+    R.seen.add(key);
+    R.list.push(...shotBullets(sh.x, fresh ? sh.ms / 1000 : nowSec, sh.p));
+  }
+  R.list = R.list.filter((b) => b.at + b.life > nowSec - 2); // 盤の外へ出た弾は捨てる（スローの遅れの分だけ残す）
+  return R;
+}
+// 自分の端末で撃った弾を、手が戻るのを待たずに出す
+function addOwnShot(s, p, k, x, at) {
+  const R = syncShots(s, at);
+  const key = `${p}:${k}`;
+  if (!R || R.seen.has(key)) return;
+  R.seen.add(key);
+  R.list.push(...shotBullets(x, at, p));
+}
+// 弾の時計 bt で盤の上に出ている砲台の弾（slowAt はその画面・CPU がスローを使った実の秒）
+function extraActive(seed, bt, slowAt) {
+  const R = shotReg.get(seed);
+  if (!R) return [];
+  const out = [];
+  for (const b of R.list) {
+    const t = slowClock(b.at, slowAt);
+    if (t <= bt && t + b.life > bt) out.push({ ...b, t, end: t + b.life });
+  }
+  return out;
+}
 
 /* ---------- 弾の作り方（全員同じ） ---------- */
 
@@ -175,7 +242,7 @@ export function cpuStep(c, active, sec, dt, rnd, sense = CPU_SENSE) {
 
 const durOf = (s) => Number(s.rules.time);
 const goKey = (s) => `danmaku:${s.seed}:go`;
-const clone = (s) => ({ ...s, dead: s.dead.slice(), hits: s.hits.slice(), ...(s.slow ? { slow: s.slow.slice() } : {}) });
+const clone = (s) => ({ ...s, dead: s.dead.slice(), hits: s.hits.slice(), ...(s.slow ? { slow: s.slow.slice() } : {}), ...(s.shots ? { shots: s.shots.slice() } : {}) });
 const livesOf = (s) => ([1, 2, 3].includes(Number(s.rules.lives)) ? Number(s.rules.lives) : 1);
 const aliveSeats = (s) => s.dead.map((v, p) => (v === null ? p : -1)).filter((p) => p >= 0);
 const maxDead = (s) => Math.max(0, ...s.dead.filter((v) => v !== null));
@@ -184,6 +251,24 @@ const maxDead = (s) => Math.max(0, ...s.dead.filter((v) => v !== null));
 const scoreOf = (s, p) => (s.dead[p] ?? durOf(s) * 1000 + 1);
 
 const sims = new Map(); // CPU のよける動き（ホストの端末だけ）。`${seed}:${p}` → { x, y, vx, vy, timer, sec, at, dead }
+const turrets = new Map(); // CPU の砲台の次に撃つ秒（ホストの端末だけ）。`${seed}:${p}` → 秒
+
+// CPU（と部屋を出た人の席）の砲台: 4〜7秒に1回、残っている人のだれかの真上あたりへ撃つ
+function cpuShot(s, p, now) {
+  const key = `${s.seed}:${p}`;
+  const mine = shotsBy(s, p);
+  const ready = Math.max(s.dead[p] / 1000 + 1, mine.length ? mine[mine.length - 1].ms / 1000 + COOL_SEC : 0);
+  if (!turrets.has(key)) {
+    turrets.set(key, ready + Math.random() * 3);
+    if (turrets.size > 40) turrets.delete(turrets.keys().next().value);
+  }
+  if (now < Math.max(ready, turrets.get(key)) || now >= durOf(s)) return null;
+  turrets.set(key, now + 4 + Math.random() * 3);
+  // ねらう人の位置: CPU はよける動き（sims）、人はこの端末に届いた位置（ui.ghosts）。分からなければ盤のどこか
+  const pos = aliveSeats(s).map((q) => sims.get(`${s.seed}:${q}`) ?? ui?.ghosts.get(q)).filter((g) => g && Number.isFinite(g.x));
+  const tx = pos.length ? pos[Math.floor(Math.random() * pos.length)].x + (Math.random() - 0.5) * 0.16 : 0.1 + Math.random() * 0.8;
+  return { t: 'shot', x: +clamp(tx, 0, 1).toFixed(3), ms: Math.round(now * 1000), k: mine.length };
+}
 const bulletCache = new Map();
 function bulletsOf(s) {
   const key = `${s.seed}:${s.rules.time}:${s.rules.level}`;
@@ -232,6 +317,28 @@ function slowButton() {
   b.classList.toggle('dm-slowing', going);
 }
 
+// 砲台（やられたら砲台 ありのときだけ）: 次に撃てるまでの残りの秒（撃てるなら 0）。砲台でなければ null
+function shotWait() {
+  if (!ui || ui.me === null) return null;
+  const { s, o } = ui.cur;
+  if (!turretOn(s) || s.phase !== 'play' || !o.canMove || s.dead[ui.me] === null) return null;
+  const sec = since(goKey(s)) / 1000;
+  if (sec >= durOf(s)) return null;
+  const mine = shotsBy(s, ui.me);
+  const last = Math.max(s.dead[ui.me] / 1000 - COOL_SEC, ui.shotAt ?? -Infinity, mine.length ? mine[mine.length - 1].ms / 1000 : -Infinity);
+  return Math.max(0, last + COOL_SEC - sec);
+}
+function shoot(x) {
+  if (shotWait() !== 0) return;
+  const { s, o } = ui.cur;
+  const sec = since(goKey(s)) / 1000;
+  const k = shotsBy(s, ui.me).length; // 前に撃った手が3秒たっても局面に入っていなければ、同じ k で送り直しになる（先の手が遅れて届いたら、こちらが弾かれる）
+  ui.shotAt = sec;
+  const px = +clamp(x, 0, 1).toFixed(3);
+  addOwnShot(s, ui.me, k, px, sec);
+  o.onMove({ t: 'shot', x: px, ms: Math.round(sec * 1000), k });
+}
+
 function draw() {
   const { s, o } = ui.cur;
   const ctx = ui.ctx;
@@ -250,13 +357,18 @@ function draw() {
     ctx.strokeRect(2, 2, k - 4, k * H - 4);
   }
   // 弾
-  const active = ui.view(bt);
+  const active = turretOn(s) ? ui.view(bt).concat(extraActive(s.seed, bt, slowAt)) : ui.view(bt);
   for (const b of active) {
     const [x, y] = posOf(b, bt);
     ctx.beginPath();
     ctx.arc(x * k, y * k, b.r * k, 0, Math.PI * 2);
     ctx.fillStyle = b.c;
     ctx.fill();
+    if (b.shot) { // 砲台の弾は白い輪で見分ける
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = Math.max(1.5, k * 0.004);
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(x * k, y * k, b.r * k * 0.45, 0, Math.PI * 2);
     ctx.fillStyle = '#fff';
@@ -334,7 +446,9 @@ function draw() {
     const alive = aliveSeats(s).length;
     text = `残り ${Math.ceil(durOf(s) - sec)}秒・生き残り ${alive}/${s.n}`;
     if (livesOf(s) > 1 && ui.me !== null && s.dead[ui.me] === null && !ui.hit) text += `・残機 ${livesOf(s) - ui.hits}`;
-    if (ui.me !== null && (s.dead[ui.me] !== null || ui.hit)) text += '（観戦中）';
+    const wait = shotWait();
+    if (wait !== null) text += wait > 0 ? `（砲台 あと${wait.toFixed(1)}秒）` : '（砲台: 押すと撃つ）';
+    else if (ui.me !== null && (s.dead[ui.me] !== null || ui.hit)) text += '（観戦中）';
   }
   if (text) {
     // 弾が字の下を通っても読めるよう、半透明の下地を敷く（2026-11-17 見た目の点検）
@@ -370,7 +484,7 @@ function step() {
   if (kx || ky) { ui.x = clamp(ui.x + kx * 0.6 * dt, 0.02, 0.98); ui.y = clamp(ui.y + ky * 0.6 * dt, 0.02, H - 0.02); }
   if (s.dead[ui.me] !== null || ui.hit) return;
   const bt = slowClock(sec, mySlow()); // 弾の時計。当たった時刻（ms）は実の時計のまま
-  const active = ui.mine(bt);
+  const active = turretOn(s) ? ui.mine(bt).concat(extraActive(s.seed, bt, mySlow())) : ui.mine(bt);
   if (sec >= ui.safeUntil && hitAt(active, bt, ui.x, ui.y)) {
     ui.boomAt = performance.now();
     o.onMove({ t: 'hit', ms: Math.round(sec * 1000), k: ui.hits });
@@ -437,7 +551,7 @@ export default {
     label: '生き残った時間',
     of: (s, p, moves = []) => s.dead[p] ?? moves.findLast((m) => m?.t === 'last' && m.p === p)?.ms ?? durOf(s) * 1000,
     fmt: (v) => `${(Math.floor(v / 100) / 10).toFixed(1)}秒`,
-    keys: ['time', 'lives', 'level', 'dark', 'slow'], gc: ['level', 'time'],
+    keys: ['time', 'lives', 'level', 'dark', 'slow', 'turret'], gc: ['level', 'time'],
   },
   maxPlayers: 10,
   settings: [
@@ -446,21 +560,25 @@ export default {
     { key: 'level', label: '難しさ', desc: '弾の数と速さ。やさしいは少なく遅く、むずかしいは多く速い', def: 'normal', choices: [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']] },
     { key: 'dark', label: '暗やみ', desc: '自分の自機のまわりしか見えない。弾が近くに来てから見えるので、すばやくよける', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     { key: 'slow', label: 'スロー', desc: 'ありなら1人1回、⏱ スローを押すと3秒のあいだ自分の画面の弾がゆっくりになる（危ないときの切り札）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
+    { key: 'turret', label: 'やられたら砲台', desc: 'ありなら、脱落した人は砲台になり、盤を押すと上から弾を3つ撃てる（3秒に1回）。残っている人のじゃまをする（3人以上で効く）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
-    const r = { time: '90', level: 'normal', lives: 1, slow: 'off', dark: 'off', ...rules };
+    const r = { time: '90', level: 'normal', lives: 1, slow: 'off', dark: 'off', turret: 'off', ...rules };
     const s = { n, seed, rules: r, phase: 'ready', dead: Array(n).fill(null), hits: Array(n).fill(0), step: 0 };
     if (r.slow === 'on') s.slow = Array(n).fill(null); // スローを使った時刻（ms）。なしのときは持たない
+    if (r.turret === 'on') s.shots = []; // 砲台が撃った弾 [{ p, x, k, ms }]。なしのときは持たない
     return s;
   },
 
   turn() { return null; },
-  canAct(s, p) { return s.phase === 'play' && s.dead[p] === null; },
+  // 砲台 ありでは、脱落した人も撃つために動ける
+  canAct(s, p) { return s.phase === 'play' && (s.dead[p] === null || turretOn(s)); },
   sound(a, b, m, me) {
     if (m.p === -1) return 'question';
     if (m.t === 'hit') return m.p === me ? 'wrong' : 'pop';
     if (m.t === 'slow') return 'call';
+    if (m.t === 'shot') return m.p === me ? null : 'drop'; // ほかの人の砲台が撃った
     return null;
   },
   result(s) {
@@ -477,7 +595,9 @@ export default {
   },
   phaseText(s, me) {
     if (s.phase === 'ready') return 'まもなく始まります…';
-    if (me >= 0 && s.dead[me] !== null) return `あなたは ${(s.dead[me] / 1000).toFixed(1)}秒 もちました。ほかの人を見ています…`;
+    if (me >= 0 && s.dead[me] !== null) {
+      return `あなたは ${(s.dead[me] / 1000).toFixed(1)}秒 もちました。` + (turretOn(s) && s.phase === 'play' ? '砲台になりました。盤を押すと、その真上から弾を撃てます！' : 'ほかの人を見ています…');
+    }
     return darkOn(s) ? '暗やみ: 自分のまわりしか見えない。弾をよけ続けよう！' : '弾をよけ続けよう！';
   },
 
@@ -498,8 +618,20 @@ export default {
       }
       return null;
     }
-    if (s0.phase !== 'play' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.dead[m.p] !== null) return null;
+    if (s0.phase !== 'play' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n) return null;
     if (typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > durOf(s0) * 1000) return null;
+    if (m.t === 'shot') { // 砲台が撃った（脱落した人だけ・3秒に1回・同じ手は1回だけ）
+      if (!turretOn(s0) || s0.dead[m.p] === null || m.ms < s0.dead[m.p]) return null;
+      if (typeof m.x !== 'number' || !(m.x >= 0 && m.x <= 1)) return null;
+      const mine = shotsBy(s0, m.p);
+      if (m.k !== mine.length) return null;
+      if (mine.length && m.ms - mine[mine.length - 1].ms < COOL_SEC * 1000) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.shots.push({ p: m.p, x: Math.round(m.x * 1000) / 1000, k: m.k, ms: Math.round(m.ms) });
+      return s;
+    }
+    if (s0.dead[m.p] !== null) return null;
     const s = clone(s0);
     s.step += 1;
     if (m.t === 'slow') {
@@ -527,9 +659,11 @@ export default {
   // CPU（と部屋を出た人の席）: ホストの端末で、始まりからの時刻まで少しずつよける動きを進める
   cpuDelay(s) { return s.phase === 'play' ? 100 : 500; },
   cpu(s, p) {
-    if (s.phase !== 'play' || s.dead[p] !== null) return null;
+    if (s.phase !== 'play') return null;
     const key = `${s.seed}:${p}`;
     const now = Math.min(since(goKey(s)) / 1000, durOf(s));
+    syncShots(s, now);
+    if (s.dead[p] !== null) return turretOn(s) ? cpuShot(s, p, now) : null;
     let c = sims.get(key);
     if (!c) {
       // slowAt: スローを使った実の秒（部屋を出た人がもう使っていたら、それを引き継ぐ）。hitAt も、部屋を出た人がもう当たった回数ぶんを埋めておく（送るのはその先だけ）
@@ -542,7 +676,7 @@ export default {
     while (!c.dead && c.sec + dt <= now) {
       c.sec += dt;
       const bt = slowClock(c.sec, c.slowAt); // 弾の時計（スローを使ったあとは遅れる）
-      const active = c.view(bt);
+      const active = turretOn(s) ? c.view(bt).concat(extraActive(s.seed, bt, c.slowAt)) : c.view(bt);
       cpuStep(c, active, bt, dt, Math.random, darkOn(s) ? CPU_SENSE_DARK : CPU_SENSE);
       // スロー: 弾がすぐそばに来たとき、ときどき使う（1回だけ）
       if (slowOn(s) && c.slowAt === null && c.sec >= c.safe && Math.random() < 0.15 && dangerAt(active, bt, c.x, c.y)) { c.slowAt = c.sec; c.timer = 0; } // すぐよけ直す
@@ -574,6 +708,7 @@ export default {
 
   render(root, s, o) {
     leftFlash(root, 'danmaku:' + s.seed, aliveSeats(s).length); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
+    if (turretOn(s) && s.phase !== 'ready') syncShots(s, since(goKey(s)) / 1000); // 砲台の弾を、手を受け取ったいまの時刻に出す
     const me = o.me >= 0 ? o.me : null;
     const sc = s.dead.map((v) => (v === null ? '' : (v / 1000).toFixed(1)));
     const lives = livesOf(s);
@@ -635,7 +770,7 @@ export default {
       key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300,
       x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: 0, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
       ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), mine: tracker(bulletsOf(s)),
-      slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
+      shotAt: null, slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
     };
     wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null);
     resize();
@@ -644,7 +779,8 @@ export default {
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {
       const b = toBoard(canvas, e);
-      drag = { id: e.pointerId, bx: b.x, by: b.y, x: ui.x, y: ui.y };
+      if (shotWait() !== null) { shoot(b.x); e.preventDefault(); return; } // 砲台: 押した所の真上から撃つ
+      drag ={ id: e.pointerId, bx: b.x, by: b.y, x: ui.x, y: ui.y };
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
       e.preventDefault();
     });

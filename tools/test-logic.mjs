@@ -4334,6 +4334,37 @@ assert.equal(DT.result(s).winner, dotScores(s).filter((v) => v === top).length =
   for (const m of [0, 3, 12, 8, 11, 22]) y = DT.apply(y, m); // 四角0（残りは右13）と金の四角8（残りは右23）が3辺
   for (const lv of ['normal', 'strong']) for (let k = 0; k < 10; k++) assert.equal(DT.cpu(y, y.turn, { cpu: lv }), 23, `${lv} の CPU は金の四角を先に取る`);
 }
+// どくろの四角（2026-12-03 の53回目の案）: 一辺 - 2 個、金の四角と重ならない、閉じると −2点で続けてもう1本
+{
+  assert.equal(DT.init({ seed: 5 }).skull, undefined, 'なしではどくろの四角が無い');
+  assert.deepEqual(Object.keys(DT.init({ seed: 5, rules: { skull: false } })), Object.keys(DT.init({ seed: 5 })), 'なしの局面は前と同じ形');
+  for (const k of [3, 4, 5, 6]) for (let sd = 0; sd < 10; sd++) {
+    const x = DT.init({ rules: { gold: true, skull: true, size: k }, seed: sd });
+    assert.equal(x.skull.length, k - 2, `${k}×${k} のどくろの四角は ${k - 2} 個`);
+    assert.equal(new Set(x.skull).size, x.skull.length, 'どくろの四角が重ならない');
+    assert.ok(x.skull.every((b) => b >= 0 && b < k * k && !x.gold.includes(b)), 'どくろの四角は金の四角と重ならない');
+  }
+  assert.deepEqual(DT.init({ rules: { skull: true }, seed: 9 }).skull, DT.init({ rules: { skull: true }, seed: 9 }).skull, '同じ種なら同じ場所');
+  let st = { ...DT.init({ rules: { skull: true, size: 3 }, seed: 1 }), skull: [0] };
+  for (const m of [0, 3, 12, 13]) st = DT.apply(st, m); // 左上の四角（どくろ）を青が閉じる
+  assert.deepEqual([st.boxes[0], dotScores(st), st.turn], [1, [0, -2], 1], 'どくろの四角は −2点で、閉じた人が続けてもう1本');
+  // ふつう以上の CPU は、ほかに安全な線があればどくろを閉じない・ふつうの四角とどくろが両方閉じられるならふつうの四角を取る
+  let z = { ...DT.init({ rules: { skull: true, size: 3 }, seed: 1 }), skull: [0] };
+  for (const m of [0, 3, 12]) z = DT.apply(z, m); // どくろの四角0が3辺（残りは右13）
+  for (const lv of ['normal', 'strong']) for (let k = 0; k < 20; k++) assert.notEqual(DT.cpu(z, z.turn, { cpu: lv }), 13, `${lv} の CPU は安全な線があればどくろを閉じない`);
+  let w = { ...DT.init({ rules: { skull: true, size: 3 }, seed: 1 }), skull: [0] };
+  for (const m of [0, 3, 12, 8, 11, 22]) w = DT.apply(w, m); // どくろ0（残りは右13）とふつうの四角8（残りは右23）が3辺
+  for (const lv of ['normal', 'strong']) for (let k = 0; k < 10; k++) assert.equal(DT.cpu(w, w.turn, { cpu: lv }), 23, `${lv} の CPU はどくろでなくふつうの四角を取る`);
+  // 全部引いたら点の合計は 四角の数 + 金の数 − どくろの数×3。CPU も最後まで打てる
+  for (let g = 0; g < 30; g++) {
+    let x = DT.init({ rules: { skull: true, gold: g % 2 === 0, players: 2 + (g % 3), swap: g % 4 === 0 }, seed: g });
+    while (!DT.result(x)) { x = DT.apply(x, DT.cpu(x, x.turn, { cpu: ['weak', 'normal', 'strong'][g % 3] })); assert.ok(x, 'どくろの四角の CPU が打てる'); }
+    const sc = dotScores(x);
+    assert.equal(sc.reduce((a, b) => a + b), x.w * x.h + (x.gold?.length ?? 0) - 3 * x.skull.length, 'どくろの四角: 点の合計');
+    const best = Math.max(...sc);
+    assert.equal(DT.result(x).winner, sc.filter((v) => v === best).length === 1 ? sc.indexOf(best) : null, 'どくろの四角: 点の多い人の勝ち');
+  }
+}
 {
   const RJ = { rules: { renju: true } };
   const pos = (blacks, whites, turn = 0) => {
@@ -6214,6 +6245,35 @@ console.log('kaisen OK');
   assert.deepEqual([W2.slow, W2.dead], [[3000, 4500, null], [null, 8000, null]], '当たったあとでも残機があれば使える');
   assert.equal(D.apply(W2, { p: 1, t: 'slow', ms: 9000 }), null, '脱落した人は使えない');
   assert.deepEqual(D.result(run(W2, [{ p: -1, t: 'end' }])).winners, [0, 2], 'スローは順位に関わらない');
+  // やられたら砲台（2026-12-03 の53回目の案）: なしでは局面に shots を持たず手も弾く・脱落した人だけ・3秒に1回・同じ手は1回だけ
+  {
+    assert.equal(D.init(2, 1).rules.turret, 'off', '最初は なし');
+    assert.ok(!('shots' in D.init(3, 1)), 'なしの局面は前と同じ形');
+    const offT = run(D.init(3, 5), [{ p: -1, t: 'go' }, { p: 0, t: 'hit', ms: 3000 }]);
+    assert.equal(D.apply(offT, { p: 0, t: 'shot', x: 0.5, ms: 4000, k: 0 }), null, 'なしでは撃てない');
+    assert.equal(D.canAct(offT, 0), false, 'なしでは脱落した人は動けない');
+    const TR = { rules: { turret: 'on' } };
+    let T = run(D.init(3, 5, TR), [{ p: -1, t: 'go' }]);
+    assert.deepEqual(T.shots, []);
+    assert.equal(D.apply(T, { p: 0, t: 'shot', x: 0.5, ms: 2000, k: 0 }), null, '残っている人は撃てない');
+    T = run(T, [{ p: 0, t: 'hit', ms: 3000 }]);
+    assert.equal(D.canAct(T, 0), true, 'ありでは脱落した人も動ける');
+    assert.equal(D.apply(T, { p: 0, t: 'shot', x: 0.5, ms: 2999, k: 0 }), null, '脱落する前の時刻には撃てない');
+    assert.equal(D.apply(T, { p: 0, t: 'shot', x: 1.5, ms: 4000, k: 0 }), null, '盤の外の位置は弾く');
+    assert.equal(D.apply(T, { p: 0, t: 'shot', x: 0.5, ms: 4000, k: 1 }), null, 'k が合わない手は弾く');
+    const T1 = run(T, [{ p: 0, t: 'shot', x: 0.25, ms: 4000, k: 0 }]);
+    assert.deepEqual([T.shots, T1.shots], [[], [{ p: 0, x: 0.25, k: 0, ms: 4000 }]], '撃った弾を覚える（前の局面は変えない）');
+    assert.equal(D.apply(T1, { p: 0, t: 'shot', x: 0.25, ms: 4000, k: 0 }), null, '同じ弾が2回届いても1回だけ');
+    assert.equal(D.apply(T1, { p: 0, t: 'shot', x: 0.5, ms: 6999, k: 1 }), null, '3秒たつまでは次を撃てない');
+    const T2 = run(T1, [{ p: 0, t: 'shot', x: 0.5, ms: 7000, k: 1 }, { p: 1, t: 'hit', ms: 8000 }, { p: 1, t: 'shot', x: 0.9, ms: 8000, k: 0 }]);
+    assert.equal(T2.shots.length, 3, '脱落した人はそれぞれ撃てる');
+    assert.deepEqual(D.result(run(T2, [{ p: 2, t: 'last', ms: 8500 }])).winners, [2], '砲台の弾は順位に関わらない');
+    assert.deepEqual(T2, run(run(D.init(3, 5, TR), [{ p: -1, t: 'go' }, { p: 0, t: 'hit', ms: 3000 }]), [{ p: 0, t: 'shot', x: 0.25, ms: 4000, k: 0 }, { p: 0, t: 'shot', x: 0.5, ms: 7000, k: 1 }, { p: 1, t: 'hit', ms: 8000 }, { p: 1, t: 'shot', x: 0.9, ms: 8000, k: 0 }]), '同じ手の一覧から同じ局面');
+    const sb = DM.shotBullets(0.4, 10, 1);
+    assert.equal(sb.length, 3, '1回に3つ');
+    assert.ok(sb.every((b) => b.x === 0.4 && b.y < 0 && b.vy > 0 && b.at === 10 && b.shot), '上のふちから下へ');
+    assert.ok(sb[0].vx * sb[2].vx < 0 && Math.abs(sb[1].vx) < 1e-9, 'まん中と左右の扇');
+  }
   // 暗やみ（25回目の案）: 見た目だけで局面は同じ。CPU は気づくのが遅いので、当たるまでの時間が少し短い（ただし弱すぎない）
   {
     assert.equal(D.init(2, 1).rules.dark, 'off', '最初は なし');
@@ -6266,6 +6326,25 @@ console.log('kaisen OK');
       if (slow === 'on') assert.ok(st.slow.filter((v) => v !== null).length <= 4);
     }
     assert.ok(used >= 4, 'スロー ありでは使う CPU がいる: ' + used);
+    // やられたら砲台: 脱落した CPU が撃ち、その手は全部受け付けられる。残っている CPU は砲台の弾にも当たりうる
+    let shots = 0;
+    for (let g = 0; g < 3; g++) {
+      let st = run(D.init(5, 9900 + g, { rules: { turret: 'on', level: 'hard', time: '60' } }), [{ p: -1, t: 'go' }]);
+      fake = 0;
+      for (; fake < 60500 && st.phase === 'play'; fake += 100) {
+        for (let p = 0; p < 5; p++) {
+          if (!D.canAct(st, p)) continue;
+          const m = D.cpu(st, p);
+          if (!m) continue;
+          if (m.t === 'shot') { assert.notEqual(st.dead[p], null, '残っている CPU は撃たない'); shots++; }
+          const y = D.apply(st, { ...m, p });
+          assert.ok(y, '砲台の CPU の手が弾かれた ' + JSON.stringify(m));
+          st = y;
+        }
+      }
+      assert.equal(st.shots.length, st.shots.filter((x) => x.ms >= st.dead[x.p]).length);
+    }
+    assert.ok(shots >= 3, '砲台ありでは撃つ CPU がいる: ' + shots);
   } finally {
     Object.defineProperty(performance, 'now', realNow);
   }

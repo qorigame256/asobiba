@@ -1,0 +1,117 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "どくろの四角を -1点にする",
+      "file": "app/js/games/dots.js",
+      "old": "export const SKULL = -2;",
+      "new": "export const SKULL = -1;",
+      "expect": [
+        "どくろの四角は −2点で、閉じた人が続けてもう1本"
+      ]
+    },
+    {
+      "name": "どくろの四角が金の四角に重なってよい",
+      "file": "app/js/games/dots.js",
+      "old": ".filter((b) => !gold.includes(b));",
+      "new": ".filter(() => true);",
+      "expect": [
+        "どくろの四角は金の四角と重ならない"
+      ]
+    },
+    {
+      "name": "CPU が閉じる点の損得を見ない",
+      "file": "app/js/games/dots.js",
+      "old": " && (!s.skull || gain(i) > 0));",
+      "new": ");",
+      "expect": [
+        "normal の CPU は安全な線があればどくろを閉じない"
+      ]
+    },
+    {
+      "name": "なしでも局面に shots を持つ",
+      "file": "app/js/games/danmaku.js",
+      "old": "if (r.turret === 'on') s.shots = [];",
+      "new": "s.shots = [];",
+      "expect": [
+        "なしの局面は前と同じ形"
+      ]
+    },
+    {
+      "name": "残っている人も撃てる",
+      "file": "app/js/games/danmaku.js",
+      "old": "if (!turretOn(s0) || s0.dead[m.p] === null || m.ms < s0.dead[m.p]) return null;",
+      "new": "if (!turretOn(s0) || m.ms < (s0.dead[m.p] ?? 0)) return null;",
+      "expect": [
+        "残っている人は撃てない"
+      ]
+    },
+    {
+      "name": "k を見ない",
+      "file": "app/js/games/danmaku.js",
+      "old": "if (m.k !== mine.length) return null;",
+      "new": "if (false) return null;",
+      "expect": [
+        "k が合わない手は弾く"
+      ]
+    },
+    {
+      "name": "3秒待たずに撃てる",
+      "file": "app/js/games/danmaku.js",
+      "old": "< COOL_SEC * 1000) return null;",
+      "new": "< 0) return null;",
+      "expect": [
+        "3秒たつまでは次を撃てない"
+      ]
+    },
+    {
+      "name": "脱落した人が動けない",
+      "file": "app/js/games/danmaku.js",
+      "old": "(s.dead[p] === null || turretOn(s));",
+      "new": "s.dead[p] === null;",
+      "expect": [
+        "ありでは脱落した人も動ける"
+      ]
+    },
+    {
+      "name": "脱落した CPU が撃たない",
+      "file": "app/js/games/danmaku.js",
+      "old": "return turretOn(s) ? cpuShot(s, p, now) : null;",
+      "new": "return null;",
+      "expect": [
+        "砲台ありでは撃つ CPU がいる: 0"
+      ]
+    }
+  ]
+}
