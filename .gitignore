@@ -7,5 +7,8 @@ tools/local-paths.json
 native/node_modules/
 native/www/
 
+# 台本が書き出す絵（作り直せる。tools/iap-shots.mjs など）
+tools/out/
+
 # 見出しの字体の元（大きいので入れない。tools/make-fonts.mjs が使う字だけ app/fonts/ へ切り出す）
 tools/fonts-src/
