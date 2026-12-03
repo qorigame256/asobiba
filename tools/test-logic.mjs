@@ -6273,6 +6273,22 @@ console.log('kaisen OK');
     assert.equal(sb.length, 3, '1回に3つ');
     assert.ok(sb.every((b) => b.x === 0.4 && b.y < 0 && b.vy > 0 && b.at === 10 && b.shot), '上のふちから下へ');
     assert.ok(sb[0].vx * sb[2].vx < 0 && Math.abs(sb[1].vx) < 1e-9, 'まん中と左右の扇');
+    // 砲台の演出（UI・UX の20回目）: 当たった弾がだれの砲台のものかを手の by で送り、脱落した当たりだけ downBy に覚える
+    assert.ok(sb.every((b) => b.p === 1), '砲台の弾は撃った人の席を持つ');
+    const hb = DM.hitAt(sb.map((b) => ({ ...b, t: 10, end: 20 })), 10, 0.4, -0.03);
+    assert.equal(hb?.p, 1, '当たった弾を返す（砲台の弾なら撃った人の席が分かる）');
+    assert.equal(DM.hitAt(sb.map((b) => ({ ...b, t: 10, end: 20 })), 10, 0.9, 1), null, '当たっていなければ null');
+    assert.ok(!('downBy' in D.init(3, 1)), 'なしの局面は前と同じ形');
+    assert.deepEqual(T.downBy, [null, null, null]);
+    const D1 = run(T1, [{ p: 1, t: 'hit', ms: 5000, k: 0, by: 0 }]);
+    assert.deepEqual([T1.downBy, D1.downBy], [[null, null, null], [null, 0, null]], '砲台の弾で落ちたら撃った人を覚える（前の局面は変えない）');
+    assert.deepEqual(run(T1, [{ p: 1, t: 'hit', ms: 3500, k: 0, by: 0 }]).downBy, [null, null, null], '撃つより前の当たりでは覚えない（当たりは受け付ける）');
+    assert.deepEqual(run(T1, [{ p: 1, t: 'hit', ms: 5000, k: 0, by: 2 }]).downBy, [null, null, null], '撃っていない人（残っている人）の by は無視する');
+    assert.deepEqual(run(T1, [{ p: 1, t: 'hit', ms: 5000, k: 0, by: 1 }]).downBy, [null, null, null], '自分の by は無視する');
+    const L2 = run(D.init(3, 5, { rules: { turret: 'on', lives: 2 } }), [{ p: -1, t: 'go' }, { p: 0, t: 'hit', ms: 1000, k: 0 }, { p: 0, t: 'hit', ms: 2000, k: 1 }, { p: 0, t: 'shot', x: 0.5, ms: 2500, k: 0 }, { p: 1, t: 'hit', ms: 3000, k: 0, by: 0 }]);
+    assert.deepEqual(L2.downBy, [null, null, null], '残機が残る当たりでは覚えない');
+    assert.deepEqual(run(L2, [{ p: 1, t: 'hit', ms: 4000, k: 1 }]).downBy, [null, null, null], '最後の当たりが砲台の弾でなければ覚えない');
+    assert.deepEqual(D.result(run(D1, [{ p: 2, t: 'last', ms: 8500 }])).winners, [2], 'downBy は順位に関わらない');
   }
   // 暗やみ（25回目の案）: 見た目だけで局面は同じ。CPU は気づくのが遅いので、当たるまでの時間が少し短い（ただし弱すぎない）
   {
@@ -6327,7 +6343,7 @@ console.log('kaisen OK');
     }
     assert.ok(used >= 4, 'スロー ありでは使う CPU がいる: ' + used);
     // やられたら砲台: 脱落した CPU が撃ち、その手は全部受け付けられる。残っている CPU は砲台の弾にも当たりうる
-    let shots = 0;
+    let shots = 0; let downs = 0;
     for (let g = 0; g < 3; g++) {
       let st = run(D.init(5, 9900 + g, { rules: { turret: 'on', level: 'hard', time: '60' } }), [{ p: -1, t: 'go' }]);
       fake = 0;
@@ -6343,8 +6359,10 @@ console.log('kaisen OK');
         }
       }
       assert.equal(st.shots.length, st.shots.filter((x) => x.ms >= st.dead[x.p]).length);
+      st.downBy.forEach((by, p) => { if (by !== null) { downs++; assert.ok(st.dead[p] !== null && st.dead[by] !== null && by !== p, '砲台で落とした記録が合わない'); } });
     }
     assert.ok(shots >= 3, '砲台ありでは撃つ CPU がいる: ' + shots);
+    console.log('danmaku turret CPU shots/downs', shots, downs);
   } finally {
     Object.defineProperty(performance, 'now', realNow);
   }

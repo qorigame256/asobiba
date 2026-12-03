@@ -32,6 +32,8 @@
 //     読み込み直したときに局面にもうある弾は、撃った人の時刻（ms）に出たものとして扱う（もう盤の外へ出ていることが多い）。
 //   - CPU（と部屋を出た人の席）の砲台は、ホストの端末で 4〜7秒に1回、残っている人のだれか（見えている位置。見えなければ盤のどこか）の真上あたりへ撃つ。
 //   - 2人では、1人が脱落した時点で決着するので砲台の出番は無い（3人以上で効く）。
+//   - 砲台の弾に当たった手には、撃った人の席を by として添える（{ p, t: 'hit', ms, k, by }）。脱落した当たりなら局面の downBy[p] に覚える（演出の ★ と「命中！」に使う。
+//     順位には関わらない）。by が合わない（撃っていない人・残っている人）ときは by だけ無視して当たりは受け付ける。演出は「砲台の演出」の節。
 
 import { mulberry32 } from './util.js';
 import { since, scoreChips, esc, leftFlash } from './party.js';
@@ -76,7 +78,7 @@ export function shotBullets(x, at, p) {
   const life = (H + 0.1) / (SHOT_V * Math.cos(SHOT_SPREAD));
   return [-1, 0, 1].map((i) => {
     const a = Math.PI / 2 + i * SHOT_SPREAD;
-    return { at, x, y: -0.03, vx: Math.cos(a) * SHOT_V, vy: Math.sin(a) * SHOT_V, r: SHOT_R, c: SEAT_COLORS[p % SEAT_COLORS.length], life, shot: true };
+    return { at, x, y: -0.03, vx: Math.cos(a) * SHOT_V, vy: Math.sin(a) * SHOT_V, r: SHOT_R, c: SEAT_COLORS[p % SEAT_COLORS.length], life, shot: true, p };
   });
 }
 const shotReg = new Map(); // 種 → { seen: 出した弾の 'p:k' の集まり, list: 出した弾 }
@@ -195,13 +197,16 @@ export function tracker(bullets) {
   };
 }
 export const posOf = (b, sec) => [b.x + b.vx * (sec - b.t), b.y + b.vy * (sec - b.t)];
+// 当たった弾を返す（当たっていなければ null）。砲台の弾なら shot と撃った人の席 p を持つ
 export function hitAt(active, sec, x, y) {
   for (const b of active) {
     const [bx, by] = posOf(b, sec);
-    if (Math.hypot(bx - x, by - y) < b.r + HIT_R) return true;
+    if (Math.hypot(bx - x, by - y) < b.r + HIT_R) return b;
   }
-  return false;
+  return null;
 }
+// 当たりの手に添える「どの砲台の弾か」（砲台の弾でなければ何も添えない）
+const byOf = (b) => (b?.shot && Number.isInteger(b.p) ? { by: b.p } : {});
 // 弾が sec 秒の少し先に、(x, y) のすぐそばにあるか（CPU がスローを使う目安）
 export function dangerAt(active, sec, x, y) {
   for (const b of active) {
@@ -242,7 +247,7 @@ export function cpuStep(c, active, sec, dt, rnd, sense = CPU_SENSE) {
 
 const durOf = (s) => Number(s.rules.time);
 const goKey = (s) => `danmaku:${s.seed}:go`;
-const clone = (s) => ({ ...s, dead: s.dead.slice(), hits: s.hits.slice(), ...(s.slow ? { slow: s.slow.slice() } : {}), ...(s.shots ? { shots: s.shots.slice() } : {}) });
+const clone = (s) => ({ ...s, dead: s.dead.slice(), hits: s.hits.slice(), ...(s.slow ? { slow: s.slow.slice() } : {}), ...(s.shots ? { shots: s.shots.slice() } : {}), ...(s.downBy ? { downBy: s.downBy.slice() } : {}) });
 const livesOf = (s) => ([1, 2, 3].includes(Number(s.rules.lives)) ? Number(s.rules.lives) : 1);
 const aliveSeats = (s) => s.dead.map((v, p) => (v === null ? p : -1)).filter((p) => p >= 0);
 const maxDead = (s) => Math.max(0, ...s.dead.filter((v) => v !== null));
@@ -328,15 +333,162 @@ function shotWait() {
   const last = Math.max(s.dead[ui.me] / 1000 - COOL_SEC, ui.shotAt ?? -Infinity, mine.length ? mine[mine.length - 1].ms / 1000 : -Infinity);
   return Math.max(0, last + COOL_SEC - sec);
 }
-function shoot(x) {
-  if (shotWait() !== 0) return;
+// 押した所へ自分の大砲を滑らせ、着いたら撃つ（fireAim）。滑る間（SLIDE_*）はもう撃ったものとして次の押しを受けない
+function aim(x) {
+  if (shotWait() !== 0 || ui.aim) return;
+  const sec = since(goKey(ui.cur.s)) / 1000;
+  const to = clamp(x, 0, 1);
+  const from = ui.gunDraw.get(ui.me) ?? gunX(ui.cur.s, ui.me);
+  ui.aim = { from, to, at: sec, until: sec + SLIDE_MIN + SLIDE_PER * Math.abs(to - from) };
+}
+function fireAim() {
+  const a = ui.aim;
+  if (!a) return;
   const { s, o } = ui.cur;
   const sec = since(goKey(s)) / 1000;
+  if (sec < a.until) return;
+  ui.aim = null;
+  ui.gunAt.set(ui.me, a.to); // 大砲は撃った所にとどまる
+  if (shotWait() !== 0) return; // 滑る間に終わった
   const k = shotsBy(s, ui.me).length; // 前に撃った手が3秒たっても局面に入っていなければ、同じ k で送り直しになる（先の手が遅れて届いたら、こちらが弾かれる）
   ui.shotAt = sec;
-  const px = +clamp(x, 0, 1).toFixed(3);
+  const px = +a.to.toFixed(3);
   addOwnShot(s, ui.me, k, px, sec);
   o.onMove({ t: 'shot', x: px, ms: Math.round(sec * 1000), k });
+}
+
+/* ---------- 砲台の演出（2026-12-03 の UI・UX の20回目。見た目だけで、手と局面は変わらない） ---------- */
+// 上のふちに脱落した人の大砲を席の色で並べる。大砲は最後に撃った所にいて、新しく撃つとそこへ滑る（自分の大砲は滑り終わってから撃つ）。
+// 自分の大砲の下の目盛り（3つ）が、次に撃てるまでの3秒でたまる。砲台の弾で残っている人が落ちたら（局面の downBy）、
+// 落ちた所から撃った大砲へ線が一瞬走り、大砲に ★（落とした数）が付き、まん中に半透明の「○○の砲台が命中！」を出す。
+const SLIDE_MIN = 0.08; // 自分の大砲が滑る秒（短くても）
+const SLIDE_PER = 0.22; // 盤の横幅いっぱい滑るときに足す秒
+const GUN_R = 0.03; // 大砲の台の半径（盤の横幅を1として）
+const BEAM_MS = 450; // 命中の線が出ている長さ
+const HIT_NOTE_MS = 1800; // 「○○の砲台が命中！」を出す長さ
+// 大砲の場所: 最後に撃った所。撃つ前は席ごとに横に散らす
+function gunX(s, p) {
+  if (ui.gunAt.has(p)) return ui.gunAt.get(p);
+  const mine = shotsBy(s, p);
+  if (mine.length) return mine[mine.length - 1].x;
+  return (p + 0.5) / s.n;
+}
+// 局面の downBy に新しく入った分を、演出の列に足す（初めて見た局面にもうあった分は演出しない）
+function noteDowns(s, first) {
+  if (!s.downBy) return;
+  s.downBy.forEach((by, p) => {
+    if (by === null || ui.downSeen[p]) return;
+    ui.downSeen[p] = true;
+    if (first) return;
+    let pos = null; // 落ちた所: 自分はその場所、CPU はホストのよける動き、人は届いた位置
+    if (p === ui.me) pos = ui.boomPos;
+    else {
+      const g = sims.get(`${s.seed}:${p}`) ?? ui.ghosts.get(p);
+      if (g && Number.isFinite(g.x)) pos = [g.dx ?? g.x, g.dy ?? g.y];
+    }
+    ui.downFx.push({ p, by, pos, at: performance.now() });
+  });
+}
+function drawGuns(s, o, sec) {
+  const ctx = ui.ctx;
+  const k = ui.scale;
+  const now = performance.now();
+  const stars = Array(s.n).fill(0);
+  s.downBy?.forEach((by) => { if (by !== null) stars[by] += 1; });
+  // 描く順: ほかの大砲 → 落としたばかりの大砲 → 自分の大砲（同じ所に重なったとき、見たい大砲が上に来るように）
+  const fresh = new Set(ui.downFx.map((f) => f.by));
+  const order = [...Array(s.n).keys()].sort((a, b) => (a === ui.me) - (b === ui.me) || fresh.has(a) - fresh.has(b));
+  for (const p of order) {
+    if (s.dead[p] === null) continue;
+    // 大砲の場所: 自分が滑っている間はその途中、ほかは届いた所へなめらかに寄る
+    let x;
+    if (p === ui.me && ui.aim) {
+      const t = clamp((sec - ui.aim.at) / (ui.aim.until - ui.aim.at), 0, 1);
+      x = ui.aim.from + (ui.aim.to - ui.aim.from) * (1 - (1 - t) ** 2);
+    } else {
+      const to = gunX(s, p);
+      const d = ui.gunDraw.get(p);
+      x = d === undefined ? to : d + (to - d) * 0.3;
+    }
+    ui.gunDraw.set(p, x);
+    const col = SEAT_COLORS[p % SEAT_COLORS.length];
+    // 砲身（下向き）と台（上のふちにかかる半円）
+    ctx.fillStyle = col;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = Math.max(1.5, k * 0.004);
+    const bw = 0.013;
+    ctx.beginPath();
+    ctx.rect((x - bw) * k, 0, bw * 2 * k, 0.05 * k);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x * k, 0, GUN_R * k, 0, Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // ★（砲台の弾で落とした数）。落としたばかりのときは大きく出てから戻る
+    if (stars[p]) {
+      const fx = ui.downFx.findLast((f) => f.by === p);
+      const age = fx ? now - fx.at : Infinity;
+      const pop = age < 400 ? 1 + 0.8 * Math.sin((age / 400) * Math.PI) : 1;
+      ctx.font = `bold ${Math.max(12, k * 0.04) * pop}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd54a';
+      ctx.fillText(stars[p] > 1 ? `★${stars[p]}` : '★', (x + GUN_R + 0.006) * k, 0.032 * k);
+    }
+  }
+  // 自分の大砲の下の目盛り: 次に撃てるまでの3秒で3つたまる（撃てるときは明るく）
+  const wait = shotWait();
+  if (wait !== null) {
+    const x = ui.gunDraw.get(ui.me) ?? gunX(s, ui.me);
+    const busy = ui.aim ? 0 : wait;
+    const fill = 1 - busy / COOL_SEC;
+    const w = 0.08; const h = 0.016; const y = 0.06;
+    const left = clamp(x - w / 2, 0.01, 0.99 - w);
+    ctx.fillStyle = 'rgba(10,14,30,0.7)';
+    ctx.fillRect(left * k, y * k, w * k, h * k);
+    ctx.fillStyle = busy === 0 ? '#fff3a0' : SEAT_COLORS[ui.me % SEAT_COLORS.length];
+    ctx.fillRect(left * k, y * k, w * fill * k, h * k);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left * k, y * k, w * k, h * k);
+    for (let i = 1; i < COOL_SEC; i++) { // 1秒ごとの目盛り
+      ctx.beginPath();
+      ctx.moveTo((left + (w * i) / COOL_SEC) * k, y * k);
+      ctx.lineTo((left + (w * i) / COOL_SEC) * k, (y + h) * k);
+      ctx.stroke();
+    }
+  }
+}
+// 命中の線と「○○の砲台が命中！」（暗やみの上に出す）
+function drawDownFx(o) {
+  const ctx = ui.ctx;
+  const k = ui.scale;
+  const now = performance.now();
+  ui.downFx = ui.downFx.filter((f) => now - f.at < HIT_NOTE_MS);
+  let row = 0;
+  for (const f of ui.downFx) {
+    const age = now - f.at;
+    const gx = ui.gunDraw.get(f.by);
+    if (age < BEAM_MS && f.pos && gx !== undefined) {
+      ctx.globalAlpha = 1 - age / BEAM_MS;
+      ctx.strokeStyle = '#ffd54a';
+      ctx.lineWidth = Math.max(2, k * 0.008);
+      ctx.beginPath();
+      ctx.moveTo(f.pos[0] * k, f.pos[1] * k);
+      ctx.lineTo(gx * k, 0.05 * k);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(f.pos[0] * k, f.pos[1] * k, (0.02 + age / 9000) * k, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.55 * Math.min(1, (HIT_NOTE_MS - age) / 500); // 半透明。終わりの0.5秒で消える
+    ctx.font = `bold ${Math.max(15, k * 0.06)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd54a';
+    ctx.fillText(`${o.names[f.by] ?? ''}の砲台が命中！`, k / 2, k * H * (0.25 + 0.06 * row++));
+    ctx.globalAlpha = 1;
+  }
 }
 
 function draw() {
@@ -402,6 +554,7 @@ function draw() {
     g.dy = g.dy === undefined ? g.y : g.dy + (g.y - g.dy) * 0.3;
     ship(g.dx, g.dy, p, 0.4, o.names[p]);
   }
+  if (turretOn(s) && s.phase !== 'ready') drawGuns(s, o, sec); // 上のふちの大砲（暗やみの下）
   // 暗やみ: 自機のまわりだけ明るく残し、ほかを暗くする（自分が残っている間だけ。始まる前もかける）
   if (darkOn(s) && ui.me !== null && s.dead[ui.me] === null && !ui.hit && s.phase !== 'end') {
     const g = ctx.createRadialGradient(ui.x * k, ui.y * k, LIGHT_IN * k, ui.x * k, ui.y * k, LIGHT_OUT * k);
@@ -431,7 +584,9 @@ function draw() {
       ctx.fill();
     }
   }
-  // 上の文字
+  if (turretOn(s)) drawDownFx(o);
+  // 上の文字（砲台 ありでは、上のふちの大砲と重ならないよう下げる）
+  const ty = turretOn(s) ? 0.135 : 0.06;
   ctx.font = `bold ${Math.max(13, k * 0.045)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff';
@@ -455,19 +610,19 @@ function draw() {
     const w = ctx.measureText(text).width + 16, h = Math.max(13, k * 0.045) * 1.5;
     ctx.fillStyle = 'rgba(10, 14, 30, .55)';
     ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(k / 2 - w / 2, k * 0.06 - h * 0.72, w, h, h / 2);
-    else ctx.rect(k / 2 - w / 2, k * 0.06 - h * 0.72, w, h); // roundRect の無い古いブラウザ（iOS 15 以前など）
+    if (ctx.roundRect) ctx.roundRect(k / 2 - w / 2, k * ty - h * 0.72, w, h, h / 2);
+    else ctx.rect(k / 2 - w / 2, k * ty - h * 0.72, w, h); // roundRect の無い古いブラウザ（iOS 15 以前など）
     ctx.fill();
     ctx.fillStyle = '#fff';
-    ctx.fillText(text, k / 2, k * 0.06);
+    ctx.fillText(text, k / 2, k * ty);
   }
 
   // スロー: 自分が使っている間の残り・ほかの人が使った知らせ
   ctx.font = `bold ${Math.max(12, k * 0.04)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
   ctx.fillStyle = '#d7ccff';
-  if (slowing) ctx.fillText(`⏱ スロー あと${(slowAt + SLOW_SEC - sec).toFixed(1)}秒`, k / 2, k * 0.115);
+  if (slowing) ctx.fillText(`⏱ スロー あと${(slowAt + SLOW_SEC - sec).toFixed(1)}秒`, k / 2, k * (ty + 0.055));
   if (ui.slowNote && now - ui.slowNote.at < SLOW_NOTE_MS && s.phase === 'play') {
-    ctx.fillText(`⏱ ${o.names[ui.slowNote.p] ?? ''} がスロー！`, k / 2, k * (slowing ? 0.17 : 0.115));
+    ctx.fillText(`⏱ ${o.names[ui.slowNote.p] ?? ''} がスロー！`, k / 2, k * (ty + (slowing ? 0.11 : 0.055)));
   }
 }
 
@@ -485,9 +640,11 @@ function step() {
   if (s.dead[ui.me] !== null || ui.hit) return;
   const bt = slowClock(sec, mySlow()); // 弾の時計。当たった時刻（ms）は実の時計のまま
   const active = turretOn(s) ? ui.mine(bt).concat(extraActive(s.seed, bt, mySlow())) : ui.mine(bt);
-  if (sec >= ui.safeUntil && hitAt(active, bt, ui.x, ui.y)) {
+  const hb = sec >= ui.safeUntil ? hitAt(active, bt, ui.x, ui.y) : null;
+  if (hb) {
     ui.boomAt = performance.now();
-    o.onMove({ t: 'hit', ms: Math.round(sec * 1000), k: ui.hits });
+    ui.boomPos = [ui.x, ui.y];
+    o.onMove({ t: 'hit', ms: Math.round(sec * 1000), k: ui.hits, ...byOf(hb) });
     ui.hits += 1;
     if (ui.hits >= livesOf(s)) { ui.hit = true; return; }
     ui.safeUntil = sec + SAFE_SEC; // 残機があれば続ける
@@ -523,6 +680,7 @@ function loop(token) {
   if (ui !== token || !ui.canvas.isConnected) return;
   if (ui.wrap.clientWidth !== ui.boxW) resize(); // 画面の幅が変わった（向きを変えたときなど、知らせを取りこぼしても合わせ直す）
   step();
+  fireAim();
   sendPositions();
   draw();
   slowButton();
@@ -567,7 +725,10 @@ export default {
     const r = { time: '90', level: 'normal', lives: 1, slow: 'off', dark: 'off', turret: 'off', ...rules };
     const s = { n, seed, rules: r, phase: 'ready', dead: Array(n).fill(null), hits: Array(n).fill(0), step: 0 };
     if (r.slow === 'on') s.slow = Array(n).fill(null); // スローを使った時刻（ms）。なしのときは持たない
-    if (r.turret === 'on') s.shots = []; // 砲台が撃った弾 [{ p, x, k, ms }]。なしのときは持たない
+    if (r.turret === 'on') {
+      s.shots = []; // 砲台が撃った弾 [{ p, x, k, ms }]。なしのときは持たない
+      s.downBy = Array(n).fill(null); // だれの砲台の弾で脱落したか（席。砲台の弾でなければ null）
+    }
     return s;
   },
 
@@ -644,6 +805,8 @@ export default {
       s.hits[m.p] += 1;
       if (s.hits[m.p] < livesOf(s0)) return s; // 残機がある
       s.dead[m.p] = Math.round(m.ms);
+      // 砲台の弾で落とした（by: 撃った人の席。その人が当たるより前に撃っていること（撃てるのは脱落した人だけなので、自分・残っている人はここで外れる）。合わなければ by だけ無視する）
+      if (turretOn(s0) && Number.isInteger(m.by) && shotsBy(s0, m.by).some((x) => x.ms <= m.ms)) s.downBy[m.p] = m.by;
       if (aliveSeats(s).length === 0) s.phase = 'end';
       return s;
     }
@@ -668,7 +831,7 @@ export default {
     if (!c) {
       // slowAt: スローを使った実の秒（部屋を出た人がもう使っていたら、それを引き継ぐ）。hitAt も、部屋を出た人がもう当たった回数ぶんを埋めておく（送るのはその先だけ）
       const used = slowOn(s) && s.slow[p] !== null ? s.slow[p] / 1000 : null;
-      c = { x: 0.2 + Math.random() * 0.6, y: H - 0.15, vx: 0, vy: 0, timer: 0, sec: now, dead: null, hitAt: Array(s.hits[p]).fill(0), safe: 0, slowAt: used, view: tracker(bulletsOf(s)) };
+      c = { x: 0.2 + Math.random() * 0.6, y: H - 0.15, vx: 0, vy: 0, timer: 0, sec: now, dead: null, hitAt: Array(s.hits[p]).fill(0), hitBy: Array(s.hits[p]).fill(null), safe: 0, slowAt: used, view: tracker(bulletsOf(s)) };
       sims.set(key, c);
       if (sims.size > 40) sims.delete(sims.keys().next().value);
     }
@@ -680,15 +843,17 @@ export default {
       cpuStep(c, active, bt, dt, Math.random, darkOn(s) ? CPU_SENSE_DARK : CPU_SENSE);
       // スロー: 弾がすぐそばに来たとき、ときどき使う（1回だけ）
       if (slowOn(s) && c.slowAt === null && c.sec >= c.safe && Math.random() < 0.15 && dangerAt(active, bt, c.x, c.y)) { c.slowAt = c.sec; c.timer = 0; } // すぐよけ直す
-      if (c.sec >= c.safe && hitAt(active, bt, c.x, c.y)) {
+      const hb = c.sec >= c.safe ? hitAt(active, bt, c.x, c.y) : null;
+      if (hb) {
         c.hitAt.push(Math.round(c.sec * 1000));
+        c.hitBy.push(byOf(hb).by ?? null);
         c.safe = c.sec + SAFE_SEC;
         if (c.hitAt.length >= livesOf(s)) c.dead = c.hitAt[c.hitAt.length - 1];
       }
     }
     if (slowOn(s) && s.slow[p] === null && c.slowAt !== null) return { t: 'slow', ms: Math.round(c.slowAt * 1000) }; // 当たりより先に送る
     const k = s.hits[p];
-    if (k < c.hitAt.length) return { t: 'hit', ms: c.hitAt[k], k }; // まだ送っていない当たり（1回に1つずつ）
+    if (k < c.hitAt.length) return { t: 'hit', ms: c.hitAt[k], k, ...(c.hitBy[k] !== null ? { by: c.hitBy[k] } : {}) }; // まだ送っていない当たり（1回に1つずつ）
     const others = s.dead.filter((v, q) => q !== p);
     if (others.every((v) => v !== null) && now * 1000 > maxDead(s)) return { t: 'last', ms: Math.round(now * 1000) };
     return null;
@@ -726,6 +891,7 @@ export default {
       ui.chips = chips;
       ui.cur = { s, o };
       ui.wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null && s.dead[me] === null);
+      noteDowns(s, false); // 砲台の弾で落ちた人が増えたら演出する
       if (slowOn(s)) { // ほかの人がスローを使ったら知らせる
         s.slow.forEach((v, p) => {
           if (v === null || ui.slowSeen[p]) return;
@@ -771,15 +937,17 @@ export default {
       x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: 0, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
       ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), mine: tracker(bulletsOf(s)),
       shotAt: null, slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
+      aim: null, gunAt: new Map(), gunDraw: new Map(), downSeen: [], downFx: [], boomPos: null,
     };
     wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null);
+    noteDowns(s, true); // 開き直す前にもう落ちていた分は演出しない
     resize();
     if (s.phase !== 'end') setTimeout(() => centerInView(wrap, spacer), 0);
     // なぞった分だけ動かす（指で自機が隠れないように）。マウスは押さなくても、その位置へ動く
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {
       const b = toBoard(canvas, e);
-      if (shotWait() !== null) { shoot(b.x); e.preventDefault(); return; } // 砲台: 押した所の真上から撃つ
+      if (shotWait() !== null) { aim(b.x); e.preventDefault(); return; } // 砲台: 押した所へ大砲が滑り、その真上から撃つ
       drag ={ id: e.pointerId, bx: b.x, by: b.y, x: ui.x, y: ui.y };
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
       e.preventDefault();

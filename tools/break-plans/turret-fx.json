@@ -1,0 +1,77 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "弾幕回避: 砲台の弾で落ちても downBy に覚えない",
+      "file": "app/js/games/danmaku.js",
+      "old": "shotsBy(s0, m.by).some((x) => x.ms <= m.ms)) s.downBy[m.p] = m.by;",
+      "new": "shotsBy(s0, m.by).some((x) => x.ms <= m.ms)) s.downBy[m.p] = null;"
+    },
+    {
+      "name": "弾幕回避: 撃つより前の当たりでも覚える",
+      "file": "app/js/games/danmaku.js",
+      "old": "shotsBy(s0, m.by).some((x) => x.ms <= m.ms)",
+      "new": "shotsBy(s0, m.by).some((x) => x.ms <= Infinity)"
+    },
+    {
+      "name": "弾幕回避: 撃っていない人の by でも覚える",
+      "file": "app/js/games/danmaku.js",
+      "old": "Number.isInteger(m.by) && shotsBy(s0, m.by).some((x) => x.ms <= m.ms)",
+      "new": "Number.isInteger(m.by) && (shotsBy(s0, m.by).some((x) => x.ms <= m.ms) || shotsBy(s0, m.by).length === 0)"
+    },
+    {
+      "name": "弾幕回避: 当たった弾でなく true を返す",
+      "file": "app/js/games/danmaku.js",
+      "old": "if (Math.hypot(bx - x, by - y) < b.r + HIT_R) return b;",
+      "new": "if (Math.hypot(bx - x, by - y) < b.r + HIT_R) return true;"
+    },
+    {
+      "name": "弾幕回避: 砲台の弾が撃った人の席を持たない",
+      "file": "app/js/games/danmaku.js",
+      "old": "life, shot: true, p };",
+      "new": "life, shot: true };"
+    },
+    {
+      "name": "弾幕回避: 局面を写すとき downBy を写さない",
+      "file": "app/js/games/danmaku.js",
+      "old": "...(s.downBy ? { downBy: s.downBy.slice() } : {}) });",
+      "new": "});"
+    },
+    {
+      "name": "弾幕回避: 残機が残る当たりでも覚える",
+      "file": "app/js/games/danmaku.js",
+      "old": "      if (s.hits[m.p] < livesOf(s0)) return s; // 残機がある",
+      "new": "      if (turretOn(s0) && Number.isInteger(m.by) && shotsBy(s0, m.by).some((x) => x.ms <= m.ms)) s.downBy[m.p] = m.by;\n      if (s.hits[m.p] < livesOf(s0)) return s; // 残機がある"
+    }
+  ]
+}
