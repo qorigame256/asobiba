@@ -1,0 +1,108 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "チーム戦: 味方も撃てる",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const shootable = (s, p, q) => q !== p && active(s, q) && !ally(s, p, q);",
+      "new": "const shootable = (s, p, q) => q !== p && active(s, q);",
+      "expect": [
+        "チーム戦: 味方は撃てない"
+      ]
+    },
+    {
+      "name": "チーム戦: 相手のチームもかばえる",
+      "file": "app/js/games/tamebeam.js",
+      "old": "(!s.rules.team || ally(s, p, q))",
+      "new": "(true)",
+      "expect": [
+        "チーム戦: 相手のチームはかばえない"
+      ]
+    },
+    {
+      "name": "かばってもビームを防がない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "else if (cv.length && pa.a === 'beam')",
+      "new": "else if (cv.length && pa.a === 'none')",
+      "expect": [
+        "かばった味方へのビームは防ぐ"
+      ]
+    },
+    {
+      "name": "チーム戦ならかばいガードなしでもためが増える",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const gain = s.rules.cover ?",
+      "new": "const gain = true ?",
+      "expect": [
+        "チーム戦でかばいガードなしなら、かばってもためは増えない"
+      ]
+    },
+    {
+      "name": "かばいガードのためが2増える",
+      "file": "app/js/games/tamebeam.js",
+      "old": "for (const q of gain) s.charge[q] += 1;",
+      "new": "for (const q of gain) s.charge[q] += 2;",
+      "expect": [
+        "かばいガード: 防げたら ため +1（2本でも1つ）"
+      ]
+    },
+    {
+      "name": "チーム戦: 勝ったチームを取り違える",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const t = teamOf(s, alive[0]);",
+      "new": "const t = 1 - teamOf(s, alive[0]);",
+      "expect": [
+        "相手のチームが全員やられたら勝ち"
+      ]
+    },
+    {
+      "name": "CPU がかばわない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "if (mates.length && shooters &&",
+      "new": "if (false && mates.length && shooters &&",
+      "expect": [
+        "CPU もかばう"
+      ]
+    },
+    {
+      "name": "CPU が味方も撃つ",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const foes = activeList(s).filter((q) => shootable(s, p, q));",
+      "new": "const foes = activeList(s).filter((q) => q !== p);",
+      "expect": [
+        "チーム戦・かばいガードで CPU が反則の手を出した"
+      ]
+    }
+  ],
+  "stopEarly": true
+}

@@ -17,13 +17,23 @@
 //   ほかの人のためが画面に出ない（「ため ？」。撃つ相手を選ぶボタンにも出さない）。自分のためは見える。
 //   前の回にだれが何を出したかの帯と札はいつもどおり出す（数えれば分かる。覚えて読むのが遊びの中身）。観戦の人と、決着したあとは全員のためを見せる。
 //   見せ方だけで、局面は rules に hide: true が入るだけ（なしでは今までと全く同じ局面）。CPU は今までどおり全員のためを見て選ぶ（弱めの CPU なので変えない）。
+// 詳細設定「チーム戦」（team）と「かばいガード」（cover）。2026-12-04 本人の依頼「チーム戦を作る かばう かばいガードを追加」。分かれ目は Claude の判断（extra-games.md の「ためてビーム」）:
+//   技「かばう」（cover。ため0）: ほかの1人を選んで守る。その人へのビームは防ぐ（大ビームは破る。ガードと同じ強さ）。かばった本人は守られない。
+//     チーム戦では味方だけを守れる（チーム戦なら「かばいガード」なしでも使える）。チーム戦でないときは「かばいガード」ありのときだけ使え、だれでも守れる。
+//   かばいガードあり: かばった相手へのビームを防げたら、かばった人のためが1増える（何本防いでも1回に1つ。相手がガードしていて防げたときは、ガードの手柄で増えない）。
+//     チーム戦でかばいガードなしのときは増えない（味方を守ること自体が得になるため）。
+//   チーム戦: 赤と白の2チーム。チームは席の番号で決める（偶数の席が赤、奇数の席が白。席順は main.js が毎回まぜる。玉入れ・綱引きと同じ）。
+//     人数は待合室で偶数にそろえる（evenTeams と teamCount。チーム戦でないときは teamCount が1なのでそろえない）。味方は撃てない。
+//     相手のチームが全員やられたら勝ち（やられた味方も勝ち）。両チームが同じ回に全員やられたら引き分け。
+//   どちらもありのときだけ rules に team・cover が入り、チーム戦では種（seed）も持つ（始まりのチーム分けの見せ方の鍵）。なしでは今までと全く同じ局面。
 
-import { timeBar } from './party.js';
+import { timeBar, teamIntro } from './party.js';
 
-const COST = { charge: 0, guard: 0, beam: 1, big: 3 };
+const COST = { charge: 0, guard: 0, beam: 1, big: 3, cover: 0 };
 const POWER = { beam: 1, big: 2 };
-const LABEL = { charge: 'ため', guard: 'ガード', beam: 'ビーム', big: '大ビーム' };
-const ICON = { charge: '🔋', guard: '🛡️', beam: '⚡', big: '💥' };
+const LABEL = { charge: 'ため', guard: 'ガード', beam: 'ビーム', big: '大ビーム', cover: 'かばう' };
+const ICON = { charge: '🔋', guard: '🛡️', beam: '⚡', big: '💥', cover: '🤝' };
+const TEAM = ['赤', '白'];
 const LIMIT = 100;
 const TIMES = [5, 10, 20];
 const GRACE_MS = 1000; // ゲストの手が届くのを待つ分
@@ -35,39 +45,65 @@ const clone = (s) => ({ ...s, life: s.life.slice(), charge: s.charge.slice(), pi
 const active = (s, p) => s.life[p] > 0;
 const activeList = (s) => Array.from({ length: s.n }, (_, p) => p).filter((p) => active(s, p));
 const isAttack = (a) => a === 'beam' || a === 'big';
-const ended = (s) => s.draw || activeList(s).length <= 1;
+// チーム（チーム戦でないときは1人ずつ別のチーム）
+const teamOf = (s, p) => (s.rules.team ? p % 2 : p);
+const ally = (s, p, q) => p !== q && teamOf(s, p) === teamOf(s, q);
+const aliveTeams = (s) => new Set(activeList(s).map((p) => teamOf(s, p))).size;
+const ended = (s) => s.draw || aliveTeams(s) <= 1;
+// 「かばう」が使えるか・p が q をかばえるか
+const canCover = (s) => !!(s.rules.team || s.rules.cover);
+const coverable = (s, p, q) => canCover(s) && q !== p && active(s, q) && (!s.rules.team || ally(s, p, q));
+// p が撃てる相手（味方は撃てない）
+const shootable = (s, p, q) => q !== p && active(s, q) && !ally(s, p, q);
 
-// 一斉に開いたときの当たり方。picks[p] = { a, to } → { hit: [当たった人], ev: [{ from, to, kind: 'hit'|'block'|'cancel'|'lose' }] }
+// 一斉に開いたときの当たり方。picks[p] = { a, to } → { hit: [当たった人], ev: [{ from, to, kind: 'hit'|'block'|'cover'|'cancel'|'lose', by?, broke? }], saved: [防いだかばった人] }
+//   cover … かばった人（by。何人もいれば番号の小さい人）が防いだ。broke … 大ビームが破ったもの（'guard'|'cover'）
 function resolve(s, picks) {
   const hit = new Set();
   const ev = [];
-  for (const a of activeList(s)) {
+  const saved = new Set();
+  const list = activeList(s);
+  const coversOf = (t) => list.filter((q) => picks[q]?.a === 'cover' && picks[q].to === t);
+  for (const a of list) {
     const pa = picks[a];
     if (!isAttack(pa.a)) continue;
     const t = pa.to;
     const pt = picks[t];
+    const cv = coversOf(t);
     if (isAttack(pt.a) && pt.to === a) {
       if (POWER[pa.a] > POWER[pt.a]) { hit.add(t); ev.push({ from: a, to: t, kind: 'hit' }); }
       else if (POWER[pa.a] === POWER[pt.a]) { if (a < t) ev.push({ from: a, to: t, kind: 'cancel' }); }
       else ev.push({ from: a, to: t, kind: 'lose' });
     } else if (pt.a === 'guard' && pa.a === 'beam') ev.push({ from: a, to: t, kind: 'block' });
-    else { hit.add(t); ev.push({ from: a, to: t, kind: 'hit' }); }
+    else if (cv.length && pa.a === 'beam') {
+      ev.push({ from: a, to: t, kind: 'cover', by: cv[0] });
+      for (const q of cv) saved.add(q);
+    } else {
+      hit.add(t);
+      const e = { from: a, to: t, kind: 'hit' };
+      if (pt.a === 'guard') e.broke = 'guard';
+      else if (cv.length) { e.broke = 'cover'; e.by = cv[0]; }
+      ev.push(e);
+    }
   }
-  return { hit: [...hit], ev };
+  return { hit: [...hit], ev, saved: [...saved] };
 }
 
 // 全員の技がそろったら一斉に開く（s を書き換える）
 function settle(s, s0) {
   const picks = s.picks;
-  const { hit, ev } = resolve(s, picks);
+  const { hit, ev, saved } = resolve(s, picks);
   for (const q of activeList(s)) s.charge[q] += picks[q].a === 'charge' ? 1 : -COST[picks[q].a];
+  const gain = s.rules.cover ? saved.sort((x, y) => x - y) : []; // かばいガード: 防げたら ため+1
+  for (const q of gain) s.charge[q] += 1;
   s.last = { round: s.round, picks, charge: s0.charge.slice(), hit, ev, out: [] };
+  if (gain.length) s.last.gain = gain;
   for (const q of hit) {
     s.life[q] -= 1;
     if (!s.life[q]) { s.outAt[q] = s.round; s.last.out.push(q); }
   }
   if (activeList(s).length === 0) s.draw = true; // 残っていた人が同じ回に全員やられた
-  else if (s.round >= LIMIT && activeList(s).length > 1) s.draw = true;
+  else if (s.round >= LIMIT && aliveTeams(s) > 1) s.draw = true;
   s.round += 1;
   s.picks = Array(s.n).fill(null);
 }
@@ -90,14 +126,22 @@ export default {
     { key: 'lives', label: 'ライフ', desc: '何回当たったらやられるか', def: 1, choices: [[1, '1（当たったら負け）'], [3, '3']] },
     { key: 'time', label: '選ぶ時間', desc: '時間内に選ばなかった人は自動で「ため」になる', def: 0, choices: [[0, 'なし'], [5, '5秒'], [10, '10秒'], [20, '20秒']] },
     { key: 'hide', label: 'ためを隠す', desc: 'ほかの人がいくつためているかが見えない（自分のためだけ見える）。前の回にだれが何を出したかは見えるので、覚えて読む', def: false },
+    { key: 'team', label: 'チーム戦', desc: '赤と白の2チームに分かれる（人数は偶数にそろえ、足りない分は CPU）。味方は撃てず、「かばう」で味方を守れる。相手のチームを全員やっつけたら勝ち', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'cover', label: 'かばいガード', desc: '「かばう」でほかの1人を守れる（ビームを防ぎ、大ビームには破られる）。守った人へのビームを防げたら、ためが1増える', def: false, choices: [[false, 'なし'], [true, 'あり']] },
   ],
+  // チーム戦のときだけ、待合室で人数を偶数にそろえる（main.js の lineup。1チームなら そろえない）
+  evenTeams: true,
+  teamCount: (rules) => (rules?.team === true ? 2 : 1),
 
   init(n, seed, { rules = {} } = {}) {
     const lives = rules.lives === 3 ? 3 : 1;
     const time = TIMES.includes(rules.time) ? rules.time : 0;
+    const team = rules.team === true;
     const r = time ? { lives, time } : { lives };
     if (rules.hide === true) r.hide = true;
-    return { n, ...(time ? { seed } : {}), rules: r, life: Array(n).fill(lives), charge: Array(n).fill(0), round: 1, picks: Array(n).fill(null), outAt: Array(n).fill(0), draw: false, last: null, step: 0 };
+    if (team) r.team = true;
+    if (rules.cover === true) r.cover = true;
+    return { n, ...(time || team ? { seed } : {}), rules: r, life: Array(n).fill(lives), charge: Array(n).fill(0), round: 1, picks: Array(n).fill(null), outAt: Array(n).fill(0), draw: false, last: null, step: 0 };
   },
 
   turn() { return null; },
@@ -111,6 +155,14 @@ export default {
   result(s) {
     if (!ended(s)) return null;
     const alive = activeList(s);
+    if (s.rules.team) {
+      // チーム戦: 残ったチームの全員が1位（やられた味方も）、相手のチームは2位
+      const all = Array.from({ length: s.n }, (_, p) => p);
+      if (s.draw || !alive.length) return { winner: null, draw: true, ranking: all, team: null };
+      const t = teamOf(s, alive[0]);
+      const winners = all.filter((p) => teamOf(s, p) === t);
+      return { winner: winners[0], winners, draw: false, team: t, ranking: [...winners, ...all.filter((p) => teamOf(s, p) !== t)], place: all.map((p) => (teamOf(s, p) === t ? 1 : 2)) };
+    }
     // 順位: 残った人 → 抜けたのが遅い人から（同じ回に抜けた人は同じ順位）
     const out = Array.from({ length: s.n }, (_, p) => p).filter((p) => !active(s, p)).sort((x, y) => s.outAt[y] - s.outAt[x]);
     const ranking = [...alive, ...out];
@@ -126,6 +178,7 @@ export default {
 
   resultText(res, me, pn) {
     if (res.draw) return '決着が付かず引き分け！';
+    if (Number.isInteger(res.team)) return res.winners.includes(me) ? 'あなたのチームの勝ち！🎉' : `${TEAM[res.team]}チームの勝ち！`;
     return res.winner === me ? 'あなたの勝ち！🎉' : `${pn(res.winner)}の勝ち！`;
   },
   phaseText(s, me, pn) {
@@ -148,21 +201,35 @@ export default {
     const p = m.p;
     if (!this.canAct(s0, p) || m.r !== s0.round || !(m.a in COST)) return null;
     if (s0.charge[p] < COST[m.a]) return null;
-    if (isAttack(m.a)) {
-      if (!Number.isInteger(m.to) || m.to === p || m.to < 0 || m.to >= s0.n || !active(s0, m.to)) return null;
+    const aimed = isAttack(m.a) || m.a === 'cover';
+    if (aimed) {
+      if (!Number.isInteger(m.to) || m.to < 0 || m.to >= s0.n) return null;
+      if (isAttack(m.a) ? !shootable(s0, p, m.to) : !coverable(s0, p, m.to)) return null;
     } else if (m.to !== undefined) return null;
     const s = clone(s0);
     s.step += 1;
-    s.picks[p] = isAttack(m.a) ? { a: m.a, to: m.to } : { a: m.a };
+    s.picks[p] = aimed ? { a: m.a, to: m.to } : { a: m.a };
     if (activeList(s).every((q) => s.picks[q] !== null)) settle(s, s0);
     return s;
   },
 
   // CPU: 弱め。ためが3あれば半分ほど大ビーム、ためが無ければ ため（撃たれそうならときどきガード）、ほかはため・ビーム・ガードを適当に
+  // チーム戦では味方を撃たない。「かばう」が使えるときは、撃たれそうな人（ためが0の人。CPU はそこを狙いやすい）をときどきかばう
   cpu(s, p) {
     const r = s.round;
-    const foes = activeList(s).filter((q) => q !== p);
+    const foes = activeList(s).filter((q) => shootable(s, p, q));
     if (!foes.length) return null;
+    if (canCover(s)) {
+      const mates = activeList(s).filter((q) => coverable(s, p, q));
+      const weak = mates.filter((q) => s.charge[q] === 0);
+      const shooters = foes.some((q) => s.charge[q] >= 1);
+      const k = s.rules.team ? 0.25 : 0.15;
+      // チーム戦でないときは3人以上残っているときだけ（2人なら、かばえるのは撃ってくる相手だけなので）
+      if (mates.length && shooters && (s.rules.team || activeList(s).length >= 3) && Math.random() < k) {
+        const pool = weak.length ? weak : mates;
+        return { t: 'act', r, a: 'cover', to: pool[Math.floor(Math.random() * pool.length)] };
+      }
+    }
     const anyFoe = () => foes[Math.floor(Math.random() * foes.length)];
     // 撃つ相手: ためが0の人（撃ち返してこない）を少しだけ選びやすく
     const target = () => {
@@ -220,12 +287,14 @@ export default {
       banner.append(head);
       const lines = L.ev.map((e) => {
         const a = `${nameP(e.from)}の${LABEL[L.picks[e.from].a]}`;
-        if (e.kind === 'hit') return `${a} → ${nameP(e.to)}に当たった！${L.picks[e.to].a === 'guard' ? '（ガードを破った）' : ''}`;
+        if (e.kind === 'hit') return `${a} → ${nameP(e.to)}に当たった！${e.broke === 'guard' || (!e.broke && L.picks[e.to].a === 'guard') ? '（ガードを破った）' : e.broke === 'cover' ? `（${nameP(e.by)}のかばいを破った）` : ''}`;
         if (e.kind === 'block') return `${a} → ${nameP(e.to)}がガードで防いだ`;
+        if (e.kind === 'cover') return `${a} → ${nameP(e.by)}が${nameP(e.to)}をかばって防いだ`;
         if (e.kind === 'cancel') return `${nameP(e.from)}と${nameP(e.to)}のビームがぶつかって相殺`;
         return `${a} → ${nameP(e.to)}の大ビームに負けた`;
       });
       if (!lines.length) lines.push('だれも撃たなかった');
+      for (const q of L.gain ?? []) lines.push(`${nameP(q)}はかばって ため +1`);
       for (const q of L.picks.map((x, q) => (x?.auto ? q : -1)).filter((q) => q >= 0)) lines.push(`${nameP(q)}は時間切れで「ため」`);
       for (const q of L.out) lines.push(`${nameP(q)}はやられた`);
       for (const t of lines) {
@@ -248,14 +317,16 @@ export default {
       const out = !active(s, p);
       // 当たった札は揺れる。飛ぶ線を見せているときは、線が届いたときに揺らす
       const shake = L && L.hit.includes(p) && (beaming ? bt < BEAM_FLY + 400 : anim);
-      box.className = 'tb-player' + (p === me ? ' mine' : '') + (out ? ' out' : '') + (shake ? ' shake' : '');
+      box.className = 'tb-player' + (p === me ? ' mine' : '') + (out ? ' out' : '') + (shake ? ' shake' : '') + (s.rules.team ? ` tbm-team${teamOf(s, p)}` : '');
       if (shake && beaming) box.style.animationDelay = `${BEAM_FLY - bt}ms`;
       box.dataset.p = p;
       const head = document.createElement('div');
       head.className = 'tb-name';
       head.textContent = nameP(p);
       const tags = [];
-      if (res && !res.draw) tags.push(['rank', `${rankOf(p)}位`]);
+      if (s.rules.team) tags.push([`tbm-tag${teamOf(s, p)}`, TEAM[teamOf(s, p)]]);
+      if (res && !res.draw && s.rules.team) tags.push(['rank', res.winners.includes(p) ? '勝ち' : '負け']);
+      else if (res && !res.draw) tags.push(['rank', `${rankOf(p)}位`]);
       else if (out) tags.push(['rank', 'やられた']);
       if (!res && !out) tags.push(s.picks[p] !== null ? ['ok', '選んだ✓'] : ['away', '考え中…']);
       if (o.away[p]) tags.push(['away', '応答なし']);
@@ -271,7 +342,7 @@ export default {
       const act = document.createElement('div');
       act.className = 'tb-act' + (anim ? ' pop' : '');
       const pk = L && L.picks[p];
-      act.textContent = pk ? `${ICON[pk.a]} ${LABEL[pk.a]}${isAttack(pk.a) ? ` → ${nameP(pk.to)}` : ''}` : '　';
+      act.textContent = pk ? `${ICON[pk.a]} ${LABEL[pk.a]}${pk.to !== undefined ? ` → ${nameP(pk.to)}` : ''}` : '　';
       box.append(act);
       const st = document.createElement('div');
       st.className = 'tb-stat';
@@ -281,6 +352,8 @@ export default {
     }
     root.append(grid);
     if (beaming) this.beams(grid, L, bt);
+    // チーム戦の始まりに、名前の札が赤と白へ分かれる（玉入れ・綱引きと同じ。party.js の teamIntro）
+    if (s.rules.team && !L) teamIntro(root, `tamebeam:${s.seed}:${s.n}`, o, s.n, (p) => teamOf(s, p), 2);
 
     // 選ぶ時間の帯（各自の画面に出てからの時間。締め切りはホストの時計）
     if (s.rules.time && !res) root.append(timeBar(`tb:${s.seed}:${s.round}`, s.rules.time * 1000, { secs: true }));
@@ -297,18 +370,21 @@ export default {
       const mine = s.picks[me];
       const p = document.createElement('p');
       p.className = 'cc-log';
-      p.textContent = mine ? `${ICON[mine.a]} ${LABEL[mine.a]}${isAttack(mine.a) ? ` → ${nameP(mine.to)}` : ''} に決めました。ほかの人を待っています…` : '';
+      p.textContent = mine ? `${ICON[mine.a]} ${LABEL[mine.a]}${mine.to !== undefined ? ` → ${nameP(mine.to)}` : ''} に決めました。ほかの人を待っています…` : '';
       root.append(p);
       return;
     }
 
-    const foes = activeList(s).filter((q) => q !== me);
-    const send = (a, to) => { sel = { key, a: null }; o.onMove(isAttack(a) ? { t: 'act', r: s.round, a, to } : { t: 'act', r: s.round, a }); };
+    const foes = activeList(s).filter((q) => shootable(s, me, q));
+    const mates = activeList(s).filter((q) => coverable(s, me, q)); // かばえる人
+    const aimed = (a) => isAttack(a) || a === 'cover';
+    const send = (a, to) => { sel = { key, a: null }; o.onMove(aimed(a) ? { t: 'act', r: s.round, a, to } : { t: 'act', r: s.round, a }); };
     const pickBox = document.createElement('div');
     pickBox.className = 'tb-pick';
     const h = document.createElement('div');
     h.className = 'cc-hand-head';
-    if (sel.a) h.textContent = `${LABEL[sel.a]}をだれに撃つ？`;
+    if (sel.a === 'cover') h.textContent = 'だれをかばう？';
+    else if (sel.a) h.textContent = `${LABEL[sel.a]}をだれに撃つ？`;
     else h.textContent = `技を選んでください（あなたのため: ${s.charge[me]}）`;
     pickBox.append(h);
     const row = document.createElement('div');
@@ -328,16 +404,18 @@ export default {
       row.append(b);
     };
     if (sel.a) {
-      for (const q of foes) btn(nameP(q), false, () => send(sel.a, q), false, `ため ${chargeText(q)}`);
+      for (const q of sel.a === 'cover' ? mates : foes) btn(nameP(q), false, () => send(sel.a, q), false, `ため ${chargeText(q)}`);
       btn('やめる', false, () => { sel.a = null; draw(); });
     } else {
       const pick = (a) => () => {
-        if (!isAttack(a)) send(a);
-        else if (foes.length === 1) send(a, foes[0]);
+        const who = a === 'cover' ? mates : foes;
+        if (!aimed(a)) send(a);
+        else if (who.length === 1) send(a, who[0]);
         else { sel.a = a; draw(); }
       };
-      for (const a of ['charge', 'guard', 'beam', 'big']) {
-        btn(`${ICON[a]} ${LABEL[a]}`, false, pick(a), s.charge[me] < COST[a], COST[a] ? `ため ${COST[a]}` : a === 'charge' ? 'ため +1' : 'ビームを防ぐ');
+      const sub = { charge: 'ため +1', guard: 'ビームを防ぐ', cover: s.rules.cover ? '守れたら ため +1' : '味方を守る' };
+      for (const a of ['charge', 'guard', 'beam', 'big', ...(canCover(s) ? ['cover'] : [])]) {
+        btn(`${ICON[a]} ${LABEL[a]}`, false, pick(a), s.charge[me] < COST[a] || (a === 'cover' && !mates.length), COST[a] ? `ため ${COST[a]}` : sub[a]);
       }
     }
     pickBox.append(row);
@@ -403,13 +481,15 @@ export default {
         const m = mid(a, t);
         beam(a, m, false);
         fx('spark', m, '✨', BEAM_FLY);
-      } else if (e.kind === 'block') {
+      } else if (e.kind === 'block' || e.kind === 'cover') {
+        // かばって防いだときは、盾の代わりに 🤝
         const g = edge(a, t);
         beam(a, g, false);
-        fx('shield', g, '🛡️', 0);
+        fx('shield', g, e.kind === 'cover' ? ICON.cover : '🛡️', 0);
       } else {
         beam(a, t, pa.a === 'big');
-        if (pt.a === 'guard') fx('shield break', edge(a, t), '🛡️', 0);
+        if (e.broke === 'cover') fx('shield break', edge(a, t), ICON.cover, 0);
+        else if (pt.a === 'guard') fx('shield break', edge(a, t), '🛡️', 0);
         fx('spark', t, '💥', BEAM_FLY);
       }
     }

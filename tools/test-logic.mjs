@@ -2343,6 +2343,78 @@ for (let k = 0; k < 20; k++) {
     assert.ok(st, 'ためを隠すでも CPU が反則の手を出さない');
   }
 }
+// チーム戦・かばう・かばいガード（2026-12-04）。チームは席の番号の偶数が赤（0）、奇数が白（1）
+assert.deepEqual(TB.init(4, 5, { rules: { team: false, cover: false } }), TB.init(4, 5, { rules: {} }), 'チーム戦・かばいガードなしは今までと同じ局面');
+assert.deepEqual(TB.init(4, 5, { rules: { team: true, cover: true } }).rules, { lives: 1, team: true, cover: true }, 'チーム戦・かばいガードは rules に入る');
+assert.equal(TB.init(4, 5, { rules: { team: true } }).seed, 5, 'チーム戦は種を持つ（チーム分けの見せ方の鍵）');
+assert.equal(TB.teamCount({ team: true }), 2, 'チーム戦は人数を偶数にそろえる');
+assert.equal(TB.teamCount({}), 1, 'チーム戦でないときは人数をそろえない');
+s = { ...TB.init(3, 0, { rules: {} }), charge: [1, 1, 1] };
+assert.equal(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'cover', to: 2 }), null, 'チーム戦でもかばいガードでもなければ、かばえない');
+s = { ...TB.init(4, 0, { rules: { team: true } }), charge: [1, 1, 1, 3] };
+assert.equal(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'beam', to: 2 }), null, 'チーム戦: 味方は撃てない');
+assert.equal(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'cover', to: 1 }), null, 'チーム戦: 相手のチームはかばえない');
+assert.equal(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'cover', to: 0 }), null, '自分はかばえない');
+assert.equal(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'cover' }), null, 'かばうは相手を選ぶ');
+u = tbRound(s, [['cover', 2], ['beam', 2], ['charge'], ['charge']]);
+assert.deepEqual(u.life, [1, 1, 1, 1], 'かばった味方へのビームは防ぐ');
+assert.deepEqual(u.last.ev, [{ from: 1, to: 2, kind: 'cover', by: 0 }], 'かばって防いだ印');
+assert.deepEqual(u.charge, [1, 0, 2, 4], 'チーム戦でかばいガードなしなら、かばってもためは増えない');
+u = tbRound(s, [['cover', 2], ['charge'], ['charge'], ['big', 2]]);
+assert.deepEqual(u.life, [1, 1, 0, 1], '大ビームはかばいを破る');
+assert.equal(u.last.ev[0].broke, 'cover');
+u = tbRound(s, [['cover', 2], ['beam', 0], ['charge'], ['charge']]);
+assert.deepEqual(u.life, [0, 1, 1, 1], 'かばった本人は守られない');
+assert.equal(TB.result(u), null, '味方が残っていれば続く');
+for (const [p, a, to] of [[1, 'charge'], [2, 'charge'], [3, 'beam', 2]]) u = TB.apply(u, { p, t: 'act', r: u.round, a, ...(to !== undefined ? { to } : {}) });
+let tres = TB.result(u);
+assert.equal(tres.team, 1, '相手のチームが全員やられたら勝ち');
+assert.deepEqual(tres.winners, [1, 3], 'やられていない味方も勝ち');
+const { seatPoints: tbPts } = await import('../app/js/games/index.js');
+assert.deepEqual(tbPts(tres, 4), [0, 2, 0, 2], 'チーム戦の成績表の点: 勝ったチームが負けたチームの人数ぶん');
+assert.equal(TB.resultText(tres, 3, String), 'あなたのチームの勝ち！🎉');
+assert.equal(TB.resultText(tres, 0, String), '白チームの勝ち！');
+s = { ...TB.init(4, 0, { rules: { team: true } }), charge: [1, 1, 1, 1] };
+u = tbRound(s, [['beam', 1], ['beam', 0], ['beam', 3], ['beam', 2]]);
+assert.equal(TB.result(u), null, 'チーム戦: 撃ち合いの相殺は今までどおり');
+u = tbRound(s, [['beam', 1], ['charge'], ['beam', 3], ['charge']]);
+assert.equal(TB.result(u).team, 0, '相手を全員同時にやっつけたら勝ち');
+u = tbRound(s, [['beam', 1], ['beam', 2], ['beam', 3], ['beam', 0]]);
+assert.equal(TB.result(u).draw, true, 'チーム戦: 両チームが同じ回に全員やられたら引き分け');
+// かばいガード（チーム戦でないとき）: だれでもかばえ、防げたら ため +1（何本防いでも1つ）。ガードで防いだときは増えない
+s = { ...TB.init(4, 0, { rules: { cover: true } }), charge: [0, 1, 0, 1] };
+assert.ok(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'cover', to: 1 }), 'かばいガード: だれでもかばえる');
+u = tbRound(s, [['cover', 2], ['beam', 2], ['charge'], ['beam', 2]]);
+assert.deepEqual(u.life, [1, 1, 1, 1], 'かばいガード: 2本とも防ぐ');
+assert.deepEqual(u.charge, [1, 0, 1, 0], 'かばいガード: 防げたら ため +1（2本でも1つ）');
+assert.deepEqual(u.last.gain, [0]);
+u = tbRound(s, [['cover', 2], ['beam', 2], ['guard'], ['charge']]);
+assert.deepEqual(u.charge, [0, 0, 0, 2], 'かばいガード: 相手がガードで防いだら増えない');
+assert.equal(u.last.ev[0].kind, 'block');
+u = tbRound(s, [['cover', 2], ['charge'], ['charge'], ['charge']]);
+assert.deepEqual(u.charge, [0, 2, 1, 2], 'かばいガード: だれも撃たなければ増えない');
+assert.equal(u.last.gain, undefined, '増えなかった回は gain を持たない');
+s = { ...TB.init(4, 0, { rules: { team: true, cover: true } }), charge: [0, 1, 0, 0] };
+u = tbRound(s, [['cover', 2], ['beam', 2], ['charge'], ['charge']]);
+assert.deepEqual(u.charge, [1, 0, 1, 1], 'チーム戦でかばいガードありなら、かばって防げたら ため +1');
+// CPU どうしで最後まで（チーム戦・かばいガードの組み合わせ）。CPU は味方を撃たず、ときどきかばう
+let tbCovers = 0;
+for (let k = 0; k < 60; k++) {
+  const n = [2, 4, 6][k % 3];
+  const rules = { team: k % 2 === 0, cover: k % 4 < 2, lives: k % 5 ? 1 : 3 };
+  if (!rules.team && n === 2) rules.cover = true;
+  let st = TB.init(n, k, { rules });
+  while (!TB.result(st)) {
+    const ps = Array.from({ length: n }, (_, p) => p).filter((p) => TB.canAct(st, p));
+    const p = ps[Math.floor(Math.random() * ps.length)];
+    const mv = TB.cpu(st, p);
+    if (mv.a === 'cover') tbCovers += 1;
+    st = TB.apply(st, { ...mv, p });
+    assert.ok(st, 'チーム戦・かばいガードで CPU が反則の手を出した');
+  }
+  if (rules.team && !TB.result(st).draw) assert.ok(TB.result(st).winners.length === n / 2, 'チーム戦: 勝ったチームは人数の半分');
+}
+assert.ok(tbCovers > 0, 'CPU もかばう');
 
 // ---------- 神経衰弱 ----------
 const MM = GAMES.memory;

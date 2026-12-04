@@ -2563,6 +2563,12 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .tb-player { background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 8px; text-align: center; }
 .tb-player.mine { border-width: 2.5px; }
 .tb-player.out { opacity: .55; }
+/* ためてビームのチーム戦（2026-12-04）: 札の上の帯と名前の横の札でチームを見せる。赤と白は玉入れ・綱引きのチーム分け（party.js の TEAM_INTRO）と同じ色。
+   名前は tbm-（tb- はてんびん当てとぶつかる） */
+.tb-player.tbm-team0 { box-shadow: inset 0 5px 0 #e04b3c; }
+.tb-player.tbm-team1 { box-shadow: inset 0 5px 0 #b8c0c8; }
+.cc-tag.tbm-tag0 { background: #e04b3c; color: #fff; font-weight: 800; }
+.cc-tag.tbm-tag1 { background: #f4f4f4; color: #333; font-weight: 800; border: 1px solid #b8c0c8; }
 .tb-player.shake { animation: tb-shake .4s ease-out; border-color: #e04b3c; }
 /* 撃ち合いを飛ぶ線で見せる（2026-11-26 の UI・UX の13回目。tamebeam.js の beams）。遅れ（animation-delay）は JS が入れる。
    名前は tbm-（tb- はてんびん当ての .tb-beam・.tb-pan などとぶつかる） */
