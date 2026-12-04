@@ -254,6 +254,7 @@ function wasKicked(code) {
 function setUrlRoom(code) {
   const url = new URL(location.href);
   if (code) url.searchParams.set('room', code); else url.searchParams.delete('room');
+  url.searchParams.delete('app'); // アプリの部屋の印（inviteUrl の上）は、ウェブ版で知らせを出したら要らない
   history.replaceState(history.state, '', url); // うっかり閉じない確認の目印（bgGuard）は残す
 }
 
@@ -6657,11 +6658,36 @@ function qrSvg(qrcode, text) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + m * 2} ${n + m * 2}" shape-rendering="crispEdges" role="img" aria-label="部屋に入るための QR コード"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 
+// アプリ版の招待リンク（2026-12-04 本人の選択「推奨①で作る」）: アプリとウェブは別の部屋（net.js の TOPIC_PREFIX）なので、
+// アプリ版のリンクには &app=1 を付ける。ウェブ版でそれを開いたら入らずに知らせる（下の appRoomNotice）。アプリでリンクを貼ったときは room= だけ読むので入れる
 function inviteUrl() {
   const url = new URL(IS_APP ? WEB_URL : location.href);
-  url.search = '?room=' + S.code;
+  url.search = '?room=' + S.code + (IS_APP ? '&app=1' : '');
   url.hash = '';
   return url.href;
+}
+
+// ウェブ版でアプリの部屋の招待リンクを開いたときの知らせ。同じコードのウェブの部屋（別の部屋）に入らないように、入らずにホームで出す
+function appRoomNotice(code) {
+  closeInvite();
+  const pop = document.createElement('div');
+  pop.className = 'invite-pop app-room-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-modal', 'true');
+  pop.setAttribute('aria-label', 'アプリの部屋です');
+  pop.innerHTML = `<div class="invite-box">
+    <div class="invite-title">アプリの部屋です</div>
+    <p class="invite-note">この部屋には、App Store 版のアプリ「みんなの遊び場」から入れます。アプリで部屋コードを入れてください。</p>
+    <div class="invite-code">部屋コード <strong>${esc(code)}</strong></div>
+  </div>`;
+  const row = document.createElement('div');
+  row.className = 'invite-actions';
+  row.append(makeButton('閉じる', closeInvite, 'secondary'));
+  pop.querySelector('.invite-box').append(row);
+  pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
+  pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
+  document.body.append(pop);
+  row.querySelector('button')?.focus();
 }
 
 // 招待の文に部屋のいま（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 「いま3人・あと1人入れます（2〜4人）」。
@@ -7252,7 +7278,7 @@ function invite() {
   pop.innerHTML = `<div class="invite-box">
     <div class="invite-title">友だちを招待する</div>${S.roomName ? `<div class="invite-room">🏷 ${esc(S.roomName)}</div>` : ''}
     <div class="invite-qr" aria-live="polite"><span class="invite-wait">QR コードを作っています…</span></div>
-    <p class="invite-note">そばにいる友だちは、スマホのカメラでこの QR コードを読み取ると入れます。</p>
+    <p class="invite-note">${IS_APP ? '友だちはアプリで部屋コードを入れると入れます（ブラウザ版の人とは同じ部屋で遊べません）。' : 'そばにいる友だちは、スマホのカメラでこの QR コードを読み取ると入れます。'}</p>
     <div class="invite-code">部屋コード <strong>${esc(S.code)}</strong></div>
     ${S.lockPw ? `<div class="invite-code invite-lock">🔒 パスワード <strong>${esc(S.lockPw)}</strong><br><small>リンクと QR コードには入っていません。友だちに伝えてください。</small></div>` : ''}
   </div>`;
@@ -8404,9 +8430,12 @@ showNoAdsBtn(); // 課金の部品があるかは initAds の始めで分かる�
 // 判子・帯・技の名前の字体（style.css の「見出しの字体」）は、出すときに読み始めると1秒の動きに間に合わないので先に読んでおく
 try { for (const [f, t] of [['asobi-fude', '勝ち'], ['asobi-goku', 'ターン']]) document.fonts?.load(`1em ${f}`, t).catch(() => {}); } catch {}
 
-const roomParam = new URL(location.href).searchParams.get('room');
-if (!(roomParam && joinRoom(roomParam))) {
+const startParams = new URL(location.href).searchParams;
+const roomParam = startParams.get('room');
+const appRoom = !IS_APP && roomParam && startParams.get('app') === '1' && /^[A-Za-z0-9]{1,12}$/.test(roomParam) ? roomParam.toUpperCase() : null; // inviteUrl の上
+if (appRoom || !(roomParam && joinRoom(roomParam))) {
   setUrlRoom(null);
   showScreen('home');
   openingTitle();
+  if (appRoom) appRoomNotice(appRoom);
 }

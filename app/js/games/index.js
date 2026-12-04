@@ -220,6 +220,7 @@ import ousama from './ousama.js';
 import { HOWTO } from './howto.js';
 import { FIGS } from './howto-fig.js';
 import { withGiveUp } from './util.js';
+import { IS_APP } from '../platform.js';
 
 // 準備中のゲームを一覧に出すとき: soon('id', '名前', '絵文字')
 export const soon = (id, name, icon) => ({ id, name, icon, desc: 'じゅんび中', ready: false });
@@ -230,6 +231,10 @@ export const GAMES = {
   gomoku, dots, babanuki, doubt, yacht, wordwolf, jinro, sevens, mancala, oekaki, seri, blackjack, kaisen, pittari, typing, danmaku, tamaire, machigai, bombs, hasami, hitai, kioku, tamebeam, make10, ishin, karuta, acchi, daruma, slide, nanpure, mikiri, bingo, meiro, iroji, sugoroku, taru,
   isutori, cube4, kaidan, atodashi, bowling, tsuna, eitango, kaburi, anzan, golf, billiards, numtouch, mannaka, oxquiz, kotoba, oogiri, fukuwarai, nawa, darts, amida, narabe, kingyo, tower, fusen, kage, hane, kachikan, tsunagi, sumo, nearpin, kanjiplus, jigsaw, hitofude, ooi, yuki, hanabi, somen, kirigami, iromizu, heitai, oni, race, kabe, akari, omosa, tasuu, utsuri, yajirushi, sukumi, shio, katamuki, kousen, cup, seesaw, katachi, rhythm, todofuken, meoshi, tokei, tenbin, matchbo, okane, tenkai, nazo, goji, suretsu, mizu, tataite, sakkaku, michi, kakudo, nukekazu, chicken, oto, koori, hitogomi, hiyoko, iraira, wanage, cloth, ousama,
 };
+// アプリ版に入れないゲーム（2026-12-04 本人の決定。人狼は弁護士に見てもらうまで。appstore.md の「アプリ版だけ変える名前」）。
+// アプリとウェブは別の部屋で遊ぶ（net.js の TOPIC_PREFIX）ので、アプリの部屋にこのゲームが来ることは無い。下の CATEGORIES からも外す。
+export const NOT_IN_APP = ['jinro'];
+if (IS_APP) for (const id of NOT_IN_APP) { delete GAMES[id]; GAME_ORDER.splice(GAME_ORDER.indexOf(id), 1); }
 // 参りました（2026-11-12 本人の選択。room.md「UI・UX の5回目」）を付ける2人で打つ盤のゲーム（util.js の withGiveUp で apply と result を包む）。
 // 将棋はもとから投了があるので入れない。見えない鬼ごっこ・方眼紙レースは全員が遊ぶ形（multi）なので入れない（Claude の判断）。
 // 3〜4人にできるゲームも入れてあるが、ボタンを出すのは2人のときだけ（main.js の canGiveUp）
@@ -257,6 +262,7 @@ export const CATEGORIES = [
   },
   { key: 'action', name: 'アクション', ids: ['danmaku', 'tamaire', 'yuki', 'tsuna', 'nawa', 'hane', 'sumo', 'bowling', 'golf', 'darts', 'katachi', 'kingyo', 'somen', 'tower', 'chicken', 'iraira', 'billiards', 'machigai', 'bombs', 'daruma', 'hockey'] },
 ];
+if (IS_APP) for (const c of CATEGORIES) c.ids = c.ids.filter((id) => !NOT_IN_APP.includes(id));
 export const categoryOf = (id) => CATEGORIES.find((c) => c.ids.includes(id))?.key ?? null;
 
 // 結果から勝った人のプレイヤー番号の一覧（引き分けは空）

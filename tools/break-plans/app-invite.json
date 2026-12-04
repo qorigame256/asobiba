@@ -1,0 +1,49 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "native/www",
+    "tools/probes/app-invite.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": ["node", "tools/probes/app-invite.mjs", "--no-build", "--out", "{copy}/out"],
+  "failPattern": "^NG (\\S+)",
+  "ranPattern": "^(OK|NG) ",
+  "timeoutSec": 150,
+  "breaks": [
+    {
+      "name": "アプリ版の招待リンクに印を付けない（native/www を壊す。先に tools/build-native.mjs で作っておく）",
+      "file": "native/www/js/main.js",
+      "old": "url.search = '?room=' + S.code + (IS_APP ? '&app=1' : '');",
+      "new": "url.search = '?room=' + S.code;",
+      "expect": ["アプリ版のリンクに"]
+    },
+    {
+      "name": "ウェブ版で印付きのリンクを開いても知らせを出さない",
+      "file": "app/js/main.js",
+      "old": "  if (appRoom) appRoomNotice(appRoom);",
+      "new": "",
+      "expect": ["ウェブ版で「アプリの部屋です」"]
+    },
+    {
+      "name": "ウェブ版で印付きのリンクを開くとそのまま入る",
+      "file": "app/js/main.js",
+      "old": "const appRoom = !IS_APP && roomParam",
+      "new": "const appRoom = false && roomParam",
+      "expect": ["ウェブ版で「アプリの部屋です」", "ウェブ版で名前の小窓は出ない"]
+    },
+    {
+      "name": "知らせのあと URL に印が残る",
+      "file": "app/js/main.js",
+      "old": "  url.searchParams.delete('app');",
+      "new": "",
+      "expect": ["ウェブ版で"]
+    }
+  ]
+}

@@ -3,8 +3,12 @@
 // アカウント登録が要らない代わりに、部屋コードを知っている人なら誰でもやり取りを見られる（ゲームの手しか流さない）。
 // mqtt.js は index.html で CDN から読み込み、グローバル変数 mqtt として使う。
 
+import { IS_APP } from './platform.js';
+
 export const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt'; // tools/net-rate.mjs もここから読む（中継サーバーを替えたら、測る先も一緒に替わるように）
-const TOPIC_PREFIX = 'asobiba-q7m/v1/room/';
+// アプリはアプリ同士・ウェブはウェブ同士で遊ぶ（2026-12-04 本人の決定。appstore.md の「本人が決めたこと」の 5）。部屋の中継の宛先を分け、同じ部屋コードでも別の部屋にする。
+// ウェブ版の宛先は前のまま（変えると、開いたままの古い版の端末と部屋が分かれる）。
+const TOPIC_PREFIX = IS_APP ? 'asobiba-q7m/app1/room/' : 'asobiba-q7m/v1/room/';
 
 // 送る数の見張り（2026-11-19。本人の選択「送る数を上限より下げる」）。
 // 中継サーバーは、1つの接続から受け取る数を「区切られた1秒ごとに10通まで」にしていて、超えた分は qos 1 でも配らずに捨てる

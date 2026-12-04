@@ -1,6 +1,8 @@
 // じゃんけん階段（昔の遊びの「グリコ」）。全員でじゃんけんし、勝った手の人が全員、手に合った段数だけ階段を上る。2〜6人・足りない分は CPU。
 // 2026-10-30 本人の決定（Claude が出した案「グリコ」から本人が選んだ。分かれ目はすべて Claude の推奨を本人が承認）:
 //   - 画面の名前は「じゃんけん階段」（「グリコ」は会社の名前のため）。掛け声は昔ながらの「グリコ」「チヨコレイト」「パイナツプル」のまま。
+//   - 2026-12-04 本人の決定: App Store 版だけ、グーの掛け声を「グレコ」にする（江崎グリコの登録がスマホのゲームの区分にあるため。appstore.md の「アプリ版だけ変える名前」）。
+//     3文字のままなのでグーは3段のまま（局面には掛け声を持たず、段数は STEPS の字の数だけで決まる）。
 //   - グーは3段、チョキとパーは6段。全員で一度にじゃんけんし、勝った手の人が全員進む。あいこはやり直す。
 //   - 階段は30段（詳細設定で20段・50段も）。ゴールはちょうどでなくてよい。
 // Claude の判断:
@@ -14,10 +16,11 @@
 import { jankenWinner } from './acchi.js';
 import { SEAT_COLORS, replaySteps, restartReplay, seen } from './party.js';
 import { reachTag } from './util.js';
+import { IS_APP } from '../platform.js';
 
 const HANDS = { g: '✊', c: '✌️', p: '✋' };
 const HAND_NAME = { g: 'グー', c: 'チョキ', p: 'パー' };
-export const STEPS = { g: 'グリコ', c: 'チヨコレイト', p: 'パイナツプル' }; // 1文字で1段
+export const STEPS = { g: IS_APP ? 'グレコ' : 'グリコ', c: 'チヨコレイト', p: 'パイナツプル' }; // 1文字で1段（グーはどちらも3文字）
 const GOALS = [[20, '20段'], [30, '30段'], [50, '50段']];
 const MAX_ROUNDS = 300;
 
@@ -36,7 +39,7 @@ export default {
   id: 'kaidan',
   name: 'じゃんけん階段',
   icon: '🪜',
-  desc: 'じゃんけんで勝ったら グリコで3段・チヨコレイトとパイナツプルで6段',
+  desc: `じゃんけんで勝ったら ${STEPS.g}で3段・チヨコレイトとパイナツプルで6段`,
   ready: true,
   multi: true,
   realtime: true,

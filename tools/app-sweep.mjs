@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { ROOT, GAMES, fail, startServer } from './play-common.mjs';
 
 const opt = { ids: [], out: null, jobs: 4, build: true };
@@ -30,8 +31,11 @@ for (let i = 0; i < argv.length; i++) {
   else if (a.startsWith('--')) fail(`知らないオプションです: ${a}`);
   else opt.ids.push(a);
 }
-const all = Object.keys(GAMES).filter((id) => GAMES[id].ready !== false);
+// アプリ版に入れないゲーム（games/index.js の NOT_IN_APP。人狼）は見ない（アプリでは一覧に無い）
+const { NOT_IN_APP } = await import(pathToFileURL(path.join(ROOT, 'app', 'js', 'games', 'index.js')).href);
+const all = Object.keys(GAMES).filter((id) => GAMES[id].ready !== false && !NOT_IN_APP.includes(id));
 for (const id of opt.ids) if (!GAMES[id]) fail(`知らないゲームの id です: ${id}`);
+for (const id of opt.ids) if (NOT_IN_APP.includes(id)) fail(`${id} はアプリ版に入れないゲームです（games/index.js の NOT_IN_APP）`);
 const ids = opt.ids.length ? opt.ids : all;
 if (!(opt.jobs >= 1)) fail('--jobs は 1 以上');
 
