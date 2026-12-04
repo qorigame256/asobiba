@@ -6,9 +6,11 @@
 //   「もう一回」「メンバーを変える」「← ホーム」を押したときに出し、閉じてから押した動きを進める（beforeLeaveResult）。
 // - 追跡の許可（ATT）: 初めて開いたときに iPhone の画面だけを出す（先に説明を出さない。本人の選択）。2回目からは iPhone が聞かない。
 // 数えた回数・時刻は覚えない（アプリを閉じると0から。端末に残す情報を増やさないため。Claude の判断）。
-// 「広告を消す」（買い切り1つ。2026-10-22 本人の決定）: 買った人には帯も全画面も出さない。課金の部品は @capgo/native-purchases（Apple と直接やり取りし、
+// 「広告を消す」（買い切り。2026-10-22 本人の決定。下のセット SET_ID でも同じに消える）: 買った人には帯も全画面も出さない。課金の部品は @capgo/native-purchases（Apple と直接やり取りし、
 // 外のサーバーを通らない）。買ったかどうかは起動のたびに iPhone に聞き（Apple の記録。返金されたものは入らない）、端末には覚えない。
 // 起動のときに買ってあれば、広告の仕組みも追跡の許可の画面も動かさない（広告を出さないので聞く理由が無い）。
+// 日替わりの遊びを開ける分（2026-12-04 本人の決定。開け閉めは unlock.js）: リワード広告（showReward）と、買い切り3つ（ALL_GAMES_ID・PICK5_ID・SET_ID。
+// セットは「広告を消す」も兼ねる）。
 
 import { IS_APP } from './platform.js';
 
@@ -17,9 +19,15 @@ import { IS_APP } from './platform.js';
 export const AD_UNITS = {
   banner: 'ca-app-pub-3940256099942544/2435281174', // 試験用（帯・幅に合わせる形）
   interstitial: 'ca-app-pub-3940256099942544/4411468910', // 試験用（全画面）
+  reward: 'ca-app-pub-3940256099942544/1712485313', // 試験用（リワード。見終わると遊びが開く。unlock.js）
 };
 // 「広告を消す」の商品の番号（App Store Connect に「非消耗型」で同じ番号を登録する。Claude の判断。登録したら変えられない）
 export const NO_ADS_ID = 'io.github.qorigame256.asobiba.removeads';
+// 遊びを開ける買い切り（2026-12-04 本人の決定。unlock.js）。どれも「非消耗型」で登録する（番号は Claude の判断）。
+// セットは「全部の遊び」と「広告を消す」の両方が効く。
+export const ALL_GAMES_ID = 'io.github.qorigame256.asobiba.allgames';
+export const PICK5_ID = 'io.github.qorigame256.asobiba.pick5';
+export const SET_ID = 'io.github.qorigame256.asobiba.allgamesnoads';
 const AD_EVERY = 3;
 const AD_GAP_MS = 3 * 60 * 1000;
 const SHOW_WAIT_MS = 120 * 1000; // 全画面広告が閉じた知らせが来なくても、この時間がたったら先へ進める（止まったままにしない）
@@ -66,7 +74,7 @@ async function checkOwned() {
     const { purchases = [] } = await shop.getPurchases({ productType: 'inapp', onlyCurrentEntitlements: true });
     owned = new Set(purchases.filter((p) => !p.revocationDate).map((p) => p.productIdentifier));
     ownedKnown = true;
-    setNoAds(owned.has(NO_ADS_ID));
+    setNoAds(owned.has(NO_ADS_ID) || owned.has(SET_ID));
     ownedWatchers.forEach((fn) => fn());
   } catch (e) {
     console.warn('買ったかどうかを確かめられませんでした', e); // そのときは前のまま
@@ -188,7 +196,64 @@ export async function beforeLeaveResult() {
   return true;
 }
 
-/* ---------- 買い切りの商品（「広告を消す」と買う色。2026-10-22 本人の決定） ---------- */
+/* ---------- リワード広告（2026-12-04 本人の決定。見終わると遊びが開く。開けるのは unlock.js） ---------- */
+// 押したときに読み込んで出す（先に読んでおかない。押さない人の分まで読まないため。Claude の判断）。
+// 部品の showRewardVideoAd は、見終わった（ごほうびが出た）ときにだけ返事が来て、途中で閉じると返事が来ないので、
+// 部品の知らせ（ごほうび・閉じた・出せなかった）で終わりを見分ける。ごほうびは広告を閉じてから渡す（'rewarded'）。
+// 「広告を消す」を買った人には広告の仕組みを動かしていないので、押したときにリワード広告のためだけに部品を用意する（追跡の許可は聞かない。帯も全画面も出さない）。
+// 見たあとすぐ全画面の広告が出ないように、見た時刻を前の全画面広告の時刻として数える（Claude の判断）。
+const REWARD_WAIT_MS = 5 * 60 * 1000; // 閉じた知らせが来なくても、この時間がたったら先へ進める
+let rewardBusy = false;
+let rewardOnly = false; // 「広告を消す」を買った人のために、リワード広告のためだけに部品を用意した
+export const canReward = () => IS_APP && !!window.Capacitor?.isPluginAvailable?.('AdMob');
+async function rewardReady() {
+  if (ready || rewardOnly) return true;
+  if (started || !noAds) return false; // 広告の仕組みを用意している途中か、同意の画面で断られた
+  admob = window.Capacitor?.registerPlugin?.('AdMob') ?? null;
+  if (!admob || !canReward()) { admob = null; return false; }
+  try {
+    await admob.initialize();
+    await admob.setApplicationMuted({ muted: muted0 });
+    rewardOnly = true;
+    return true;
+  } catch (e) {
+    console.warn('リワード広告を用意できませんでした', e);
+    return false;
+  }
+}
+// 'rewarded'（最後まで見た）・'closed'（途中で閉じた）・'error'（読み込めない・出せない）を返す
+export async function showReward() {
+  if (!canReward() || rewardBusy || showing) return 'error';
+  rewardBusy = true;
+  try {
+    if (!(await rewardReady())) return 'error';
+    await admob.prepareRewardVideoAd({ adId: AD_UNITS.reward });
+    let got = false;
+    let failed = false;
+    let finish;
+    const end = new Promise((resolve) => { finish = resolve; });
+    const fail = () => { failed = true; finish(); };
+    const handles = await Promise.all([
+      admob.addListener('onRewardedVideoAdReward', () => { got = true; }),
+      admob.addListener('onRewardedVideoAdDismissed', () => finish()),
+      admob.addListener('onRewardedVideoAdFailedToShow', fail),
+    ]);
+    const timer = setTimeout(() => finish(), REWARD_WAIT_MS);
+    admob.showRewardVideoAd().then(() => { got = true; }, fail);
+    await end;
+    clearTimeout(timer);
+    handles.forEach((h) => h?.remove?.().catch?.(() => {}));
+    if (got) lastShown = performance.now();
+    return got ? 'rewarded' : failed ? 'error' : 'closed';
+  } catch (e) {
+    console.warn('リワード広告', e);
+    return 'error';
+  } finally {
+    rewardBusy = false;
+  }
+}
+
+/* ---------- 買い切りの商品（「広告を消す」と買う色。2026-10-22 本人の決定。遊びを開ける3つは 2026-12-04） ---------- */
 // どちらも App Store Connect に「非消耗型」で登録する。買う色の番号は skin.js の SKIN_PREFIX。
 
 // 課金の部品が使えるか（アプリ版で、殻に部品が入っているとき）
@@ -221,7 +286,7 @@ export async function buy(id) {
   try {
     const t = await shop.purchaseProduct({ productIdentifier: id, productType: 'inapp', quantity: 1 });
     if (t?.productIdentifier === id) owned.add(id);
-    if (id === NO_ADS_ID && owned.has(id)) setNoAds(true);
+    if ((id === NO_ADS_ID || id === SET_ID) && owned.has(id)) setNoAds(true);
     await checkOwned();
     return owned.has(id) ? 'bought' : 'error';
   } catch (e) {

@@ -62,7 +62,14 @@ for (const channel of ['chrome', 'msedge']) {
 }
 if (!browser) { stopServer(); console.error('Chrome も Edge も起こせません'); process.exit(3); }
 
-const FAKE_IOS = 'window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };';
+// 日替わりの遊び（2026-12-04。app/js/unlock.js）で今日の組でない遊びは閉じて「部屋を作る」が出ないので、課金の部品（NativePurchases）だけ偽物を置き、
+// 「全部の遊び」を買ってある形にする（閉じ方そのものは tools/probes/unlock-shots.mjs が見る）
+const FAKE_IOS = `window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
+window.Capacitor = {
+  PluginHeaders: [{ name: 'NativePurchases', methods: ['getProduct', 'getPurchases', 'purchaseProduct', 'restorePurchases', 'removeListener'].map((name) => ({ name, rtype: 'promise' })).concat([{ name: 'addListener', rtype: 'callback' }]) }],
+  nativePromise: async (plugin, method) => (method === 'getPurchases' ? { purchases: [{ productIdentifier: 'io.github.qorigame256.asobiba.allgames' }] } : {}),
+  nativeCallback: () => 'cb1',
+};`;
 const IGNORE = /not implemented on ios|UNIMPLEMENTED/i; // 殻の部品が無いことによる断り（上の説明）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -84,8 +91,10 @@ async function check(id) {
     // アプリ版に入れないゲーム（人狼）がホームの一覧に出ていないか（2026-12-04 の Codex の点検で足した。上で巡回から外すので、ここで見ないと戻っても気づかない）
     const leaked = await page.evaluate((no) => no.filter((x) => document.querySelector(`#game-list .tile[data-id="${x}"]`)), NOT_IN_APP);
     if (leaked.length) res.errors.push(`アプリ版に入れないゲームが一覧にある: ${leaked.join('・')}`);
+    res.step = '全部の遊びが開くのを待つ';
+    await page.waitForFunction(() => !document.querySelector('#game-list .tile.locked')); // 買ってあるかを iPhone（ここでは偽物）に聞き終わるまで
     res.step = 'ゲームを選ぶ';
-    await page.click(`.game-cat:not([data-cat="fav"]) .tile[data-id="${id}"]`);
+    await page.click(`.game-cat:not([data-cat="fav"]):not([data-cat="today"]) .tile[data-id="${id}"]`);
     res.step = '部屋を作る';
     await page.click('button:has-text("部屋を作る")');
     await page.fill('#ask-name', 'かくにん');

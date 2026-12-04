@@ -1,0 +1,71 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/unlock.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "組み分けを週の種で変えない",
+      "file": "app/js/unlock.js",
+      "old": "mulberry32(hash(`asobiba-week:${week}`))",
+      "new": "mulberry32(hash('asobiba-week:'))"
+    },
+    {
+      "name": "仲間ごとに配り始めを1組目に戻す（組の大きさがそろわない）",
+      "file": "app/js/unlock.js",
+      "old": "  for (const ids of cats) {\n    for (const id of shuffle(ids, rng)) {",
+      "new": "  for (const ids of cats) {\n    k = 0;\n    for (const id of shuffle(ids, rng)) {"
+    },
+    {
+      "name": "広告の1日3回を数えない",
+      "file": "app/js/unlock.js",
+      "old": "  if (st.n >= AD_MAX) return [];",
+      "new": "  if (false) return [];"
+    },
+    {
+      "name": "広告で今日の組の遊びも開ける",
+      "file": "app/js/unlock.js",
+      "old": "appIds().filter((id) => !isOpen(id, now))",
+      "new": "appIds().filter((id) => !adOpened(now).includes(id))"
+    },
+    {
+      "name": "日付が替わっても広告で開けた遊びを閉じない",
+      "file": "app/js/unlock.js",
+      "old": "return v && v.d === dayKey(now) ?",
+      "new": "return v ?"
+    },
+    {
+      "name": "週の始まりを日曜にする",
+      "file": "app/js/unlock.js",
+      "old": "export const weekday = (d) => (d.getDay() + 6) % 7;",
+      "new": "export const weekday = (d) => d.getDay();"
+    }
+  ]
+}

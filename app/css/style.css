@@ -240,6 +240,14 @@ p { margin: 0; }
 .tile-vote, .tile-need { position: absolute; top: 3px; left: 4px; font-size: .68rem; font-weight: 800; line-height: 1.2; padding: 1px 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
 .tile-need { top: auto; bottom: 3px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--muted); color: #fff; }
 .game-picker .tile:has(.tile-need) { padding-bottom: 20px; }
+/* 日替わりの遊び（2026-12-04。main.js の「日替わりの遊びを開ける」と unlock.js）: 閉じた札は薄くして右下に 🔒。押せるまま（開け方の小窓が出る） */
+.tile.locked > :is(.tile-ic, .tile-nm) { opacity: .38; filter: grayscale(.7); }
+.tile-lock { position: absolute; right: 5px; bottom: 3px; font-size: .78rem; line-height: 1; }
+.unlock-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
+.sheet-lock { margin: 0; font-size: .88rem; font-weight: 700; color: var(--muted); }
+.opened-pop .tiles { margin: 10px 0 4px; }
+.unlock-item { display: grid; gap: 2px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+.unlock-item > span { font-size: .82rem; color: var(--muted); }
 .game-sheet .tag { justify-self: start; }
 .game-sheet .invite-actions { margin-top: 0; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }

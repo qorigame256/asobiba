@@ -1,9 +1,9 @@
-// App Store Connect のアプリ内課金（7つ）に添える「審査用のスクリーンショット」を撮る（画面に出さないブラウザ）。
+// App Store Connect のアプリ内課金（10個）に添える「審査用のスクリーンショット」を撮る（画面に出さないブラウザ）。
 // 使い方:
 //   node tools/iap-shots.mjs [--price <値段の字>] [--out <フォルダ>] [--no-build]
 //     --price は買うボタンに出す値段（Apple が返す書き方。既定は「¥160」の仮の値段。値段を決めたら、その値段で撮り直す）。
 //     先に tools/build-native.mjs で native/www を作り直す（--no-build で飛ばす）。
-// 書き出すもの: <out>/<商品の番号の後ろ>.png（removeads・skin.kin など7枚。既定の <out> は Git に入れない tools/out/iap-shots）。大きさは 1320 x 2868（6.9 インチの iPhone の縦。
+// 書き出すもの: <out>/<商品の番号の後ろ>.png（removeads・skin.kin・allgames など10枚。既定の <out> は Git に入れない tools/out/iap-shots）。大きさは 1320 x 2868（6.9 インチの iPhone の縦。
 //   App Store Connect の「Screenshot specifications」が受け付ける大きさ。審査用の絵は「アプリが対応する画面写真の大きさのどれか」でよい）。
 //   透明の部分は持たない（同じ決まりで透明は不可）。
 //
@@ -11,6 +11,7 @@
 // 課金の部品（NativePurchases）を名乗らせて、nativePromise / nativeCallback の偽物が値段（getProduct）と買った物（getPurchases）を返す。
 // 本物の capacitor.js がこの偽物を通して呼ぶので、ads.js から先は本物のアプリと同じ道を通る。広告の部品（AdMob）は名乗らせない（帯は出ない）。
 // 色の絵は、その色を買ってある形（getPurchases がその1色を返す）でその色にし、「🎨 色」の小窓の「買う色」を見せる（ほかの色には値段が出る）。
+// 遊びを開ける3つ（2026-12-04。unlock.js）は、何も買っていない形でホームの「今日の遊び」の「🛒 遊びを開ける」の小窓を見せる（3つとも同じ小窓に並ぶので同じ絵）。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -43,6 +44,7 @@ if (!pw) fail(`playwright-core が見つかりません（探した場所: ${mod
 
 const PREFIX = 'io.github.qorigame256.asobiba.';
 const SKINS = ['kin', 'yuyake', 'hoshi', 'matcha', 'umi', 'mokume'];
+const UNLOCKS = ['allgames', 'pick5', 'allgamesnoads']; // ads.js の ALL_GAMES_ID・PICK5_ID・SET_ID の後ろ
 
 // ページより先に置く偽物。args は { price, owned: [商品の番号], skin }
 function fakeShell({ price, owned, skin }) {
@@ -103,6 +105,12 @@ for (const id of SKINS) {
   ok = await shot(`skin.${id}`, { price: opt.price, owned: [PREFIX + 'skin.' + id], skin: id }, async (page) => {
     await page.click('#btn-skin');
     await page.waitForSelector('.skin-box .skin-need:has-text("🛒")');
+  }) && ok;
+}
+for (const id of UNLOCKS) {
+  ok = await shot(id, { price: opt.price, owned: [], skin: 'std' }, async (page) => {
+    await page.click('.unlock-bar button:has-text("遊びを開ける")');
+    await page.waitForFunction((price) => [...document.querySelectorAll('.unlock-pop .unlock-item button')].filter((b) => b.textContent.includes(price)).length === 3, opt.price);
   }) && ok;
 }
 await browser.close();

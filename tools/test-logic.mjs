@@ -6819,6 +6819,74 @@ for (const id of GAME_ORDER) {
   for (const id of GAME_ORDER) assert.equal(CATEGORIES.filter((c) => c.ids.includes(id)).length, 1, `${id} はホームの一覧の仲間のちょうど1つに入っている`);
   for (const c of CATEGORIES) for (const id of c.ids) assert.ok(GAME_ORDER.includes(id), `仲間 ${c.key} の ${id} はゲームの一覧にある`);
 }
+// 日替わりの遊び（2026-12-04 本人の決定。app/js/unlock.js）: 7組に分けて1日1組・毎週まぜ直す・広告1回で5つ・1日3回まで
+{
+  const U = await import('../app/js/unlock.js');
+  const { CATEGORIES, NOT_IN_APP } = await import('../app/js/games/index.js');
+  const cats = CATEGORIES.map((c) => c.ids.filter((id) => !NOT_IN_APP.includes(id))); // アプリ版の一覧（Node ではウェブ版の一覧が読まれるため外す）
+  const all = cats.flat();
+  const spread = (xs) => Math.max(...xs) - Math.min(...xs);
+  let changedWeeks = 0;
+  let prev = null;
+  for (let w = 0; w < 8; w++) {
+    const week = U.weekKey(new Date(2026, 10, 30 + w * 7));
+    const g = U.weekGroups(week, cats);
+    assert.equal(g.length, 7, '7組');
+    assert.deepEqual(g.flat().sort(), [...all].sort(), `${week} の週: どの遊びもちょうど1つの組に入る`);
+    assert.ok(spread(g.map((x) => x.length)) <= 1, `${week} の週: 組の大きさの差は1まで（${g.map((x) => x.length)}）`);
+    for (const ids of cats) assert.ok(spread(g.map((x) => x.filter((id) => ids.includes(id)).length)) <= 1, `${week} の週: どの仲間も組どうしの数の差は1まで`);
+    assert.deepEqual(U.weekGroups(week, cats), g, `${week} の週: 同じ週なら同じ組`);
+    if (prev && JSON.stringify(prev) !== JSON.stringify(g)) changedWeeks++;
+    prev = g;
+  }
+  assert.equal(changedWeeks, 7, '組み分けは毎週変わる');
+  // 週の始まりは月曜。日曜までは同じ週
+  for (let d = 0; d < 7; d++) {
+    const day = new Date(2026, 10, 30 + d, 23, 59);
+    assert.equal(U.weekKey(day), '2026-11-30', `11/${30 + d} の週は 11/30 から`);
+    assert.equal(U.weekday(day), d, `11/${30 + d} の曜日`);
+  }
+  assert.equal(U.weekKey(new Date(2026, 11, 7, 0, 0)), '2026-12-07', '月曜の0時から次の週');
+  // 1週間で全部の遊びが1回ずつ今日の組になる（Node ではウェブ版の一覧で数える）
+  const week = Array.from({ length: 7 }, (_, d) => U.todayGames(new Date(2026, 10, 30 + d, 12)));
+  assert.deepEqual(week.flat().sort(), CATEGORIES.flatMap((c) => c.ids).sort(), '1週間で全部の遊びが1回ずつ今日の組になる');
+  // 広告で開ける（端末の保存の代わりを置き、閉じる仕組みを付けて確かめる）
+  const mem = new Map();
+  U._test.setStore({ getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) });
+  U._test.setGate(true);
+  try {
+    const now = new Date(2026, 11, 4, 15);
+    const today = U.todayGames(now);
+    assert.ok(today.every((id) => U.isOpen(id, now)) && U.appIds().filter((id) => U.isOpen(id, now)).length === today.length, '最初は今日の組だけ開いている');
+    assert.deepEqual(U.openList(now), U.appIds().filter((id) => today.includes(id)), '部屋に送る一覧は今日の組');
+    assert.equal(U.adLeft(now), 3, '広告は1日3回');
+    const got = [];
+    for (let i = 0; i < 3; i++) {
+      const ids = U.addAdOpen(now, mulberry32(SEED + i));
+      assert.equal(ids.length, 5, '広告1回で5つ開く');
+      assert.ok(ids.every((id) => !today.includes(id) && !got.includes(id)), '開くのは今日の組と前に開けた遊びのほか');
+      got.push(...ids);
+      assert.equal(U.adLeft(now), 2 - i, '見た回数を数える');
+    }
+    assert.deepEqual(U.addAdOpen(now), [], '4回目は開かない');
+    assert.ok(got.every((id) => U.isOpen(id, now)), '広告で開けた遊びは開いている');
+    assert.deepEqual(U.openList(now), U.appIds().filter((id) => today.includes(id) || got.includes(id)), '部屋に送る一覧に広告で開けた遊びが入る');
+    const late = new Date(2026, 11, 4, 23, 59, 59);
+    assert.ok(got.every((id) => U.isOpen(id, late)), '0時までは開いている');
+    const next = new Date(2026, 11, 5, 0, 0, 1);
+    assert.equal(U.adLeft(next), 3, '次の日はまた3回');
+    assert.deepEqual(U.adOpened(next), [], '次の日は広告で開けた遊びが閉じる');
+    assert.ok(got.filter((id) => !U.todayGames(next).includes(id)).every((id) => !U.isOpen(id, next)), '次の日の組に無い遊びは閉じる');
+    // 券を買っていなければ選べない（買ってあるかは ads.js が iPhone に聞く。Node では買っていない）
+    assert.equal(U.pickLeft(), 0, '券を買っていなければ0本');
+    assert.equal(U.addPick(U.appIds().find((id) => !U.isOpen(id, now))), false, '券を買っていなければ開けられない');
+  } finally {
+    U._test.setGate(false);
+    U._test.setStore(null);
+  }
+  assert.equal(U.openList(), null, 'ウェブ版は全部開いていて、部屋に送る一覧は null');
+  assert.ok(U.appIds().every((id) => U.isOpen(id)), 'ウェブ版は全部開いている');
+}
 
 // 2026-10-10 の Codex の点検（bd1687a..7032e05）で見つかったもの
 {

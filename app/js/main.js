@@ -40,7 +40,8 @@ import { isOwner, unlockOwner, forgetOwner } from './owner.js';
 import { IS_APP, WEB_URL } from './platform.js';
 import { isBad, mask, BAD_TEXT_NOTE } from './filter.js';
 import { play, endSound, isMuted, setMuted, isVoice, speak, GREET, getVolume, setVolume } from './sound.js';
-import { initAds, setAdsMuted, setBanner, countFinished, beforeLeaveResult, canBuyNoAds, hasNoAds, onNoAdsChange, noAdsPrice, buyNoAds, restoreNoAds, onOwnedChange, owns, priceOf, buy, restore } from './ads.js';
+import { initAds, setAdsMuted, setBanner, countFinished, beforeLeaveResult, canBuyNoAds, hasNoAds, onNoAdsChange, noAdsPrice, buyNoAds, restoreNoAds, onOwnedChange, owns, priceOf, buy, restore, canReward, showReward, ALL_GAMES_ID, PICK5_ID, SET_ID } from './ads.js';
+import { gated, isOpen, openList, todayGames, adOpened, adLeft, addAdOpen, picks, pickLeft, addPick, nextDayOf, onOpenChange, changed as openChanged, AD_OPEN, PICK_MAX, WEEKDAYS, weekday } from './unlock.js';
 import { initNative, haptic, canHaptic, hapticsOn, setHapticsOn, canAchieve, openAchievements, notePlayed, noteResult, noteRoomSize, canShare, shareScreen, canRank, loadBoard } from './native.js';
 import { readRecords, noteGame, recordKey, rulesText, allBoards, initRecords, onRecords, recentGames as playedLately } from './records.js';
 import { SKINS, shownSkins, needText, usable, currentSkin, setSkin, checkSkin, newlyUnlocked, productOf, DARK_MODES, darkMode, setDarkMode, darkSkins, currentDarkSkin, setDarkSkin, onSkinChange } from './skin.js';
@@ -971,7 +972,8 @@ function votedTiles() {
   list.className = 'vote-tiles big';
   for (const g of ids) {
     const t = voteTile(g, n[g]);
-    if (S.isHost) t.onclick = () => { if (confirm(`${GAMES[g].name} に替えますか？`)) newRound(g, { lobby: true }); };
+    // 日替わりの遊び（unlock.js）: 投票のあとにホストの開けた遊びが閉じた（0時をまたいだ など）ときは、替えずに開け方の小窓を出す
+    if (S.isHost) t.onclick = () => { if (!roomOpen(g)) openGameSheet(g, { room: true }); else if (confirm(`${GAMES[g].name} に替えますか？`)) newRound(g, { lobby: true }); };
     else t.onclick = () => castVote(g);
     list.append(t);
   }
@@ -1055,7 +1057,7 @@ function votePanel() {
   list.className = 'vote-tiles';
   const n = voteCounts();
   for (const id of gameOrder()) {
-    if (!GAMES[id].ready || id === S.gameId) continue;
+    if (!GAMES[id].ready || id === S.gameId || !roomOpen(id)) continue; // ホストが開けていない遊び（日替わりの遊び）には投票できない
     const t = voteTile(id, n[id] ?? 0);
     t.onclick = () => castVote(id);
     list.append(t);
@@ -1084,7 +1086,7 @@ const recentGames = () => [...new Set((S.history ?? []).slice(0, DRAW_RECENT).ma
 // 候補を DRAW_PICK まで引く（skip = その抽選で前に出たゲーム）
 function drawOpts(skip = []) {
   const recent = recentGames();
-  const pool = GAME_ORDER.filter((id) => playableNow(GAMES[id]) && !recent.includes(id));
+  const pool = GAME_ORDER.filter((id) => playableNow(GAMES[id]) && roomOpen(id) && !recent.includes(id));
   let list = pool.filter((id) => !skip.includes(id));
   if (list.length < DRAW_PICK) list = pool.filter((id) => !skip.slice(-DRAW_PICK).includes(id));
   if (list.length < DRAW_PICK) list = pool;
@@ -2092,7 +2094,12 @@ function renderHome() {
   // ホームに「さっき遊んだ」の列（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: 一番上に、その端末で最近遊んだ5つを横一列に（records.js の recent）。
   // Claude の判断: 検索の欄に字を打っている間は出さない（同じ札が二重に出るため）。仲間へ飛ぶボタンは付けない（一番上なので）。札が左から順にすべり込む（style.css の .tiles.recent）
   const recent = playedLately().filter((id) => GAMES[id]);
-  const groups = [['recent', '🕘 さっき遊んだ', recent], ['fav', '★ お気に入り', GAME_ORDER.filter((id) => favs.includes(id))], ...CATEGORIES.map((c) => [c.key, c.name, GAME_ORDER.filter((id) => c.ids.includes(id))])];
+  // 日替わりの遊び（2026-12-04 本人の決定。unlock.js）: 閉じる仕組みが効いている間（アプリ版で全部の遊びを買っていない）は、一番上に今日の組と、広告・券で開けた遊びを出す。
+  // Claude の判断: 今日の組の見出しの下に、広告で開ける・買うのボタンを置く。ほかの段の閉じた札は 🔒 で薄くする（gameTile）
+  const lockOn = gated();
+  const today = lockOn ? GAME_ORDER.filter((id) => todayGames().includes(id)) : [];
+  const opened = lockOn ? GAME_ORDER.filter((id) => !today.includes(id) && (adOpened().includes(id) || picks().includes(id))) : [];
+  const groups = [['today', `📅 今日の遊び（${WEEKDAYS[weekday(new Date())]}曜日）`, today], ['opened', '🔓 開けた遊び', opened], ['recent', '🕘 さっき遊んだ', recent], ['fav', '★ お気に入り', GAME_ORDER.filter((id) => favs.includes(id))], ...CATEGORIES.map((c) => [c.key, c.name, GAME_ORDER.filter((id) => c.ids.includes(id))])];
   for (const [key, name, ids] of groups) {
     if (!ids.length) continue;
     const sec = document.createElement('section');
@@ -2104,9 +2111,11 @@ function renderHome() {
     const grid = document.createElement('div');
     grid.className = 'tiles' + (key === 'recent' ? ' recent' : '');
     for (const id of ids) grid.append(gameTile(id, favs.includes(id)));
-    sec.append(hd, grid);
+    sec.append(hd);
+    if (key === 'today') sec.append(unlockBar());
+    sec.append(grid);
     list.append(sec);
-    if (key === 'fav' || key === 'recent') continue; // お気に入り・さっき遊んだは一番上なので、飛ぶボタンは要らない
+    if (key === 'fav' || key === 'recent' || key === 'today' || key === 'opened') continue; // 一番上の段なので、飛ぶボタンは要らない
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'cat-btn';
@@ -2136,7 +2145,14 @@ function gameTile(id, fav, onPick) {
   // Claude の判断: ホームの一覧だけ（ゲームを変える小窓には出さない）。記録は 2026-10-22 から数えているので、それより前に遊んだだけのゲームにも点が付く
   const fresh = !onPick && !(playedGames()[id]?.p > 0);
   if (fresh) t.append(Object.assign(document.createElement('span'), { className: 'tile-new' }));
-  if (fav || fresh) t.setAttribute('aria-label', `${g.name}（${[fav ? 'お気に入り' : '', fresh ? 'まだ遊んでいません' : ''].filter(Boolean).join('・')}）`);
+  // 日替わりの遊び（2026-12-04 本人の決定。unlock.js）: 開いていない遊びの札に 🔒 を付けて薄くする（押せるまま。押すと開け方の小窓）。
+  // ホームの札は自分が開けている遊び、ゲームを変える小窓の札は部屋で遊べる遊び（roomOpen）で見る
+  const locked = onPick ? !roomOpen(id) : !isOpen(id);
+  if (locked) {
+    t.classList.add('locked');
+    t.append(Object.assign(document.createElement('span'), { className: 'tile-lock', textContent: '🔒' }));
+  }
+  if (fav || fresh || locked) t.setAttribute('aria-label', `${g.name}（${[fav ? 'お気に入り' : '', fresh ? 'まだ遊んでいません' : '', locked ? '今日はお休み' : ''].filter(Boolean).join('・')}）`);
   t.onclick = onPick ?? (() => openGameSheet(id));
   // ホームの札が動く（2026-11-10 本人の選択。room.md「演出・アニメーションの3回目」）: 触る（PC は上にのせる）と、中の絵が仲間ごとに違う動きをする（動きは style.css の .tile[data-cat]）
   t.dataset.cat = categoryOf(id) ?? '';
@@ -2147,7 +2163,8 @@ function gameTile(id, fav, onPick) {
 }
 
 // 札を押すと下から出る小窓: 絵・名前・お気に入りの ☆・説明・人数と、前の札にあったボタン（部屋を作る など）。閉じ方は名前を聞く小窓と同じ（closeInvite）
-function openGameSheet(id) {
+// room = 部屋の中から開いた（閉じた遊びを開けたあと「この遊びにする」で pickRoomGame へ。日替わりの遊び）
+function openGameSheet(id, { room = false } = {}) {
   const g = GAMES[id];
   closeInvite();
   const pop = document.createElement('div');
@@ -2198,7 +2215,11 @@ function openGameSheet(id) {
     if (g.multi) tag(`${playersText(g)}・オンライン（${g.noCpu ? 'CPU なし' : '足りない分は CPU'}）`);
     const actions = document.createElement('div');
     actions.className = 'card-actions';
-    if (g.live) {
+    if (!(room ? roomOpen(id) : isOpen(id))) {
+      lockedActions(id, box, actions, room);
+    } else if (room) {
+      actions.append(makeButton('この遊びにする', () => pickRoomGame(id)));
+    } else if (g.live) {
       // 毎フレーム動くゲーム（エアホッケー）: CPU 戦・同じ画面の2人（指で触れる端末だけ）・オンライン（試作）
       // onlineOnly = オンラインだけのゲーム（紙相撲。2026-11-05 本人の決定）。CPU 戦・同じ画面のボタンを出さない
       if (!g.onlineOnly) actions.append(makeButton('CPU と対戦', go(() => startLive(id, 'cpu'))));
@@ -2222,6 +2243,147 @@ function openGameSheet(id) {
   document.body.append(pop);
   box.querySelector('.card-actions .btn')?.focus({ preventScroll: true });
 }
+
+/* ---------- 日替わりの遊びを開ける（App Store 版だけ。2026-12-04 本人の決定。.claude/rules/appstore.md の「日替わりの遊びと解放」。開け閉めは unlock.js、広告と買うのは ads.js） ---------- */
+// Claude の判断: 閉じた遊びの小窓に「今週は◯曜日に遊べます」と開け方（券・広告・買う）を出す。広告を見終わったら、開いた5つを札で並べた小窓を出す
+//   （部屋の中なら札を押すとその遊びに替わる）。ホームの今日の遊びの見出しの下にも、広告で開ける・買うのボタンを置く。
+//   買う小窓は、もう買ってあるものと、買ってあるものと重なるもの（全部の遊びかセットがあれば3つとも、「広告を消す」があればセット）を出さない。
+function lockedActions(id, box, actions, room) {
+  const g = GAMES[id];
+  const day = nextDayOf(id);
+  const note = document.createElement('p');
+  note.className = 'sheet-lock';
+  note.textContent = `🔒 今日はお休み（${day ? `今週は${day}曜日に遊べます` : '来週の組み合わせは月曜に決まります'}）`;
+  box.append(note);
+  const left = pickLeft();
+  if (left > 0) actions.append(makeButton(`🎟 券で開ける（あと${left}本）`, () => {
+    if (!confirm(`「${g.name}」を券で開けますか？ いつでも遊べるようになります（選び直しはできません）`)) return;
+    if (!addPick(id)) return;
+    toast(`🎟 ${g.name} をいつでも遊べるようにしました`);
+    openGameSheet(id, { room });
+  }));
+  const ad = rewardButton(room);
+  if (ad) actions.append(ad);
+  if (canBuyNoAds()) actions.append(makeButton('🛒 買って開ける', openUnlockShop, 'secondary'));
+}
+// リワード広告のボタン（広告の部品が無い端末では null）。見終わったら5つ開けて、開いた遊びの小窓を出す
+function rewardButton(room = false, variant = 'secondary') {
+  if (!canReward()) return null;
+  const label = () => (adLeft() > 0 ? `📺 広告を見て${AD_OPEN}つ開ける（今日あと${adLeft()}回）` : '📺 今日の広告はおしまい');
+  const b = makeButton(label(), async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    b.textContent = '📺 広告を読み込んでいます…';
+    const r = await showReward();
+    if (r === 'rewarded') { openOpened(addAdOpen(), room); return; }
+    b.textContent = label();
+    b.disabled = adLeft() <= 0;
+    toast(r === 'closed' ? '広告を最後まで見ると開きます' : '広告を出せませんでした。時間をおいてもう一度お試しください');
+  }, variant);
+  b.disabled = adLeft() <= 0;
+  return b;
+}
+function openOpened(ids, room) {
+  closeInvite();
+  if (!ids.length) { toast('開けられる遊びがもうありません'); return; }
+  const favs = favorites();
+  const pop = document.createElement('div');
+  pop.className = 'invite-pop opened-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-modal', 'true');
+  pop.setAttribute('aria-label', '開いた遊び');
+  const box = document.createElement('div');
+  box.className = 'invite-box';
+  box.innerHTML = `<div class="invite-title">📺 今日遊べる遊びが${ids.length}つ増えました</div><p class="invite-note">今日いっぱい遊べます。</p>`;
+  const grid = document.createElement('div');
+  grid.className = 'tiles';
+  for (const x of ids) grid.append(gameTile(x, favs.includes(x), room ? () => pickRoomGame(x) : undefined));
+  const row = document.createElement('div');
+  row.className = 'invite-actions';
+  row.append(makeButton('閉じる', closeInvite, 'secondary'));
+  box.append(grid, row);
+  pop.append(box);
+  pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
+  pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
+  document.body.append(pop);
+  row.querySelector('button')?.focus({ preventScroll: true });
+}
+// ホームの今日の遊びの見出しの下のボタン
+function unlockBar() {
+  const bar = document.createElement('div');
+  bar.className = 'unlock-bar';
+  const ad = rewardButton(false, 'secondary small');
+  if (ad) bar.append(ad);
+  if (canBuyNoAds()) bar.append(makeButton('🛒 遊びを開ける', openUnlockShop, 'secondary small'));
+  return bar;
+}
+const UNLOCK_GOODS = [
+  { id: ALL_GAMES_ID, name: '全部の遊び', about: 'いつでも全部の遊びで遊べます（広告はそのままです）', show: () => !owns(ALL_GAMES_ID) && !owns(SET_ID) },
+  { id: SET_ID, name: '全部の遊び＋広告を消す', about: '「全部の遊び」と「広告を消す」のセットです', show: () => !owns(ALL_GAMES_ID) && !owns(SET_ID) && !hasNoAds() },
+  { id: PICK5_ID, name: `好きな${PICK_MAX}本を選べる券`, about: `お休みの遊びを${PICK_MAX}本まで選んで、いつでも遊べるようにできます（選び直しはできません。アプリを入れ直したときは選び直しです）`, show: () => !owns(PICK5_ID) && !owns(ALL_GAMES_ID) && !owns(SET_ID) },
+];
+function openUnlockShop() {
+  closeInvite();
+  const pop = document.createElement('div');
+  pop.className = 'invite-pop noads-pop unlock-pop';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-modal', 'true');
+  pop.setAttribute('aria-label', '遊びを開ける');
+  const box = document.createElement('div');
+  box.className = 'invite-box';
+  pop.append(box);
+  let busy = false;
+  const prices = {};
+  const draw = () => {
+    const goods = UNLOCK_GOODS.filter((x) => x.show());
+    box.innerHTML = `<div class="invite-title">遊びを開ける</div><p class="invite-note">${goods.length ? '買い切りです。開けた遊びは、あなたが部屋を作ると部屋のみんなも遊べます。' : '全部の遊びが開いています。ありがとうございます。'}</p>`;
+    for (const x of goods) {
+      const item = document.createElement('div');
+      item.className = 'unlock-item';
+      item.innerHTML = `<b>${x.name}</b><span>${x.about}</span>`;
+      const p = prices[x.id];
+      const b = makeButton(p === undefined ? '値段を確かめています…' : p ? `買う（${p}）` : 'いまは買えません', async () => {
+        if (busy) return;
+        busy = true;
+        b.disabled = true;
+        const r = await buy(x.id);
+        busy = false;
+        if (r === 'bought') { toast(x.id === PICK5_ID ? `🎟 お休みの遊びを押すと、券で開けられます（${PICK_MAX}本まで）` : '全部の遊びが開きました。ありがとうございます'); draw(); return; }
+        b.disabled = false;
+        if (r === 'pending') toast('承認を待っています。承認されると開きます');
+        else if (r === 'error') toast('買えませんでした。時間をおいてもう一度お試しください');
+      }, 'primary noads-buy');
+      b.disabled = !p;
+      item.append(b);
+      box.append(item);
+    }
+    const row = document.createElement('div');
+    row.className = 'invite-actions';
+    if (goods.length) row.append(makeButton('購入を復元', async () => {
+      if (busy) return;
+      busy = true;
+      await restore(ALL_GAMES_ID);
+      busy = false;
+      const found = UNLOCK_GOODS.filter((x) => owns(x.id));
+      toast(found.length ? `購入を復元しました（${found.map((x) => x.name).join('・')}）` : 'この Apple ID で遊びを開ける買い物の記録が見つかりませんでした');
+      draw();
+    }, 'secondary'));
+    row.append(makeButton('閉じる', closeInvite, 'secondary'));
+    box.append(row);
+  };
+  draw();
+  pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
+  pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
+  document.body.append(pop);
+  box.querySelector('.invite-actions button')?.focus();
+  Promise.all(UNLOCK_GOODS.map(async (x) => { prices[x.id] = await priceOf(x.id); })).then(() => { if (pop.isConnected) draw(); });
+}
+// 開いている遊びが変わった（広告・券・買った・返金・0時をまたいだ）: ホームを描き直し、ホストなら部屋の人へ開いている一覧を送り直す
+onOwnedChange(() => openChanged());
+onOpenChange(() => {
+  if (!el('screen-home').hidden) renderHome();
+  if (S?.mode === 'online' && S.isHost) sendState();
+});
 
 // 持ち主の合言葉を入れる所。持ち主の端末では「登録を外す」だけ出す（友だちの端末で入れたときに外せるように）
 function renderOwnerBox(owner) {
@@ -5843,6 +6005,25 @@ function onKicked(ban = true) {
 function gameSelect() {
   return makeButton('🔄 ゲームを変える', openGamePicker, 'secondary');
 }
+// 部屋の中で遊びを選んだ（ゲームを変える小窓・開けた遊びの小窓・閉じた遊びの小窓の「この遊びにする」）
+function pickRoomGame(id) {
+  closeInvite();
+  if (!S || id === S.gameId) return;
+  // 日替わりの遊び（unlock.js）: ホストが開けていない遊び。ホストには開け方の小窓を出し、開けたらそこから選べる。ゲストには一言だけ
+  if (!roomOpen(id)) {
+    if (S.isHost || S.mode !== 'online') openGameSheet(id, { room: true });
+    else toast('🔒 ホストが開けていない遊びです');
+    return;
+  }
+  if (!S.isHost && S.mode === 'online') { // ゲストはホストに頼む（だれでもゲームを変えられる部屋の待合室だけ。roomTogglesPanel）
+    if (S.freePick && !S.order) send({ type: 'pickGame', g: id, round: S.round });
+    return;
+  }
+  const st = replay(S);
+  const playing = st && S.moves.length && !GAMES[S.gameId].result(st);
+  if (playing && !confirm('対局の途中です。ゲームを変えますか？')) return;
+  newRound(id, { lobby: true });
+}
 function openGamePicker() {
   closeInvite();
   const favs = favorites();
@@ -5884,18 +6065,7 @@ function openGamePicker() {
     ['fav', '★ お気に入り', ready(GAME_ORDER.filter((id) => favs.includes(id)))],
     ...CATEGORIES.map((c) => [c.key, c.name, ready(GAME_ORDER.filter((id) => c.ids.includes(id)))]),
   ];
-  const pick = (id) => {
-    closeInvite();
-    if (!S || id === S.gameId) return;
-    if (!S.isHost && S.mode === 'online') { // ゲストはホストに頼む（だれでもゲームを変えられる部屋の待合室だけ。roomTogglesPanel）
-      if (S.freePick && !S.order) send({ type: 'pickGame', g: id, round: S.round });
-      return;
-    }
-    const st = replay(S);
-    const playing = st && S.moves.length && !GAMES[S.gameId].result(st);
-    if (playing && !confirm('対局の途中です。ゲームを変えますか？')) return;
-    newRound(id, { lobby: true });
-  };
+  const pick = pickRoomGame;
   for (const [key, name, ids] of groups) {
     if (!ids.length) continue;
     const sec = document.createElement('section');
@@ -5918,7 +6088,7 @@ function openGamePicker() {
         t.append(v);
         notes.push(`投票${votes[id]}`);
       }
-      if (S.mode === 'online' && !playableNow(g)) {
+      if (S.mode === 'online' && !playableNow(g) && roomOpen(id)) {
         const need = Math.max(g.live ? 2 : g.minPlayers, 2) - S.members.length;
         t.classList.add('cant');
         const n = document.createElement('span');
@@ -5973,8 +6143,11 @@ function openGamePicker() {
 // Claude の判断: いまのゲームは外す。CPU を入れられないゲームは人がそろっているときだけ、エアホッケー（CPU を選べるのは3人のときだけ）は2人以上いるときだけ。
 // いまの部屋の人数で遊べるか（遊びの抽選も使う）
 const playableNow = (g) => g.ready && (!g.noCpu || S.members.length >= g.minPlayers) && (!g.live || S.members.length >= 2);
+// 部屋で遊べる遊びか（日替わりの遊び。2026-12-04 本人の決定「解放者がホストならゲストは遊べる」。unlock.js）: ホストが開けている遊びだけ。
+// ホストと同じ画面の対局は自分の端末で見て、ゲストはホストが state の open で送った一覧で見る（null は全部。選ぶのはホストの端末で、pickGame もホストが確かめる）
+const roomOpen = (id) => (!S || S.mode !== 'online' || S.isHost ? isOpen(id) : !S.hostOpen || S.hostOpen.includes(id));
 function rouletteButton() {
-  const ids = GAME_ORDER.filter((id) => playableNow(GAMES[id]) && id !== S.gameId);
+  const ids = GAME_ORDER.filter((id) => playableNow(GAMES[id]) && roomOpen(id) && id !== S.gameId);
   const b = makeButton('🎲 ゲームを抽選', () => {
     const id = ids[Math.floor(Math.random() * ids.length)];
     newRound(id, { lobby: true });
@@ -7437,7 +7610,7 @@ document.addEventListener('visibilitychange', () => {
 function send(msg, qos) { S?.net?.send(msg, qos); }
 function sendState() {
   const { gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, undo, streak, beg } = S;
-  send({ type: 'state', gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, u: undo ?? 0, streak: streak ?? null, beg: beg ?? [], tally: S.tally ?? null, stay: !!S.stay, line: S.line ?? [], marks: S.marks ?? {}, timer: S.timer ?? null, history: S.history ?? [], ready: S.ready ?? null, votes: S.votes ?? {}, roomName: S.roomName ?? '', cpuAuto: !!S.cpuAuto, ptsMode: !!S.ptsMode, freePick: !!S.freePick, again: S.again ?? null, away: S.away ?? [], bench: S.bench ?? [], draw: S.draw ?? null, colors: S.colors ?? null, colorKeep: S.colorKeep ?? null, locked: !!S.lockPw, teams: S.teams ?? null });
+  send({ type: 'state', gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, u: undo ?? 0, streak: streak ?? null, beg: beg ?? [], tally: S.tally ?? null, stay: !!S.stay, line: S.line ?? [], marks: S.marks ?? {}, timer: S.timer ?? null, history: S.history ?? [], ready: S.ready ?? null, votes: S.votes ?? {}, roomName: S.roomName ?? '', cpuAuto: !!S.cpuAuto, ptsMode: !!S.ptsMode, freePick: !!S.freePick, again: S.again ?? null, away: S.away ?? [], bench: S.bench ?? [], draw: S.draw ?? null, colors: S.colors ?? null, colorKeep: S.colorKeep ?? null, locked: !!S.lockPw, teams: S.teams ?? null, open: openList() });
 }
 function sendMoves() { send({ type: 'move', gameId: S.gameId, round: S.round, moves: S.moves, u: S.undo ?? 0 }); }
 function askState() { send({ type: 'hello', isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }
@@ -7571,7 +7744,7 @@ function onMessage(msg) {
       break;
     case 'pickGame': // ゲストが待合室でゲームを選んだ（だれでもゲームを変えられる部屋だけ。roomTogglesPanel）
       if (S.isHost && S.freePick && msg.from !== S.myId && S.members.includes(msg.from) && !S.order && msg.round === S.round
-        && typeof msg.g === 'string' && Object.hasOwn(GAMES, msg.g) && GAMES[msg.g].ready && msg.g !== S.gameId) {
+        && typeof msg.g === 'string' && Object.hasOwn(GAMES, msg.g) && GAMES[msg.g].ready && msg.g !== S.gameId && isOpen(msg.g)) {
         newRound(msg.g, { lobby: true });
       }
       return;
@@ -7666,6 +7839,7 @@ function adoptState(msg) {
   S.cpuAuto = msg.cpuAuto === true;
   S.ptsMode = msg.ptsMode === true;
   S.freePick = msg.freePick === true; // だれでもゲームを変えられる部屋（2026-11-22。roomTogglesPanel）
+  S.hostOpen = Array.isArray(msg.open) ? msg.open.filter((id) => typeof id === 'string' && Object.hasOwn(GAMES, id)) : null; // ホストが開けている遊び（日替わりの遊び。roomOpen）
   S.roomName = mask(cleanRoomName(msg.roomName));
   S.marks = msg.marks && typeof msg.marks === 'object' ? Object.fromEntries(Object.entries(msg.marks).filter(([id, m]) => typeof id === 'string' && MARKS.includes(m) && m)) : {};
   const tm = msg.timer;

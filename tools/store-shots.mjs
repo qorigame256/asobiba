@@ -37,7 +37,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- 部屋までの操作 ----------
 async function openGame(page, id) {
-  await page.click(`.game-cat:not([data-cat="fav"]) .tile[data-id="${id}"]`);
+  await page.waitForFunction(() => !document.querySelector('#game-list .tile.locked')); // 「全部の遊び」を買ってあるかを聞き終わるまで（rawShot の偽物）
+  await page.click(`.game-cat:not([data-cat="fav"]):not([data-cat="today"]) .tile[data-id="${id}"]`);
 }
 async function makeRoom(page, id) {
   await openGame(page, id);
@@ -64,6 +65,7 @@ const SHOTS = [
   } },
   { name: 'home', h: '盤・カード・早押し…\n130種類以上のゲーム', act: async (page) => {
     // ホームの上の欄（マーク・部屋コード）を越えて、「ゲームを選ぶ」から下の一覧を見せる
+    await page.waitForFunction(() => !document.querySelector('#game-list .tile.locked')); // 「全部の遊び」を買ってある形になるまで（今日の遊びの段と 🔒 を写さない）
     await page.evaluate(() => {
       const el = [...document.querySelectorAll('h1, h2, h3')].find((x) => x.textContent.trim().startsWith('ゲームを選ぶ'));
       if (!el) throw new Error('ホームに「ゲームを選ぶ」の見出しが無い');
@@ -163,6 +165,12 @@ async function rawShot(s) {
   const ctx = await browser.newContext(VIEW);
   await ctx.addInitScript(() => {
     window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
+    // 日替わりの遊び（2026-12-04。app/js/unlock.js）: 撮る遊びがその日の組でなくても部屋を作れるよう、「全部の遊び」を買ってある形にする（課金の部品だけ偽物。Claude の判断）
+    window.Capacitor = {
+      PluginHeaders: [{ name: 'NativePurchases', methods: ['getProduct', 'getPurchases', 'purchaseProduct', 'restorePurchases', 'removeListener'].map((name) => ({ name, rtype: 'promise' })).concat([{ name: 'addListener', rtype: 'callback' }]) }],
+      nativePromise: async (plugin, method) => (method === 'getPurchases' ? { purchases: [{ productIdentifier: 'io.github.qorigame256.asobiba.allgames' }] } : {}),
+      nativeCallback: () => 'cb1',
+    };
     try { localStorage.setItem('bg-skin', 'std'); localStorage.setItem('bg-dark', 'off'); } catch { /* 覚えられなくても撮れる */ }
   });
   const page = await ctx.newPage();

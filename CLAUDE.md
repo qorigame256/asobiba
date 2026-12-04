@@ -95,7 +95,7 @@
 - **部屋と対局画面の機能**（2026-10-04〜。待った・成績表・勝ち残り・準備OK・投票・観戦・遊びの抽選・演出 など、どのゲームでも使うもの）: 本人が決めたことは
   `.claude/rules/room.md` の「本人が決めたこと」にある（機能の名前もそこで見る。ここには名前も足さない）。
 - **App Store 版**（2026-10-17 本人の決定。11項目の中身と、作り・Apple の決まりの注意は `.claude/rules/appstore.md`）:
-  App Store で一般公開し、配信は日本だけ。Apple Developer Program はクイズアプリの登録に相乗りする（追加の費用なし）。**広告と課金（「広告を消す」と買う色。値段は保留）はアプリ版だけ**で、ウェブ版には入れない。
+  App Store で一般公開し、配信は日本だけ。Apple Developer Program はクイズアプリの登録に相乗りする（追加の費用なし）。**広告と課金（「広告を消す」と買う色。値段は保留）はアプリ版だけ**で、ウェブ版には入れない。**日替わりで遊べる遊びを変える仕組みと、それを開けるリワード広告・買い切りもアプリ版だけ**（2026-12-04。ウェブ版は今のまま全部遊べる。決定は `appstore.md` の「日替わりの遊びと解放」）。
   **合言葉はアプリ版では外す**（上の「広められたくない」はウェブ版だけの決まりのまま）。中継サーバーはウェブ版と同じだが、**アプリはアプリ同士・ウェブはウェブ同士で遊び、同じ部屋には入れない**（2026-12-04 本人の決定。人狼をアプリ版に入れないため。前は同じ部屋で遊べた）。
   殻は Capacitor で `native/` に置き、ゲームの中身は `app/` の1か所のまま、違いは `app/js/platform.js` の切り替えで持つ。
   ウェブ版にも効く決まり: 文字・絵を送れる所には汚い言葉のふるい・通報・「この人を隠す」を付けた（ウェブ版にも入れた。作りは下の「汚い言葉のふるいの作り」と `docs/ゲームの作りと実測.md` の「部屋と対局画面」）。
@@ -175,6 +175,7 @@
 - `app/js/owner.js` … 持ち主の端末かどうか（合言葉の確認）。
 - `app/js/platform.js` … App Store 版かどうかの切り替え（`IS_APP`）。
 - `app/js/ads.js` … App Store 版の広告と追跡の許可と「広告を消す」の課金（ウェブ版では何もしない。作りは `.claude/rules/appstore.md`）。
+- `app/js/unlock.js` … App Store 版の日替わりの遊び（今日の組・広告と券で開けた遊び・開いているか。ウェブ版ではいつも全部開いている。決定は `.claude/rules/appstore.md`）。
 - `app/js/native.js` … App Store 版の振動・実績（Game Center）・画像で保存と共有（ウェブ版では何もしない。iPhone 側は `native/plugins/asobiba-native`。作りは `.claude/rules/appstore.md`）。
 - `app/privacy.html` … プライバシーポリシー（ウェブ版・アプリ版で共通。https://qorigame256.github.io/asobiba/privacy.html を App Store Connect にも登録する）。
 - `app/js/records.js` … 自分の記録（遊んだ対局・人がいた対局の勝ち・自己ベスト・CPU 図鑑）と Game Center のランキングの番号。`app/js/skin.js` … スキン（色の一覧・使えるか・当てる）。`app/js/season.js` … 日付から季節を決める（流しそうめんが使う。季節の飾りは 2026-11-14 にやめた）。
@@ -223,7 +224,7 @@
   **新しいゲームを足したとき・ゲームの「同じ対局なら盤を作り直さない」判定を触ったときに、そのゲームの id で流す。** 壊す確認の計画は `tools/break-plans/sweep-rejoin.json`。
 - `tools/app-sweep.mjs` … App Store 版（`native/www`）として、ゲームを1本ずつ「部屋を作る → 始める」まで画面に出さないブラウザで開き、エラーが出ないかを見る（使い方は先頭。全部で数分。`mem-limit.js` を通す）。
   殻の部品（広告・課金など）は偽物を置かないので、部品そのものは Mac で確かめる。壊す確認の計画は `tools/break-plans/app-sweep.json`。**新しいゲームを足したら、その id で流す。**
-- `tools/iap-shots.mjs` … App Store Connect の課金7つに添える審査用の画面写真を、アプリ版のふりと偽の課金部品で撮る（使い方は先頭。`--price` で値段の字を変える。書き出し先の `tools/out/` は Git に入れない）。
+- `tools/iap-shots.mjs` … App Store Connect の課金10個に添える審査用の画面写真を、アプリ版のふりと偽の課金部品で撮る（使い方は先頭。`--price` で値段の字を変える。書き出し先の `tools/out/` は Git に入れない）。
 - `tools/store-shots.mjs` … App Store の画面写真（見出し＋実際の画面。1320 x 2868）を、アプリ版のふりで部屋を作って撮り、`tools/store-shots.html` の見た目で組んで `tools/out/store-shots/` に書き出す（使い方と撮る画面・見出しは先頭と `SHOTS`。見出しの字体は Git に入れない `tools/fonts-src/` から読む）。
 - `tools/make-achievement-art.mjs` … Game Center の実績10個の絵（1024 x 1024）を、絵を描くページ `tools/achievement-art.html` から書き出す（使い方は先頭。実績を足したら、そのページの `ACH` に絵を足す）。
 - `tools/net-rate.mjs` … 中継サーバーが1つの接続からの送りを1秒に何通まで配るかを測る（使い方は先頭。1分ほど）。`tools/trace-probe.mjs` … ホストとゲストの通信の中身（MQTT のパケット）を時刻つきで記録する `play-two.mjs` 用の台本
