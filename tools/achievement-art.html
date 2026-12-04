@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<!--
+  App Store 版の Game Center の実績10個の絵（2026-12-04 本人が選んだ「磨いた金属の浮き彫り」。真ん中は実績ごとの物の絵）。
+  そのまま開くと10個を並べて見せる。?id=<実績の番号の後ろ>&size=<px> でその1枚だけを描く（tools/make-achievement-art.mjs が 1024px で撮る）。
+  実績の番号は app/js/native.js の ACHIEVEMENTS と同じ。銅・銀・金は実績の点（docs/審査に出す材料.md の「実績」）で、30点以下が銅・100点が金・ほかが銀（Claude の判断）。
+  物の絵の部品の c（色）は、見本で比べた色つきの案の名残で、いまの絵では使わない（色つきに戻すときの手がかりに残す）。
+-->
+<style>
+body{margin:0;background:#efebe4;font-family:"Yu Gothic UI","Meiryo",sans-serif;color:#3a332b}
+#list{display:flex;flex-wrap:wrap;gap:12px;padding:20px;width:1000px}
+.cell{text-align:center;font-size:12px;color:#6b6157}
+svg{display:block}
+</style></head><body>
+<div id="list"></div>
+<svg width="0" height="0" style="position:absolute"><defs id="gdefs"></defs></svg>
+<script>
+// ---- 金属の色（明・中・暗・さらに暗）
+const METAL = {
+  bronze: ['#ffd3a8', '#c8814a', '#7a3f1a', '#4a2410'],
+  silver: ['#ffffff', '#c6ced8', '#737e8b', '#454d57'],
+  gold:   ['#fff6c2', '#e8b53c', '#996a10', '#5e3f05'],
+};
+// ---- 共通の defs（グラデーション・光の当たり方・ざらつき）
+let defs = '';
+for (const [m, [l, c, d, dd]] of Object.entries(METAL)) {
+  defs += `
+  <linearGradient id="${m}-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${l}"/><stop offset=".42" stop-color="${c}"/><stop offset=".62" stop-color="${l}"/><!-- 透けさせない。透けると縁の光の計算が段差と見て、1024px で縞が出る --><stop offset=".72" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient>
+  <linearGradient id="${m}-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${l}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></linearGradient>
+  <radialGradient id="${m}-c" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="${l}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${d}"/></radialGradient>
+  <linearGradient id="${m}-dk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c}"/><stop offset=".55" stop-color="${d}"/><stop offset="1" stop-color="${dd}"/></linearGradient>
+  <linearGradient id="${m}-lt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="${l}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
+}
+defs += `
+  <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".38"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset=".74" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#fff" stop-opacity=".16"/><stop offset=".86" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <clipPath id="disc"><circle cx="100" cy="100" r="100"/></clipPath>
+  <clipPath id="field"><circle cx="100" cy="100" r="86"/></clipPath>
+  <filter id="bev" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="1.8" result="b"/>
+    <feDiffuseLighting in="b" surfaceScale="4" diffuseConstant="1" lighting-color="#fff" result="df"><feDistantLight azimuth="225" elevation="52"/></feDiffuseLighting>
+    <feComposite in="SourceGraphic" in2="df" operator="arithmetic" k1="1.25" result="lit"/>
+    <feSpecularLighting in="b" surfaceScale="4" specularConstant="1" specularExponent="22" lighting-color="#fff" result="sp"><feDistantLight azimuth="225" elevation="38"/></feSpecularLighting>
+    <feComposite in="sp" in2="SourceAlpha" operator="in" result="sp2"/>
+    <feComposite in="lit" in2="sp2" operator="arithmetic" k2="1" k3=".9" result="o"/>
+    <feComposite in="o" in2="SourceAlpha" operator="in"/>
+  </filter>
+  <filter id="drop" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="1.6" dy="2.6" stdDeviation="1.6" flood-color="#000" flood-opacity=".5"/></filter>
+  <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .35"/></feComponentTransfer></filter>`;
+document.getElementById('gdefs').innerHTML = defs;
+
+// ---- 物の絵（200 四方・中心 100,100）。s の {F} が塗り、{W} が線の太さ。c は色の絵での色、t は浮き彫りの明暗（0 中・1 暗・2 明）、k:'line' は線だけの部品
+const star = (cx, cy, r, ri = .45) => { const p = []; for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * ri : r, a = -Math.PI / 2 + i * Math.PI / 5; p.push((cx + rr * Math.cos(a)).toFixed(1) + ',' + (cy + rr * Math.sin(a)).toFixed(1)); } return `<polygon points="${p.join(' ')}" stroke-linejoin="round" fill="{F}"/>`; };
+const face = (ox, oy, ux, uy, vx, vy, u, v, r) => `<circle r="1" fill="{F}" vector-effect="non-scaling-stroke" transform="matrix(${ux * r},${uy * r},${vx * r},${vy * r},${ox + ux * u + vx * v},${oy + uy * u + vy * v})"/>`;
+const wrap = (parts, tf) => parts.map((p) => ({ ...p, s: `<g transform="${tf}">${p.s}</g>` }));
+const person = (cx, hy, r, c, t) => [
+  { s: `<path d="M${cx - 1.95 * r},150 C${cx - 1.95 * r},${hy + 1.7 * r} ${cx - 1.25 * r},${hy + 1.3 * r} ${cx},${hy + 1.3 * r} C${cx + 1.25 * r},${hy + 1.3 * r} ${cx + 1.95 * r},${hy + 1.7 * r} ${cx + 1.95 * r},150 Z" fill="{F}"/>`, c: c[1], t },
+  { s: `<circle cx="${cx}" cy="${hy}" r="${r}" fill="{F}"/>`, c: c[0], t: t === 1 ? 0 : 2 },
+];
+const TROPHY = [
+  { s: `<path d="M70,64 C48,62 48,98 77,101" fill="none" stroke="{F}" stroke-width="{W}" stroke-linecap="round"/>`, w: 7, c: '#e6a72a', t: 0, k: 'line' },
+  { s: `<path d="M130,64 C152,62 152,98 123,101" fill="none" stroke="{F}" stroke-width="{W}" stroke-linecap="round"/>`, w: 7, c: '#e6a72a', t: 0, k: 'line' },
+  { s: `<path d="M92,108 H108 L111,126 H89 Z" fill="{F}"/>`, c: '#d99a1e', t: 1 },
+  { s: `<rect x="80" y="124" width="40" height="9" rx="2" fill="{F}"/>`, c: '#8a5530', t: 1 },
+  { s: `<rect x="71" y="132" width="58" height="13" rx="3" fill="{F}"/>`, c: '#5e3720', t: 1 },
+  { s: `<path d="M66,56 H134 C134,92 120,111 100,113 C80,111 66,92 66,56 Z" fill="{F}"/>`, c: '#f6c23e', t: 0 },
+  { s: `<rect x="62" y="50" width="76" height="10" rx="3" fill="{F}"/>`, c: '#ffdc6a', t: 2 },
+  { s: star(100, 82, 15), c: '#fff6d0', t: 2 },
+];
+const FLAG = [
+  { s: `<ellipse cx="72" cy="143" rx="18" ry="5" fill="{F}"/>`, c: '#6b4a2a', t: 1 },
+  { s: `<rect x="68" y="50" width="7" height="93" rx="3" fill="{F}"/>`, c: '#9a6a3a', t: 1 },
+  { s: `<path d="M75,55 C95,46 110,68 140,57 V99 C110,110 95,88 75,97 Z" fill="{F}"/>`, c: '#e5484d', t: 0 },
+  { s: `<path d="M75,55 C95,46 110,68 140,57 V64 C110,75 95,53 75,62 Z" fill="{F}"/>`, c: '#ff7a7a', t: 2 },
+  { s: star(106, 79, 13), c: '#fff6d0', t: 2 },
+  { s: `<circle cx="71.5" cy="47" r="7.5" fill="{F}"/>`, c: '#f6c23e', t: 2 },
+];
+const CROWN = [
+  { s: `<path d="M58,128 L50,66 L80,94 L100,56 L120,94 L150,66 L142,128 Z" stroke-linejoin="round" fill="{F}"/>`, c: '#f6c23e', t: 0 },
+  { s: `<rect x="55" y="118" width="90" height="22" rx="4" fill="{F}"/>`, c: '#d99a1e', t: 1 },
+  { s: `<circle cx="50" cy="62" r="7" fill="{F}"/><circle cx="150" cy="62" r="7" fill="{F}"/><circle cx="100" cy="51" r="8" fill="{F}"/>`, c: '#fff2b0', t: 2 },
+  { s: `<path d="M100,84 L111,100 L100,116 L89,100 Z" fill="{F}"/>`, c: '#e0364a', t: 2 },
+  { s: `<circle cx="74" cy="129" r="5.5" fill="{F}"/><circle cx="126" cy="129" r="5.5" fill="{F}"/>`, c: '#3a7be0', t: 2 },
+  { s: `<circle cx="100" cy="129" r="6.5" fill="{F}"/>`, c: '#2fb36b', t: 2 },
+];
+const FLAME = [
+  { s: `<path d="M100,38 C104,52 110,62 115,71 C117,64 119,59 121,54 C130,69 136,82 134,101 C132,127 119,146 100,146 C81,146 66,127 66,101 C66,86 73,73 81,61 C83,70 86,76 90,80 C90,63 94,51 100,38 Z" fill="{F}"/>`, c: '#e8452c', t: 0 },
+  { s: `<path d="M100,68 C105,82 114,90 116,106 C118,127 109,140 100,140 C91,140 82,127 84,106 C86,92 95,84 100,68 Z" fill="{F}"/>`, c: '#ff9a2a', t: 2 },
+  { s: `<path d="M100,98 C104,108 109,115 109,124 C109,134 105,139 100,139 C95,139 91,134 91,124 C91,115 96,108 100,98 Z" fill="{F}"/>`, c: '#ffe36a', t: 0 },
+];
+const DICE = [
+  { s: `<path d="M100,50 L140,71 L100,92 L60,71 Z" fill="{F}" stroke-linejoin="round"/>`, c: '#ffffff', t: 2 },
+  { s: `<path d="M60,71 L100,92 L100,142 L60,121 Z" fill="{F}" stroke-linejoin="round"/>`, c: '#ebe4d8', t: 0 },
+  { s: `<path d="M140,71 L100,92 L100,142 L140,121 Z" fill="{F}" stroke-linejoin="round"/>`, c: '#d3c9ba', t: 1 },
+  { s: face(60, 71, 40, -21, 40, 21, .5, .5, .17), c: '#d7263d', t: 1 },
+  { s: face(60, 71, 40, 21, 0, 50, .28, .28, .11) + face(60, 71, 40, 21, 0, 50, .72, .72, .11), c: '#2a2a2a', t: 1 },
+  { s: face(100, 92, 40, -21, 0, 50, .25, .25, .1) + face(100, 92, 40, -21, 0, 50, .5, .5, .1) + face(100, 92, 40, -21, 0, 50, .75, .75, .1), c: '#2a2a2a', t: 1 },
+];
+const CARD = [
+  { s: `<rect x="58" y="50" width="50" height="70" rx="6" fill="{F}" transform="rotate(-14 83 85)"/>`, c: '#ffffff', t: 2 },
+  { s: `<path d="M83,98 C67,87 69,73 78,73 C81,73 83,76 83,78 C83,76 85,73 88,73 C97,73 99,87 83,98 Z" fill="{F}" transform="rotate(-14 83 85)"/>`, c: '#d7263d', t: 1 },
+];
+const KOMA = [
+  { s: `<path d="M123,60 L142,71 L148,136 H98 L104,71 Z" stroke-linejoin="round" fill="{F}"/>`, c: '#ecc883', t: 0 },
+  { s: `<text x="123" y="117" font-size="32" font-weight="700" font-family="Yu Mincho,'Hiragino Mincho ProN',serif" text-anchor="middle" fill="{F}">王</text>`, c: '#2a1a10', t: 1 },
+];
+const SPARK = (x, y, r) => ({ s: `<path d="M${x},${y - r} Q${x},${y} ${x + r},${y} Q${x},${y} ${x},${y + r} Q${x},${y} ${x - r},${y} Q${x},${y} ${x},${y - r} Z" fill="{F}"/>`, c: '#fff3a0', t: 2 });
+const ROBOT = [
+  { s: `<path d="M100,64 V48" fill="none" stroke="{F}" stroke-width="{W}" stroke-linecap="round"/>`, w: 5, c: '#9aa4b0', t: 1, k: 'line' },
+  { s: `<circle cx="100" cy="44" r="7" fill="{F}"/>`, c: '#e0364a', t: 2 },
+  { s: `<rect x="80" y="124" width="40" height="22" rx="5" fill="{F}"/>`, c: '#8e98a6', t: 1 },
+  { s: `<rect x="54" y="80" width="12" height="28" rx="4" fill="{F}"/><rect x="134" y="80" width="12" height="28" rx="4" fill="{F}"/>`, c: '#8e98a6', t: 1 },
+  { s: `<rect x="62" y="62" width="76" height="66" rx="16" fill="{F}"/>`, c: '#cfd7e1', t: 0 },
+  { s: `<rect x="71" y="76" width="58" height="40" rx="9" fill="{F}"/>`, c: '#27303c', t: 1 },
+  { s: `<circle cx="87" cy="94" r="7.5" fill="{F}"/><circle cx="113" cy="94" r="7.5" fill="{F}"/><rect x="88" y="105" width="24" height="5" rx="2" fill="{F}"/>`, c: '#58e6ff', t: 2 },
+  { s: `<path d="M78,83 L95,88 M122,83 L105,88" fill="none" stroke="{F}" stroke-width="{W}" stroke-linecap="round"/>`, w: 4.5, c: '#ff4a4a', t: 2, k: 'line' },
+];
+const VERSUS = [
+  ...person(74, 76, 15, ['#5b9cf0', '#3a74c8'], 0),
+  ...person(126, 76, 15, ['#ff9a4a', '#e0702a'], 1),
+  { s: `<path d="M76,124 H124 L132,146 H68 Z" stroke-linejoin="round" fill="{F}"/>`, c: '#ecc883', t: 2 },
+  { s: `<circle cx="91" cy="135" r="4.5" fill="{F}"/>`, c: '#2a2a2a', t: 1 },
+  { s: `<circle cx="109" cy="135" r="4.5" fill="{F}"/>`, c: '#ffffff', t: 2 },
+  SPARK(100, 62, 11),
+];
+const FIVE = [
+  ...person(80, 66, 12, ['#9a7bd8', '#7a5bb8'], 1),
+  ...person(120, 66, 12, ['#4fc0a0', '#2f9a80'], 1),
+  ...person(62, 88, 13, ['#5b9cf0', '#3a74c8'], 0),
+  ...person(138, 88, 13, ['#ff9a4a', '#e0702a'], 0),
+  ...person(100, 92, 14, ['#f06a7a', '#d04a5a'], 2),
+];
+const KINDS20 = [...CARD, ...KOMA];
+const KINDSALL = [
+  ...wrap(CARD, 'translate(77,82) scale(.74) translate(-83,-85)'),
+  ...wrap(KOMA, 'translate(126,84) scale(.74) translate(-123,-98)'),
+  ...wrap(DICE, 'translate(100,116) scale(.6) translate(-100,-96)'),
+  SPARK(64, 128, 8), SPARK(140, 128, 7), SPARK(102, 54, 9),
+];
+// [実績の番号の後ろ, 名前（並べて見せるときの字）, 金属, 物の絵]
+const ACH = [
+  ['firstwin', '初めて勝った', 'bronze', TROPHY], ['win10', '10勝', 'silver', FLAG], ['win50', '50勝', 'gold', CROWN],
+  ['streak3', '3連勝', 'silver', FLAME], ['kinds5', '5種類で遊んだ', 'bronze', DICE], ['kinds20', '20種類で遊んだ', 'silver', KINDS20],
+  ['kindsall', 'すべてで遊んだ', 'gold', KINDSALL], ['cpuhard', 'CPU つよいに勝った', 'silver', ROBOT], ['human', '人と対局した', 'bronze', VERSUS],
+  ['room5', '部屋に5人', 'silver', FIVE],
+];
+const TONE = ['a', 'dk', 'lt'];
+const fill = (p, F, W) => p.s.replaceAll('{F}', F).replaceAll('{W}', W ?? 0);
+// 浮き彫り（金属）
+function relief(parts, m) {
+  const edge = METAL[m][3];
+  const back = parts.map((p) => fill(p, edge, (p.w || 0) + 3)).join('');
+  // 縁の光（bev）は部品ごとにかける。まとめてかけると、重なった部品（トロフィーの星・さいころの目など）の縁が立たない
+  // 字（駒の「王」）は細い線が光で消えるので、縁の光をかけない
+  const body = parts.map((p) => { const s = fill(p, `url(#${m}-${TONE[p.t]})`, p.w); return p.s.includes('<text') ? s : `<g filter="url(#bev)">${s}</g>`; }).join('');
+  return `<g filter="url(#drop)"><g stroke="${edge}" stroke-width="3" stroke-linejoin="round" opacity=".75">${back}</g>${body}</g>`;
+}
+// ---- 土台
+const ANNULUS = (r1, r2) => `M100,${100 - r1} A${r1},${r1} 0 1,0 100,${100 + r1} A${r1},${r1} 0 1,0 100,${100 - r1} Z M100,${100 - r2} A${r2},${r2} 0 1,1 100,${100 + r2} A${r2},${r2} 0 1,1 100,${100 - r2} Z`;
+function rim(m) {
+  const [, , d] = METAL[m]; let reeds = '';
+  for (let i = 0; i < 132; i++) reeds += `<rect x="99.4" y="0" width="1.2" height="6" fill="${d}" opacity=".45" transform="rotate(${i * 360 / 132} 100 100)"/>`;
+  return `<g filter="url(#bev)"><path d="${ANNULUS(100, 86)}" fill-rule="evenodd" fill="url(#${m}-a)"/></g>${reeds}
+  <path d="${ANNULUS(91.5, 89.5)}" fill-rule="evenodd" fill="${d}" opacity=".35"/>`;
+}
+function polished(m) {
+  let rings = ''; let s = 11;
+  for (let r = 4; r < 86; r += 2.4) { s = (s * 9301 + 49297) % 233280; const o = .02 + (s / 233280) * .07; rings += `<circle cx="100" cy="100" r="${r.toFixed(1)}" fill="none" stroke="${(s & 1) ? '#fff' : '#000'}" stroke-opacity="${o.toFixed(3)}" stroke-width="1.3"/>`; }
+  return `<circle cx="100" cy="100" r="86" fill="url(#${m}-c)"/>${rings}<circle cx="100" cy="100" r="86" fill="url(#sheen)"/>`;
+}
+const innerShadow = `<circle cx="101.5" cy="102.5" r="86" fill="none" stroke="#000" stroke-opacity=".38" stroke-width="5" clip-path="url(#field)"/>`;
+const grain = `<rect width="200" height="200" filter="url(#grain)" style="mix-blend-mode:overlay"/>`;
+// ---- 絵（2026-12-04 本人が選んだ「磨いた金属の浮き彫り」）
+const art = (m, parts) => `${polished(m)}<g clip-path="url(#field)">${grain}</g>${innerShadow}${relief(parts, m)}${rim(m)}`;
+const medal = (m, parts, size) => `<svg width="${size}" height="${size}" viewBox="0 0 200 200"><g clip-path="url(#disc)">${art(m, parts)}</g></svg>`;
+const q = new URLSearchParams(location.search);
+const one = ACH.find((a) => a[0] === q.get('id'));
+if (one) {
+  // 書き出し用: 1枚だけを左上に置く。丸の外（四隅）は Game Center が切り抜くが、透明にしないため金属の暗い色で塗る
+  document.body.style.background = METAL[one[2]][2];
+  document.getElementById('list').outerHTML = `<div id="one">${medal(one[2], one[3], Number(q.get('size')) || 1024)}</div>`;
+} else {
+  document.getElementById('list').innerHTML = ACH.map(([, n, m, p]) => `<div class="cell">${medal(m, p, 180)}${n}</div>`).join('');
+}
+</script></body></html>
