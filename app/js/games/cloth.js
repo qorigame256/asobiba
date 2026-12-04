@@ -23,6 +23,7 @@
 import { scoreChips, leaders, winnersText } from './party.js';
 import { fitCanvas, toBoard, clamp } from './action.js';
 import { play } from '../sound.js';
+import { flyText } from './util.js';
 
 export const H = 1.3; // 場の縦の長さ（横幅 1 に対して）
 export const TX0 = 0.06, TX1 = 0.94, TY0 = 0.1, TY1 = 0.86; // 台の上の面（ここから出たら落ちる）
@@ -84,12 +85,50 @@ const meOf = (o) => (o.me >= 0 && !o.watching ? o.me : null);
 const now = () => performance.now();
 const quiet = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// 見せる時間（ms）
+// 見せる時間（ms）。引いてからの動きは「見せる時刻」（スローの間はゆっくり進む。warp）で数える
 const pullMs = (sp) => clamp(1000 / Math.max(0.5, sp), 130, 700); // クロスが抜けるまで
 const SLIDE_MS = 450; // 物が止まるまで（クロスが抜けたあと）
 const FALL_MS = 380; // 台から落ちて割れるまで
-const SHOW_MS = 1300; // 止まってから次の人の並べ直しまで
-const animMs = (sp) => pullMs(sp) + SLIDE_MS + FALL_MS + SHOW_MS;
+const COUNT_STEP = 170; // 数え上げ: 1つずつ「+点」を浮かべる間
+const COUNT_WAIT = 360; // 浮かんでから札へ飛び立つまで
+const COUNT_FLY = 600; // 札へ飛ぶ長さ
+const SHOW_MS = 900; // 数え終わってから次の人の並べ直しまで
+const calmOf = (sp) => pullMs(sp) + SLIDE_MS + FALL_MS; // 物がすべて止まった時刻
+const countAtOf = (sp) => calmOf(sp) + 100;
+const countEndOf = (sp, n) => countAtOf(sp) + n * COUNT_STEP + COUNT_WAIT + COUNT_FLY;
+const animMs = (sp, n) => countEndOf(sp, n) + SHOW_MS;
+
+// 抜ける瞬間のスロー（2026-12-04 の UI・UX の22回目。party-games.md）: クロスが物の下を抜ける間（引く時間の 20〜95%）だけ、実の時間を SLOW_REAL ほどに引きのばす。
+// 速く引いたほど強くゆっくりになる（2〜6倍）。見せる時刻 τ と実の時刻 t の行き来が warp・realOf。動きを減らす設定ではスローにしない
+const SLOW_REAL = 900;
+function slowOf(sp) {
+  if (quiet()) return { a: 0, b: 0, f: 1 };
+  const pm = pullMs(sp), a = pm * 0.2, b = pm * 0.95;
+  return { a, b, f: clamp(SLOW_REAL / (b - a), 2, 6) };
+}
+const slowExtra = (w) => (w.b - w.a) * (w.f - 1);
+function warp(w, t) {
+  if (t < w.a) return t;
+  if (t < w.a + (w.b - w.a) * w.f) return w.a + (t - w.a) / w.f;
+  return t - slowExtra(w);
+}
+function realOf(w, tau) {
+  if (tau < w.a) return tau;
+  if (tau < w.b) return w.a + (tau - w.a) * w.f;
+  return tau + slowExtra(w);
+}
+// 回が変わったときに、手が次の並べ方を1つずつ置く（同じく22回目）
+const SETUP_OUT = 420; // 前の回の物が持ち上がって消えるまで
+const PLACE_STEP = 210; // 1つ置くごとの間
+const PLACE_HAND = 200; // 手が置く所まで来る長さ
+const setupMs = (round) => SETUP_OUT + LAYOUTS[round].length * PLACE_STEP + PLACE_HAND + 250;
+// 数える順（奥から）
+const countOrder = (round) => LAYOUTS[round].map((it, i) => i).sort((p, q) => LAYOUTS[round][p].y - LAYOUTS[round][q].y || LAYOUTS[round][p].x - LAYOUTS[round][q].x);
+// 結果の物の見える場所（落ちた物は割れた所）
+function spotOf(r) {
+  const fx = r[0] / U, fy = r[1] / U;
+  return r[2] === 2 ? { x: clamp(fx, TX0 - 0.02, TX1 + 0.02), y: Math.min(fy, TY1 + 0.08) } : { x: fx, y: fy };
+}
 
 function angText(a) {
   const deg = Math.round((a * 180) / Math.PI);
@@ -137,6 +176,21 @@ function draw() {
   const { s, o } = ui.cur;
   const ctx = ui.ctx, k = ui.scale;
   const font = (px, bold = true) => `${bold ? 'bold ' : ''}${px}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+  const a = ui.anim;
+  const real = a ? now() - a.at : 0;
+  const t = a ? warp(a.slow, real) : 0; // 見せる時刻（スローの間はゆっくり進む）
+  // スローの間は、上下に黒い帯を出し、台のまん中へ少し寄る（入りは 150ms、出は 250ms でなめらかに）
+  let sl = 0;
+  if (a && a.slow.f > 1) {
+    const s0 = a.slow.a, s1 = a.slow.a + (a.slow.b - a.slow.a) * a.slow.f;
+    sl = real < s0 ? 0 : real < s0 + 150 ? (real - s0) / 150 : real < s1 ? 1 : clamp(1 - (real - s1) / 250, 0, 1);
+    sl = sl * sl * (3 - 2 * sl);
+  }
+  ctx.save();
+  if (sl > 0) {
+    const z = 1 + 0.07 * sl, cx = 0.5 * k, cy = ((TY0 + TY1) / 2) * k;
+    ctx.translate(cx, cy); ctx.scale(z, z); ctx.translate(-cx, -cy);
+  }
   // 床（たたみ）
   ctx.fillStyle = '#cdbf86';
   ctx.fillRect(0, 0, k, k * H);
@@ -147,8 +201,6 @@ function draw() {
   ctx.fillRect((TX0 - 0.03) * k, (TY0 - 0.03) * k, (TX1 - TX0 + 0.06) * k, (TY1 - TY0 + 0.06) * k);
   ctx.fillStyle = '#7b4a26';
   ctx.fillRect((TX0 - 0.02) * k, (TY0 - 0.02) * k, (TX1 - TX0 + 0.04) * k, (TY1 - TY0 + 0.04) * k);
-  const a = ui.anim;
-  const t = a ? now() - a.at : 0;
   // クロス（引いている間は、引いた向きへ抜けていく）
   let off = 0, ang = 0;
   if (a) {
@@ -170,7 +222,8 @@ function draw() {
   }
   // 物
   const round = a ? a.round : roundOf(s);
-  LAYOUTS[round].forEach((it, i) => {
+  if (!a && ui.setup) drawSetup(ctx, k);
+  else LAYOUTS[round].forEach((it, i) => {
     if (!a || a.res.length !== LAYOUTS[round].length) { drawItem(ctx, k, it, it.x, it.y); return; }
     const [rx, ry, st] = a.res[i];
     const fx = rx / U, fy = ry / U;
@@ -186,10 +239,18 @@ function draw() {
       drawItem(ctx, k, it, x, y, { rot: f * 2.4 * (fx < 0.5 ? -1 : 1), scale: 1 - f * 0.35, alpha: 1 - f * 0.3 });
       return;
     }
-    const wob = st === 0 && it.kind in { cup: 1, pot: 1, candle: 1, vase: 1 } ? Math.sin(t / 45) * Math.max(0, 1 - (t - pm) / 600) * 0.12 : 0;
+    // 背の高い物は、クロスが抜ける間ぐらぐら揺れる（倒れる物も、倒れ始めるまでは同じに揺れる）
+    const wob = KINDS[it.kind].tip ? Math.sin(t / 45) * Math.max(0, 1 - (t - pm) / 600) * 0.12 : 0;
     const fall = st === 1 ? clamp((t - pm - SLIDE_MS * 0.4) / 260, 0, 1) : 0;
-    drawItem(ctx, k, it, x, y, { rot: wob + fall * 1.45 * (fx >= it.x ? 1 : -1) });
+    drawItem(ctx, k, it, x, y, { rot: wob * (1 - fall) + fall * 1.45 * (fx >= it.x ? 1 : -1) });
   });
+  if (a) drawCount(ctx, k, a, t);
+  ctx.restore();
+  if (sl > 0) {
+    ctx.fillStyle = 'rgba(15,12,10,.88)';
+    const bh = 0.07 * k * sl;
+    ctx.fillRect(0, 0, k, bh); ctx.fillRect(0, k * H - bh, k, bh);
+  }
   // 手（つかんでいる・ほかの人がつかんだ）
   const hand = ui.drag ? { x: ui.handX, y: ui.handY } : !a && ui.grab && now() - ui.grab.at < 4000 ? { x: 0.5, y: TY1 + FLAP * 0.6 } : null;
   if (hand) {
@@ -205,7 +266,7 @@ function draw() {
     ctx.lineWidth = k * 0.012; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.fillStyle = '#fff';
     ctx.strokeText(text, k / 2, y * k, k * 0.94); ctx.fillText(text, k / 2, y * k, k * 0.94);
   };
-  if (a && t > pullMs(a.sp) + SLIDE_MS + FALL_MS * 0.5) {
+  if (a && t > countEndOf(a.sp, a.res.length) - 300) { // 一言（合計の点）は数え終わってから。先に出すと数え上げの前に合計が分かってしまう
     say(a.msg, 0.07, Math.round(k * 0.045)); // 台の上の物に重ならないように、台の奥のふちの上に出す
     ctx.font = font(Math.max(11, Math.round(k * 0.034)), false);
     ctx.fillStyle = '#3a2a10';
@@ -241,7 +302,7 @@ function loop(token) {
   if (ui.wrap.clientWidth !== ui.boxW) resize();
   const a = ui.anim;
   if (a) {
-    const t = now() - a.at, pm = pullMs(a.sp);
+    const t = warp(a.slow, now() - a.at), pm = pullMs(a.sp);
     if (!a.broke && t > pm + SLIDE_MS * 0.6 + FALL_MS) {
       a.broke = true;
       if (a.res.some((r) => r[2] === 2)) play('smack');
@@ -250,12 +311,22 @@ function loop(token) {
       a.settled = true;
       if (a.res.some((r) => r[2] === 1)) play('wall');
     }
-    if (!a.scored && t > pm + SLIDE_MS + FALL_MS * 0.5) {
+    countFly(a, t);
+    if (!a.scored && t > countEndOf(a.sp, a.res.length)) {
       a.scored = true;
       if (a.pts === a.max) play('correct');
-      refreshChips(true);
+      refreshChips(false);
     }
-    if (t > animMs(a.sp)) { ui.anim = null; refreshChips(false); }
+    if (t > animMs(a.sp, a.res.length)) { ui.anim = null; ui.lastRes = { round: a.round, res: a.res }; refreshChips(false); }
+  }
+  // 回が変わった: 手が次の並べ方を置く（盤を作り直したときは、いまの回から。動きを減らす設定では置かずにすぐ出す）
+  if (!ui.anim) {
+    const r = roundOf(ui.cur.s);
+    if (ui.layRound !== r) {
+      if (!quiet()) ui.setup = { at: now(), round: r, from: ui.lastRes?.round === ui.layRound ? ui.lastRes : null };
+      ui.layRound = r;
+    }
+    if (ui.setup && now() - ui.setup.at > setupMs(ui.setup.round)) ui.setup = null;
   }
   draw();
   requestAnimationFrame(() => loop(token));
@@ -268,12 +339,15 @@ function resize() {
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', resize);
 
-// 点数の札: 見せている引きの点は、物が止まるまで数えない
+// 点数の札: 見せている引きの点は、数え上げで札に着いた分（got）だけ足す
 function refreshChips(fresh) {
   const { s, o } = ui.cur;
   const pts = s.scores.slice();
   const a = ui.anim;
-  if (a && !a.scored && s.k > a.k && pts[a.p] !== undefined) pts[a.p] -= a.pts; // 局面にもう入っている引きだけ引く（自分の引きは、局面が戻るまで入っていない）
+  if (a && pts[a.p] !== undefined) {
+    if (s.k > a.k) pts[a.p] -= a.pts; // 局面にもう入っている引きは、いったん引く（自分の引きは、局面が戻るまで入っていない）
+    pts[a.p] += a.scored ? a.pts : a.got;
+  }
   const won = s.phase === 'end' && !a && s.scores.some((v) => v) ? leaders(s.scores) : [];
   const chips = scoreChips({ ...o, fresh }, pts, { turn: s.phase === 'play' && !a ? turnOf(s) : null, won });
   if (ui.chips?.isConnected) { chips.scrollLeft = ui.chips.scrollLeft; ui.chips.replaceWith(chips); }
@@ -285,10 +359,90 @@ function startAnim(x, nameP) {
     p: x.p, k: x.k, round: x.round, sp: x.sp / 100, ang: x.a / 1000, res: x.res, at: now(),
     pts: pointsOfRes(x.round, x.res), max: maxOf(x.round),
     msg: '', how: `速さ ${(x.sp / 100).toFixed(1)}・${angText(x.a / 1000)}`,
+    slow: slowOf(x.sp / 100), order: countOrder(x.round), flown: 0, got: 0,
   };
   ui.anim.msg = pullMsg({ last: x }, nameP);
   ui.grab = null;
+  ui.setup = null;
+  ui.layRound = x.round;
   play('draw');
+}
+
+// 数え上げ（2026-12-04 の UI・UX の22回目。party-games.md）: 物が止まったら、奥の物から1つずつ上に「+点」（倒れた・割れた物は灰色の「0」）を浮かべ、
+// COUNT_WAIT たったら「+点」が引いた人の点数の札へ飛ぶ（flyText）。札は着いた分だけ増える（refreshChips の got）。「0」は数え終わるまで残して消す
+function drawCount(ctx, k, a, t) {
+  const c0 = countAtOf(a.sp), end = countEndOf(a.sp, a.res.length);
+  if (t < c0 || t > end + SHOW_MS * 0.5) return;
+  a.order.forEach((i, j) => {
+    const at = c0 + j * COUNT_STEP;
+    if (t < at) return;
+    const v = a.res[i][2] === 0 ? KINDS[LAYOUTS[a.round][i].kind].v : 0;
+    if (v && t >= at + COUNT_WAIT) return; // もう札へ飛んだ
+    const sp = spotOf(a.res[i]);
+    const u = clamp((t - at) / 200, 0, 1);
+    const pop = 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2; // 少し行き過ぎて戻る
+    const fade = v ? 1 : clamp(1 - (t - end) / (SHOW_MS * 0.5), 0, 1);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.translate(sp.x * k, (sp.y - KINDS[LAYOUTS[a.round][i].kind].r - 0.035) * k);
+    ctx.scale(pop, pop);
+    ctx.font = `bold ${Math.round(0.062 * k)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = k * 0.014; ctx.strokeStyle = '#fffdf8';
+    ctx.strokeText(v ? `+${v}` : '0', 0, 0);
+    ctx.fillStyle = v ? '#d9643a' : '#8a8278';
+    ctx.fillText(v ? `+${v}` : '0', 0, 0);
+    ctx.restore();
+  });
+}
+function countFly(a, t) {
+  const c0 = countAtOf(a.sp);
+  while (a.flown < a.order.length && t >= c0 + a.flown * COUNT_STEP + COUNT_WAIT) {
+    const i = a.order[a.flown++];
+    if (a.res[i][2] !== 0) continue;
+    const v = KINDS[LAYOUTS[a.round][i].kind].v;
+    const sp = spotOf(a.res[i]);
+    const r = ui.canvas.getBoundingClientRect();
+    const tok = ui;
+    flyText(`+${v}`, { x: r.left + sp.x * ui.scale, y: r.top + (sp.y - KINDS[LAYOUTS[a.round][i].kind].r - 0.035) * ui.scale }, ui.chips?.children[a.p] ?? null, {
+      ms: COUNT_FLY,
+      onLand: () => { if (ui !== tok || ui.anim !== a) return; a.got += v; refreshChips(true); },
+    });
+  }
+}
+
+// 回が変わった（2026-12-04 の UI・UX の22回目）: 前の回の物（最後に引いた人の結果のまま）が持ち上がって消え、手が次の並べ方を1つずつ置く。
+// 前の回の並べ方に無かった種類の物は、置いたときに1回だけきらっと光る（✨）
+function drawSetup(ctx, k) {
+  const su = ui.setup, t = now() - su.at;
+  if (su.from && t < SETUP_OUT) {
+    LAYOUTS[su.from.round].forEach((it, i) => {
+      const r = su.from.res[i];
+      if (!r || r[2] === 2) return;
+      const f = clamp((t - i * 30) / (SETUP_OUT - 120), 0, 1);
+      const sp = spotOf(r);
+      drawItem(ctx, k, it, sp.x, sp.y - 0.06 * (1 - (1 - f) ** 3), { rot: r[2] === 1 ? 1.45 * (sp.x >= it.x ? 1 : -1) : 0, alpha: 1 - f });
+    });
+  }
+  const before = new Set(su.round > 0 ? LAYOUTS[su.round - 1].map((it) => it.kind) : []);
+  const emo = (e, x, y, px, alpha = 1, sc = 1) => {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x * k, y * k); ctx.scale(sc, sc);
+    ctx.font = `${Math.round(px * k)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(e, 0, 0); ctx.restore();
+  };
+  LAYOUTS[su.round].forEach((it, i) => {
+    const st = SETUP_OUT + i * PLACE_STEP;
+    if (t < st) return;
+    const land = st + PLACE_HAND;
+    if (t < land) { emo('✋', it.x, H + 0.05 + (it.y + 0.06 - H - 0.05) * (1 - (1 - (t - st) / PLACE_HAND) ** 3), 0.09); return; }
+    const u = clamp((t - land) / 180, 0, 1);
+    drawItem(ctx, k, it, it.x, it.y, { scale: 0.4 + 0.6 * (1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2) });
+    if (t < land + 220) emo('✋', it.x, it.y + 0.06 + (H + 0.05 - it.y - 0.06) * ((t - land) / 220) ** 2, 0.09);
+    if (!before.has(it.kind) && t > land + 80 && t < land + 680) {
+      const g = (t - land - 80) / 600;
+      emo('✨', it.x + KINDS[it.kind].r, it.y - KINDS[it.kind].r, 0.06, 1 - g * g, 0.5 + 0.8 * (1 - (1 - g) ** 3));
+    }
+  });
 }
 
 export default {
@@ -315,8 +469,14 @@ export default {
   },
   resultText(res, me, pn) { return res.draw ? '全員0点で引き分け' : winnersText(res.winners, me, pn); },
   sound() { return null; }, // 引く音・割れる音は動きを見せる中で鳴らす
-  // CPU は前の人の結果を見せ終わってから引く
-  cpuDelay() { return 900 + pullMs(4) + SLIDE_MS + FALL_MS + SHOW_MS; },
+  // CPU は前の人の結果を見せ終わってから引く（スロー・数え上げと、回が変わったときに手が並べる分も待つ）
+  cpuDelay(s) {
+    const x = s?.last;
+    if (!x) return 900;
+    const sp = x.sp / 100;
+    const round = roundOf(s);
+    return 900 + realOf(slowOf(sp), animMs(sp, x.res.length)) + (round !== x.round && s.phase === 'play' && !quiet() ? setupMs(round) : 0);
+  },
   // 引く人がクロスをつかんだ（見た目だけ。ほかの人の画面に手と一言を出す）
   onStream(d, from) {
     if (!ui || !d || d.g !== 1 || from < 0 || from === ui.me || ui.anim) return;
@@ -365,7 +525,7 @@ export default {
       wrap.append(canvas);
       const chips = document.createElement('div');
       root.append(chips, wrap);
-      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300, anim: null, shown: s.k, handX: 0.5, handY: TY1 + FLAP * 0.6, drag: null, grab: null, send: o.stream };
+      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300, anim: null, shown: s.k, handX: 0.5, handY: TY1 + FLAP * 0.6, drag: null, grab: null, send: o.stream, layRound: roundOf(s), lastRes: null, setup: null };
       resize();
       hook(canvas);
       loop(ui);
@@ -380,7 +540,8 @@ export default {
       if (x && x.k === s.k - 1 && !fresh) startAnim(x, nameP);
     }
     if (res && o.fresh && !quiet() && ui.anim) {
-      ui.wrap.dataset.endHold = String(Math.round(Math.max(0, pullMs(ui.anim.sp) + SLIDE_MS + FALL_MS - (now() - ui.anim.at)) + 900));
+      const a = ui.anim;
+      ui.wrap.dataset.endHold = String(Math.round(Math.max(0, realOf(a.slow, countEndOf(a.sp, a.res.length)) - (now() - a.at)) + 900));
     }
     ui.mine = me !== null && o.canMove && this.canAct(s, me);
     refreshChips(o.fresh && !ui.anim);
@@ -389,7 +550,7 @@ export default {
 
 // 押す・手前へなでる・離す（離す前の0.1秒の指の動きで向きと速さが決まる）
 function hook(canvas) {
-  const ready = () => ui.mine && !ui.anim && ui.cur.s.phase === 'play';
+  const ready = () => ui.mine && !ui.anim && !ui.setup && ui.cur.s.phase === 'play';
   canvas.addEventListener('pointerdown', (e) => {
     if (ui.drag || !ready()) return;
     const b = toBoard(canvas, e);

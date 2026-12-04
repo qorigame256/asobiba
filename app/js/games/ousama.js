@@ -430,28 +430,66 @@ const DOODLES = [
   `<path d="M18 52 L10 49 M18 57 L9 58 M82 52 L90 49 M82 57 L91 58" ${INK} stroke-width="1.8"/>`, // ねこのひげ
 ];
 export const DOODLE_MAX = DOODLES.length;
-export function faceSvg(marks, { fresh = false, king = false } = {}) {
+// 表情（2026-12-04 の UI・UX の22回目。party-games.md）: tense＝指名されて挑戦中（汗が流れ、目が泳ぐ）・happy＝成功（目を細めてにっこり）・sad＝失敗（まゆが下がってしょんぼり）。
+// 成功・失敗の顔は、次の命令が出るまで（＝次の人が指名されるまで）その人に残す（faces の moodOf）
+const EYES = {
+  n: '<circle cx="36" cy="45" r="3.2" fill="#3a2a1a"/><circle cx="64" cy="45" r="3.2" fill="#3a2a1a"/>',
+  tense: '<g class="ou-dart"><circle cx="36" cy="45" r="3.2" fill="#3a2a1a"/><circle cx="64" cy="45" r="3.2" fill="#3a2a1a"/></g>',
+  happy: '<path d="M30 47 Q36 39 42 47 M58 47 Q64 39 70 47" fill="none" stroke="#3a2a1a" stroke-width="3" stroke-linecap="round"/>',
+  sad: '<circle cx="36" cy="47" r="3" fill="#3a2a1a"/><circle cx="64" cy="47" r="3" fill="#3a2a1a"/><path d="M27 41 L42 35 M73 41 L58 35" fill="none" stroke="#3a2a1a" stroke-width="2.4" stroke-linecap="round"/>',
+};
+const MOUTH = {
+  n: '<path d="M40 70 Q50 77 60 70" fill="none" stroke="#a0453a" stroke-width="2.5" stroke-linecap="round"/>',
+  tense: '<path d="M42 72 Q46 70 50 72 Q54 74 58 72" fill="none" stroke="#a0453a" stroke-width="2.5" stroke-linecap="round"/>',
+  happy: '<path d="M37 66 Q50 84 63 66 Z" fill="#a0453a"/>',
+  sad: '<path d="M41 75 Q50 67 59 75" fill="none" stroke="#a0453a" stroke-width="2.5" stroke-linecap="round"/>',
+};
+const SWEAT = '<path class="ou-sweat" d="M84 30 Q89 39 84 42 Q79 39 84 30 Z" fill="#5aa9e6"/><path class="ou-sweat b" d="M16 38 Q20 45 16 48 Q12 45 16 38 Z" fill="#5aa9e6"/>';
+export function faceSvg(marks, { fresh = false, king = false, mood = 'n' } = {}) {
   const shown = Math.min(marks, DOODLES.length);
   const d = DOODLES.slice(0, shown).map((x, j) => (fresh && j === shown - 1 ? `<g class="ou-new">${x}</g>` : x)).join('');
-  return `<svg viewBox="0 0 100 100" class="ou-face" aria-hidden="true">
+  const m = EYES[mood] ? mood : 'n';
+  return `<svg viewBox="0 0 100 100" class="ou-face${m !== 'n' ? ' ' + m : ''}" aria-hidden="true">
 <circle cx="50" cy="52" r="40" fill="#ffe0bd" stroke="#8a6a4a" stroke-width="2"/>
-<circle cx="36" cy="45" r="3.2" fill="#3a2a1a"/><circle cx="64" cy="45" r="3.2" fill="#3a2a1a"/>
+${EYES[m]}
 <path d="M50 50 L47 58 L53 58" fill="none" stroke="#b08a6a" stroke-width="1.6"/>
-<path d="M40 70 Q50 77 60 70" fill="none" stroke="#a0453a" stroke-width="2.5" stroke-linecap="round"/>
-${d}${king ? '<text x="50" y="13" font-size="20" text-anchor="middle">👑</text>' : ''}</svg>`;
+${MOUTH[m]}
+${d}${m === 'tense' ? SWEAT : ''}${king ? '<text x="50" y="13" font-size="20" text-anchor="middle">👑</text>' : ''}</svg>`;
 }
 
 /* ---------- 画面 ---------- */
 
 let ui = null;
 
+// 割り箸の答え合わせ（2026-12-04 の UI・UX の22回目。party-games.md）: 命令が届いたのを見た画面だけ、全員の顔の後ろから割り箸が立ち（0.35秒）、
+// 一斉に返って番号が見える（0.6〜1.0秒。王様の箸は先が赤く「王」）。指名された番号の箸が持ち上がって光り、ほかの人は暗くなる（1.1秒〜）。2.9秒から沈んで消える。
+// 動きは CSS（.ou-st など）で、描き直したときは負の遅れ（--d）で続きから始める。箸が立つ分、挑戦の間は顔の列の上を空けておく（.ou-faces.stk-room）
+const STICK_MS = 3300;
+const lessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function moodOf(s, p) {
+  if (s.phase === 'play') return s.order?.target === p ? 'tense' : 'n';
+  return s.last && s.last.target === p ? (s.last.ok ? 'happy' : 'sad') : 'n';
+}
+
 function faces(s, o, me) {
-  const row = div('ou-faces');
+  const row = div('ou-faces' + (s.phase === 'play' ? ' stk-room' : ''));
   const fl = s.last && ui?.flashI === s.last.i && !s.last.ok && now() - ui.flashAt < 1200 ? s.last.target : -1; // 新しく増えた落書きを描く動きは、届いてすぐの描き直しの間だけ
+  const since = s.phase === 'play' && ui?.revealI === s.i && !lessMotion() ? now() - ui.revealAt : Infinity;
   for (let p = 0; p < s.n; p++) {
     const f = div('ou-who' + (p === me ? ' me' : '') + (s.phase === 'play' && s.order?.target === p ? ' on' : ''));
     const king = s.phase !== 'end' && kingOf(s) === p;
-    f.innerHTML = faceSvg(s.marks[p], { fresh: p === fl, king });
+    f.innerHTML = faceSvg(s.marks[p], { fresh: p === fl, king, mood: moodOf(s, p) });
+    if (since < STICK_MS) {
+      const hit = s.order.target === p;
+      f.classList.add('stk');
+      if (!king && !hit) f.classList.add('dim');
+      f.style.setProperty('--d', `${-Math.round(since)}ms`);
+      const box = div('ou-sticks'), st = div('ou-st' + (king ? ' king' : hit ? ' hit' : '')), inner = div('ou-sti');
+      inner.append(div('ou-stb'), div('ou-stf', king ? '王' : String(s.nums[s.i][p])));
+      st.append(inner);
+      box.append(st);
+      f.prepend(box);
+    }
     const name = div('ou-name', p === me ? 'あなた' : o.names[p]);
     const cnt = div('ou-cnt', s.marks[p] > DOODLE_MAX ? `落書き ${s.marks[p]}` : s.marks[p] ? `落書き ${s.marks[p]}` : '');
     f.append(name, cnt);
@@ -646,11 +684,12 @@ export default {
       root.className = 'board ou';
       const facesEl = div('ou-faces'), lastEl = div('ou-last'), stage = div('ou-stage');
       root.append(facesEl, lastEl, stage);
-      ui = { key, facesEl, lastEl, stage, cur: { s, o }, stageKey: '', inst: null, watcher: null, sel: { i: -1 }, early: [], flashI: -1, flashAt: -1e9 };
+      ui = { key, facesEl, lastEl, stage, cur: { s, o }, stageKey: '', inst: null, watcher: null, sel: { i: -1 }, early: [], flashI: -1, flashAt: -1e9, revealI: -1, revealAt: -1e9 };
     }
     ui.cur = { s, o };
     if (ui.sel.i !== s.i) ui.sel = { i: s.i, num: null, ch: null, lv: null };
     if (s.last && o.fresh && !fresh && ui.flashI !== s.last.i) { ui.flashI = s.last.i; ui.flashAt = now(); } // 新しく届いた失敗だけ落書きを描く動きを見せる
+    if (s.phase === 'play' && o.fresh && !fresh && ui.revealI !== s.i) { ui.revealI = s.i; ui.revealAt = now(); } // 命令が届いたのを見た画面だけ、割り箸の答え合わせを見せる
     draw();
   },
 };

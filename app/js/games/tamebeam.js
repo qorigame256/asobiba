@@ -39,6 +39,10 @@ const TIMES = [5, 10, 20];
 const GRACE_MS = 1000; // ゲストの手が届くのを待つ分
 const BEAM_FLY = 420; // 飛ぶ線が届くまで（beams）
 const BEAM_END = 1400; // 飛ぶ線と印が消え終わるまで
+const BAND_LEAD = 320; // かばう帯を伸ばす間（ビームはこのあとに飛ぶ）
+const DOT_MS = 560, DOT_GAP = 50, DOTS = 5; // かばいガードの光の粒（ビームが届いたときに防いだ所から出る）
+const GAIN_AT = BEAM_FLY + DOT_GAP * (DOTS - 1) + DOT_MS; // 最後の粒が「ため」に着く
+const REVIVE_AT = BEAM_FLY + 450, GLOW_AT = BEAM_FLY + 700; // チームの勝ち: 起き上がる・光る
 const beamAt = new Map(); // 回の鍵 → 一斉に開いたのを見た時刻
 
 const clone = (s) => ({ ...s, life: s.life.slice(), charge: s.charge.slice(), picks: s.picks.slice(), outAt: s.outAt.slice() });
@@ -267,12 +271,18 @@ export default {
     // 撃ち合いを飛ぶ線で見せる（下の beams）。一斉に開いた瞬間を見た画面だけ、その時刻から BEAM_END まで（描き直しても続きから）
     // 局面に種が無い（選ぶ時間なしのとき）ので、回の番号にライフとためを足して、次の対局の同じ回と見分ける。同じ鍵でも3秒たっていれば新しく始める
     const bkey = L ? `${s.seed ?? ''}:${L.round}:${s.life.join()}:${s.charge.join()}` : '';
-    if (L && anim && L.ev.length && !(Date.now() - (beamAt.get(bkey) ?? -Infinity) < 3000)) {
+    // かばった人がいる回は、かばう帯を先に伸ばしてから（BAND_LEAD）ビームを飛ばす（2026-12-04 の UI・UX の22回目）
+    const lead = L && L.picks.some((x) => x?.a === 'cover' && x.to !== undefined) ? BAND_LEAD : 0;
+    if (L && anim && (L.ev.length || lead) && !(Date.now() - (beamAt.get(bkey) ?? -Infinity) < 3000)) {
       beamAt.set(bkey, Date.now());
       if (beamAt.size > 30) beamAt.delete(beamAt.keys().next().value);
     }
     const bt = beamAt.has(bkey) ? Date.now() - beamAt.get(bkey) : Infinity;
-    const beaming = bt < BEAM_END && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const beaming = bt < BEAM_END + lead && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const bb = bt - lead; // ビームが飛び始めてからの時間
+    // チーム戦の決着（同じく22回目）: 勝ったチームのやられた人の札も起き上がり（REVIVE_AT）、チーム全員の札がチームの色で光る（GLOW_AT）。字は出さない（本人の直し）
+    const wonTeam = res && s.rules.team && Number.isInteger(res.team) ? res.team : null;
+    const wonLive = wonTeam !== null && beaming;
 
     root.innerHTML = '';
     root.className = 'board tb';
@@ -316,9 +326,12 @@ export default {
       const box = document.createElement('div');
       const out = !active(s, p);
       // 当たった札は揺れる。飛ぶ線を見せているときは、線が届いたときに揺らす
-      const shake = L && L.hit.includes(p) && (beaming ? bt < BEAM_FLY + 400 : anim);
-      box.className = 'tb-player' + (p === me ? ' mine' : '') + (out ? ' out' : '') + (shake ? ' shake' : '') + (s.rules.team ? ` tbm-team${teamOf(s, p)}` : '');
-      if (shake && beaming) box.style.animationDelay = `${BEAM_FLY - bt}ms`;
+      const shake = L && L.hit.includes(p) && (beaming ? bb < BEAM_FLY + 400 : anim);
+      const won = wonTeam !== null && teamOf(s, p) === wonTeam;
+      box.className = 'tb-player' + (p === me ? ' mine' : '') + (out && !won ? ' out' : '') + (shake && !won ? ' shake' : '') + (s.rules.team ? ` tbm-team${teamOf(s, p)}` : '')
+        + (won ? ` tbm-won tbm-won${wonTeam}` + (wonLive ? ' live' + (out ? ' revive' : '') : '') : '');
+      if (shake && !won && beaming) box.style.animationDelay = `${BEAM_FLY - bb}ms`;
+      if (wonLive) { box.style.setProperty('--rd', `${REVIVE_AT - bb}ms`); box.style.setProperty('--gd', `${GLOW_AT - bb}ms`); }
       box.dataset.p = p;
       const head = document.createElement('div');
       head.className = 'tb-name';
@@ -347,11 +360,25 @@ export default {
       const st = document.createElement('div');
       st.className = 'tb-stat';
       st.textContent = `ため ${chargeText(p)}` + (lives > 1 ? `　❤️ ${s.life[p]}` : '');
+      // かばいガードで ため +1: 光の粒が着くまでは前の数を出し、着いたら新しい数がはねる（描き直さなくても CSS で入れ替わる）
+      if (beaming && L.gain?.includes(p) && chargeText(p) !== '？' && bb < GAIN_AT) {
+        st.textContent = 'ため ';
+        const was = document.createElement('span'), now1 = document.createElement('span');
+        was.className = 'tbm-was'; was.textContent = String(s.charge[p] - 1);
+        now1.className = 'tbm-now'; now1.textContent = String(s.charge[p]);
+        st.style.setProperty('--gain', `${GAIN_AT - bb}ms`);
+        const sw = document.createElement('span');
+        sw.className = 'tbm-swap';
+        sw.append(was, now1);
+        st.append(sw);
+        if (lives > 1) st.append(`　❤️ ${s.life[p]}`);
+      }
       box.append(st);
       grid.append(box);
     }
     root.append(grid);
-    if (beaming) this.beams(grid, L, bt);
+    if (beaming) this.beams(grid, L, bt, lead);
+    if (wonLive && o.fresh) grid.dataset.endHold = String(Math.max(0, Math.round(GLOW_AT + 600 - bb))); // 起き上がって光るまで、判子を待たせる
     // チーム戦の始まりに、名前の札が赤と白へ分かれる（玉入れ・綱引きと同じ。party.js の teamIntro）
     if (s.rules.team && !L) teamIntro(root, `tamebeam:${s.seed}:${s.n}`, o, s.n, (p) => teamOf(s, p), 2);
 
@@ -427,7 +454,10 @@ export default {
   // 相殺 … 2人の線がまん中でぶつかって ✨。ビームが大ビームに負けた … ビームはまん中で ✨（大ビームはそのまま相手へ届く）。
   // 線は札の上を通る（札が隣り合っているので、札の下だとすき間しか見えないため）。0.9秒から消え始め、1.4秒で消える。字の帯（tb-last）は今までどおり。
   // bt は開いてからの時間（描き直したときは、CSS の動きを負の遅れで続きから始める）
-  beams(grid, L, bt) {
+  // かばう帯と光の粒（2026-12-04 の UI・UX の22回目）: かばった人がいる回は、まず かばった人の札から守る人の札へ金色の帯が伸び（0.3秒）、まん中に 🤝。
+  // ビームはそのあと（lead だけ遅れて）飛ぶ。かばいガードで ため +1 のときは、防いだ所から光の粒がかばった人の「ため」へ飛ぶ（着いたら数がはねる。render の tbm-was・tbm-now）
+  beams(grid, L, btRaw, lead = 0) {
+    const bt = btRaw - lead; // ここから下の「ビーム」の時間は、帯のあとから数える
     const r0 = grid.getBoundingClientRect();
     if (!r0.width) return;
     const rect = (p) => {
@@ -468,6 +498,44 @@ export default {
       d.style.animationDelay = `${from - bt}ms`;
       grid.append(d);
     };
+    // かばう帯（ビームより先に、ビームの線の下に）
+    if (lead) {
+      L.picks.forEach((pk, p) => {
+        if (pk?.a !== 'cover' || pk.to === undefined) return;
+        const a = rect(p), b = rect(pk.to);
+        if (!a || !b) return;
+        const l = document.createElementNS(NS, 'line');
+        l.setAttribute('x1', a.x); l.setAttribute('y1', a.y); l.setAttribute('x2', b.x); l.setAttribute('y2', b.y);
+        l.setAttribute('class', 'tbm-band');
+        const len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y));
+        l.style.strokeDasharray = `${len}`;
+        l.style.strokeDashoffset = `${len}`;
+        l.style.animationDelay = `${-btRaw}ms, ${900 + lead - btRaw}ms`;
+        svg.prepend(l);
+        fx('band-ico', mid(a, b), ICON.cover, 250 - lead);
+      });
+    }
+    const gained = new Set();
+    const dots = (from, by) => { // 防いだ所から、かばった人の「ため」の数へ
+      if (!L.gain?.includes(by) || gained.has(by)) return;
+      gained.add(by);
+      const sr = grid.querySelector(`.tb-player[data-p="${by}"] .tb-stat`)?.getBoundingClientRect();
+      if (!sr) return;
+      const to = { x: sr.left - r0.left + sr.width / 2, y: sr.top - r0.top + sr.height / 2 };
+      for (let i = 0; i < DOTS; i++) {
+        const d = document.createElement('div');
+        d.className = 'tbm-dot';
+        d.style.left = from.x + 'px';
+        d.style.top = from.y + 'px';
+        grid.append(d);
+        const dx = to.x - from.x, dy = to.y - from.y, bend = (i - (DOTS - 1) / 2) * 14;
+        d.animate([
+          { transform: 'translate(-50%, -50%) scale(.4)', opacity: 0 },
+          { transform: `translate(calc(-50% + ${dx * 0.45 + bend}px), calc(-50% + ${dy * 0.45 - 40}px)) scale(1.1)`, opacity: 1, offset: 0.45 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.7)`, opacity: 0.9 },
+        ], { duration: DOT_MS, delay: BEAM_FLY + i * DOT_GAP - bt, easing: 'ease-in-out', fill: 'both' }).onfinish = () => d.remove();
+      }
+    };
     for (const e of L.ev) {
       const a = rect(e.from), t = rect(e.to);
       const pa = L.picks[e.from], pt = L.picks[e.to];
@@ -486,6 +554,7 @@ export default {
         const g = edge(a, t);
         beam(a, g, false);
         fx('shield', g, e.kind === 'cover' ? ICON.cover : '🛡️', 0);
+        if (e.kind === 'cover') dots(g, e.by);
       } else {
         beam(a, t, pa.a === 'big');
         if (e.broke === 'cover') fx('shield break', edge(a, t), ICON.cover, 0);
