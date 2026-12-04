@@ -1,0 +1,51 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/test-records.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/records.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-records.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "遊んだ日を足さない",
+      "file": "app/js/records.js",
+      "old": "[day]: (before.days[day] ?? 0) + 1 }",
+      "new": "}",
+      "expect": ["今日の数は遊んだ対局の数と同じ"]
+    },
+    {
+      "name": "遊んだ日の日付を確かめない",
+      "file": "app/js/records.js",
+      "old": "if (/^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$/.test(k) && Number.isInteger(v) && v > 0)",
+      "new": "if (Number.isInteger(v) && v > 0)",
+      "expect": ["おかしな日付・数は捨てる"]
+    },
+    {
+      "name": "遊んだ日を120日で切らない",
+      "file": "app/js/records.js",
+      "old": ".slice(0, DAYS_MAX));",
+      "new": ");",
+      "expect": ["最大120日"]
+    },
+    {
+      "name": "新しい日から捨てる（並べ方を逆にする）",
+      "file": "app/js/records.js",
+      "old": "(x < y ? 1 : -1)).slice(0, DAYS_MAX)",
+      "new": "(x < y ? -1 : 1)).slice(0, DAYS_MAX)",
+      "expect": ["今日を足す"]
+    }
+  ]
+}

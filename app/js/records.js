@@ -13,13 +13,15 @@
 // - ゲームごとの成績（games。2026-10-22 の27回目の案）: ゲームの id → { p: 遊んだ対局（played と同じ数え方）, w: 勝った対局（オンラインで自分が勝ったもの。CPU だけが相手でも数える） }。
 //   ランキングの画面に出すだけ（Game Center には送らない）。同じ画面の対局は、どの席が自分か分からないので p にだけ数える
 // - 最近遊んだゲーム（recent。2026-11-17 本人の選択。room.md「UI・UX の8回目」）: 対局者として決着を見たゲームの id を新しい順に RECENT_MAX 個。ホームの「さっき遊んだ」の列に出す
-// エアホッケー・紙相撲は結果が main.js を通らないので、決着のたびに main.js の noteLiveOver へ知らせて played・hwins・games・recent にだけ数える（2026-11-19 本人の決定）。
+// - 遊んだ日（days。2026-12-04 の UI・UX の23回目）: 端末の日付 → その日に played に数えた対局の数。ランキングの「遊んだ日」の暦に出す
+// エアホッケー・紙相撲は結果が main.js を通らないので、決着のたびに main.js の noteLiveOver へ知らせて played・hwins・games・recent・days にだけ数える（2026-11-19 本人の決定）。
 
 import { reportScores, onGcSignedIn } from './native.js';
 
 const KEY = 'bg-records';
 const RECENT_MAX = 5;
 const CPU_GAMES_MAX = 8; // CPU 図鑑の裏に出す倒したゲームの数（新しく倒したものを先に）
+const DAYS_MAX = 120; // 遊んだ日の暦（ランキング）に残す日数（暦に出すのは5週）
 const dayOf = (d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : '');
 // 端末の時刻の日付（2026-12-03 まで自己ベストの d は世界標準時の日付で、日本の朝9時前は前の日になっていた。日付を画面に出すようにしたので直した）
 const today = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
@@ -54,9 +56,14 @@ function load() {
       if (typeof k === 'string' && Number.isInteger(v?.p) && v.p > 0) games[k] = { p: v.p, w: Number.isInteger(v.w) && v.w >= 0 ? Math.min(v.w, v.p) : 0 };
     }
   }
+  const days = {};
+  if (a?.days && typeof a.days === 'object') {
+    for (const [k, v] of Object.entries(a.days)) if (/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(k) && Number.isInteger(v) && v > 0) days[k] = v;
+  }
   return {
     cpus,
     games,
+    days,
     played: Number.isInteger(a?.played) ? a.played : 0,
     hwins: Number.isInteger(a?.hwins) ? a.hwins : 0,
     best,
@@ -174,6 +181,9 @@ export function noteGame(key, { won, withHuman, best, beat = [], hard = false, g
     if (d) a.cpus[name].d = d;
   }
   a.played++;
+  // 遊んだ日（2026-12-04 から取る）: 日付 → その日に数えた対局の数。新しい DAYS_MAX 日分だけ残す
+  const day = today();
+  a.days = Object.fromEntries(Object.entries({ ...before.days, [day]: (before.days[day] ?? 0) + 1 }).sort(([x], [y]) => (x < y ? 1 : -1)).slice(0, DAYS_MAX));
   if (won && withHuman) a.hwins++;
   let isNew = false;
   const out = [];

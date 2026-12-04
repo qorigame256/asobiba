@@ -111,6 +111,21 @@ assert.deepEqual(readRecords().games, { a: { p: 2, w: 2 } }, 'おかしな値は
   assert.deepEqual([r.hwins, r.games.hockey], [h0, { p: 1, w: 0 }], '勝ちが負けに直ったら戻す');
 }
 
+// 遊んだ日（days。2026-12-04 の UI・UX の23回目。ランキングの暦）: 今日の数は今日 played に数えた数（ここまで全部今日。同じ対局・revise の直しは足さない）。
+// おかしな日付・数は捨て、古い日から捨てて最大120日
+{
+  r = readRecords();
+  assert.deepEqual(r.days, { [T]: r.played }, '今日の数は遊んだ対局の数と同じ');
+  save((a) => ({ ...a, days: { ...a.days, '2026-13-01': 2, 'x': 1, '2026-01-02': 0, '2026-01-03': 1.5, '2026-01-04': 3 } }));
+  assert.deepEqual(readRecords().days, { [T]: r.played, '2026-01-04': 3 }, 'おかしな日付・数は捨てる');
+  save((a) => ({ ...a, days: Object.fromEntries(Array.from({ length: 130 }, (_, i) => [`2025-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, 1])) }));
+  noteGame('day-max', { won: false, withHuman: false, best: null, gameId: 'reversi' });
+  const days = readRecords().days;
+  assert.equal(Object.keys(days).length, 120, '最大120日');
+  assert.equal(days[T], 1, '今日を足す');
+  assert.ok(!('2025-01-01' in days) && '2025-05-18' in days, '古い日から捨てる');
+}
+
 // ④ 弾幕回避: 当たった人はその時刻、最後の1人は last の手の時刻、時間切れまで残った人は時間いっぱい
 const st = { rules: { time: '90' }, dead: [12000, null, null] };
 assert.equal(dm.record.of(st, 0, []), 12000);

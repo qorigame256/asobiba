@@ -89,7 +89,7 @@ function myDev() {
 
 /* ---------- 再読み込みしても部屋に戻れるよう、タブごとに覚えておく ---------- */
 
-const SAVED_FIELDS = ['myId', 'isHost', 'gameId', 'round', 'first', 'seed', 'order', 'cpus', 'moves', 'members', 'names', 'rules', 'prev', 'carry', 'pick', 'banned', 'clock', 'undo', 'streak', 'beg', 'tally', 'stay', 'line', 'marks', 'timer', 'history', 'ready', 'votes', 'roomName', 'cpuAuto', 'hidden', 'ptsMode', 'freePick', 'devs', 'bannedDevs', 'again', 'away', 'bench', 'draw', 'colors', 'colorKeep', 'lockPw', 'pw', 'locked'];
+const SAVED_FIELDS = ['myId', 'isHost', 'gameId', 'round', 'first', 'seed', 'order', 'cpus', 'moves', 'members', 'names', 'rules', 'prev', 'carry', 'pick', 'banned', 'clock', 'undo', 'streak', 'beg', 'tally', 'stay', 'line', 'marks', 'timer', 'history', 'ready', 'votes', 'roomName', 'cpuAuto', 'hidden', 'ptsMode', 'freePick', 'devs', 'bannedDevs', 'again', 'away', 'bench', 'draw', 'colors', 'colorKeep', 'lockPw', 'pw', 'locked', 'teams'];
 const roomKey = (code) => 'bg2-room-' + code;
 function loadRoom(code) {
   try { return JSON.parse(sessionStorage.getItem(roomKey(code))); } catch { return null; }
@@ -203,6 +203,7 @@ function checkLastRoom() {
       clearTimeout(timer);
       if (S) { done(); return; }
       if (box.hidden) showLastRoom(box, last);
+      lastRoomLive(box, msg);
       timer = setTimeout(probe, LAST_RECHECK_MS);
     }, (status) => {
       if (lastProbe !== handle) return;
@@ -228,6 +229,22 @@ function showLastRoom(box, last) {
   b.innerHTML = `↩ さっきの部屋へ<small>${esc(label)}</small>`;
   box.append(b);
   box.hidden = false;
+}
+// 「↩ さっきの部屋へ」にその部屋のいまの様子（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 問い合わせの返事（roomPeek）の g・n・p で、
+// 「待合室（3人）」か「四目並べを対局中（3人）」を1行添える。問い合わせ直すたびに書き直す。
+// Claude の判断: 人数は部屋の members の数（閉じたばかりの自分がまだ数えられていることがあるので「待っています」と言わない）。外から来た値なので形の合うものだけ使う
+function lastRoomLive(box, msg) {
+  const b = box.querySelector('.btn');
+  if (!b) return;
+  const n = Number.isInteger(msg.n) && msg.n > 0 && msg.n <= MAX_MEMBERS ? `（${msg.n}人）` : '';
+  const g = typeof msg.g === 'string' && Object.hasOwn(GAMES, msg.g) ? GAMES[msg.g] : null;
+  const text = msg.p && g ? `${g.icon} ${g.name}を対局中${n}` : `待合室${n}`;
+  let line = b.querySelector('.last-live');
+  if (line?.dataset.text === text) return;
+  if (!line) { line = document.createElement('span'); b.append(line); }
+  line.className = 'last-live' + (msg.p ? ' busy' : '');
+  line.dataset.text = text;
+  line.textContent = text;
 }
 // 退出させられた部屋は、この端末（別のタブも）から入り直せないよう覚えておく
 const kickedKey = (code) => 'bg-kicked-' + code;
@@ -313,6 +330,7 @@ function setBeg(id, on) {
 // big = 字の大きさ「大きい」（html の .big-text。状態の欄・ボタン・名前などを style.css の zoom でひと回り大きくする）、
 // twoTap = 2回押して置く（TWO_TAP_GAMES。下の「2回押して置く」）、shapes = 色に形を添える（html の .shapes。3〜4人の盤で人ごとの色に ● ▲ ■ ◆ を重ねる）。
 // loupe = 小さいマスの拡大鏡（下の「小さいマスの拡大鏡」。最初は指で触る端末で使い、PC で切る。本人の決定。決めていなければ undefined で、loupeDefault で見る）。
+// goal = 結果のあとに次に手に入るものまでの帯（2026-12-04。UI・UX の23回目。本人の指示で設定で切り替え、最初はオフ。下の「次に手に入るもの」）。
 // loupe のほかは最初は切る（Claude の判断）。この端末だけ（localStorage。送らない）。ホームの「👓 見やすさ」と対局の画面の下の段の「👓 見やすさ」で開く
 // （上の段に置くと、スマホでゲームの名前が1行多く折れたため。2026-11-11 にブラウザで見て移した）。
 const VIEW_KEY = 'bg-view';
@@ -345,6 +363,7 @@ function openView() {
     ['twoTap', '2回押して置く', 'マルバツ・四目並べ・リバーシ・五目並べ・立体四目並べ・点と線・灯りの陣取り・多数決の陣地・矢印の盤・満ち潮の島・傾ける盤で、1回目に薄い印が出て、同じ所をもう一度押すと置きます（押し間違いを防ぎます）', [[false, '切る'], [true, '使う']]],
     ['shapes', '色に形を添える', '3〜4人の盤で、人ごとの色の上に ● ▲ ■ ◆ を重ねます（色が見分けにくいときに）', [[false, '切る'], [true, '使う']]],
     ['loupe', '小さいマスの拡大鏡', '五目並べ・リバーシ・点と線・マルバツ・立体四目並べ・海戦ゲームで、指を当てている間は指の上に拡大した丸い窓を出し、指を離した所に置きます（指でずらして合わせられます。指で触る端末だけで働きます）。イライラ棒では、玉をつかんでいる間、玉のまわりを映します', [[false, '切る'], [true, '使う']]],
+    ['goal', '次に手に入るもの', 'オンラインの対局の決着のあと、遊んで解放する色のうち、いちばん近いものまでの帯を結果の画面に出します', [[false, '切る'], [true, '使う']]],
   ];
   const now = (k) => (k === 'loupe' ? loupePref() : !!viewPref[k]);
   const draw = () => {
@@ -528,7 +547,9 @@ function tallyParts() {
   const head = `🏆 この部屋の成績（${t.games}回${usePts ? '・順位で点' : ''}）`
     + (S.ptsMode && !usePts ? '<small>（点は「成績を0に戻す」のあとから数えます）</small>' : '');
   // 勝敗予想の当たり（2026-10-07。10回目の案）は 2026-11-16 本人の依頼で勝敗予想と一緒にやめた
-  return { head, body: list + roomBestHtml(t) };
+  // rows = 待合室の棒（tallyBars。UI・UX の23回目）に使う1人1行の数
+  const rows = ids.map((id) => ({ id, name: id === S.myId ? 'あなた' : nameOf(id), v: usePts ? pt(id) : w(id), text: usePts ? `${pt(id)}点・${w(id)}勝` : `${w(id)}勝${rateText(t, id, w(id)).replace(/^（\d+戦・/, ' ').replace(/）$/, '')}` }));
+  return { head, body: list + roomBestHtml(t), rows, best: roomBestHtml(t) };
 }
 
 // 成績表を点で並べるか（ホストが「順位で点」を選んでいて、成績表が点を数えている形のとき）
@@ -599,13 +620,15 @@ function tallyLine() {
   const box = document.createElement('details');
   box.className = 'lobby-history lobby-tally';
   box.open = !!S.tallyOpen;
-  box.ontoggle = () => { S.tallyOpen = box.open; };
   const sum = document.createElement('summary');
   sum.innerHTML = parts.head;
   const p = document.createElement('p');
   p.className = 'lobby-note tally';
-  p.innerHTML = parts.body;
-  box.append(sum, p);
+  p.innerHTML = parts.best.replace(/^<br>/, '');
+  const bars = tallyBars(parts.rows);
+  box.ontoggle = () => { S.tallyOpen = box.open; if (box.open) growBars(bars); };
+  box.append(sum, bars, p);
+  if (box.open) growBars(bars, true);
   if (S.isHost) {
     const b = makeButton('成績を0に戻す', () => {
       if (!confirm('この部屋の成績表・連勝・対局の履歴を0に戻しますか？')) return;
@@ -623,6 +646,33 @@ function tallyLine() {
     p.append(' ', aw, ' ', b);
   }
   return box;
+}
+
+// 部屋の成績表を棒で（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 待合室の成績表を1人1行にし、勝ち数（順位で点の部屋は点）の棒を、
+// いちばん多い人を端までとして伸ばす。自分の棒にだけ色を付ける。結果の画面の成績は今までどおり1行の文（tallyHtml）。
+// Claude の判断: 棒が伸びるのは、欄を開いたときと、成績が変わってから最初に描いたとき（待合室は何度も描き直すので、毎回は伸ばさない。S.tallyFx に覚える）
+function tallyBars(rows) {
+  const top = Math.max(1, ...rows.map((r) => r.v));
+  const box = document.createElement('div');
+  box.className = 'tally-bars';
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'tally-row' + (r.id === S.myId ? ' me' : '');
+    row.innerHTML = '<b></b><span class="tally-track"><i></i></span><span class="tally-n"></span>';
+    row.querySelector('b').textContent = r.name; // 名前は外から来た文字なので textContent
+    row.querySelector('.tally-n').textContent = r.text;
+    row.querySelector('i').dataset.w = String(Math.round((r.v / top) * 100));
+    box.append(row);
+  }
+  return box;
+}
+function growBars(box, maybe) {
+  const key = JSON.stringify([...box.querySelectorAll('i')].map((i) => i.dataset.w)) + (S.tally?.games ?? 0);
+  const anim = !lessMotion() && (!maybe || S.tallyFx !== key);
+  S.tallyFx = key;
+  const set = () => box.querySelectorAll('i').forEach((i, k) => { i.style.transitionDelay = anim ? `${k * 120}ms` : '0ms'; i.style.width = `${i.dataset.w}%`; });
+  if (!anim) { box.classList.add('still'); set(); return; }
+  requestAnimationFrame(() => requestAnimationFrame(set));
 }
 
 /* ---------- お開きの表彰（2026-10-07。20回目の案。Claude の案から本人が推奨どおり選んだ） ---------- */
@@ -697,13 +747,67 @@ const HISTORY_MAX = 20;
 function historyLine() {
   const list = S.history ?? [];
   if (S.mode !== 'online' || !list.length) return null;
-  const row = (h) => `<li>${GAMES[h.g].icon} ${esc(GAMES[h.g].name)} — ${h.w.length ? h.w.map((n) => `<b>${esc(n)}</b>`).join('・') + ' の勝ち' : '引き分け'}</li>`;
   const box = document.createElement('details');
   box.className = 'lobby-history';
   box.open = !!S.historyOpen;
   box.ontoggle = () => { S.historyOpen = box.open; };
-  box.innerHTML = `<summary>📜 この部屋の対局（新しい順・${list.length}回${list.length >= HISTORY_MAX ? 'まで' : ''}）</summary><ol>${list.map(row).join('')}</ol>`;
+  box.innerHTML = `<summary>📜 この部屋の対局（左が古い・${list.length}回${list.length >= HISTORY_MAX ? 'まで' : ''}）</summary>`;
+  box.append(historyStrip(list));
   return box;
+}
+// 「📜 この部屋の対局」を絵の札の帯に（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 左から古い順にゲームの絵の札を並べ、勝った人のマーク
+// （無い人は名前の1文字目の丸。CPU だけが勝った回は 🤖、引き分けは「＝」）を角に乗せる。札を押すと、その回の勝った人と対局した人を札の下に出す。
+// Claude の判断: 新しい対局が足されたら、その札だけ上から落とす（成績表の対局の数 S.tally.games が前に描いたときより増えたとき。描き直しでは落とさない）。
+//   押した札は端末ごと（S.histPick。送らない）。対局した人は履歴の p（人だけ。2026-12-03 より前の履歴には無いので出さない）。帯は右端（新しい側）を見せる
+function historyStrip(list) {
+  const wrap = document.createElement('div');
+  const strip = document.createElement('div');
+  strip.className = 'hist-strip';
+  const total = S.tally?.games ?? 0;
+  const fresh = S.histFx !== undefined && total > S.histFx;
+  if (fresh || total < (S.histFx ?? 0)) S.histPick = undefined; // 札が足された・0に戻したら、押した札の番号がずれるので閉じる
+  S.histFx = total;
+  const old = [...list].reverse();
+  const who = (id) => (id === S.myId ? 'あなた' : nameOf(id));
+  const badge = (h) => {
+    const id = h.i?.[0];
+    if (!h.w.length) return { cls: 'draw', text: '＝' };
+    if (!id) return { cls: '', text: '🤖' };
+    const m = S.marks?.[id];
+    return m ? { cls: '', text: m } : { cls: 'ini', text: [...(S.names?.[id] ?? h.w[0] ?? '?')][0] ?? '?' };
+  };
+  old.forEach((h, k) => {
+    const g = GAMES[h.g];
+    if (!g) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'hist-card' + (S.histPick === k ? ' on' : '') + (fresh && k === old.length - 1 ? ' fresh' : '');
+    const bd = badge(h);
+    b.innerHTML = `<span class="hist-ic" aria-hidden="true">${g.icon}</span><span class="hist-win ${bd.cls}"></span><span class="hist-n">${k + 1}</span>`;
+    b.querySelector('.hist-win').textContent = bd.text; // マーク・名前は外から来た文字なので textContent
+    b.setAttribute('aria-label', `${k + 1}回目 ${g.name}・${h.w.length ? h.w.join('・') + 'の勝ち' : '引き分け'}`);
+    b.onclick = () => { S.histPick = S.histPick === k ? undefined : k; render(); };
+    strip.append(b);
+  });
+  wrap.append(strip);
+  const h = old[S.histPick];
+  if (h && GAMES[h.g]) {
+    const pop = document.createElement('div');
+    pop.className = 'hist-pop';
+    const head = document.createElement('b');
+    head.textContent = `${S.histPick + 1}回目 ${GAMES[h.g].icon} ${GAMES[h.g].name}`;
+    const win = document.createElement('span');
+    win.textContent = h.w.length ? `👑 勝ち: ${h.w.join('・')}` : '引き分け';
+    pop.append(head, win);
+    if (Array.isArray(h.p) && h.p.length) {
+      const ps = document.createElement('span');
+      ps.textContent = `対局した人: ${h.p.map(who).join('・')}`;
+      pop.append(ps);
+    }
+    wrap.append(pop);
+  }
+  requestAnimationFrame(() => { strip.scrollLeft = strip.scrollWidth; });
+  return wrap;
 }
 
 /* ---------- 準備OK（2026-10-07 本人の決定）: 待合室で、部屋に入った人が「準備OK」を押す。ホストの画面にだれが準備できたかが出る ---------- */
@@ -1189,7 +1293,7 @@ function lobbyFigs(figs) {
   return wrap;
 }
 function flipSync(wrap, fresh) {
-  const t = Math.max(0, Date.now() - (S?.lobbyFigAt ?? 0));
+  const t = Math.max(0, Date.now() - (wrap.dataset.t0 ? Number(wrap.dataset.t0) : S?.lobbyFigAt ?? 0)); // t0 = ホームのゲームの小窓の図（小窓を開いた時刻から）
   const i = Math.floor(t / FLIP_MS) % wrap.children.length;
   if (!fresh && wrap.dataset.i === String(i)) return;
   wrap.dataset.i = String(i);
@@ -1199,8 +1303,7 @@ function flipSync(wrap, fresh) {
   });
 }
 setInterval(() => {
-  const w = document.querySelector('.hf-flip');
-  if (w?.isConnected) flipSync(w, false);
+  for (const w of document.querySelectorAll('.hf-flip')) flipSync(w, false); // 待合室とホームのゲームの小窓（UI・UX の23回目）の両方
 }, 200);
 // 待合室の下に出す、準備OK と投票の欄（ゲストはボタンと投票の一覧、ホストは数だけ）
 /* ---------- 部屋の名前（2026-10-07 本人の決定）: ホストが部屋に名前を付け、部屋の欄・招待の小窓に出す ---------- */
@@ -2050,6 +2153,13 @@ function openGameSheet(id) {
   const box = document.createElement('div');
   box.className = 'invite-box game-sheet';
   box.innerHTML = `<div class="sheet-head"><span class="sheet-ic" aria-hidden="true">${g.icon}</span><h3>${g.name}</h3></div><p class="sheet-desc">${g.desc}</p>`;
+  // ホームのゲームの小窓で遊び方の図がめくれる（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 待合室と同じ図を、小窓を開いた時刻から1枚目でめくる
+  if (g.howtoFigs?.length) {
+    const figs = lobbyFigs(g.howtoFigs);
+    figs.classList.add('sheet-figs');
+    if (figs.classList.contains('hf-flip')) { figs.dataset.t0 = String(Date.now()); flipSync(figs, true); }
+    box.append(figs);
+  }
   const tag = (text) => {
     const x = document.createElement('span');
     x.className = 'tag';
@@ -2279,6 +2389,39 @@ function renderNetBanner() {
 }
 window.addEventListener('online', () => { if (S) renderRoomBar(); });
 window.addEventListener('offline', () => { if (S) renderRoomBar(); });
+
+// ホストを待っています（2026-12-04 本人の選択。room.md「UI・UX の23回目」の10）: ゲスト・観戦の人の対局の画面で、自分の通信は戻っている（S.selfAt が新しい）のに
+// ホストの合図が LOOK_QUIET_MS（💤 よそ見中の印と同じ）より長く途切れたら、上に「ホスト（名前）の通信を待っています ◯秒」の帯を出し、1秒ごとに数える。
+// 合図が戻ったら帯を消して「ホストの通信が戻りました」と一言。Claude の判断: 自分の通信が切れているときは上の帯（net-banner）に任せて出さない。ホストが出たとき（hostLeft）も出さない
+const hostQuiet = () => {
+  if (S?.mode !== 'online' || S.isHost || !S.order || S.hostLeft || S.conn !== 'ready' || el('screen-play').hidden || !S.members.includes(S.myId)) return 0;
+  if (Date.now() - (S.selfAt ?? 0) >= SELF_FRESH_MS) return 0;
+  const quiet = Date.now() - (S.seen[S.members[0]] ?? Date.now());
+  return quiet > LOOK_QUIET_MS ? quiet : 0;
+};
+function renderHostWait() {
+  let bar = document.getElementById('host-wait');
+  const quiet = hostQuiet();
+  if (!quiet) {
+    if (bar && !bar.hidden) {
+      bar.hidden = true;
+      if (S?.mode === 'online' && !el('screen-play').hidden && Date.now() - (S.seen[S.members[0]] ?? 0) < LOOK_QUIET_MS) toast('ホストの通信が戻りました');
+    }
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'host-wait';
+    bar.className = 'net-banner host-wait';
+    bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span class="host-wait-sand" aria-hidden="true">⏳</span><span class="host-wait-text"></span><b class="host-wait-sec"></b>';
+  }
+  if (bar.parentNode !== el('screen-play')) el('screen-play').prepend(bar);
+  bar.hidden = false;
+  bar.querySelector('.host-wait-text').textContent = `ホスト（${nameOf(S.members[0])}）の通信を待っています`;
+  bar.querySelector('.host-wait-sec').textContent = `${Math.floor(quiet / 1000)}秒`;
+}
+setInterval(renderHostWait, 1000);
 
 /* ---------- 観戦の人数（2026-10-07 の19回目の案）: オンラインの対局の画面に「👀 2人が観戦中（名前）」を出す ---------- */
 // 観戦の人 = 部屋にいて、この対局の顔ぶれ（order）に入っていない人（自分も含む）。いなければ出さない。
@@ -3408,6 +3551,8 @@ function appendAgain() {
   line.className = 'again-line';
   line.innerHTML = `<span class="again-head">🔁 もう一回</span>${need.map((id) => `<span class="again-who${ids.includes(id) ? ' ok' : ''}">${esc(id === S.myId ? 'あなた' : nameOf(id))}</span>`).join('')}${lessMotion() || !need.includes(S.myId) ? '　<b class="again-left"></b>' : ''}`; // 観戦の人には帯が無いので前の「残り ◯秒」の字（2026-12-01 の Codex の点検）
   box.append(line);
+  const goal = goalBand(rk);
+  if (goal) box.append(goal);
   const rules = againRulesBox(GAMES[S.gameId]);
   if (rules) box.append(rules);
   const acts = document.createElement('div');
@@ -3494,6 +3639,39 @@ function noteLiveOver(rank, no, mountAt) {
   const won = rank[me] === 1 && rank.some((v) => v !== 1);
   const withHuman = S.order.some((id) => id && id !== S.myId && !isCpu(id));
   noteGame(`${S.code}:${S.gameId}:${S.round}:live${no}`, { won, withHuman, best: null, gameId: S.gameId, revise: true }); // 行き違った失点で決着が直ったら勝ちの数も直す
+}
+
+// 次に手に入るもの（2026-12-04 本人の選択。room.md「UI・UX の23回目」の3。👓 見やすさの goal を「使う」にした端末だけ）:
+// オンラインの決着で記録が増えたら、遊んで解放する色のうちまだ届いていないものから、いちばん近いもの（届いた割合が大きい順・同じなら残りが少ない順）を選び、
+// 結果の画面の「もう一回」の下に、記録が増える前から後まで伸びる帯で出す。Claude の判断: 帯が伸びるのはその結果で最初に描いたときだけ。全部の色に届いたら出さない
+const goalNow = (need, rec) => (need.played ? rec.played ?? 0 : need.hwins ? rec.hwins ?? 0 : Object.keys(rec.cpus ?? {}).length);
+function noteGoal(before, after) {
+  if (!S || S.mode !== 'online' || !viewPref.goal || !before || !after) return;
+  const left = SKINS.filter((s) => s.kind === 'unlock' && !needText(s, after).ok);
+  if (!left.length) { S.goal = null; return; }
+  const total = (s) => Object.values(s.need)[0];
+  const rate = (s) => goalNow(s.need, after) / total(s);
+  const s = left.sort((a, b) => rate(b) - rate(a) || (total(a) - goalNow(a.need, after)) - (total(b) - goalNow(b.need, after)))[0];
+  S.goal = { key: resultKey(), name: s.name, sw: s.sw, need: total(s), kind: Object.keys(s.need)[0], from: Math.min(goalNow(s.need, before), total(s)), to: Math.min(goalNow(s.need, after), total(s)) };
+}
+function goalBand(rk) {
+  const g = S.goal;
+  if (!viewPref.goal || !g || g.key !== rk) return null;
+  const rest = g.need - g.to;
+  const what = g.kind === 'hwins' ? `人がいた対局で あと <b>${rest}</b>勝` : g.kind === 'cpus' ? `CPU 図鑑 あと <b>${rest}</b>体` : `あと <b>${rest}</b>局`;
+  const box = document.createElement('div');
+  box.className = 'goal-band';
+  box.innerHTML = `<span class="goal-sw" aria-hidden="true"></span><span class="goal-text">次の色「${esc(g.name)}」まで ${what}</span><span class="goal-track" aria-hidden="true"><i></i></span>`;
+  const sw = box.querySelector('.goal-sw');
+  sw.style.background = g.sw[0];
+  sw.style.borderColor = g.sw[1];
+  const bar = box.querySelector('.goal-track i');
+  bar.style.setProperty('--from', String(g.from / g.need));
+  bar.style.setProperty('--to', String(g.to / g.need));
+  bar.style.background = g.sw[1];
+  if (S.goalFx !== rk && g.to > g.from && !lessMotion()) box.classList.add('grow');
+  S.goalFx = rk;
+  return box;
 }
 
 // 決着したときの記録の知らせ（自己ベスト・CPU 図鑑・色の解放）は、決着のあいさつ（greet。最大1.9秒後に出て2.2秒見える）に上書きされないよう、
@@ -4871,7 +5049,7 @@ function renderLobby(game) {
     const marks = [id === S.myId ? 'あなた' : '', id === S.members[0] ? '部屋を作った人' : ''].filter(Boolean).join('・');
     html += row(`${esc(nameOf(id))}${marks ? ` <small>（${marks}）</small>` : ''}`, '', id);
   }
-  for (let i = 1; i <= cpus; i++) html += row(`CPU${i}`, 'cpu');
+  for (let i = 1; i <= cpus; i++) html += `<li class="cpu" data-cpu="cpu${i}">CPU${i}</li>`; // data-cpu = チーム戦の組（teamColumns）で使う
   html += '</ul>';
   const over = watchers.filter((id) => !S.bench?.includes(id));
   const benched = watchers.filter((id) => S.bench?.includes(id));
@@ -4885,6 +5063,8 @@ function renderLobby(game) {
   board.className = 'board lobby';
   board.innerHTML = html;
   const mainList = board.querySelector('.lobby-list');
+  const groups = teamGroups(game);
+  if (groups) teamColumns(mainList, game, groups); // チーム戦の組を待合室のうちに見せる（2026-12-04）
   memberFx(mainList);
   cpuYields(mainList, humans, cpus); // 人が入ると CPU の札が席をゆずる（2026-12-02）
   for (const list of board.querySelectorAll('.lobby-list')) decorateFaces(list, game); // 準備OK・👑・🔥・いま見ている物（2026-12-01）・通信の棒（2026-12-02）
@@ -6066,6 +6246,122 @@ function newRound(gameId, { lobby = false } = {}) {
   render();
 }
 
+function shuffleIds(list) {
+  const a = list.slice();
+  const r = crypto.getRandomValues(new Uint32Array(a.length));
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = r[i] % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* ---------- チーム戦の組を待合室のうちに見せる（2026-12-04 本人の選択。room.md「UI・UX の23回目」） ---------- */
+// チームで分かれるゲーム（evenTeams でチームの数が2以上。玉入れ・綱引き・雪合戦・ためてビームのチーム戦）の待合室で、名前の札をチームの列に分けて見せる。
+// 組は S.teams（人と CPU の id → チームの番号。ホストが決めて state で送る）。決まっていない人・あふれた人は、人の少ないチームへ順に入れる（teamGroups。
+// 全員の端末が同じ S.teams と顔ぶれから同じ組を作る）。ホストは「🎲 くじで分ける」と「⇄ 入れ替える」（札を2つ押す）で変えられる。
+// Claude の判断: 組は待合室で変えるまで次の対局（もう一回）でもそのまま。チームの中の席順は毎回まぜる。あふれたときは CPU から先に外す。
+// ゲームの中は今までどおり「席の番号 % チームの数」で組を見る（startRound が組どおりに交互に座らせる）。チームの名前は各ゲームの TEAM と同じ
+const TEAM_NAMES = ['赤', '白', '青'];
+function teamCountOf(game) {
+  const k = game?.multi && game.evenTeams ? (game.teamCount?.(rulesOf(S.gameId, S.rules)) ?? 2) : 0;
+  return k >= 2 ? k : 0;
+}
+function teamGroups(game) {
+  const k = teamCountOf(game);
+  if (!k) return null;
+  const { humans, cpus } = lineup(game);
+  const ids = [...humans, ...Array.from({ length: cpus }, (_, i) => 'cpu' + (i + 1))];
+  if (!ids.length || ids.length % k) return null;
+  const per = ids.length / k;
+  const groups = Array.from({ length: k }, () => []);
+  const rest = [];
+  const t = S.teams ?? {};
+  for (const id of ids) {
+    const v = t[id];
+    if (Number.isInteger(v) && v >= 0 && v < k) groups[v].push(id);
+    else rest.push(id);
+  }
+  for (const g of groups) {
+    while (g.length > per) {
+      const j = g.findLastIndex(isCpu);
+      rest.push(...g.splice(j >= 0 ? j : g.length - 1, 1));
+    }
+  }
+  for (const id of rest) {
+    let m = 0;
+    groups.forEach((g, i) => { if (g.length < groups[m].length) m = i; });
+    groups[m].push(id);
+  }
+  return groups;
+}
+function cleanTeams(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const [id, t] of Object.entries(v)) if (typeof id === 'string' && Number.isInteger(t) && t >= 0 && t < TEAM_NAMES.length) out[id] = t;
+  return out;
+}
+function setTeams(groups) {
+  S.teams = {};
+  groups.forEach((g, t) => g.forEach((id) => { S.teams[id] = t; }));
+  saveRoom();
+  sendState();
+  render();
+}
+// 待合室の一覧をチームの列にする（renderLobby が作った ul に、チームの見出しと札の data-team を付ける。並べ方は style.css の .team-cols）
+function teamColumns(list, game, groups) {
+  const k = groups.length;
+  list.classList.add('team-cols');
+  list.style.setProperty('--teams', String(k));
+  const of = new Map();
+  groups.forEach((g, t) => g.forEach((id) => of.set(id, t)));
+  for (const li of list.querySelectorAll(':scope > li[data-m], :scope > li[data-cpu]')) {
+    const t = of.get(li.dataset.m ?? li.dataset.cpu);
+    if (t !== undefined) li.dataset.team = String(t);
+    if (S.teamPick && S.teamPick === (li.dataset.m ?? li.dataset.cpu)) li.classList.add('team-pick');
+  }
+  for (let t = k - 1; t >= 0; t--) {
+    const h = document.createElement('li');
+    h.className = 'team-head';
+    h.dataset.team = String(t);
+    h.textContent = `${TEAM_NAMES[t]}チーム`;
+    list.prepend(h);
+  }
+  if (!S.isHost) return;
+  const acts = document.createElement('div');
+  acts.className = 'team-acts';
+  acts.append(makeButton('🎲 くじで分ける', () => {
+    const ids = shuffleIds(groups.flat());
+    S.teamPick = null;
+    setTeams(groups.map((_, t) => ids.filter((_, i) => i % k === t)));
+  }, 'secondary small'));
+  const swap = makeButton(S.teamSwap ? '⇄ 入れ替えをやめる' : '⇄ 入れ替える', () => { S.teamSwap = !S.teamSwap; S.teamPick = null; render(); }, S.teamSwap ? 'small' : 'secondary small');
+  acts.append(swap);
+  if (S.teamSwap) {
+    const note = document.createElement('span');
+    note.className = 'team-note';
+    note.textContent = '入れ替える2人の札を押してください';
+    acts.append(note);
+    list.classList.add('team-swapping');
+    // 札を押すと選び、別のチームの札を押すと入れ替える。名前を押すと出る小さな札（profileTargets）より先に受け取る
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest('li[data-team]:not(.team-head)');
+      if (!li) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const id = li.dataset.m ?? li.dataset.cpu;
+      const a = S.teamPick;
+      if (!a || a === id) { S.teamPick = a === id ? null : id; render(); return; }
+      const ta = of.get(a), tb = of.get(id);
+      if (ta === undefined || tb === undefined || ta === tb) { S.teamPick = id; render(); return; }
+      const next = groups.map((g) => g.map((x) => (x === a ? id : x === id ? a : x)));
+      S.teamPick = null;
+      setTeams(next);
+    }, true);
+  }
+  list.after(acts);
+}
+
 // 今の顔ぶれでこのゲームを始められるか（カードの仲間だけ見る。盤のゲームは足りない席を CPU が埋める）
 function enoughPlayers(game) {
   if (!game?.multi) return true;
@@ -6079,11 +6375,12 @@ function startRound() {
   if (game.multi) {
     const { humans, cpus } = lineup(game);
     order = [...humans, ...Array.from({ length: cpus }, (_, i) => 'cpu' + (i + 1))];
-    const r = crypto.getRandomValues(new Uint32Array(order.length));
-    for (let i = order.length - 1; i > 0; i--) { // 席順は毎回まぜる
-      const j = r[i] % (i + 1);
-      [order[i], order[j]] = [order[j], order[i]];
-    }
+    const groups = teamGroups(game);
+    if (groups) {
+      // チーム戦は待合室で見せた組のまま始める（UI・UX の23回目）。ゲームは「席の番号 % チームの数」で組を見るので、組の中だけまぜて交互に座らせる
+      const mixed = groups.map(shuffleIds);
+      order = order.map((_, i) => mixed[i % groups.length][Math.floor(i / groups.length)]);
+    } else order = shuffleIds(order); // 席順は毎回まぜる
   } else {
     S.pick = boardPick();
     let n = 0;
@@ -6367,9 +6664,24 @@ function inviteUrl() {
   return url.href;
 }
 
+// 招待の文に部屋のいま（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 「いま3人・あと1人入れます（2〜4人）」。
+// Claude の判断: 遊べる席は、カードの仲間は lineup の上限（チームのゲームはチームの数の倍数に切り下げた数）、盤のゲームは席の数（boardSeats）。
+// 席が埋まっていれば「観戦で入れます」。入れる人数は部屋の上限（MAX_MEMBERS）でも切る。対局の途中でも同じ文（入った人は待合室か観戦から）
+function inviteNow() {
+  const game = GAMES[S.gameId];
+  if (!game) return '';
+  const n = S.members.length;
+  const seats = game.multi ? lineup(game).max : boardSeats(S.gameId, S.rules);
+  const playing = S.members.filter((id) => !S.bench?.includes(id)).length;
+  const free = Math.min(seats - playing, MAX_MEMBERS - n);
+  const range = game.multi ? `（${playersText(game)}）` : '';
+  if (n >= MAX_MEMBERS) return `いま${n}人で満員です。`;
+  return free > 0 ? `いま${n}人・あと${free}人入れます${range}。` : `いま${n}人・観戦で入れます。`;
+}
+
 async function shareInvite() {
   const href = inviteUrl();
-  const text = `${GAMES[S.gameId]?.name ?? 'ボードゲーム'}で対戦しよう！ 部屋コード: ${S.code}`;
+  const text = `${GAMES[S.gameId]?.name ?? 'ボードゲーム'}で対戦しよう！ ${inviteNow()}部屋コード: ${S.code}`;
   if (navigator.share) {
     try { await navigator.share({ title: '対戦しよう', text, url: href }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
@@ -6465,6 +6777,27 @@ function openAbout(reportId = null) {
 }
 
 /* ---------- ランキング（2026-10-22 本人の決定。記録は records.js、Game Center は native.js） ---------- */
+// 遊んだ日の暦（2026-12-04 本人の選択。room.md「UI・UX の23回目」の9）: 今週までの5週（月曜はじまり）を、その日に遊んだ対局の数（records.js の days）で濃く塗る。今日は枠で囲む。
+// Claude の判断: 濃さは 1〜2局・3〜5局・6局から の3段。先の日は薄い点線。数は records.js が整えた正の整数だけ
+function dayGrid(days) {
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow - 28);
+  const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let total = 0;
+  let count = 0;
+  const cells = [];
+  for (let i = 0; i < 35; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const n = days[key(d)] ?? 0;
+    const lv = n >= 6 ? 3 : n >= 3 ? 2 : n >= 1 ? 1 : 0;
+    if (n) { total += n; count++; }
+    const cls = i > 28 + dow ? ' later' : i === 28 + dow ? ' today' : '';
+    cells.push(`<i class="day-cell lv${lv}${cls}" title="${d.getMonth() + 1}/${d.getDate()}${n ? ` ${n}局` : ''}">${d.getDate() === 1 ? `<span>${d.getMonth() + 1}月</span>` : ''}</i>`);
+  }
+  return `<div class="rank-days"><div class="rank-head">遊んだ日（5週・${count}日・${total}局）</div>
+    <div class="day-grid" aria-hidden="true">${['月', '火', '水', '木', '金', '土', '日'].map((w) => `<b>${w}</b>`).join('')}${cells.join('')}</div></div>`;
+}
 // ホームの「🏆 ランキング」で開く小窓。上に自分の記録（遊んだ対局・人がいた対局の勝ち・自己ベスト）、アプリ版は下に Game Center の順位
 // （ランキングを選ぶと上位10人と自分の順位。全国と Game Center の友だちを切り替えられる）。名前は外から来た文字なので esc を通す。
 function openRanking() {
@@ -6507,6 +6840,7 @@ function openRanking() {
   pop.innerHTML = `<div class="invite-box rank-box">
     <div class="invite-title">🏆 ランキング</div>
     <div class="rank-sum"><div><span>遊んだ対局</span><b>${rec.played}局</b></div><div><span>人がいた対局の勝ち</span><b>${rec.hwins}勝</b></div></div>
+    ${dayGrid(rec.days ?? {})}
     ${perHtml}
     <div class="rank-head">自己ベスト（この端末の記録・詳細設定ごと）</div>
     ${rows.join('')}
@@ -7059,7 +7393,7 @@ document.addEventListener('visibilitychange', () => {
 function send(msg, qos) { S?.net?.send(msg, qos); }
 function sendState() {
   const { gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, undo, streak, beg } = S;
-  send({ type: 'state', gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, u: undo ?? 0, streak: streak ?? null, beg: beg ?? [], tally: S.tally ?? null, stay: !!S.stay, line: S.line ?? [], marks: S.marks ?? {}, timer: S.timer ?? null, history: S.history ?? [], ready: S.ready ?? null, votes: S.votes ?? {}, roomName: S.roomName ?? '', cpuAuto: !!S.cpuAuto, ptsMode: !!S.ptsMode, freePick: !!S.freePick, again: S.again ?? null, away: S.away ?? [], bench: S.bench ?? [], draw: S.draw ?? null, colors: S.colors ?? null, colorKeep: S.colorKeep ?? null, locked: !!S.lockPw });
+  send({ type: 'state', gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, u: undo ?? 0, streak: streak ?? null, beg: beg ?? [], tally: S.tally ?? null, stay: !!S.stay, line: S.line ?? [], marks: S.marks ?? {}, timer: S.timer ?? null, history: S.history ?? [], ready: S.ready ?? null, votes: S.votes ?? {}, roomName: S.roomName ?? '', cpuAuto: !!S.cpuAuto, ptsMode: !!S.ptsMode, freePick: !!S.freePick, again: S.again ?? null, away: S.away ?? [], bench: S.bench ?? [], draw: S.draw ?? null, colors: S.colors ?? null, colorKeep: S.colorKeep ?? null, locked: !!S.lockPw, teams: S.teams ?? null });
 }
 function sendMoves() { send({ type: 'move', gameId: S.gameId, round: S.round, moves: S.moves, u: S.undo ?? 0 }); }
 function askState() { send({ type: 'hello', isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }
@@ -7305,6 +7639,7 @@ function adoptState(msg) {
   // 盤を見ているのに代打が続いている（待合室で再読み込みした など。lobbyView は覚えないので盤に戻る）なら、代打をやめてもらう（2026-11-19 の Codex の点検）
   if (!S.isHost && !S.lobbyView && S.away.includes(S.myId)) send({ type: 'away', on: false, round: msg.round });
   S.bench = Array.isArray(msg.bench) ? msg.bench.filter((id) => typeof id === 'string') : [];
+  S.teams = cleanTeams(msg.teams); // チーム戦の組（UI・UX の23回目）
   const dr = msg.draw; // 遊びの抽選
   S.draw = dr && Number.isInteger(dr.n) && Array.isArray(dr.opts) && dr.opts.length && dr.opts.length <= DRAW_PICK && dr.opts.every((g) => typeof g === 'string' && GAMES[g]?.ready) && dr.votes && typeof dr.votes === 'object'
     ? { n: dr.n, by: typeof dr.by === 'string' ? dr.by : '', re: dr.re === true, opts: dr.opts.slice(), votes: Object.fromEntries(Object.entries(dr.votes).filter(([id, c]) => typeof id === 'string' && (c === DRAW_OTHER || dr.opts.includes(c)))), seen: [] }
@@ -7747,9 +8082,10 @@ function slideFaces(board) {
     if (!board.isConnected || !inLobby()) return;
     const base = board.getBoundingClientRect();
     const pos = {};
-    for (const li of board.querySelectorAll('.lobby-list > li[data-m]')) {
+    // w = どの列にいるか（観戦の列か。チーム戦ではチームの番号も。2026-12-04 から CPU の札（data-cpu）も、チームを移ったら滑る）
+    for (const li of board.querySelectorAll('.lobby-list > li[data-m], .lobby-list > li[data-cpu]')) {
       const r = li.getBoundingClientRect();
-      pos[li.dataset.m] = { x: r.left - base.left, y: r.top - base.top, w: !!li.closest('.lobby-watch'), li };
+      pos[li.dataset.m ?? li.dataset.cpu] = { x: r.left - base.left, y: r.top - base.top, w: li.closest('.lobby-watch') ? 'w' : `t${li.dataset.team ?? ''}`, li };
     }
     const prev = faceMemo.room === S.code ? faceMemo.pos : {};
     faceMemo.room = S.code;
@@ -7834,8 +8170,48 @@ function showRoomSummary(sum) {
     row.textContent = `👑 いちばん勝った: ${sum.best}`;
     box.append(row);
   }
+  // まとめの札を画像で保存・共有（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: アプリ版はいまの画面を画像にする（shareScreen。札がホームの上にある）、
+  // ウェブ版は札の中身を絵（canvas）に描き直して、共有の画面（navigator.share のファイル）か、それが無い端末では画像を保存する。押したら札は時間で消さない（Claude の判断）
+  const timer = setTimeout(() => box.remove(), ROOM_SUM_MS);
+  const share = makeButton('📷 画像で保存・共有', async () => {
+    clearTimeout(timer);
+    const ok = canShare() ? await shareScreen() : await shareSumImage(sum);
+    if (!ok) toast('画像にできませんでした');
+  }, 'secondary small');
+  share.classList.add('room-sum-share');
+  box.append(share);
   anchor.after(box);
-  setTimeout(() => box.remove(), ROOM_SUM_MS);
+}
+async function shareSumImage(sum) {
+  const W = 640, H = 360, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  if (!g) return false;
+  const font = (px, w = 400) => `${w} ${px}px "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif`;
+  g.fillStyle = '#f7f2e9'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fffdf8'; g.strokeStyle = '#e4dccf'; g.lineWidth = 2;
+  g.beginPath(); if (g.roundRect) g.roundRect(24, 24, W - 48, H - 48, 22); else g.rect(24, 24, W - 48, H - 48); g.fill(); g.stroke();
+  g.fillStyle = '#d9643a'; g.fillRect(24, 24, 10, H - 48);
+  const fit = (text, x, y, max) => { let t = text; while (t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2) + '…'; g.fillText(t, x, y); };
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#2d2a26'; g.font = font(34, 700); fit(`${sum.where}で`, 60, 92, W - 120);
+  g.font = font(48, 700); g.fillText(`${sum.mine}局・${sum.wins}勝`, 60, 154);
+  g.font = font(34); g.fillText(sum.icons.map((x) => x.icon).join(' '), 60, 214);
+  if (sum.best) { g.fillStyle = '#7a7167'; g.font = font(24); fit(`👑 いちばん勝った: ${sum.best}`, 60, 262, W - 120); }
+  const d = new Date();
+  g.fillStyle = '#7a7167'; g.font = font(20); g.fillText(`みんなの遊び場・${d.getMonth() + 1}/${d.getDate()}`, 60, H - 52);
+  const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+  if (!blob) return false;
+  const file = new File([blob], 'asobiba-room.png', { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { return e.name === 'AbortError'; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
 }
 
 /* ---------- 起動 ---------- */
@@ -8014,6 +8390,7 @@ onSkinChange(() => { updateSky(); if (S && !el('screen-play').hidden) render(); 
 initRecords(GAMES);
 // 遊んで解放する色に届いたら知らせる
 onRecords((before, after) => {
+  noteGoal(before, after); // 結果のあとに次に手に入るものまでの帯（2026-12-04）
   for (const sk of newlyUnlocked(before, after)) lateGet({ kind: 'skin', sk, text: `🎨 新しい色「${sk.name}」が使えるようになりました（ホームの「🎨 色」）` });
   // ホームの札の「まだ遊んでいない」点（2026-12-02）: ホームの一覧は戻っても描き直さないので、遊んだと記録されたゲームの札から点を外す
   playedMemo = null;

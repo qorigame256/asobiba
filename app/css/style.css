@@ -127,6 +127,13 @@ p { margin: 0; }
 .last-room { margin-top: 16px; }
 .last-room .btn { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .last-room .btn small { font-weight: 400; font-size: .8rem; opacity: .85; }
+/* さっきの部屋のいまの様子（2026-12-04。main.js の lastRoomLive）: 点が明滅する小さな札。対局中は点を黄に */
+.last-live { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; padding: 1px 10px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: .8rem; animation: m-enter .4s ease-out both; }
+.last-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #7be08f; animation: last-blink 1.4s ease-in-out infinite; }
+.last-live.busy::before { background: var(--win); }
+@keyframes last-blink { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .last-live, .last-live::before { animation: none; } }
+.game-sheet .sheet-figs { margin: 0; }
 .invite-lock { margin-top: 8px; }
 .invite-lock small { color: var(--muted); }
 
@@ -241,8 +248,27 @@ p { margin: 0; }
 .fav-btn:hover { background: var(--line); }
 .lobby-history { margin-top: 8px; font-size: .9rem; }
 .lobby-history summary { cursor: pointer; color: var(--muted); }
-.lobby-history ol { margin: 6px 0 0; padding-left: 1.4em; }
-.lobby-history li { margin: 2px 0; }
+/* 「📜 この部屋の対局」の絵の札の帯（2026-12-04。main.js の historyStrip）: 左が古い。角に勝った人の印。新しい札は上から落ちる */
+.hist-strip { display: flex; gap: 6px; overflow-x: auto; padding: 10px 4px 4px; scrollbar-width: thin; }
+.hist-card { position: relative; flex: none; width: 46px; height: 52px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; padding: 0; cursor: pointer; }
+.hist-card.on { outline: 2px solid var(--accent); }
+.hist-card.fresh { animation: m-enter .55s cubic-bezier(.25, 1.5, .5, 1) both; }
+.hist-ic { font-size: 1.35rem; line-height: 1; }
+.hist-win { position: absolute; right: -5px; top: -7px; min-width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--line); font-size: .72rem; line-height: 1; padding: 0 2px; box-sizing: border-box; }
+.hist-win.ini { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.hist-win.draw { color: var(--muted); }
+.hist-n { position: absolute; left: 4px; bottom: 1px; font-size: .6rem; color: var(--muted); }
+.hist-pop { margin-top: 4px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: grid; gap: 2px; font-size: .85rem; overflow-wrap: anywhere; animation: m-enter .3s ease-out both; }
+/* 部屋の成績表を棒で（2026-12-04。main.js の tallyBars）: 自分の棒だけ色。棒は growBars が伸ばす */
+.tally-bars { display: grid; gap: 6px; margin: 6px 0 2px; }
+.tally-row { display: grid; grid-template-columns: minmax(3.5em, 6.5em) 1fr auto; gap: 8px; align-items: center; font-size: .85rem; }
+.tally-row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tally-track { height: 12px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.tally-track i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--muted); transition: width .8s cubic-bezier(.3, .9, .3, 1); }
+.tally-bars.still .tally-track i { transition: none; }
+.tally-row.me .tally-track i { background: var(--accent); }
+.tally-n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.room-sum-share { justify-self: start; margin-top: 2px; }
 .tag { align-self: flex-start; font-size: .8rem; background: var(--line); border-radius: 999px; padding: 2px 10px; }
 
 /* ---------- 対局画面 ---------- */
@@ -1029,6 +1055,19 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .lobby-list li { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-weight: 700; }
 .lobby-list li small { color: var(--muted); font-weight: 400; }
 .lobby-list li.cpu { color: var(--muted); border-style: dashed; }
+/* チーム戦の組を待合室のうちに見せる（2026-12-04。main.js の teamColumns）: 1つの一覧のまま、札を data-team の列へ置く（準備OK などの飾りはそのまま効く）。
+   チームの色は各ゲームの赤・白・青。白は地に溶けるので灰で縁取る */
+.lobby-list.team-cols { grid-template-columns: repeat(var(--teams, 2), minmax(0, 1fr)); grid-auto-flow: row dense; column-gap: 8px; align-items: start; }
+.lobby-list.team-cols > li[data-team="0"] { grid-column: 1; --team: #d8433b; }
+.lobby-list.team-cols > li[data-team="1"] { grid-column: 2; --team: #9aa0aa; }
+.lobby-list.team-cols > li[data-team="2"] { grid-column: 3; --team: #2f6fb3; }
+.lobby-list.team-cols > li:not([data-team]) { grid-column: 1 / -1; }
+.lobby-list.team-cols > li[data-team]:not(.team-head) { box-shadow: inset 4px 0 0 var(--team); padding-left: 12px; overflow-wrap: anywhere; min-width: 0; }
+.lobby-list.team-cols > li.team-head { background: color-mix(in srgb, var(--team) 14%, transparent); border: 0; border-bottom: 2px solid var(--team); border-radius: 8px 8px 0 0; text-align: center; padding: 3px 6px; font-size: .85rem; }
+.lobby-list.team-swapping > li[data-team]:not(.team-head) { cursor: pointer; }
+.lobby-list li.team-pick { outline: 2px solid var(--accent); outline-offset: 1px; }
+.team-acts { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; justify-content: center; margin: -4px 0 8px; }
+.team-note { width: 100%; text-align: center; font-size: .8rem; color: var(--muted); }
 /* 盤のゲームの待合室の、部屋の人の名前の札（2026-11-10） */
 .lobby-faces { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .lobby-faces li { background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; font-weight: 700; font-size: .88rem; }
@@ -1540,6 +1579,13 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 /* 通信が切れたときの帯（対局の画面の一番上。スクロールしていても上に貼り付く） */
 .net-banner { position: sticky; top: env(safe-area-inset-top); z-index: 60; margin: 0 0 8px; border-radius: 0 0 10px 10px; background: #c62d1f; color: #fff; font-weight: 700; font-size: .9rem; text-align: center; padding: 8px 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
 .net-banner[hidden] { display: none; }
+/* ホストを待っています（2026-12-04。main.js の renderHostWait）: 自分が切れた帯（赤）と見分けられるよう、地は暗い黄。砂時計がゆっくり回る */
+.net-banner.host-wait { background: #8a6a12; display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; }
+.net-banner.host-wait[hidden] { display: none; }
+.host-wait-sand { display: inline-block; animation: host-sand 2s ease-in-out infinite; }
+.host-wait-sec { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: left; }
+@keyframes host-sand { 0%, 40% { transform: rotate(0); } 60%, 100% { transform: rotate(180deg); } }
+@media (prefers-reduced-motion: reduce) { .host-wait-sand { animation: none; } }
 
 /* ---------- リアクション・おまかせ ---------- */
 .reactions { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 50; width: max-content; max-width: calc(100vw - 32px); }
@@ -2626,6 +2672,16 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .rank-sum span { display: block; font-size: .78rem; color: var(--muted); }
 .rank-sum b { font-size: 1.2rem; }
 .rank-head { font-weight: 700; font-size: .92rem; margin: 14px 0 6px; }
+/* 遊んだ日の暦（2026-12-04。main.js の dayGrid）: 7列×5週。濃さは lv1〜3、今日は枠、先の日は点線 */
+.day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 220px; }
+.day-grid > b { font-size: .68rem; font-weight: 400; color: var(--muted); text-align: center; }
+.day-cell { position: relative; aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, var(--line) 55%, transparent); }
+.day-cell.lv1 { background: color-mix(in srgb, var(--accent) 35%, var(--field)); }
+.day-cell.lv2 { background: color-mix(in srgb, var(--accent) 65%, var(--field)); }
+.day-cell.lv3 { background: var(--accent); }
+.day-cell.today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.day-cell.later { background: none; border: 1px dashed var(--line); }
+.day-cell span { position: absolute; left: 2px; top: 2px; font-size: .55rem; font-style: normal; color: var(--ink); opacity: .75; line-height: 1; white-space: nowrap; }
 .rank-game { margin-bottom: 8px; }
 .rank-game-name { font-weight: 700; font-size: .9rem; }
 .rank-game ul, .rank-ol { list-style: none; margin: 2px 0 0; padding: 0; }
@@ -2745,6 +2801,14 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .again-box { width: 100%; text-align: center; margin: 4px 0; }
 .again-line { margin: 0 0 8px; }
 .again-acts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+/* 次に手に入るものの帯（2026-12-04。main.js の goalBand。👓 見やすさで「使う」にした端末だけ）: 色見本・残り・その色の差し色で伸びる帯 */
+.goal-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin: 0 auto 10px; max-width: 26rem; font-size: .85rem; }
+.goal-sw { width: 16px; height: 16px; border-radius: 50%; border: 3px solid; flex: none; }
+.goal-text b { font-size: 1.05rem; }
+.goal-track { flex: 1 1 100%; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; }
+.goal-track i { display: block; height: 100%; width: calc(var(--to) * 100%); border-radius: inherit; }
+.goal-band.grow .goal-track i { animation: goal-grow .9s cubic-bezier(.3, .9, .3, 1) .4s both; }
+@keyframes goal-grow { from { width: calc(var(--from) * 100%); } }
 /* 結果の画面でルールを変えてもう一回（2026-11-13。main.js の againRulesBox）: OK の欄の下に、よく変える設定を3つまで。ゲストは変えられない（選ぶ欄を押せない）。変わった行は一瞬光る */
 .again-rules { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; align-items: center; margin: 0 auto 10px; padding: 6px 10px; max-width: 34rem; border: 1px dashed var(--line); border-radius: 12px; font-size: .85rem; }
 .again-rules-head { width: 100%; color: var(--muted); font-size: .78rem; }
