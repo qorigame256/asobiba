@@ -73,33 +73,61 @@ const SHOTS = [
   } },
   { name: 'mahjong', h: '人が足りなくても\nCPUが入って遊べる', act: async (page) => {
     await startRoom(page, 'mahjong');
-    // 河に牌が並んだ形にする: 自分の番のたびに、引いた牌（無ければ右端）を2回押して切る
-    for (let n = 0; n < 6; n++) {
+    // 河に牌が並んだ形にする: 自分の番のたびに、引いた牌（無ければ右端）を2回押して切る。
+    // 鳴ける牌が出ると「鳴きますか？」で止まるので「見送る」を押す（自分の番の形で撮るため）
+    const pass = page.locator('button:has-text("見送る")');
+    const myTurn = async () => {
       const tile = page.locator('.mj-hand-tile.playable').last();
-      try { await tile.waitFor({ timeout: 15000 }); } catch { break; }
+      for (let w = 0; w < 4; w++) {
+        try { await tile.or(pass).first().waitFor({ timeout: 15000 }); } catch { return null; }
+        if (await pass.count()) { await pass.first().click(); await sleep(600); continue; }
+        return tile;
+      }
+      return null;
+    };
+    for (let n = 0; n < 6; n++) {
+      const tile = await myTurn();
+      if (!tile) break;
       await tile.click(); await sleep(150); await tile.click();
       await sleep(400);
     }
-    await page.locator('.mj-hand-tile.playable').last().waitFor({ timeout: 15000 }).catch(() => {});
+    await myTurn();
     await sleep(800);
   } },
   { name: 'shogi', h: '将棋・リバーシ・五目並べ\n盤のゲームもたっぷり', act: async (page) => { await startRoom(page, 'shogi'); } },
   { name: 'daifugo', h: '大富豪・七並べ・スピード\nカードゲームも', act: async (page) => { await startRoom(page, 'daifugo'); await sleep(2000); } },
   { name: 'oxquiz', h: '早押しクイズで\n友だちと勝負', act: async (page) => { await startRoom(page, 'oxquiz'); await sleep(5000); } },
   { name: 'danmaku', h: '弾幕をよけて\n最後まで生き残れ', act: async (page) => {
-    await makeRoom(page, 'danmaku');
-    for (let n = 0; n < 2; n++) await page.click('[data-keep="cpu-plus"]'); // CPU を足してにぎやかにする
-    await page.click('#dock button:has-text("始める")');
-    // 弾は時間とともに増え、CPU は数秒でやられて決着する（始めて8秒で「おしまい」、4秒では弾がまだ少なかった）。
-    // 0.4秒おきに撮り続け、決着する前の最後の1枚を使う
-    let last = null;
-    for (let t = 0; t < 40; t++) {
-      if (await page.locator('text=おしまい').count()) break;
-      last = await page.screenshot();
-      await sleep(400);
+    // 弾は時間とともに増える。動かない自機は早いと3秒、遅いと10秒ほどでやられる（4秒では弾がまだ少なかった）。
+    // 0.4秒おきに撮り続け、自分が脱落するか決着する前の最後の1枚を使う。「始める」から12秒（始めの席の紹介の約3秒を除くと、ゲームの中の9秒ほど）より前に止まった回は、部屋を作り直して撮り直す（4回まで。いちばん長くもった回の絵を使う）。
+    // 「おしまい！」は盤の canvas に描く字で text= では拾えないので、自分の札の「◯秒で脱落」と結果の「の勝ち」「引き分け」で見る。
+    const home = page.url();
+    const over = () => page.evaluate(() => (document.body.innerText.match(/あなた\s*[\d.]+秒で脱落|.{0,20}の勝ち|.{0,20}引き分け.{0,20}/) || [null])[0]);
+    let best = null;
+    for (let tries = 0; tries < 4; tries++) {
+      if (tries) {
+        await page.evaluate(() => sessionStorage.clear()); // さっきの部屋に戻らないように
+        await page.goto(home);
+        await page.waitForSelector('#game-list .tile');
+        await sleep(1500);
+      }
+      await makeRoom(page, 'danmaku');
+      for (let n = 0; n < 2; n++) await page.click('[data-keep="cpu-plus"]'); // CPU を足してにぎやかにする
+      await page.click('#dock button:has-text("始める")');
+      const t0 = Date.now();
+      let last = null, at = 0;
+      for (let t = 0; t < 60; t++) {
+        const why = await over();
+        if (why) { console.log(`弾幕回避: ${tries + 1}回目は ${(at / 1000).toFixed(1)}秒で止めた（${why.replace(/\s+/g, ' ')}）`); break; }
+        last = await page.screenshot();
+        at = Date.now() - t0;
+        await sleep(400);
+      }
+      if (last && (!best || at > best.at)) best = { last, at };
+      if (best && best.at >= 12000) break;
     }
-    if (!last) throw new Error('撮る前に決着した');
-    return last;
+    if (!best) throw new Error('撮る前に決着した');
+    return best.last;
   } },
 ];
 const unknown = (opt.only ?? []).filter((n) => !SHOTS.some((s) => s.name === n));
