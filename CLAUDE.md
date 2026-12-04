@@ -223,6 +223,7 @@
 - `tools/app-sweep.mjs` … App Store 版（`native/www`）として、ゲームを1本ずつ「部屋を作る → 始める」まで画面に出さないブラウザで開き、エラーが出ないかを見る（使い方は先頭。全部で数分。`mem-limit.js` を通す）。
   殻の部品（広告・課金など）は偽物を置かないので、部品そのものは Mac で確かめる。壊す確認の計画は `tools/break-plans/app-sweep.json`。**新しいゲームを足したら、その id で流す。**
 - `tools/iap-shots.mjs` … App Store Connect の課金7つに添える審査用の画面写真を、アプリ版のふりと偽の課金部品で撮る（使い方は先頭。`--price` で値段の字を変える。書き出し先の `tools/out/` は Git に入れない）。
+- `tools/store-shots.mjs` … App Store の画面写真（見出し＋実際の画面。1320 x 2868）を、アプリ版のふりで部屋を作って撮り、`tools/store-shots.html` の見た目で組んで `tools/out/store-shots/` に書き出す（使い方と撮る画面・見出しは先頭と `SHOTS`。見出しの字体は Git に入れない `tools/fonts-src/` から読む）。
 - `tools/make-achievement-art.mjs` … Game Center の実績10個の絵（1024 x 1024）を、絵を描くページ `tools/achievement-art.html` から書き出す（使い方は先頭。実績を足したら、そのページの `ACH` に絵を足す）。
 - `tools/net-rate.mjs` … 中継サーバーが1つの接続からの送りを1秒に何通まで配るかを測る（使い方は先頭。1分ほど）。`tools/trace-probe.mjs` … ホストとゲストの通信の中身（MQTT のパケット）を時刻つきで記録する `play-two.mjs` 用の台本
   （「送ったのに届かない」が、どこで消えたかを見分ける。使い方は先頭）。

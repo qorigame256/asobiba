@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- App Store の画面写真を1枚組むページ（tools/store-shots.mjs が開く。単独では使わない）。
+     見せ方は「A アプリの地にそろえる」（2026-12-04 本人の選択。docs/審査に出す材料.md の「6」）: アプリと同じクリーム色の地に、丸みのある黒い太字の見出し（2行まで）、
+     その下に角を丸めて影を付けた実際の画面を置き、画面の下の端は絵の外へ切れる。
+     受け取るもの（URL の ? の後ろ）: img＝撮った画面（440 x 956 の画面を3倍で撮った PNG。このページからの相対パス）、h＝見出し（改行は \n）。
+     大きさ: 440 x 956 の画面を3倍で撮って 1320 x 2868（6.9 インチの iPhone の縦。App Store Connect が受け付ける大きさ）。 -->
+<html lang="ja"><head><meta charset="utf-8">
+<style>
+/* 見出しの字はアプリの見出しと同じ Zen Maru Gothic の太字（元の字体を丸ごと読む。app/fonts は使う字だけに切り出してあり、見出しの字が欠けるため） */
+@font-face { font-family: maru; src: url("fonts-src/ZenMaruGothic-Bold.ttf"); }
+html, body { margin: 0; }
+.p { width: 440px; height: 956px; position: relative; overflow: hidden; background: #f7f2e9; } /* 地は style.css の --bg */
+.h { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); text-align: center; white-space: pre; font: 35px/1.45 maru; color: #2d2a26; } /* 字は --ink */
+.s { position: absolute; width: 348px; left: 46px; top: 238px; display: block; border-radius: 27px; box-shadow: 0 10px 36px rgba(60, 40, 20, .22); }
+</style></head><body>
+<div class="p"><div class="h" id="h"></div><img class="s" id="s" alt=""></div>
+<script>
+const q = new URLSearchParams(location.search);
+const h = document.getElementById('h');
+h.textContent = q.get('h') ?? '';
+const img = document.getElementById('s');
+const loaded = new Promise((ok, ng) => { img.onload = ok; img.onerror = () => ng(new Error('画面の絵を読めません: ' + q.get('img'))); });
+img.src = q.get('img');
+// 見出しが幅 404px（両わき 18px ずつ空ける）に収まるまで字を小さくする
+window.ready = Promise.all([document.fonts.ready, loaded]).then(() => {
+  let fs = parseFloat(getComputedStyle(h).fontSize);
+  while (h.offsetWidth > 404 && fs > 18) { fs -= 1; h.style.fontSize = fs + 'px'; }
+  if (!document.fonts.check('35px maru')) throw new Error('見出しの字体（Zen Maru Gothic）を読めません');
+  return { font: fs, width: h.offsetWidth };
+});
+</script>
+</body></html>
