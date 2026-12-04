@@ -392,6 +392,7 @@ export default {
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('class', 'ksn-ov' + (anim ? '' : ' old'));
     svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('data-noghost', ''); // 2回押しの薄い鏡（main.js の ghostOne）は光の絵を比べない（光は撃つ回だけ増えるので、並びがずれる）
     svg.setAttribute('viewBox', `0 0 ${k} ${k}`);
     svg.setAttribute('preserveAspectRatio', 'none');
     for (let p = 0; p < 2; p++) {

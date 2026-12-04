@@ -103,6 +103,7 @@ export default {
   multi: true,
   realtime: true,
   evenTeams: true,
+  pairsOnly: true, // 偶数にそろえるだけで、待合室にチームの列を出さない（組は対局ごとにくじ。main.js の teamCountOf）
   minPlayers: 2,
   maxPlayers: 10,
   settings: [

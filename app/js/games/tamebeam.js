@@ -61,7 +61,7 @@ const coverable = (s, p, q) => canCover(s) && q !== p && active(s, q) && (!s.rul
 const shootable = (s, p, q) => q !== p && active(s, q) && !ally(s, p, q);
 
 // 一斉に開いたときの当たり方。picks[p] = { a, to } → { hit: [当たった人], ev: [{ from, to, kind: 'hit'|'block'|'cover'|'cancel'|'lose', by?, broke? }], saved: [防いだかばった人] }
-//   cover … かばった人（by。何人もいれば番号の小さい人）が防いだ。broke … 大ビームが破ったもの（'guard'|'cover'）
+//   cover … かばった人（by。何人もいれば番号の小さい人）が防いだ。broke … 大ビームが破ったかばい（'cover'。ガードを破ったときは付けない）
 function resolve(s, picks) {
   const hit = new Set();
   const ev = [];
@@ -85,8 +85,8 @@ function resolve(s, picks) {
     } else {
       hit.add(t);
       const e = { from: a, to: t, kind: 'hit' };
-      if (pt.a === 'guard') e.broke = 'guard';
-      else if (cv.length) { e.broke = 'cover'; e.by = cv[0]; }
+      // ガードを破ったときは印を付けない（チーム戦・かばいガードなしで今までと全く同じ局面にするため。画面は撃たれた人の技がガードかで見分ける。2026-12-04 の Codex の点検）
+      if (pt.a !== 'guard' && cv.length) { e.broke = 'cover'; e.by = cv[0]; }
       ev.push(e);
     }
   }
@@ -162,7 +162,7 @@ export default {
     if (s.rules.team) {
       // チーム戦: 残ったチームの全員が1位（やられた味方も）、相手のチームは2位
       const all = Array.from({ length: s.n }, (_, p) => p);
-      if (s.draw || !alive.length) return { winner: null, draw: true, ranking: all, team: null };
+      if (s.draw || !alive.length) return { winner: null, draw: true, ranking: all, team: null, place: all.map(() => 1) }; // place: 全員同じ順位（判子に「2位」などを出さない。main.js の stampOf）
       const t = teamOf(s, alive[0]);
       const winners = all.filter((p) => teamOf(s, p) === t);
       return { winner: winners[0], winners, draw: false, team: t, ranking: [...winners, ...all.filter((p) => teamOf(s, p) !== t)], place: all.map((p) => (teamOf(s, p) === t ? 1 : 2)) };
@@ -170,8 +170,11 @@ export default {
     // 順位: 残った人 → 抜けたのが遅い人から（同じ回に抜けた人は同じ順位）
     const out = Array.from({ length: s.n }, (_, p) => p).filter((p) => !active(s, p)).sort((x, y) => s.outAt[y] - s.outAt[x]);
     const ranking = [...alive, ...out];
-    if (alive.length === 1 && !s.draw) return { winner: alive[0], draw: false, ranking };
-    return { winner: null, draw: true, ranking };
+    // place: 席ごとの順位（同じ回にやられた人どうしは同じ順位。成績表の順位で点と引き分けの判子が使う。2026-12-04 の Codex の点検）
+    const later = (p) => (active(s, p) ? Infinity : s.outAt[p]);
+    const place = Array.from({ length: s.n }, (_, p) => 1 + Array.from({ length: s.n }, (_, q) => q).filter((q) => later(q) > later(p)).length);
+    if (alive.length === 1 && !s.draw) return { winner: alive[0], draw: false, ranking, place };
+    return { winner: null, draw: true, ranking, place };
   },
   cpuDelay() { return 900; },
   // 選ぶ時間があるとき、締め切りの手をホストが足す（main.js の scheduleReferee）
@@ -297,7 +300,7 @@ export default {
       banner.append(head);
       const lines = L.ev.map((e) => {
         const a = `${nameP(e.from)}の${LABEL[L.picks[e.from].a]}`;
-        if (e.kind === 'hit') return `${a} → ${nameP(e.to)}に当たった！${e.broke === 'guard' || (!e.broke && L.picks[e.to].a === 'guard') ? '（ガードを破った）' : e.broke === 'cover' ? `（${nameP(e.by)}のかばいを破った）` : ''}`;
+        if (e.kind === 'hit') return `${a} → ${nameP(e.to)}に当たった！${!e.broke && L.picks[e.to].a === 'guard' ?'（ガードを破った）' : e.broke === 'cover' ? `（${nameP(e.by)}のかばいを破った）` : ''}`;
         if (e.kind === 'block') return `${a} → ${nameP(e.to)}がガードで防いだ`;
         if (e.kind === 'cover') return `${a} → ${nameP(e.by)}が${nameP(e.to)}をかばって防いだ`;
         if (e.kind === 'cancel') return `${nameP(e.from)}と${nameP(e.to)}のビームがぶつかって相殺`;
@@ -554,7 +557,8 @@ export default {
         const g = edge(a, t);
         beam(a, g, false);
         fx('shield', g, e.kind === 'cover' ? ICON.cover : '🛡️', 0);
-        if (e.kind === 'cover') dots(g, e.by);
+        // 同じ人を何人もでかばったら、ためが増えた全員へ粒を飛ばす（e.by は番号の小さい1人だけ。2026-12-04 の Codex の点検）
+        if (e.kind === 'cover') for (const q of L.gain ?? []) if (L.picks[q]?.a === 'cover' && L.picks[q].to === e.to) dots(g, q);
       } else {
         beam(a, t, pa.a === 'big');
         if (e.broke === 'cover') fx('shield break', edge(a, t), ICON.cover, 0);

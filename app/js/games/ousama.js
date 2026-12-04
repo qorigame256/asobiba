@@ -49,7 +49,7 @@ const pittari = {
     const b = btn('スタート');
     box.append(clock, b);
     let t0 = 0, raf = 0;
-    const tick = () => { const t = now() - t0; clock.textContent = t < hide ? sec(t) : '？？.？？'; raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!box.isConnected) return;const t = now() - t0; clock.textContent = t < hide ? sec(t) : '？？.？？'; raf = requestAnimationFrame(tick); };
     b.onclick = () => {
       if (!t0) { t0 = now(); b.textContent = 'ストップ'; api.send({ e: 'go' }); tick(); return; }
       cancelAnimationFrame(raf);
@@ -66,7 +66,7 @@ const pittari = {
     const clock = div('ou-big', '0.00'), note = div('ou-note', 'スタートを待っています');
     box.append(clock, note);
     let t0 = 0, raf = 0;
-    const tick = () => { const t = now() - t0; clock.textContent = sec(t); note.textContent = t < hide ? '' : '（本人には見えていない）'; raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!box.isConnected) return;const t = now() - t0; clock.textContent = sec(t); note.textContent = t < hide ? '' : '（本人には見えていない）'; raf = requestAnimationFrame(tick); };
     return {
       ev(d) {
         if (d.e === 'go' && !t0) { t0 = now(); tick(); }
@@ -124,19 +124,20 @@ const maru = {
     const { c, ctx, W } = paper(box);
     const note = div('ou-note', 'ここに描く');
     box.append(note);
-    let pts = null, sentN = 0, timer = 0, over = false;
+    let pts = null, sentN = 0, timer = 0, over = false, pid = null; // pid: 描いている指（2本目の指の動き・離しは見ない。2026-12-04 の Codex の点検）
     const flush = () => { if (!pts || pts.length <= sentN) return; api.send({ e: 'pts', a: pts.slice(sentN).flatMap((p) => [Math.round(p[0] * 999), Math.round(p[1] * 999)]) }); sentN = pts.length; };
     const at = (e) => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.width))]; };
     c.addEventListener('pointerdown', (e) => {
       if (pts || over) return;
       pts = [at(e)];
+      pid = e.pointerId;
       try { c.setPointerCapture(e.pointerId); } catch { /* 指がもう離れていたとき */ }
       api.send({ e: 'go' });
       timer = setInterval(flush, 200);
       e.preventDefault();
     });
     c.addEventListener('pointermove', (e) => {
-      if (!pts || over) return;
+      if (!pts || over || e.pointerId !== pid) return;
       const p = at(e), q = pts[pts.length - 1];
       if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.008) return;
       pts.push(p);
@@ -144,8 +145,8 @@ const maru = {
       drawLine(ctx, W, pts);
       e.preventDefault();
     });
-    const end = () => {
-      if (!pts || over) return;
+    const end = (e) => {
+      if (!pts || over || e.pointerId !== pid) return;
       over = true;
       clearInterval(timer);
       flush();
@@ -158,21 +159,23 @@ const maru = {
     c.addEventListener('pointercancel', end);
     return () => clearInterval(timer);
   },
-  watch(box) {
+  // hid(): 描いている人を「この人を隠す」にしているか。隠している間は線を描かない（お絵描き当てと同じく白いまま。2026-12-04 の Codex の点検）
+  watch(box, l, hid = () => false) {
     const { ctx, W } = paper(box);
     const note = div('ou-note', '描きはじめを待っています');
     box.append(note);
     const pts = [];
+    const paint = () => { ctx.clearRect(0, 0, W, W); if (!hid()) drawLine(ctx, W, pts); };
     return {
       ev(d) {
         if (d.e === 'go') note.textContent = '';
         if (d.e === 'pts' && Array.isArray(d.a)) {
           for (let i = 0; i + 1 < d.a.length && pts.length < 2000; i += 2) if (Number.isFinite(d.a[i]) && Number.isFinite(d.a[i + 1])) pts.push([d.a[i] / 999, d.a[i + 1] / 999]);
-          ctx.clearRect(0, 0, W, W);
-          drawLine(ctx, W, pts);
+          paint();
         }
         if (d.e === 'end' && Number.isInteger(d.v)) note.textContent = `まんまる度 ${d.v}`;
       },
+      redraw: paint, // 隠す・隠すのをやめたとき（render から）
       stop() {},
     };
   },
@@ -198,7 +201,7 @@ const meoshi = {
     const b = btn('スタート');
     box.append(bar, b);
     let t0 = 0, raf = 0;
-    const tick = () => { mark.style.left = `${swing(now() - t0, per) * 100}%`; raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!box.isConnected) return;mark.style.left = `${swing(now() - t0, per) * 100}%`; raf = requestAnimationFrame(tick); };
     b.onclick = () => {
       if (!t0) { t0 = now(); b.textContent = 'とめる！'; api.send({ e: 'go' }); tick(); return; }
       cancelAnimationFrame(raf);
@@ -220,7 +223,7 @@ const meoshi = {
     const note = div('ou-note', 'スタートを待っています');
     box.append(bar, note);
     let t0 = 0, raf = 0;
-    const tick = () => { mark.style.left = `${swing(now() - t0, per) * 100}%`; raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!box.isConnected) return;mark.style.left = `${swing(now() - t0, per) * 100}%`; raf = requestAnimationFrame(tick); };
     return {
       ev(d) {
         if (d.e === 'go' && !t0) { t0 = now(); note.textContent = ''; tick(); }
@@ -301,7 +304,7 @@ const renda = {
     box.append(count, bar, b);
     let n = 0, t0 = 0, timer = 0, sendT = 0, raf = 0, over = false;
     const finish = () => { if (over) return; over = true; clearInterval(sendT); cancelAnimationFrame(raf); b.disabled = true; api.send({ e: 'n', c: n, end: 1 }); api.done(n >= need, n); };
-    const tick = () => { bar.style.setProperty('--left', String(Math.max(0, 1 - (now() - t0) / 5000))); raf = requestAnimationFrame(tick); };
+    const tick = () => { if (!box.isConnected) return;bar.style.setProperty('--left', String(Math.max(0, 1 - (now() - t0) / 5000))); raf = requestAnimationFrame(tick); };
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (over) return;
@@ -582,18 +585,19 @@ function draw() {
   const i = s.i;
   if (role === 'play') {
     let sent = false;
+    // 部屋を出て盤が消えたあと（片づけを呼ばれない）は、送らない・結果を出さない（2026-12-04 の Codex の点検。時計は各お題の tick が盤から外れたら止まる）
     ui.inst = ch.play(area, x.lv, {
-      send: (d) => ui.cur.o.stream?.({ ...d, i }),
+      send: (d) => { if (area.isConnected) ui.cur.o.stream?.({ ...d, i }); },
       done: (ok, v) => {
         if (sent) return;
         sent = true;
-        setTimeout(() => { if (ui.cur.s.i === i && ui.cur.s.phase === 'play') ui.cur.o.onMove({ t: 'done', i, ok: !!ok, v: Math.round(v) }); }, 900); // 結果の数を一瞬見せてから
+        setTimeout(() => { if (area.isConnected && ui.cur.s.i === i && ui.cur.s.phase === 'play') ui.cur.o.onMove({ t: 'done', i, ok: !!ok, v: Math.round(v) }); }, 900); // 結果の数を一瞬見せてから
       },
     });
   } else if (o.cpu?.[x.target] || o.sub?.[x.target]) { // CPU（部屋を出た人の席の代わりを含む）は画面で挑戦しないので、様子は出さない
     area.append(div('ou-note', '🤖 挑戦中…'));
   } else {
-    const w = ch.watch(area, x.lv);
+    const w = ch.watch(area, x.lv, () => !!ui?.cur.o.hidden?.[x.target]);
     ui.watcher = { i, target: x.target, w };
     ui.inst = () => w.stop();
     for (const d of ui.early.filter((e) => e.i === i)) w.ev(d);
@@ -691,6 +695,7 @@ export default {
     if (s.last && o.fresh && !fresh && ui.flashI !== s.last.i) { ui.flashI = s.last.i; ui.flashAt = now(); } // 新しく届いた失敗だけ落書きを描く動きを見せる
     if (s.phase === 'play' && o.fresh && !fresh && ui.revealI !== s.i) { ui.revealI = s.i; ui.revealAt = now(); } // 命令が届いたのを見た画面だけ、割り箸の答え合わせを見せる
     draw();
+    ui.watcher?.w.redraw?.(); // 「この人を隠す」を切り替えたとき、描いている途中の丸を消す・出す
   },
 };
 

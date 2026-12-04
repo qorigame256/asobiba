@@ -348,8 +348,8 @@ function fireAim() {
   const sec = since(goKey(s)) / 1000;
   if (sec < a.until) return;
   ui.aim = null;
+  if (shotWait() !== 0) return; // 滑る間に終わった（撃っていないので、大砲は最後に撃った所へ戻る。2026-12-04 の Codex の点検）
   ui.gunAt.set(ui.me, a.to); // 大砲は撃った所にとどまる
-  if (shotWait() !== 0) return; // 滑る間に終わった
   const k = shotsBy(s, ui.me).length; // 前に撃った手が3秒たっても局面に入っていなければ、同じ k で送り直しになる（先の手が遅れて届いたら、こちらが弾かれる）
   ui.shotAt = sec;
   const px = +a.to.toFixed(3);
@@ -383,7 +383,7 @@ function noteDowns(s, first) {
     let pos = null; // 落ちた所: 自分はその場所、CPU はホストのよける動き、人は届いた位置
     if (p === ui.me) pos = ui.boomPos;
     else {
-      const g = sims.get(`${s.seed}:${p}`) ?? ui.ghosts.get(p);
+      const g = ui.ghosts.get(p) ?? sims.get(`${s.seed}:${p}`); // 画面に描いている自機と同じ順（届いた位置が先。2026-12-04 の Codex の点検）
       if (g && Number.isFinite(g.x)) pos = [g.dx ?? g.x, g.dy ?? g.y];
     }
     ui.downFx.push({ p, by, pos, at: performance.now() });
@@ -432,9 +432,12 @@ function drawGuns(s, o, sec) {
       const age = fx ? now - fx.at : Infinity;
       const pop = age < 400 ? 1 + 0.8 * Math.sin((age / 400) * Math.PI) : 1;
       ctx.font = `bold ${Math.max(12, k * 0.04) * pop}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
-      ctx.textAlign = 'left';
+      const star = stars[p] > 1 ? `★${stars[p]}` : '★';
+      // 右端の大砲では盤からはみ出すので、大砲の左に付ける（2026-12-04 の Codex の点検）
+      const left = (x + GUN_R + 0.006) * k + ctx.measureText(star).width > k;
+      ctx.textAlign = left ? 'right' : 'left';
       ctx.fillStyle = '#ffd54a';
-      ctx.fillText(stars[p] > 1 ? `★${stars[p]}` : '★', (x + GUN_R + 0.006) * k, 0.032 * k);
+      ctx.fillText(star, (left ? x - GUN_R - 0.006 : x + GUN_R + 0.006) * k, 0.032 * k);
     }
   }
   // 自分の大砲の下の目盛り: 次に撃てるまでの3秒で3つたまる（撃てるときは明るく）

@@ -561,6 +561,7 @@ export default {
       vy = -Math.cos(ang) * speed;
       const P = cs.pl[ui.me];
       const standing = P.standing;
+      ui.ballX = clamp(b.x, LANE_L + BALL_R, LANE_R - BALL_R); // 離した時の横の位置から出す（先頭の決まり。前は最後に動かした時の位置だった。2026-12-04 の Codex の点検）
       const res = simulate(standing, ui.ballX, vx, vy, { record: true, bumper: !!cs.rules.bumper });
       ui.sim = { ...res, standing, f: P.f, b: P.frames[P.f]?.length ?? 0, at: performance.now() };
       if (ui.sim.b === 0) ui.trail = { f: P.f, pts: res.frames.map((q) => [q.bx, q.by]) }; // 1投目の通り道（drawLane）

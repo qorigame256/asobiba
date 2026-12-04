@@ -61,6 +61,10 @@ assert.deepEqual(readRecords().best['yacht|short=on|bonusYacht=off|joker=off'], 
 save((a) => ({ ...a, best: { ...a.best, x: { v: 5, d: '2026-01-02T00:00', pv: 3, pd: 'x' }, y: { v: 6, d: T, pv: 1.5 } } }));
 r = readRecords();
 assert.deepEqual([r.best.x, r.best.y], [{ v: 5, d: '2026-01-02', pv: 3, pd: '' }, { v: 6, d: T }], 'おかしな前の記録は捨てる');
+// 前の記録の日付は、前の記録を取った日のまま（今日にしない。上の確認は同じ日どうしで見分けられないため。2026-12-04 の Codex の点検）
+save((a) => ({ ...a, best: { ...a.best, 'yacht|short=on|bonusYacht=off|joker=off': { v: 10, d: '2026-01-05' } } }));
+noteGame('c3', { won: false, withHuman: true, best: best(20, { ...defs(yacht), short: true }) });
+assert.deepEqual(readRecords().best['yacht|short=on|bonusYacht=off|joker=off'], { v: 20, d: T, pv: 10, pd: '2026-01-05' }, '前の記録の日付は前の日のまま');
 
 // CPU 図鑑: 倒した回数を数え、初めての CPU だけ fresh に入る。⭐（hard）は一度付いたら消えない。同じ対局は数えない
 assert.deepEqual(r.cpus, {}, '最初は空');
@@ -124,6 +128,19 @@ assert.deepEqual(readRecords().games, { a: { p: 2, w: 2 } }, 'おかしな値は
   assert.equal(Object.keys(days).length, 120, '最大120日');
   assert.equal(days[T], 1, '今日を足す');
   assert.ok(!('2025-01-01' in days) && '2025-05-18' in days, '古い日から捨てる');
+}
+// 日付をまたいで遊んだ対局は、その時の日付に数える（ページを開いた日を使い続けない。2026-12-04 の Codex の点検で足した）
+{
+  const RealDate = Date;
+  const at = (iso) => { globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [iso])); } static now() { return new RealDate(iso).getTime(); } }; };
+  try {
+    save((a) => ({ ...a, days: {} }));
+    at('2027-03-01T23:59:00');
+    noteGame('cross-1', { won: false, withHuman: false, best: null, gameId: 'reversi' });
+    at('2027-03-02T00:01:00');
+    noteGame('cross-2', { won: false, withHuman: false, best: null, gameId: 'reversi' });
+    assert.deepEqual(readRecords().days, { '2027-03-02': 1, '2027-03-01': 1 }, '日付をまたいだ対局は次の日に数える');
+  } finally { globalThis.Date = RealDate; }
 }
 
 // ④ 弾幕回避: 当たった人はその時刻、最後の1人は last の手の時刻、時間切れまで残った人は時間いっぱい

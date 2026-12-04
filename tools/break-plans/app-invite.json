@@ -44,6 +44,13 @@
       "old": "  url.searchParams.delete('app');",
       "new": "",
       "expect": ["ウェブ版で"]
+    },
+    {
+      "name": "ウェブ版にアプリの招待リンクを貼ると、同じコードのウェブの部屋へ入る",
+      "file": "app/js/main.js",
+      "old": "if (!IS_APP && v && /[?&]room=/.test(raw)",
+      "new": "if (false && !IS_APP && v && /[?&]room=/.test(raw)",
+      "expect": ["ウェブ版でアプリのリンクを貼ると「アプリの部屋です」"]
     }
   ]
 }

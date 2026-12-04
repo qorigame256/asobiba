@@ -44,6 +44,13 @@
       "old": "  if (!waiting && !st) waiting = '対局のデータを読み直しています…';",
       "new": "  if (!waiting) waiting = '対局のデータを読み直しています…';",
       "expect": ["tictactoe", "connect4"]
+    },
+    {
+      "name": "アプリ版の一覧に人狼が戻る（2026-12-04 の Codex の点検で足した確かめ）",
+      "file": "native/www/js/games/index.js",
+      "old": "export const NOT_IN_APP = ['jinro'];",
+      "new": "export const NOT_IN_APP = [];",
+      "expect": ["tictactoe", "connect4"]
     }
   ]
 }

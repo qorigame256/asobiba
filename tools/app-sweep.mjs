@@ -81,6 +81,9 @@ async function check(id) {
     await page.goto(base);
     await page.waitForSelector('#game-list .tile');
     res.isApp = await page.evaluate(() => !!window.Capacitor?.isNativePlatform?.());
+    // アプリ版に入れないゲーム（人狼）がホームの一覧に出ていないか（2026-12-04 の Codex の点検で足した。上で巡回から外すので、ここで見ないと戻っても気づかない）
+    const leaked = await page.evaluate((no) => no.filter((x) => document.querySelector(`#game-list .tile[data-id="${x}"]`)), NOT_IN_APP);
+    if (leaked.length) res.errors.push(`アプリ版に入れないゲームが一覧にある: ${leaked.join('・')}`);
     res.step = 'ゲームを選ぶ';
     await page.click(`.game-cat:not([data-cat="fav"]) .tile[data-id="${id}"]`);
     res.step = '部屋を作る';

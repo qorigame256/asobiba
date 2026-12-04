@@ -4,6 +4,7 @@
 // 2. ウェブ版（app/）で ?room=<コード>&app=1 を開くと、入らずにホームで「アプリの部屋です」が出るか
 // 3. ウェブ版で ?room=<コード>（印なし）を開くと、今までどおり名前の小窓が出るか
 // 4. アプリ版で、写したリンクを部屋コードの欄に貼ると、名前の小窓まで進むか
+// 5. ウェブ版で、アプリ版のリンク（&app=1）を部屋コードの欄に貼ると、入らずに「アプリの部屋です」が出るか（2026-12-04 の Codex の点検で足した）
 // 絵は --out（既定 tools/out/app-invite/）に書く。最後の行が OK か NG。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -96,7 +97,7 @@ try {
     await page.screenshot({ path: path.join(out, '2-web-app-link.png') });
     const pop = await page.$('.app-room-pop');
     const text = pop ? await pop.textContent() : '';
-    check('ウェブ版で「アプリの部屋です」', !!pop && text.includes(code), text.replace(/\s+/g, ' ').trim());
+    check('ウェブ版で「アプリの部屋です」', !!pop && text.includes('アプリの部屋です') && text.includes(code), text.replace(/\s+/g, ' ').trim());
     check('ウェブ版で名前の小窓は出ない', !(await page.$('#ask-name')));
     check('ウェブ版で URL から room と app を消す', !new URL(page.url()).search, page.url());
     check('ウェブ版（印付き）で エラーなし', !errors.length, errors.slice(0, 3).join(' / '));
@@ -129,6 +130,23 @@ try {
     await page.screenshot({ path: path.join(out, '4-app-paste.png') });
     check('アプリ版でリンクを貼ると名前の小窓', asked, link);
     check('アプリ版（貼る）で エラーなし', !errors.length, errors.slice(0, 3).join(' / '));
+    await ctx.close();
+  }
+  // 5. ウェブ版で、アプリ版のリンクを部屋コードの欄に貼る
+  {
+    const { ctx, page, errors } = await context(false);
+    await page.goto(web.base);
+    await page.waitForSelector('#join-code');
+    const link = copied.split('\n').find((l) => l.includes('room=')) ?? '';
+    await page.fill('#join-code', link);
+    await sleep(1500);
+    await page.screenshot({ path: path.join(out, '5-web-paste.png') });
+    const pop = await page.$('.app-room-pop');
+    const text = pop ? await pop.textContent() : '';
+    check('ウェブ版でアプリのリンクを貼ると「アプリの部屋です」', !!pop && text.includes('アプリの部屋です') && text.includes(code), link);
+    check('ウェブ版（貼る）で名前の小窓は出ない', !(await page.$('#ask-name')));
+    check('ウェブ版（貼る）で欄を空にする', (await page.inputValue('#join-code')) === '');
+    check('ウェブ版（貼る）で エラーなし', !errors.length, errors.slice(0, 3).join(' / '));
     await ctx.close();
   }
 } catch (e) {

@@ -2639,7 +2639,7 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .tbm-swap { display: inline-grid; }
 .tbm-was, .tbm-now { grid-area: 1 / 1; display: inline-block; }
 .tbm-was { animation: tbm-was .01s step-end var(--gain, 0ms) both; }
-.tbm-now { animation: tbm-now .45s ease-out var(--gain, 0ms) both; }
+.tbm-now { animation: tbm-now .45s ease-out var(--gain, 0ms) forwards; } /* 粒が着くまで（待ちの間）は下の opacity: 0 のまま。both にすると待ちの間も 0% の形で前の数と重なる */
 @keyframes tbm-was { from { opacity: 1; } to { opacity: 0; } }
 @keyframes tbm-now { 0% { opacity: 1; transform: scale(.5); color: #e0a020; } 40% { transform: scale(1.7); color: #e0a020; } 100% { opacity: 1; transform: scale(1); } }
 .tbm-now { opacity: 0; }

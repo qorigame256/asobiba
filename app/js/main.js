@@ -733,7 +733,8 @@ function showAward() {
   document.body.append(pop);
   row.querySelector('button')?.focus();
   let cheered = false;
-  const cheer = () => { if (cheered || !pop.isConnected) return; cheered = true; play('win'); confetti(); };
+  // 閉じている途中（closing。消える動きの間はまだ DOM にある）も鳴らさない。「閉じる」を押すと、その押しが小窓（box）にも届くため（2026-12-04 の Codex の点検）
+  const cheer = () => { if (cheered || !pop.isConnected || pop.classList.contains('closing')) return; cheered = true; play('win'); confetti(); };
   if (!flip) { cheer(); return; }
   const timer = setTimeout(cheer, at(0) + 350);
   box.addEventListener('click', () => { if (box.classList.contains('aw-all')) return; box.classList.add('aw-all'); clearTimeout(timer); cheer(); });
@@ -807,7 +808,10 @@ function historyStrip(list) {
     }
     wrap.append(pop);
   }
-  requestAnimationFrame(() => { strip.scrollLeft = strip.scrollWidth; });
+  // 最初と札が足されたときだけ右端（新しい札）へ送り、ほかの描き直し（札を押した など）では送った位置のまま（2026-12-04 の Codex の点検。前は押した古い札が画面外へ戻った）
+  strip.addEventListener('scroll', () => { S.histX = strip.scrollLeft; }, { passive: true });
+  const keepX = fresh || S.histX === undefined ? null : S.histX;
+  requestAnimationFrame(() => { strip.scrollLeft = keepX ?? strip.scrollWidth; });
   return wrap;
 }
 
@@ -2458,6 +2462,7 @@ function finalMark(text) {
 
 // 結果の文も判子と同じだけ待たせる（2026-12-03 の Codex の点検のあと本人が推奨を承認。前は data-end-hold の数え上げ・輪が下りる間に、状態の欄に「○○の勝ち」と成績が先に出ていた）。
 // 待つ間に描き直されても隠したままにするため、いつまで隠すかを対局ごとに覚える。隠すのは見えなくするだけで、欄の高さは変えない
+// 連勝の行（.streak）も隠す（今の対局の勝ちを数えた「2連勝中」が判子より先に読めた。2026-12-04 の Codex の点検）
 let endText = null;
 function holdEndText(status, res, endHold) {
   if (!res) return;
@@ -2465,8 +2470,8 @@ function holdEndText(status, res, endHold) {
   if (endHold) endText = { key, until: Date.now() + endHold };
   const left = endText?.key === key ? endText.until - Date.now() : 0;
   if (left <= 0) return;
-  const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally');
-  status.querySelectorAll(':scope > .status-main, :scope > .tally').forEach((x) => { x.style.visibility = 'hidden'; });
+  const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak');
+  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak').forEach((x) => { x.style.visibility = 'hidden'; });
   const e = endText;
   clearTimeout(holdEndText.timer);
   holdEndText.timer = setTimeout(() => { if (endText === e) parts().forEach((x) => x.style.removeProperty('visibility')); }, left);
@@ -4324,6 +4329,8 @@ function stampOf(game, res, me, end) {
   if (me !== null && me >= 0) {
     if (end === 'win') return ['勝ち！', 'win'];
     if (end === 'lose') return ['負け', 'lose'];
+    // 引き分けで席ごとの順位（place）を持つゲームは、それで出す（並んだ1位は「引き分け」。並びの順で「2位」と出さない。2026-12-04 の Codex の点検。ためてビーム・スピード）
+    if (res.draw === true && Array.isArray(res.place) && Number.isInteger(res.place[me])) return res.place[me] > 1 ? [`${res.place[me]}位`, 'rank'] : ['引き分け', 'draw'];
     const i = Array.isArray(res.ranking) ? res.ranking.indexOf(me) : -1;
     return i > 0 ? [`${i + 1}位`, 'rank'] : ['引き分け', 'draw'];
   }
@@ -5769,6 +5776,7 @@ function replaceMember(old, neu, name) {
   S.beg = (S.beg ?? []).map(swap);
   if (S.ready) S.ready = { ...S.ready, ids: S.ready.ids.map(swap) };
   if (S.colorKeep?.of) S.colorKeep = { ...S.colorKeep, of: rekey(S.colorKeep.of) }; // 入り直しても次の対局で前の色のまま（seatColorsFor）
+  S.teams = rekey(S.teams); // 入り直してもホストが決めたチームの組のまま（2026-12-04 の Codex の点検）
   S.seen[neu] = Date.now();
   delete S.seen[old];
   send({ type: 'replaced', to: old });
@@ -6038,11 +6046,14 @@ function ghostOne(game, st, board, move, cls, at) {
   // 中身を持たず印（class）だけで埋まったと描く物（点と線の線）は、ゲームが data-fill を付けて知らせる（2026-11-11 Codex の点検。前は相手の迷いが何も出なかった）
   const filled = (c) => c.dataset?.fill !== undefined;
   const pairs = [];
+  // data-noghost を付けた物（光線の鏡の光の絵）は並びの比べから外す（1手目のあとは光が無く、2手目を当てた盤にだけ光が増えて子の数がずれ、薄い鏡が出なかった。2026-12-04 の Codex の点検）
+  const kids = (e) => [...e.children].filter((c) => !c.hasAttribute('data-noghost'));
   const walk = (x, y) => {
     if (filled(y) && !filled(x)) { pairs.push([x, y]); return; }
     if (empty(x)) { if (!empty(y)) pairs.push([x, y]); return; }
-    if (x.children.length !== y.children.length) return;
-    for (let i = 0; i < x.children.length; i++) walk(x.children[i], y.children[i]);
+    const xs = kids(x), ys = kids(y);
+    if (xs.length !== ys.length) return;
+    for (let i = 0; i < xs.length; i++) walk(xs[i], ys[i]);
   };
   walk(board, tmp);
   for (const [c, y] of pairs) {
@@ -6128,7 +6139,7 @@ function scheduleCpu(game, st, res) {
       const after = move !== null ? game.apply(now, move) : null;
       if (after) pushMove(move);
       else render(); // 打てなかったら予約し直す
-    }, cpuOnlyLeft(game, st) ? Math.min(FF_DELAY_MS, game.cpuDelay?.(st, p) ?? CPU_DELAY_MS) : game.cpuDelay?.(st, p) ?? CPU_DELAY_MS);
+    }, cpuOnlyLeft(game, st) ? game.ffDelay?.(st, p) ?? Math.min(FF_DELAY_MS, game.cpuDelay?.(st, p) ?? CPU_DELAY_MS) : game.cpuDelay?.(st, p) ?? CPU_DELAY_MS);
   }
 }
 
@@ -6141,6 +6152,7 @@ function scheduleCpu(game, st, res) {
 // 試しの手は乱数で選ぶので、たまたま早く決着して人の番が来ないこともある（いろあわせ・海賊のたる・シーソーで、人がまだ残っているのに「CPU だけ」と見た）。
 // そのため FF_TRIES 回試して全部で人の番が来なかったときだけ「CPU だけ」と見、一度そう見ても対局の間ずっととはせず、手が進むたびに見直す（S.ffMemo。試す手数と時間に上限）。
 // 見誤っても、その1手が少し速くなるだけ（人の手は速めない）。
+// 前の手の動きが長いゲーム（テーブルクロス引き・輪投げ）は、ゲームの ffDelay で前の手の動きを見せ終わるまで待つ（0.2秒で次を打つと、最後の人の引く動きと数え上げが途中で切れていた。2026-12-04 の Codex の点検。直す推奨を本人が承認）。
 const FF_DELAY_MS = 200;
 const FF_MAX_STEPS = 400;
 const FF_MAX_MS = 60;
@@ -6265,7 +6277,8 @@ function shuffleIds(list) {
 // ゲームの中は今までどおり「席の番号 % チームの数」で組を見る（startRound が組どおりに交互に座らせる）。チームの名前は各ゲームの TEAM と同じ
 const TEAM_NAMES = ['赤', '白', '青'];
 function teamCountOf(game) {
-  const k = game?.multi && game.evenTeams ? (game.teamCount?.(rulesOf(S.gameId, S.rules)) ?? 2) : 0;
+  // pairsOnly: 人数を偶数にそろえるだけで、チームに分かれないゲーム（たたいてかぶってじゃんけん。2人ずつの組は対局ごとにくじ。2026-12-04 の Codex の点検）
+  const k = game?.multi && game.evenTeams && !game.pairsOnly ? (game.teamCount?.(rulesOf(S.gameId, S.rules)) ?? 2) : 0;
   return k >= 2 ? k : 0;
 }
 function teamGroups(game) {
@@ -6697,7 +6710,9 @@ function inviteNow() {
   const game = GAMES[S.gameId];
   if (!game) return '';
   const n = S.members.length;
-  const seats = game.multi ? lineup(game).max : boardSeats(S.gameId, S.rules);
+  // 決まった CPU の席（ウミガメのスープの CPU の出題者。fixedCpus）は人が座れないので数えない（2026-12-04 の Codex の点検）
+  const fixed = game.multi && game.noCpu ? (game.fixedCpus?.(rulesOf(S.gameId, S.rules)) ?? 0) : 0;
+  const seats = game.multi ? lineup(game).max - fixed : boardSeats(S.gameId, S.rules);
   const playing = S.members.filter((id) => !S.bench?.includes(id)).length;
   const free = Math.min(seats - playing, MAX_MEMBERS - n);
   const range = game.multi ? `（${playersText(game)}）` : '';
@@ -7318,7 +7333,10 @@ function invite() {
       full.innerHTML = `${qrSvg(qrcode, href)}<b class="qr-full-code">${esc(code)}</b><span class="qr-full-note">押すと戻ります</span>`;
       const close = () => { full.remove(); slot.focus(); };
       full.addEventListener('click', close);
-      full.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+      // キーボードでも「押すと戻る」: 開いたのと同じ Enter・Space でも戻る（押しっぱなしの繰り返しでは戻さない。2026-12-04 の Codex の点検）
+      full.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' || ((e.key === 'Enter' || e.key === ' ') && !e.repeat)) { e.preventDefault(); e.stopPropagation(); close(); }
+      });
       document.body.append(full);
       full.focus();
     };
@@ -7486,7 +7504,7 @@ function onMessage(msg) {
       else if (!S.isHost && msg.isHost) { S.hostLeft = false; askState(); } // ホストが入り直した
       break;
     case 'state':
-      if (!S.isHost) { adoptState(msg); if (catchWait) flushCatchUp(); } // 見ていない間に起きたこと: 戻ってから最初の state で見比べる（UI・UX の19回目の節）
+      if (!S.isHost) { adoptState(msg); if (catchWait && Array.isArray(msg.members) && msg.members.includes(S.myId)) flushCatchUp(); } // 見ていない間に起きたこと: 戻ってから最初の state で見比べる（UI・UX の19回目の節）。取り込まない state（まだ入れてもらう前）では見比べない（2026-12-04 の Codex の点検）
       break;
     case 'full':
       S.full = true;
@@ -8025,7 +8043,7 @@ function lobbySnap() {
   return { code: S.code, gameId: S.gameId, members: S.members.slice(), names, rules: JSON.stringify(rulesOf(S.gameId, S.rules)), at: Date.now() };
 }
 document.addEventListener('visibilitychange', () => {
-  if (!inLobby() || !GAMES[S.gameId]) { awaySnap = null; catchWait = null; return; }
+  if (!inLobby() || !GAMES[S.gameId]) { awaySnap = null; if (catchWait) clearTimeout(catchWait.timer); catchWait = null; return; } // 待ちの時計も止める（残すと、次の部屋の待ちを早く打ち切った。2026-12-04 の Codex の点検）
   if (isHidden()) { // state を待っている間にまた裏に回ったら、前の（古いほうの）様子から見比べる
     const keep = catchWait?.snap?.code === S.code ? catchWait.snap : null;
     if (catchWait) clearTimeout(catchWait.timer);
@@ -8037,7 +8055,9 @@ document.addEventListener('visibilitychange', () => {
   awaySnap = null;
   if (snap?.code !== S.code || Date.now() - snap.at <= AWAY_MIN_MS) return;
   if (S.isHost) { setTimeout(() => showCatchUp(snap), CATCH_WAIT_MS); return; }
-  catchWait = { snap, timer: setTimeout(flushCatchUp, CATCH_LATE_MS) };
+  const w = { snap, timer: 0 };
+  w.timer = setTimeout(() => { if (catchWait === w) flushCatchUp(); }, CATCH_LATE_MS); // 自分の待ちだけを打ち切る（前の部屋の時計が次の部屋の待ちを打ち切らないように）
+  catchWait = w;
 });
 function showCatchUp(snap) {
   if (!inLobby() || snap.code !== S.code || !GAMES[S.gameId] || isHidden()) return;
@@ -8313,10 +8333,13 @@ function showCodeBoxes() {
 }
 el('join-code').addEventListener('input', () => {
   const box = el('join-code');
-  const v = codeFrom(box.value);
+  const raw = box.value;
+  const v = codeFrom(raw);
   if (box.value !== v) box.value = v;
-  showCodeBoxes();
   clearTimeout(joinTimer);
+  // ウェブ版にアプリの部屋の招待リンク（&app=1）を貼ったら、開いたときと同じく入らずに知らせる（同じコードのウェブの部屋は別の部屋。2026-12-04 の Codex の点検）
+  if (!IS_APP && v && /[?&]room=/.test(raw) && /[?&]app=1(?![^&#])/.test(raw)) { box.value = ''; showCodeBoxes(); appRoomNotice(v); return; }
+  showCodeBoxes();
   if (v.length === CODE_LEN) joinTimer = setTimeout(() => { if (el('join-code').value === v && !el('screen-home').hidden) joinRoom(v); }, JOIN_WAIT_MS);
 });
 el('join-code').addEventListener('focus', showCodeBoxes);

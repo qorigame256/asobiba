@@ -387,11 +387,12 @@ function tickCount(c) {
     const { b, p, v } = c.order[c.fired++];
     if (v !== SKULL) { c.sums[p] += v; continue; }
     const from = shown ? liveBox(b) : null;
-    if (from) flyText('−2', midOf(from), scoreEl(p), { drop: true, color: '#d63a2a', ms: 600, onLand: () => { c.sums[p] += v; if (cnt === c && cur && keyOf(cur) === c.key) shake(setScore(p, c.sums[p])); } });
+    if (from) flyText('−2', midOf(from), scoreEl(p), { drop: true, color: '#d63a2a', ms: 600, onLand: () => { if (c.done) return; c.sums[p] += v; if (cnt === c && cur && keyOf(cur) === c.key) shake(setScore(p, c.sums[p])); } });
     else c.sums[p] += v;
   }
   if (t >= c.total) {
     clearInterval(c.timer);
+    c.done = true; // このあと着いた「−2」は足さない（下で最後の点にしたあとに引くと二重になる。2026-12-04 の Codex の点検）
     c.sums = c.sums.map((_, p) => c.order.filter((x) => x.p === p).reduce((a, x) => a + x.v, 0)); // 飛ぶ字が止まっていても、最後は正しい点にする
     if (shown) c.winners.forEach((p) => c.order.forEach(({ b, p: q }) => { if (q === p) liveBox(b)?.classList.add('win'); }));
   }

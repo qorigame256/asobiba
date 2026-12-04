@@ -2381,6 +2381,22 @@ u = tbRound(s, [['beam', 1], ['charge'], ['beam', 3], ['charge']]);
 assert.equal(TB.result(u).team, 0, '相手を全員同時にやっつけたら勝ち');
 u = tbRound(s, [['beam', 1], ['beam', 2], ['beam', 3], ['beam', 0]]);
 assert.equal(TB.result(u).draw, true, 'チーム戦: 両チームが同じ回に全員やられたら引き分け');
+assert.deepEqual(TB.result(u).place, [1, 1, 1, 1], 'チーム戦の引き分けは全員同じ順位（判子に2位などを出さない）');
+// やられた味方もチームの勝ち（席1がやられたあと、席3が赤を2人ともやっつける。2026-12-04 の Codex の点検）
+s = { ...TB.init(4, 0, { rules: { team: true } }), charge: [1, 0, 0, 3] };
+u = tbRound(s, [['beam', 1], ['charge'], ['charge'], ['charge']]);
+for (const [p, a, to] of [[0, 'charge'], [2, 'charge'], [3, 'beam', 0], [2, 'charge'], [3, 'beam', 2]]) u = TB.apply(u, { p, t: 'act', r: u.round, a, ...(to !== undefined ? { to } : {}) });
+assert.deepEqual(TB.result(u).winners, [1, 3], 'チーム戦: やられた味方もチームの勝ち');
+assert.deepEqual(tbPts(TB.result(u), 4), [0, 2, 0, 2], 'チーム戦: やられた味方も勝ったチームの点');
+// 大ビームがガードを破った印は付けない（チーム戦・かばいガードなしで前の版と全く同じ局面。2026-12-04 の Codex の点検）
+s = { ...TB.init(2, 0, { rules: {} }), charge: [3, 0] };
+u = tbRound(s, [['big', 1], ['guard']]);
+assert.deepEqual(u.last.ev, [{ from: 0, to: 1, kind: 'hit' }], '大ビームがガードを破っても前の版と同じ当たりの記録');
+// 個人戦で同じ回にやられた人どうしは同じ順位・同じ点（席0が席1を、席1が席2を撃ち、席2はためる）
+s = { ...TB.init(3, 0, { rules: {} }), charge: [1, 1, 0] };
+u = tbRound(s, [['beam', 1], ['beam', 2], ['charge']]);
+assert.deepEqual(TB.result(u).place, [1, 2, 2], '個人戦: 同じ回にやられた人は同じ順位');
+assert.deepEqual(tbPts(TB.result(u), 3), [2, 0, 0], '個人戦: 同じ回にやられた人は同じ点');
 // かばいガード（チーム戦でないとき）: だれでもかばえ、防げたら ため +1（何本防いでも1つ）。ガードで防いだときは増えない
 s = { ...TB.init(4, 0, { rules: { cover: true } }), charge: [0, 1, 0, 1] };
 assert.ok(TB.apply(s, { p: 0, t: 'act', r: 1, a: 'cover', to: 1 }), 'かばいガード: だれでもかばえる');
@@ -6418,8 +6434,9 @@ console.log('kaisen OK');
     }
     assert.ok(used >= 4, 'スロー ありでは使う CPU がいる: ' + used);
     // やられたら砲台: 脱落した CPU が撃ち、その手は全部受け付けられる。残っている CPU は砲台の弾にも当たりうる
-    let shots = 0; let downs = 0;
-    for (let g = 0; g < 3; g++) {
+    // 乱数はここだけ種を決める（運で落とした数が0になると、下の「CPU の当たりに by が付く」を確かめられないため）
+    let shots = 0; let downs = 0; const outerRandom = Math.random; Math.random = mulberry32(1);
+    try { for (let g = 0; g < 3; g++) {
       let st = run(D.init(5, 9900 + g, { rules: { turret: 'on', level: 'hard', time: '60' } }), [{ p: -1, t: 'go' }]);
       fake = 0;
       for (; fake < 60500 && st.phase === 'play'; fake += 100) {
@@ -6435,8 +6452,9 @@ console.log('kaisen OK');
       }
       assert.equal(st.shots.length, st.shots.filter((x) => x.ms >= st.dead[x.p]).length);
       st.downBy.forEach((by, p) => { if (by !== null) { downs++; assert.ok(st.dead[p] !== null && st.dead[by] !== null && by !== p, '砲台で落とした記録が合わない'); } });
-    }
+    } } finally { Math.random = outerRandom; }
     assert.ok(shots >= 3, '砲台ありでは撃つ CPU がいる: ' + shots);
+    assert.ok(downs >= 1, '砲台の弾で落ちた CPU の当たりに、撃った人（by）が付く: ' + downs); // 2026-12-04 の Codex の点検で足した
     console.log('danmaku turret CPU shots/downs', shots, downs);
   } finally {
     Object.defineProperty(performance, 'now', realNow);
@@ -15440,6 +15458,11 @@ await heavy('テーブルクロス引き', 0.5, async () => {
     assert.equal(pull(s, 0, full(0).slice(1)), null, 'テーブルクロス引き: 物の数が並べ方と違う手は弾く');
     assert.equal(pull(s, 0, full(0, 3)), null, 'テーブルクロス引き: 物の状態は 0〜2 だけ');
     assert.equal(G.apply(s, { p: 0, t: 'pull', n: 0, sp: 50.5, a: 0, res: full(0) }), null, 'テーブルクロス引き: 整数でない速さは弾く');
+    // 2人では1回目の最後と2回目の最初が同じ席: 前の番号の手は、物の数がいまの回に合っていても弾く
+    // （そのまま届き直した手は物の数でも弾かれるので、物の数を合わせて番号の検めだけを見る。2026-12-04 の Codex の点検）
+    const s1 = pull(pull(s, 0, full(0)), 1, full(0));
+    assert.equal(turnOf(s1), 1, 'テーブルクロス引き: 2人の2回目は前の回の最後の人から');
+    assert.equal(G.apply(s1, { p: 1, t: 'pull', n: 1, sp: 500, a: 0, res: full(1) }), null, 'テーブルクロス引き: 前の番号の手は弾く');
     let z = s;
     while (z.phase === 'play') z = pull(z, turnOf(z), full(roundOf(z), 2));
     assert.deepEqual(G.result(z), { winners: [], scores: [0, 0], draw: true }, 'テーブルクロス引き: 全員0点なら引き分け');
@@ -15466,11 +15489,18 @@ await heavy('テーブルクロス引き', 0.5, async () => {
     let cpuGot = 0, goodGot = 0, max = 0;
     for (let k = 0; k < 900; k++) {
       const r = k % 3, s = { ...s0, k: 2 * r }, m = G.cpu(s, turnOf(s));
-      cpuGot += pointsOfRes(r, simulate(r, m.sp / 100, m.a / 1000));
+      cpuGot += pointsOfRes(r, m.res); // CPU が実際に送る結果で数える（2026-12-04 の Codex の点検）
       goodGot += pointsOfRes(r, simulate(r, 6, 0));
       max += maxOf(r);
     }
     assert.ok((goodGot - cpuGot) / max > 0.13, `テーブルクロス引き: CPU は上手な引き方より取れない [CPU ${(cpuGot / max * 100).toFixed(0)}%・上手 ${(goodGot / max * 100).toFixed(0)}%]`);
+  }
+  { // CPU だけになったら早送り（main.js）でも、前の人の引く動きと数え上げを見せ終わってから引く（考える間だけ縮める。2026-12-04 の Codex の点検）
+    const s0 = G.init(2, 1);
+    const s = G.apply(s0, { ...G.cpu(s0, turnOf(s0)), p: turnOf(s0) });
+    assert.ok(typeof G.ffDelay === 'function' && G.ffDelay(s) >= G.cpuDelay(s) - 900, `テーブルクロス引き: 早送りでも前の人の動きを見せ終わるまで待つ [${G.ffDelay?.(s)}ms・動き ${G.cpuDelay(s) - 900}ms]`);
+    const W = GAMES.wanage;
+    assert.ok(typeof W.ffDelay === 'function' && W.ffDelay() >= W.cpuDelay() - 1300, '輪投げ: 早送りでも前の輪が落ちるのを見せ終わるまで待つ');
   }
   console.log('cloth OK');
 });
@@ -15530,6 +15560,7 @@ await heavy('王様ゲーム', 0.5, async () => {
       s = G.apply(s, { p: t, t: 'done', i: s.i, ok, v: 0 });
     }
     const got = s.marks;
+    assert.deepEqual(got, fails.map((f, p) => f - left[p]), '王様ゲーム: 落書きは失敗した回数（2回目からも1つずつ）'); // 2026-12-04 の Codex の点検
     const res = G.result(s);
     assert.deepEqual(res.winners, got.map((v, p) => (v === Math.min(...got) ? p : -1)).filter((p) => p >= 0), '王様ゲーム: 落書きの少ない人の勝ち');
     assert.deepEqual(res.place, got.map((v) => 1 + got.filter((x) => x < v).length), '王様ゲーム: 順位は落書きの少ない順');

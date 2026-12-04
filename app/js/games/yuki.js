@@ -661,6 +661,9 @@ export default {
         if (b || pl) ui.puffs.push({ x: (b ?? pl).x, y: (b ?? pl).y, at: now, hit: true });
         if (!sims.has(simKey(s, p))) ui.blink.set(p, now + SAFE_MS);
       });
+      // 同じ人への当たりが2つ以上まとめて届くと、s.hitB には最後の雪玉しか残らない。もう当たった雪玉（s.used）はすべて消す
+      // （残すと、自分に触れて当たりは弾かれるのに無敵の時間だけ付いた。2026-12-04 の Codex の点検）
+      if (s.used?.length) ui.balls = ui.balls.filter((x) => !s.used.includes(x.id));
       chips.scrollLeft = ui.chips.scrollLeft;
       ui.chips.replaceWith(chips);
       ui.chips = chips;

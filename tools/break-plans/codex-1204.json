@@ -1,0 +1,126 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: ([^（\\[]*[^（\\[ ])",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "テーブルクロス引きで前の回の手を受け付ける",
+      "file": "app/js/games/cloth.js",
+      "old": "m.n !== s0.k) return null;",
+      "new": "m.n > s0.k) return null;",
+      "expect": [
+        "テーブルクロス引き: 前の番号の手は弾く"
+      ]
+    },
+    {
+      "name": "テーブルクロス引きの CPU が、選んだ速さと向きに合わない上手な結果を送る",
+      "file": "app/js/games/cloth.js",
+      "old": "simulate(roundOf(s), sp, ang);\n    return { t: 'pull'",
+      "new": "simulate(roundOf(s), sp, 0);\n    return { t: 'pull'",
+      "expect": [
+        "テーブルクロス引き: CPU は上手な引き方より取れない"
+      ]
+    },
+    {
+      "name": "ためてビームのチーム戦の引き分けに席ごとの順位を付けない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "team: null, place: all.map(() => 1) }",
+      "new": "team: null }",
+      "expect": [
+        "チーム戦の引き分けは全員同じ順位"
+      ]
+    },
+    {
+      "name": "ためてビームのチーム戦で、やられた味方を勝ちに入れない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const winners = all.filter((p) => teamOf(s, p) === t);",
+      "new": "const winners = all.filter((p) => teamOf(s, p) === t && active(s, p));",
+      "expect": [
+        "チーム戦: やられた味方もチームの勝ち"
+      ]
+    },
+    {
+      "name": "ためてビームで、大ビームがガードを破った印を付ける（前の版と局面が変わる）",
+      "file": "app/js/games/tamebeam.js",
+      "old": "if (pt.a !== 'guard' && cv.length) {",
+      "new": "if (pt.a === 'guard') e.broke = 'guard';\n      else if (cv.length) {",
+      "expect": [
+        "大ビームがガードを破っても前の版と同じ当たりの記録"
+      ]
+    },
+    {
+      "name": "ためてビームの個人戦で、同じ回にやられた人に別の順位を付ける",
+      "file": "app/js/games/tamebeam.js",
+      "old": "filter((q) => later(q) > later(p)).length",
+      "new": "filter((q) => later(q) > later(p) || (later(q) === later(p) && q < p)).length",
+      "expect": [
+        "個人戦: 同じ回にやられた人は同じ順位"
+      ]
+    },
+    {
+      "name": "王様ゲームで2回目からの失敗の落書きを2つ増やす",
+      "file": "app/js/games/ousama.js",
+      "old": "if (!ok) s.marks[o.target] += 1;",
+      "new": "if (!ok) s.marks[o.target] += s0.marks[o.target] ? 2 : 1;",
+      "expect": [
+        "王様ゲーム: 落書きは失敗した回数"
+      ]
+    },
+    {
+      "name": "弾幕回避の CPU の当たりに、砲台を撃った人（by）を付けない",
+      "file": "app/js/games/danmaku.js",
+      "old": "c.hitBy.push(byOf(hb).by ?? null);",
+      "new": "c.hitBy.push(null);",
+      "expect": [
+        "砲台の弾で落ちた CPU の当たりに、撃った人"
+      ]
+    },
+    {
+      "name": "テーブルクロス引きの早送りで、前の人の動きを待たない",
+      "file": "app/js/games/cloth.js",
+      "old": "  ffDelay(s) { return this.cpuDelay(s) - 700; },\n",
+      "new": "",
+      "expect": [
+        "テーブルクロス引き: 早送りでも前の人の動きを見せ終わるまで待つ"
+      ]
+    },
+    {
+      "name": "輪投げの早送りで、前の輪が落ちるのを待たない",
+      "file": "app/js/games/wanage.js",
+      "old": "  ffDelay() { return 200 + FLIGHT + SETTLE_MS; },\n",
+      "new": "",
+      "expect": [
+        "輪投げ: 早送りでも前の輪が落ちるのを見せ終わるまで待つ"
+      ]
+    }
+  ]
+}

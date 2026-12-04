@@ -418,6 +418,8 @@ export default {
   sound() { return null; }, // 投げる音・かかる音は輪の動きを見せる中で鳴らす
   // CPU は前の輪が落ちるのを見せ終わってから投げる
   cpuDelay() { return 1300 + FLIGHT + SETTLE_MS; },
+  // CPU だけになったら早送り（main.js）でも、前の輪が落ちるのは見せ終わってから投げる（2026-12-04 の Codex の点検）
+  ffDelay() { return 200 + FLIGHT + SETTLE_MS; },
 
   apply(s0, m) {
     if (!m || m.t !== 'toss' || !this.canAct(s0, m.p) || m.n !== s0.k) return null;
@@ -543,7 +545,7 @@ function hook(canvas) {
     ui.drag.pts.push({ t, x: b.x, y: b.y });
     const pts = ui.drag.pts.filter((q) => t - q.t <= 100);
     ui.drag = null;
-    const sx = ui.handX;
+    const sx = clamp(b.x, 0.1, 0.9); // 離した時の横の位置（先頭の決まり。前は最後に動かした時の位置だった。2026-12-04 の Codex の点検）
     reset();
     if (pts.length < 2 || !ready()) return;
     const a = pts[0], z = pts[pts.length - 1];

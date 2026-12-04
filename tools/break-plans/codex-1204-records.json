@@ -1,0 +1,37 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/test-records.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/records.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-records.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "前の記録の日付を今日にする",
+      "file": "app/js/records.js",
+      "old": "pd: old.d }",
+      "new": "pd: today() }",
+      "expect": ["前の記録の日付は前の日のまま"]
+    },
+    {
+      "name": "遊んだ日を、はじめて数えた日のまま使い続ける",
+      "file": "app/js/records.js",
+      "old": "const day = today();",
+      "new": "const day = (globalThis.__day0 ??= today());",
+      "expect": ["日付をまたいだ対局は次の日に数える"]
+    }
+  ]
+}
