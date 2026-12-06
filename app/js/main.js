@@ -43,6 +43,7 @@ import { play, endSound, isMuted, setMuted, isVoice, speak, GREET, getVolume, se
 import { initAds, setAdsMuted, setBanner, countFinished, beforeLeaveResult, canBuyNoAds, hasNoAds, onNoAdsChange, noAdsPrice, buyNoAds, restoreNoAds, onOwnedChange, owns, priceOf, buy, restore, canReward, showReward, ALL_GAMES_ID, PICK5_ID, SET_ID } from './ads.js';
 import { gated, isOpen, openList, todayGames, adOpened, adLeft, addAdOpen, picks, pickLeft, addPick, nextDayOf, onOpenChange, changed as openChanged, AD_OPEN, PICK_MAX, WEEKDAYS, weekday } from './unlock.js';
 import { initNative, haptic, canHaptic, hapticsOn, setHapticsOn, canAchieve, openAchievements, notePlayed, noteResult, noteRoomSize, canShare, shareScreen, canRank, loadBoard } from './native.js';
+import { nearTable, nearPick } from './near.js';
 import { readRecords, noteGame, recordKey, rulesText, allBoards, initRecords, onRecords, recentGames as playedLately } from './records.js';
 import { SKINS, shownSkins, needText, usable, currentSkin, setSkin, checkSkin, newlyUnlocked, productOf, DARK_MODES, darkMode, setDarkMode, darkSkins, currentDarkSkin, setDarkSkin, onSkinChange } from './skin.js';
 
@@ -1704,6 +1705,7 @@ function showScreen(name) {
   // ホームへ戻ったら盤を空にする（隠れた対局の画面に盤が残ると、ゲームのスペース・Enter の処理が残った盤を見て手を送ろうとし、
   // 部屋が無いので例外になる・ホームのボタンの Enter を横取りする。2026-11-19 Codex の点検）
   if (name === 'home') { el('board').replaceChildren(); el('board').className = 'board'; }
+  if (name === 'home') { setTimeout(playFresh, FRESH_WAIT_MS); spyCats(); } // はじめて遊んだゲームの点がはじける・いまいる仲間（2026-12-06。ホームの一覧の節）
   checkLastRoom(); // さっきの部屋へ戻る（ホームのときだけ問い合わせる。ほかの画面では閉じる）
   updateSeason();
 }
@@ -2038,12 +2040,13 @@ function renderPeople() {
     b.onclick = () => {
       peopleOn = peopleOn === p.k ? '' : p.k;
       for (const x of box.children) x.setAttribute('aria-pressed', String(x.dataset.k === peopleOn));
-      const tiles = [...el('game-list').querySelectorAll('.tile')].filter((t) => t.offsetParent);
+      const seen = (t) => t.offsetParent && !t.closest('.foldable:not(.open)'); // 畳んだ仲間の札（2026-12-06）は見えていないので、前の場所から動かさない
+      const tiles = [...el('game-list').querySelectorAll('.tile')].filter(seen);
       const before = new Map(tiles.map((t) => [t, t.getBoundingClientRect()])); // 押したとき（描き直しの途中ではない）に測る
       filterGames();
       if (lessMotion()) return;
       for (const t of el('game-list').querySelectorAll('.tile')) {
-        if (!t.offsetParent) continue;
+        if (!seen(t)) continue;
         const a = before.get(t), r = t.getBoundingClientRect();
         if (r.bottom < 0 || r.top > innerHeight) continue; // 見えている札だけ動かす
         t.animate(a ? [{ transform: `translate(${a.left - r.left}px, ${a.top - r.top}px)` }, { transform: 'none' }] : [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
@@ -2054,9 +2057,12 @@ function renderPeople() {
 }
 function filterGames() {
   const q = toHira(el('game-search')?.value);
+  const narrow = !!q || !!peopleOn;
+  const folded = foldedCats();
+  el('game-list').classList.toggle('narrow', narrow);
   let shown = 0;
   for (const sec of el('game-list').children) {
-    if (sec.dataset.cat === 'recent') { sec.hidden = !!q || !!peopleOn; continue; } // さっき遊んだ（2026-11-17）は検索・人数で絞っている間は出さず、見つかった数にも入れない
+    if (sec.dataset.cat === 'recent') { sec.hidden = narrow; continue; } // さっき遊んだ（2026-11-17）は検索・人数で絞っている間は出さず、見つかった数にも入れない
     let n = 0;
     for (const t of sec.querySelectorAll('.tile')) {
       const hit = (!q || gameHay(t.dataset.id).includes(q)) && fitsPeople(t.dataset.id);
@@ -2064,11 +2070,147 @@ function filterGames() {
       if (hit) n++;
     }
     sec.hidden = !n;
+    if (sec.classList.contains('foldable')) setCatOpen(sec, narrow || !folded.includes(sec.dataset.cat), false); // 絞っている間は畳んだ仲間も開いて見せる（2026-12-06）
     const chip = el('game-cats').querySelector(`[data-cat="${sec.dataset.cat}"]`);
     if (chip) chip.hidden = !n;
     shown += n;
   }
-  el('game-search-none').hidden = shown > 0 || !el('game-list').children.length;
+  const none = shown === 0 && el('game-list').children.length > 0;
+  el('game-search-none').hidden = !none;
+  showMaybe(el('game-maybe'), none ? nearGames(q, fitsPeople) : [], (id) => gameTile(id, favorites().includes(id)));
+  spyCats();
+}
+
+/* ---------- ホームの一覧: 仲間を畳む・遊んだ数の帯・いまいる仲間・もしかして（2026-12-06 本人の選択。room.md「UI・UX の24回目」の 2・13・12・14） ---------- */
+// 2 仲間を畳む: 仲間（CATEGORIES）の見出しを押すと、その仲間の札が畳まれる（もう一度押すと開く）。畳んだ見出しには中の絵を PEEK_N 個まで小さく並べる。
+//   どれを畳んだかは端末が覚える（FOLD_KEY）。検索・人数で絞っている間は畳んだ仲間も開いて見せ、見出しは押しても動かない。
+//   Claude の判断: 畳めるのは仲間だけ（今日の遊び・開けた遊び・さっき遊んだ・お気に入りは畳まない）。仲間へ飛ぶ札で飛んだ先が畳まれていたら開く（開いたと覚える）。
+//   ゆっくり開け閉めするのは見出しを押したときだけ（.folding。絞り込みで開け閉めするときにも動かすと、人数の札の「詰まって並び直す」が途中の高さを測ってしまう）。
+// 13 遊んだ数の帯: 仲間の見出しに「4/22」（この端末で遊んだゲームの数 / その仲間のゲームの数）と細い帯。遊んでホームへ戻ると、その札の点がはじけて消え、帯が1つ伸びる。
+//   ホームの一覧は戻っても描き直さないので、遊んだと記録されたゲームを freshPlayed にためておき、ホームが出ていて札・見出しが画面に入ったときに動かす（playFresh）。
+// 12 いまいる仲間: 一覧を送るのに合わせて、上に残る帯のすぐ下に来ている仲間の札（仲間へ飛ぶボタン）に色を付け、札の列もその札が見える所まで送る（spyCats）。
+//   Claude の判断: 上の帯が画面の上に貼り付く前（ホームの頭を見ている間）と、仲間でない段（お気に入り など）にいる間は、どの札にも色を付けない。
+// 14 もしかして: 検索で1つも見つからないとき、読みが近いゲームを「もしかして」の札で出す（nearGames。ゲームを変える小窓も同じ）。
+const FOLD_KEY = 'bg-cat-fold';
+const PEEK_N = 5;
+const foldedCats = () => { const v = readJson(FOLD_KEY); return Array.isArray(v) ? v.filter((k) => typeof k === 'string') : []; };
+function setCatOpen(sec, open, slow) {
+  clearTimeout(sec.foldTimer);
+  sec.classList.toggle('folding', slow && !lessMotion());
+  if (slow) sec.foldTimer = setTimeout(() => sec.classList.remove('folding'), 400);
+  sec.classList.toggle('open', open);
+  sec.querySelector('.cat-tog').setAttribute('aria-expanded', String(open));
+}
+function toggleCat(sec, open) {
+  if (el('game-list').classList.contains('narrow')) return;
+  setCatOpen(sec, open, true);
+  const now = foldedCats().filter((k) => k !== sec.dataset.cat);
+  if (!open) now.push(sec.dataset.cat);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(now)); } catch { /* 覚えられなくても畳める */ }
+}
+// 仲間の見出し（畳むボタン・遊んだ数・帯・畳んだときに出す中の絵）。絵と名前はコードに書いたものなので HTML のまま入れてよい
+function catHead(sec, name, ids) {
+  const hd = document.createElement('h3');
+  hd.className = 'cat-h';
+  const played = ids.filter((id) => playedGames()[id]?.p > 0 && !freshPlayed.has(id)).length;
+  hd.innerHTML = `<button type="button" class="cat-tog" aria-expanded="true"><span class="tw" aria-hidden="true">▼</span><span class="cat-nm">${name}</span><span class="pg"><b>${played}</b>/${ids.length}</span><span class="bar" aria-hidden="true"><i></i></span><span class="peek" aria-hidden="true">${ids.slice(0, PEEK_N).map((id) => GAMES[id].icon).join('')}${ids.length > PEEK_N ? '…' : ''}</span></button>`;
+  hd.querySelector('.pg').setAttribute('aria-label', `${ids.length}のうち${played}を遊びました`);
+  hd.querySelector('.bar i').style.setProperty('--p', String(played / ids.length));
+  sec.dataset.played = String(played);
+  sec.dataset.total = String(ids.length);
+  hd.firstChild.onclick = () => toggleCat(sec, !sec.classList.contains('open'));
+  return hd;
+}
+let freshPlayed = new Set(); // 遊んだと記録されたが、ホームの札の点をまだはじけさせていないゲーム
+const FRESH_WAIT_MS = 600; // ホームが出てから点がはじけ始めるまで（画面の切り替えの動きが終わってから）
+function playFresh() {
+  if (!freshPlayed.size || el('screen-home').hidden) return;
+  const ids = [...freshPlayed];
+  freshPlayed = new Set();
+  const still = lessMotion() || !('IntersectionObserver' in window);
+  const fx = new Map();
+  const io = still ? null : new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); fx.get(e.target)?.(); }
+  }, { threshold: 0.6 });
+  const when = (node, fn) => { if (io) { fx.set(node, fn); io.observe(node); } else fn(); };
+  const grown = new Map(); // 仲間の段 → 増えた数
+  for (const id of ids) {
+    for (const t of el('game-list').querySelectorAll(`.tile[data-id="${CSS.escape(id)}"]`)) {
+      const d = t.querySelector('.tile-new');
+      if (!d) continue;
+      const rest = [t.classList.contains('fav') ? 'お気に入り' : '', t.classList.contains('locked') ? '今日はお休み' : ''].filter(Boolean);
+      if (rest.length) t.setAttribute('aria-label', `${GAMES[id].name}（${rest.join('・')}）`); else t.removeAttribute('aria-label');
+      when(t, () => {
+        if (still) { d.remove(); return; }
+        t.classList.add('flash');
+        d.classList.add('gone');
+        setTimeout(() => { d.remove(); t.classList.remove('flash'); }, 900);
+      });
+    }
+    const sec = el('game-list').querySelector(`.foldable[data-cat="${categoryOf(id)}"]`);
+    if (sec) grown.set(sec, (grown.get(sec) ?? 0) + 1);
+  }
+  for (const [sec, add] of grown) {
+    when(sec.querySelector('.cat-h'), () => setTimeout(() => {
+      const n = Math.min(Number(sec.dataset.total), Number(sec.dataset.played) + add);
+      sec.dataset.played = String(n);
+      const num = sec.querySelector('.pg b');
+      num.textContent = String(n);
+      sec.querySelector('.pg').setAttribute('aria-label', `${sec.dataset.total}のうち${n}を遊びました`);
+      if (!still) { num.classList.remove('roll'); void num.offsetWidth; num.classList.add('roll'); }
+      sec.querySelector('.bar i').style.setProperty('--p', String(n / Number(sec.dataset.total)));
+    }, still ? 0 : 500));
+  }
+}
+const SPY_GAP = 24; // 上に残る帯の下の端から、この px 下の線が入っている段を「いまいる仲間」と見る
+let spyRaf = 0;
+function spyCats() {
+  const cats = el('game-cats');
+  const find = el('game-find');
+  if (el('screen-home').hidden || find.hidden || !cats.childElementCount) return;
+  const box = find.getBoundingClientRect();
+  let cur = null;
+  if (box.top <= (parseFloat(getComputedStyle(find).top) || 0) + 1) { // 上の帯が画面の上に貼り付いている間だけ
+    for (const sec of el('game-list').children) {
+      if (sec.hidden) continue;
+      if (sec.getBoundingClientRect().top > box.bottom + SPY_GAP) break;
+      cur = sec.dataset.cat;
+    }
+  }
+  for (const b of cats.children) {
+    const hit = b.dataset.cat === cur;
+    if (hit && !b.classList.contains('here')) cats.scrollTo({ left: b.offsetLeft - cats.offsetLeft - 60, behavior: lessMotion() ? 'auto' : 'smooth' });
+    b.classList.toggle('here', hit);
+    if (hit) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  }
+}
+addEventListener('scroll', () => { if (!spyRaf) spyRaf = requestAnimationFrame(() => { spyRaf = 0; spyCats(); }); }, { passive: true });
+
+// もしかして: 打った字と、ゲームの名前・読みの言葉（READING）を比べ、近いゲームを近い順に返す（ok は人数の絞り込みなど、出してよいゲームか）。近さの決め方は near.js
+let nearWords = null;
+function nearGames(q, ok = () => true) {
+  nearWords ??= nearTable(Object.fromEntries(GAME_ORDER.map((id) => [id, [toHira(GAMES[id].name), ...(READING[id] ?? '').split(' ')]])));
+  return nearPick(q, nearWords, GAME_ORDER.filter((id) => GAMES[id].ready && ok(id))); // q はひらがなにそろえてある（toHira）
+}
+// 「もしかして」の札を box に出す（ids が空なら隠す）。同じ顔ぶれのままなら作り直さない（1文字打つたびに札が飛び込み直さないように）
+function showMaybe(box, ids, makeTile) {
+  const key = ids.join(',');
+  if (box.dataset.ids === key) return;
+  box.dataset.ids = key;
+  box.hidden = !ids.length;
+  box.replaceChildren();
+  if (!ids.length) return;
+  const h = document.createElement('p');
+  h.className = 'maybe-h';
+  h.textContent = 'もしかして';
+  const grid = document.createElement('div');
+  grid.className = 'tiles';
+  ids.forEach((id, i) => {
+    const t = makeTile(id);
+    if (!lessMotion()) { t.classList.add('pop-in'); t.style.animationDelay = `${i * 60}ms`; }
+    grid.append(t);
+  });
+  box.append(h, grid);
 }
 
 /* ---------- ホームの一覧（2026-11-06 の UI・演出・アニメーションの案。本人が決めたことは room.md の「演出・アニメーション」） ---------- */
@@ -2105,25 +2247,45 @@ function renderHome() {
     const sec = document.createElement('section');
     sec.className = 'game-cat';
     sec.dataset.cat = key;
-    const hd = document.createElement('h3');
-    hd.className = 'cat-h';
-    hd.textContent = key === 'recent' ? name : `${name}（${ids.length}）`;
+    const top = key === 'fav' || key === 'recent' || key === 'today' || key === 'opened'; // 一番上の段（仲間ではない）
     const grid = document.createElement('div');
     grid.className = 'tiles' + (key === 'recent' ? ' recent' : '');
     for (const id of ids) grid.append(gameTile(id, favs.includes(id)));
-    sec.append(hd);
-    if (key === 'today') sec.append(unlockBar());
-    sec.append(grid);
+    let hd;
+    if (top) {
+      hd = document.createElement('h3');
+      hd.className = 'cat-h';
+      hd.textContent = key === 'recent' ? name : `${name}（${ids.length}）`;
+      sec.append(hd);
+      if (key === 'today') sec.append(unlockBar());
+      sec.append(grid);
+    } else { // 仲間は畳める（2026-12-06。下の「仲間を畳む」）。開いているかは filterGames が決める
+      sec.classList.add('foldable', 'open');
+      hd = catHead(sec, name, ids);
+      const body = document.createElement('div');
+      body.className = 'fold-body';
+      const inner = document.createElement('div');
+      inner.append(grid);
+      body.append(inner);
+      sec.append(hd, body);
+    }
     list.append(sec);
-    if (key === 'fav' || key === 'recent' || key === 'today' || key === 'opened') continue; // 一番上の段なので、飛ぶボタンは要らない
+    if (top) continue; // 一番上の段なので、飛ぶボタンは要らない
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'cat-btn';
     b.dataset.cat = key;
     b.textContent = name;
-    b.onclick = () => hd.scrollIntoView({ behavior: lessMotion() ? 'auto' : 'smooth', block: 'start' });
+    b.onclick = () => {
+      if (!sec.classList.contains('open')) toggleCat(sec, true);
+      // 見出しが上に残る帯のすぐ下に来るように、帯の高さをその場で測る（2026-12-06。style.css の決め打ちの 118px は、人数の札の行を足したあと帯より短く、見出しが帯の下に隠れていた）
+      const find = el('game-find');
+      hd.style.scrollMarginTop = `${Math.round(find.getBoundingClientRect().height + (parseFloat(getComputedStyle(find).top) || 0) + 8)}px`;
+      hd.scrollIntoView({ behavior: lessMotion() ? 'auto' : 'smooth', block: 'start' });
+    };
     cats.append(b);
   }
+  delete el('game-maybe').dataset.ids; // 「もしかして」の札も作り直す（お気に入りの ★ などが変わっているため）
   filterGames();
 }
 
@@ -2143,7 +2305,7 @@ function gameTile(id, fav, onPick) {
   t.innerHTML = `<span class="tile-ic" aria-hidden="true">${g.icon}</span><span class="tile-nm">${g.name}</span>`;
   // ホームの札に「まだ遊んでいない」点（2026-12-02 本人の選択。room.md「UI・UX の19回目」）: この端末の記録（records.js の games）に遊んだ対局が無いゲームの札の角に小さな点。
   // Claude の判断: ホームの一覧だけ（ゲームを変える小窓には出さない）。記録は 2026-10-22 から数えているので、それより前に遊んだだけのゲームにも点が付く
-  const fresh = !onPick && !(playedGames()[id]?.p > 0);
+  const fresh = !onPick && (!(playedGames()[id]?.p > 0) || freshPlayed.has(id)); // freshPlayed: 遊んだばかりで、点がはじけるのをまだ見せていない（2026-12-06。playFresh）
   if (fresh) t.append(Object.assign(document.createElement('span'), { className: 'tile-new' }));
   // 日替わりの遊び（2026-12-04 本人の決定。unlock.js）: 開いていない遊びの札に 🔒 を付けて薄くする（押せるまま。押すと開け方の小窓）。
   // ホームの札は自分が開けている遊び、ゲームを変える小窓の札は部屋で遊べる遊び（roomOpen）で見る
@@ -3568,12 +3730,15 @@ function benchPanel(game) {
 
 // 名前を変える（待合室）。名前を聞く小窓で入れ直し、ゲストは hello で、ホストは自分で直して全員へ送る
 function renameButton() {
+  const tell = () => { // 小窓で変えたマークも一緒に（2026-12-06）
+    if (S.isHost) { S.names = { ...S.names, [S.myId]: myName() || S.names[S.myId] }; setMark(S.myId, myMark()); saveRoom(); sendState(); } else askState();
+    render();
+  };
   return makeButton('✏️ 名前を変える', () => askName('変える', () => {
     if (!S) return;
-    if (S.isHost) { S.names = { ...S.names, [S.myId]: myName() || S.names[S.myId] }; saveRoom(); sendState(); } else askState();
+    tell();
     toast('名前を変えました');
-    render();
-  }), 'secondary small');
+  }, () => { if (S && myMark() !== (S.marks?.[S.myId] ?? '')) tell(); }), 'secondary small'); // 「やめる」でも、小窓で選んだマークは端末に覚えてあるので部屋へ知らせる（知らせないと自分の画面と部屋で食い違う）
 }
 
 /* ---------- もう一回は全員の OK で（2026-10-26 本人の依頼） ---------- */
@@ -3789,8 +3954,9 @@ function noteAchievements(game, res, st) {
   const beat = won ? S.order.flatMap((id, p) => (isCpu(id) && !wonSeats.has(p) ? [cpuBaseName(id)] : [])).filter(Boolean) : [];
   const was = best ? readRecords().best?.[recordKey(game, best.rules)]?.v : null; // 前の自己ベスト（数字が回る元）
   const { isNew, fresh } = noteGame(`${S.code}:${resultKey()}`, { won, withHuman, best, beat, hard, gameId: S.gameId });
-  if (isNew) lateGet({ kind: 'best', from: was, to: value, fmt: game.record.fmt, name: game.name, text: `🎉 自己ベスト更新！ ${game.name} ${game.record.fmt(value)}` });
+  if (isNew) { markNew('rank'); lateGet({ kind: 'best', from: was, to: value, fmt: game.record.fmt, name: game.name, text: `🎉 自己ベスト更新！ ${game.name} ${game.record.fmt(value)}` }); }
   if (fresh.length) {
+    markNew('zukan');
     const n = Object.keys(readRecords().cpus).length;
     lateGet({ kind: 'zukan', names: fresh, n, text: `📖 CPU 図鑑に ${fresh.join('・')} が載った！（${n}/${CPU_NAMES.length}）` });
   }
@@ -6066,6 +6232,34 @@ function openGamePicker() {
     ...CATEGORIES.map((c) => [c.key, c.name, ready(GAME_ORDER.filter((id) => c.ids.includes(id)))]),
   ];
   const pick = pickRoomGame;
+  // 小窓の札（いまのゲームの枠・投票の数・「あと◯人」の印つき）。下の「もしかして」の札も同じ形
+  const pickerTile = (id) => {
+    const t = gameTile(id, favs.includes(id), () => pick(id));
+    const g = GAMES[id];
+    const notes = [];
+    if (id === S.gameId) { t.classList.add('current'); t.setAttribute('aria-current', 'true'); notes.push('いまのゲーム'); }
+    if (votes[id]) {
+      const v = document.createElement('span');
+      v.className = 'tile-vote';
+      v.textContent = `🗳${votes[id]}`;
+      t.append(v);
+      notes.push(`投票${votes[id]}`);
+    }
+    if (S.mode === 'online' && !playableNow(g) && roomOpen(id)) {
+      const need = Math.max(g.live ? 2 : g.minPlayers, 2) - S.members.length;
+      t.classList.add('cant');
+      const n = document.createElement('span');
+      n.className = 'tile-need';
+      n.textContent = need > 0 ? `あと${need}人` : '人数が足りない';
+      t.append(n);
+      notes.push(n.textContent);
+    }
+    if (notes.length) t.setAttribute('aria-label', `${g.name}（${notes.join('・')}）`);
+    return t;
+  };
+  const maybe = document.createElement('div');
+  maybe.className = 'game-maybe';
+  maybe.hidden = true;
   for (const [key, name, ids] of groups) {
     if (!ids.length) continue;
     const sec = document.createElement('section');
@@ -6076,30 +6270,7 @@ function openGamePicker() {
     hd.textContent = `${name}（${ids.length}）`;
     const grid = document.createElement('div');
     grid.className = 'tiles';
-    for (const id of ids) {
-      const t = gameTile(id, favs.includes(id), () => pick(id));
-      const g = GAMES[id];
-      const notes = [];
-      if (id === S.gameId) { t.classList.add('current'); t.setAttribute('aria-current', 'true'); notes.push('いまのゲーム'); }
-      if (votes[id]) {
-        const v = document.createElement('span');
-        v.className = 'tile-vote';
-        v.textContent = `🗳${votes[id]}`;
-        t.append(v);
-        notes.push(`投票${votes[id]}`);
-      }
-      if (S.mode === 'online' && !playableNow(g) && roomOpen(id)) {
-        const need = Math.max(g.live ? 2 : g.minPlayers, 2) - S.members.length;
-        t.classList.add('cant');
-        const n = document.createElement('span');
-        n.className = 'tile-need';
-        n.textContent = need > 0 ? `あと${need}人` : '人数が足りない';
-        t.append(n);
-        notes.push(n.textContent);
-      }
-      if (notes.length) t.setAttribute('aria-label', `${g.name}（${notes.join('・')}）`);
-      grid.append(t);
-    }
+    for (const id of ids) grid.append(pickerTile(id));
     sec.append(hd, grid);
     list.append(sec);
     if (key === 'fav' || key === 'vote') continue; // 上の段なので、飛ぶボタンは要らない
@@ -6129,8 +6300,9 @@ function openGamePicker() {
       shown += n;
     }
     none.hidden = shown > 0;
+    showMaybe(maybe, shown ? [] : nearGames(q), pickerTile); // もしかして（2026-12-06。ホームの一覧の節）
   };
-  box.append(find, none, list);
+  box.append(find, none, maybe, list);
   pop.append(box);
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
   pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
@@ -6660,12 +6832,17 @@ function askName(okText, onOk, onCancel = () => {}, extra = null) {
   pop.innerHTML = `<form class="invite-box name-ask">
     <label class="invite-title" for="ask-name">あなたの名前</label>
     <input id="ask-name" maxlength="10" autocomplete="nickname" placeholder="例: たろう">
+    <div class="mark-row" role="radiogroup" aria-label="マーク"></div>
     <p class="invite-note">部屋の人の画面に出ます（10文字まで）。</p>
     <div class="invite-actions"></div>
   </form>`;
   const form = pop.querySelector('form');
   const input = pop.querySelector('#ask-name');
   if (extra) form.querySelector('.invite-title').after(extra);
+  // マークの列（2026-12-06。上の「マークの欄を畳む」）: 選んだ札が見える所まで列を送る。ホームの欄も同じマークに直す
+  const row = form.querySelector('.mark-row');
+  const drawMarks = () => fillMarks(row, () => { const left = row.scrollLeft; drawMarks(); row.scrollLeft = left; renderMarkPick(); });
+  drawMarks();
   input.value = myName();
   const cancel = () => { closeInvite(); onCancel(); };
   const ok = makeButton(okText, null);
@@ -6690,6 +6867,8 @@ function askName(okText, onOk, onCancel = () => {}, extra = null) {
   pop.addEventListener('click', (e) => { if (e.target === pop) cancel(); });
   pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') cancel(); });
   document.body.append(pop);
+  const on = row.querySelector('.on');
+  if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
   input.focus();
   input.select();
 }
@@ -7016,6 +7195,7 @@ function dayGrid(days) {
 // （ランキングを選ぶと上位10人と自分の順位。全国と Game Center の友だちを切り替えられる）。名前は外から来た文字なので esc を通す。
 function openRanking() {
   closeInvite();
+  markNew('rank', false);
   const rec = readRecords();
   const pop = document.createElement('div');
   pop.className = 'invite-pop rank-pop';
@@ -7093,6 +7273,7 @@ const RANK_ROLL_MS = 900;
 // ホームの「📖 図鑑」で開く小窓（ボタンの名前はスマホ幅で2行に割れないよう短くした）。16体を CPU_NAMES の順に並べ、倒した CPU は名前と倒した回数（強さ「つよい」で倒したら ⭐）、まだの CPU は「？？？」。
 function openZukan() {
   closeInvite();
+  markNew('zukan', false);
   const { cpus } = readRecords();
   const got = CPU_NAMES.filter((n) => cpus[n]).length;
   const pop = document.createElement('div');
@@ -7168,6 +7349,7 @@ function drawBoards(wrap) {
 // ホームの「🎨 色」で開く小窓。はじめから・遊んで解放（条件といまの数）・アプリ版で買う（値段・買う・購入を復元）に分けて並べ、押すとすぐその色になる。
 function openSkins() {
   closeInvite();
+  markNew('skin', false);
   const pop = document.createElement('div');
   pop.className = 'invite-pop skin-pop';
   pop.setAttribute('role', 'dialog');
@@ -8442,6 +8624,35 @@ el('btn-rank').onclick = openRanking;
 el('btn-zukan').onclick = openZukan;
 el('btn-skin').onclick = openSkins;
 el('btn-view').onclick = openView;
+/* ---------- ホームの道具のボタンに、新しく手に入れたものの点（2026-12-06 本人の選択。room.md「UI・UX の24回目」の15） ---------- */
+// 自己ベストを更新した → 🏆 ランキング、CPU をはじめて倒した → 📖 図鑑、遊んで解放する色に届いた → 🎨 色 のボタンの角に小さな点を付け、その小窓を開くと消す。
+// 付いているかは端末が覚える（NEW_KEY。開くまで残る）。Claude の判断: 買った色・Game Center の順位では付けない（結果の画面の「手に入れた物」の札と同じ3つだけ）
+const NEW_KEY = 'bg-new';
+const TOOL_BTNS = { rank: 'btn-rank', zukan: 'btn-zukan', skin: 'btn-skin' };
+function newMarks() { const v = readJson(NEW_KEY); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+function markNew(kind, on = true) {
+  const now = newMarks();
+  if (!!now[kind] === on) return;
+  if (on) now[kind] = 1; else delete now[kind];
+  try { localStorage.setItem(NEW_KEY, JSON.stringify(now)); } catch { /* 覚えられなくても遊べる */ }
+  showToolDots();
+}
+function showToolDots() {
+  const now = newMarks();
+  for (const [kind, id] of Object.entries(TOOL_BTNS)) {
+    const b = el(id);
+    const dot = b.querySelector('.tool-dot:not(.off)');
+    if (now[kind] && !dot) {
+      b.setAttribute('aria-label', `${b.textContent}（新しいものがあります）`);
+      b.append(Object.assign(document.createElement('i'), { className: 'tool-dot' }));
+    } else if (!now[kind] && dot) {
+      b.removeAttribute('aria-label');
+      dot.classList.add('off');
+      setTimeout(() => dot.remove(), 260);
+    }
+  }
+}
+showToolDots();
 noAdsBtn.onclick = openNoAds;
 // ホームの下の段の「📳 振動」と「🏅 実績」（App Store 版だけ。2026-10-22 本人の決定。振動の付け外しは本人の希望で足した）
 function showAppExtras() {
@@ -8458,9 +8669,13 @@ el('btn-haptics').onclick = () => {
 el('btn-achv').onclick = async () => {
   if (!(await openAchievements())) toast('Game Center にログインできませんでした（iPhone の「設定」→「Game Center」でログインできます）');
 };
-// 自分のマークを選ぶボタン（ホーム画面）
-function renderMarkPick() {
-  const box = el('mark-pick');
+// 自分のマークを選ぶボタン（ホーム画面と、名前を聞く小窓）
+/* ---------- マークの欄を畳む（2026-12-06 本人の選択。room.md「UI・UX の24回目」の1） ---------- */
+// ホームには選んだ1つだけを出し、押すと20個の列が開いて、選ぶと閉じる（説明の文は出さない）。名前を聞く小窓（askName）にも同じ列を横に送れる1行で出す
+// （招待リンクから来た人も選べるように。前はホームでしか選べなかった）。
+// Claude の判断: 選ぶとその場で端末に覚える（小窓を「やめる」で閉じても戻さない）。選んでから閉じるまで MARK_CLOSE_MS（選んだ印が見えてから閉じるように）
+const MARK_CLOSE_MS = 260;
+function fillMarks(box, onPick) {
   box.innerHTML = '';
   const cur = myMark();
   for (const m of MARKS) {
@@ -8472,11 +8687,31 @@ function renderMarkPick() {
     b.setAttribute('aria-checked', String(m === cur));
     b.onclick = () => {
       try { localStorage.setItem(MARK_KEY, m); } catch { /* 無視 */ }
-      renderMarkPick();
+      onPick(m);
     };
     box.append(b);
   }
 }
+function setMarkFold(open) {
+  el('mark-box').classList.toggle('open', open);
+  el('mark-now').setAttribute('aria-expanded', String(open));
+  el('mark-chev').textContent = open ? '閉じる ▴' : '変える ▾';
+}
+function renderMarkPick(picked = false) {
+  fillMarks(el('mark-pick'), () => {
+    renderMarkPick(true);
+    setTimeout(() => {
+      setMarkFold(false);
+      if (document.activeElement === document.body) el('mark-now').focus({ preventScroll: true }); // 押した札は作り直して消えているので、畳んだ見出しへ
+    }, lessMotion() ? 0 : MARK_CLOSE_MS);
+  });
+  const cur = el('mark-cur');
+  const m = myMark();
+  cur.textContent = m || '－';
+  el('mark-now').setAttribute('aria-label', `あなたのマーク: ${m || 'なし'}（押すと変えられます）`);
+  if (picked && !lessMotion()) { cur.classList.remove('hop'); void cur.offsetWidth; cur.classList.add('hop'); }
+}
+el('mark-now').onclick = () => setMarkFold(!el('mark-box').classList.contains('open'));
 renderMarkPick();
 el('join-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -8614,10 +8849,16 @@ initRecords(GAMES);
 // 遊んで解放する色に届いたら知らせる
 onRecords((before, after) => {
   noteGoal(before, after); // 結果のあとに次に手に入るものまでの帯（2026-12-04）
-  for (const sk of newlyUnlocked(before, after)) lateGet({ kind: 'skin', sk, text: `🎨 新しい色「${sk.name}」が使えるようになりました（ホームの「🎨 色」）` });
-  // ホームの札の「まだ遊んでいない」点（2026-12-02）: ホームの一覧は戻っても描き直さないので、遊んだと記録されたゲームの札から点を外す
+  for (const sk of newlyUnlocked(before, after)) { markNew('skin'); lateGet({ kind: 'skin', sk, text: `🎨 新しい色「${sk.name}」が使えるようになりました（ホームの「🎨 色」）` }); }
+  // ホームの札の「まだ遊んでいない」点（2026-12-02）: ホームの一覧は戻っても描き直さないので、遊んだと記録されたゲームの札から点を外す。
+  // 2026-12-06 から、はじめて遊んだゲームの点は、ホームへ戻って札が画面に入ったときにはじけて消える（playFresh。遊んだ数の帯も一緒に伸びる）
   playedMemo = null;
-  for (const [id, g] of Object.entries(after.games ?? {})) if (g?.p > 0) for (const d of document.querySelectorAll(`#game-list .tile[data-id="${CSS.escape(id)}"] .tile-new`)) d.remove();
+  for (const [id, g] of Object.entries(after.games ?? {})) {
+    if (!(g?.p > 0)) continue;
+    if (!(before.games?.[id]?.p > 0) && GAMES[id]) { freshPlayed.add(id); continue; }
+    if (!freshPlayed.has(id)) for (const d of document.querySelectorAll(`#game-list .tile[data-id="${CSS.escape(id)}"] .tile-new`)) d.remove();
+  }
+  playFresh(); // ホームが出ているときだけ動く（対局の画面にいる間は、ホームへ戻ったときに showScreen が呼ぶ）
 });
 initAds({ muted: silent() });
 initNative({ games: Object.keys(GAMES).length });

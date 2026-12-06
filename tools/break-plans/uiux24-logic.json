@@ -1,0 +1,85 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js/near.js",
+    "tools/probes/uiux24-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": ["node", "--check", "{copy}/app/js/near.js"],
+  "test": ["node", "tools/probes/uiux24-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "小さい字を大きい字にそろえない",
+      "file": "app/js/near.js",
+      "old": ".replace(/[ぁぃぅぇぉっゃゅょゎ]/g, (c) => SMALL_KANA[c]);",
+      "new": ";",
+      "expect": ["もしかして: 濁点と小さい字をそろえる"]
+    },
+    {
+      "name": "1文字ちがいの判定を2文字まで許す",
+      "file": "app/js/near.js",
+      "old": "return x - i <= 1 && y - i <= 1;",
+      "new": "return x - i <= 2 && y - i <= 2;",
+      "expect": ["もしかして: 2文字の入れ替えは近くない"]
+    },
+    {
+      "name": "言葉ぜんたいの1文字ちがいで頭の字を見ない",
+      "file": "app/js/near.js",
+      "old": "if (q[0] === w[0] && within1(q, w)) return 0.2;",
+      "new": "if (within1(q, w)) return 0.2;",
+      "expect": ["もしかして: 頭の字がちがう1文字ちがいは近くない"]
+    },
+    {
+      "name": "2文字の言葉とも比べる",
+      "file": "app/js/near.js",
+      "old": "if (w.length < NEAR_MIN) return NONE;",
+      "new": "if (w.length < 1) return NONE;",
+      "expect": ["もしかして: 2文字の言葉とは比べない"]
+    },
+    {
+      "name": "2文字の一部とも比べる",
+      "file": "app/js/near.js",
+      "old": "if (len < NEAR_MIN) continue;",
+      "new": "if (len < 1) continue;",
+      "expect": ["もしかして: 2文字の一部とは比べない"]
+    },
+    {
+      "name": "頭だけ合う一部を3文字でも近いとする",
+      "file": "app/js/near.js",
+      "old": "if (len === q.length && q.length >= 4) best = 2;",
+      "new": "if (len === q.length && q.length >= 3) best = 2;",
+      "expect": ["もしかして: 3文字では、終わりの字がちがう一部は近くない"]
+    },
+    {
+      "name": "遠い組も混ぜて出す",
+      "file": "app/js/near.js",
+      "old": "scored.filter(([, s]) => group(s) === group(scored[0][1]))",
+      "new": "scored.filter(([, s]) => group(s) >= 0)",
+      "expect": ["もしかして: そのまま入っている言葉があれば、1文字ちがい（たいみんぐ）の組は出さない"]
+    },
+    {
+      "name": "多くのゲームに付く言葉も比べる",
+      "file": "app/js/near.js",
+      "old": "ws.filter((w) => count[w] <= NEAR_COMMON)",
+      "new": "ws.filter((w) => count[w] <= 99)",
+      "expect": ["もしかして: 4 つより多くのゲームに付く言葉は比べない"]
+    },
+    {
+      "name": "出す数の上限を外す",
+      "file": "app/js/near.js",
+      "old": ".slice(0, NEAR_MAX)",
+      "new": ".slice(0, 99)",
+      "expect": ["もしかして: 出すのは 6 個まで"]
+    },
+    {
+      "name": "打った字が2文字でも出す",
+      "file": "app/js/near.js",
+      "old": "if (q.length < NEAR_MIN) return [];",
+      "new": "if (q.length < 1) return [];",
+      "expect": ["もしかして: 2文字では出さない"]
+    }
+  ]
+}

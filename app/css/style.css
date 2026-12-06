@@ -168,7 +168,6 @@ p { margin: 0; }
   color: var(--ink);
 }
 .name-box + .join-form { margin-top: 10px; }
-.mark-label { margin-top: 10px; font-size: .9rem; color: var(--muted); }
 .mark-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .mark-btn { min-width: 40px; height: 40px; padding: 0 6px; font-size: 1.25rem; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); cursor: pointer; }
 .mark-btn:first-child { font-size: .85rem; }
@@ -3841,6 +3840,7 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 /* 字の大きさ「大きい」（2026-11-11。main.js の setView・html の .big-text）: 状態の欄・ボタンの段・部屋の帯・遊び方・小窓・知らせ・ホームの一覧を zoom でひと回り大きくする。
    盤そのもの（マスの大きさが決まっている）と上の段（ゲームの名前がスマホで縦に折れる）は大きくしない。zoom は幅を詰めて折り返すので、横にはみ出さない */
 .big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .home-tools, .home-find, .game-list, .home-foot) { zoom: 1.15; }
+.big-text .home-find { margin-inline: calc(-16px / 1.15); padding-inline: calc(16px / 1.15); } /* zoom で左右の -16px も 1.15 倍になり、main の余白（16px）より 2.4px はみ出して、ページが横に動いていた（2026-12-06） */
 
 /* 見やすさの小窓（2026-11-11。main.js の openView） */
 .view-box { max-width: 380px; text-align: left; }
@@ -5029,3 +5029,65 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes ou-dart { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-2.5px); } 75% { transform: translateX(2.5px); } }
 @keyframes ou-sweat { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ou-face .ou-dart, .ou-face .ou-sweat { animation: none; } }
+/* ---------- UI・UX の24回目（2026-12-06。main.js の「マークの欄を畳む」「ホームの一覧: 仲間を畳む…」「ホームの道具のボタンに…」の節） ---------- */
+/* 畳む入れ物: 行の高さを 0fr ⇔ 1fr で動かす。閉じている間は中を見えなくして、キーボードでも入れないようにする */
+.fold-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.3, .8, .3, 1); }
+.fold-body > div { overflow: hidden; min-height: 0; visibility: hidden; transition: visibility 0s .32s; }
+.open > .fold-body { grid-template-rows: 1fr; }
+.open > .fold-body > div { visibility: visible; transition-delay: 0s; }
+/* マークの欄を畳む（ホーム）と、名前を聞く小窓のマークの列 */
+.mark-now { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; border: 0; background: none; color: var(--ink); padding: 0; cursor: pointer; text-align: left; }
+.mark-now:focus-visible { outline: 3px solid var(--win); outline-offset: 4px; border-radius: 10px; }
+.mark-now .mk { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.25rem; border: 1.5px solid var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; border-radius: 10px; background: var(--field); }
+.mark-now .mk.hop { animation: u24-hop .4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes u24-hop { from { transform: scale(.4); } }
+.mark-now .ml { flex: 1; font-weight: 700; font-size: .95rem; }
+.mark-now .chev { color: var(--muted); font-size: .85rem; font-weight: 700; }
+.mark-fold .mark-pick { margin-top: 12px; }
+.mark-fold .mark-btn:focus-visible, .mark-row .mark-btn:focus-visible { outline: 3px solid var(--win); outline-offset: -3px; } /* 畳む入れ物・横に送る列は外へはみ出す枠を切るので、内側に出す */
+.mark-row { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 4px; scrollbar-width: none; touch-action: pan-x; }
+.mark-row::-webkit-scrollbar { display: none; }
+.mark-row .mark-btn { flex: none; }
+/* 仲間を畳む・遊んだ数の帯（ホーム）。ゆっくり開け閉めするのは見出しを押したとき（.folding）だけ。開ききったら札の枠や動きを切らない */
+.game-cat.foldable:not(.folding) > .fold-body, .game-cat.foldable:not(.folding) > .fold-body > div { transition: none; }
+.game-cat.foldable.open:not(.folding) > .fold-body > div { overflow: visible; }
+.game-cat.foldable.folding > .fold-body > div { visibility: visible; }
+.cat-tog { display: flex; align-items: center; gap: 8px; width: 100%; font: inherit; color: inherit; border: 0; background: none; padding: 6px 0; margin: -6px 0; cursor: pointer; text-align: left; }
+.cat-tog:focus-visible { outline: 3px solid var(--win); outline-offset: 2px; border-radius: 6px; }
+.cat-tog .tw { flex: none; font-size: .8em; transition: transform .25s; }
+.cat-tog[aria-expanded="false"] .tw { transform: rotate(-90deg); }
+.cat-tog .cat-nm { flex: none; }
+.cat-tog .pg { flex: none; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cat-tog .pg b { display: inline-block; }
+.cat-tog .pg b.roll { animation: u24-roll .35s ease-out; }
+@keyframes u24-roll { from { transform: translateY(-70%); opacity: 0; } }
+.cat-tog .bar { flex: 1; min-width: 16px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.cat-tog .bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: var(--accent); border-radius: 3px; transition: width .7s cubic-bezier(.3, .9, .3, 1); }
+.cat-tog .peek { display: none; flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; white-space: nowrap; font-size: 1.05rem; font-weight: 400; letter-spacing: 2px; }
+.cat-tog[aria-expanded="false"] .peek { display: block; animation: u24-fade .3s; }
+.cat-tog[aria-expanded="false"] .bar { display: none; }
+@keyframes u24-fade { from { opacity: 0; } }
+.game-cat.foldable:not(.open) > .cat-h { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.game-list.narrow .cat-tog { cursor: default; }
+.game-list.narrow .cat-tog .tw { display: none; }
+/* いまいる仲間の札が色づく */
+.cat-btn { transition: background-color .25s, color .25s, border-color .25s; }
+.cat-btn.here { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+/* はじめて遊んだゲームの点がはじける */
+.tile-new.gone { animation: u24-dot-gone .5s ease-in forwards; }
+@keyframes u24-dot-gone { 30% { transform: scale(1.8); } 100% { transform: scale(0); opacity: 0; } }
+.tile.flash { animation: u24-tile-flash .9s ease-out; }
+@keyframes u24-tile-flash { 0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 50%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
+/* もしかして（ホームと「ゲームを変える」の小窓） */
+.game-maybe { margin-bottom: 14px; }
+.maybe-h { font-size: .82rem; font-weight: 800; color: var(--muted); margin: 4px 2px 8px; }
+.tile.pop-in { animation: u24-pop .45s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+@keyframes u24-pop { from { transform: scale(.3); opacity: 0; } }
+/* ホームの道具のボタンに、新しく手に入れたものの点 */
+.home-tools .btn { position: relative; }
+.tool-dot { position: absolute; top: -3px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-sizing: content-box; animation: u24-pop .4s cubic-bezier(.3, 1.6, .5, 1) backwards; transition: transform .25s, opacity .25s; }
+.tool-dot.off { transform: scale(0); opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .fold-body, .fold-body > div, .cat-tog .tw, .cat-tog .bar i, .cat-btn, .tool-dot { transition: none; }
+  .mark-now .mk.hop, .cat-tog .pg b.roll, .cat-tog[aria-expanded="false"] .peek, .tile-new.gone, .tile.flash, .tile.pop-in, .tool-dot { animation: none; }
+}

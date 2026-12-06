@@ -30,9 +30,9 @@
 
       <div id="last-room" class="last-room" hidden></div>
 
-      <div class="join-form name-box">
-        <div class="mark-label">あなたのマーク（名前の前に付きます。名前は部屋に入るときに入れます）</div>
-        <div id="mark-pick" class="mark-pick" role="radiogroup" aria-label="マーク"></div>
+      <div id="mark-box" class="join-form name-box mark-fold">
+        <button id="mark-now" class="mark-now" type="button" aria-expanded="false" aria-controls="mark-fold-body"><span id="mark-cur" class="mk" aria-hidden="true"></span><span class="ml">あなたのマーク</span><span id="mark-chev" class="chev">変える ▾</span></button>
+        <div id="mark-fold-body" class="fold-body"><div><div id="mark-pick" class="mark-pick" role="radiogroup" aria-label="マーク"></div></div></div>
       </div>
 
       <form id="join-form" class="join-form">
@@ -52,6 +52,7 @@
         <nav id="game-cats" class="game-cats" aria-label="ゲームの仲間へ移る"></nav>
       </div>
       <p id="game-search-none" class="game-search-none" hidden>見つかりませんでした</p>
+      <div id="game-maybe" class="game-maybe" hidden></div>
       <div id="game-list" class="game-list"></div>
       <div id="owner-box" class="owner-box"></div>
       <footer class="home-foot"><button id="btn-achv" class="btn ghost small" type="button" hidden>🏅 実績</button><button id="btn-haptics" class="btn ghost small" type="button" hidden>📳 振動: オン</button><button id="btn-noads" class="btn ghost small" type="button" hidden>広告を消す</button><button id="btn-about" class="btn ghost small" type="button">お問い合わせ・通報・ライセンス</button><a class="btn ghost small" href="privacy.html">プライバシーポリシー</a></footer>
