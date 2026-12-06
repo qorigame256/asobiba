@@ -1,0 +1,73 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/uiux24-pops.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/play-two.mjs",
+    "daifugo",
+    "--guests",
+    "0",
+    "--no-start",
+    "--script",
+    "tools/probes/uiux24-pops.mjs",
+    "--timeout",
+    "240"
+  ],
+  "failPattern": "^NG  (.+)$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "「戻る」で小窓を閉じない（いつも聞かない形）",
+      "file": "app/js/main.js",
+      "old": "const asking = backArmed && !dropping;",
+      "new": "const asking = false;",
+      "expect": ["5 戻るで招待の小窓が閉じ、部屋に残る"]
+    },
+    {
+      "name": "小窓が出ても受け皿を置かない（部屋の分だけ）",
+      "file": "app/js/main.js",
+      "old": "const want = roomGuard || !!topPop();",
+      "new": "const want = roomGuard;",
+      "expect": ["5 ホームの戻るで小窓だけ閉じる"]
+    },
+    {
+      "name": "引いても閉じない",
+      "file": "app/js/main.js",
+      "old": "if ((dy > GRAB_CLOSE || (dy > 24 && v > GRAB_FLICK)) && closeByBack(pop)) {",
+      "new": "if ((dy > 9999 || (dy > 9999 && v > GRAB_FLICK)) && closeByBack(pop)) {",
+      "expect": ["7 大きく引くと閉じる"]
+    },
+    {
+      "name": "描き直しで招待の小窓の人を直さない",
+      "file": "app/js/main.js",
+      "old": "    syncInviteFaces(); // 招待の小窓の部屋の人（2026-12-06）",
+      "new": "    void 0;",
+      "expect": ["4 いま2人"]
+    },
+    {
+      "name": "対局の途中のゲストに席の絵を出さない",
+      "file": "app/js/main.js",
+      "old": "!S.isHost && myPlayer() >= 0 && game",
+      "new": "!S.isHost && myPlayer() >= 9 && game",
+      "expect": ["9 ゲストの対局の途中は席が CPU に"]
+    }
+  ]
+}

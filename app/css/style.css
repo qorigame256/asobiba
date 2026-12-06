@@ -1544,7 +1544,7 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(24px + var(--ad-h, 0px) + env(safe-area-inset-bottom));
+  bottom: calc(max(24px, var(--dock-h, 0px) + 8px) + var(--ad-h, 0px) + env(safe-area-inset-bottom)); /* 下に留めた段（#dock）があればそのすぐ上に（2026-12-06。main.js の toast の上） */
   transform: translate(-50%, 20px);
   background: var(--chip);
   color: var(--chip-ink);
@@ -3846,7 +3846,6 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .view-box { max-width: 380px; text-align: left; }
 .view-box .invite-actions { position: sticky; bottom: 0; margin: 14px -16px -18px; padding: 10px 16px 18px; background: var(--panel); border-radius: 0 0 var(--radius) var(--radius); } /* 「閉じる」はいつも見える所に（2026-11-16） */
 .view-box .invite-title, .view-box > .invite-note { text-align: center; }
-.view-note { color: var(--muted); font-size: .82rem; margin: 0 0 6px; }
 .view-seg { display: flex; gap: 6px; }
 .view-opt { flex: 1; font: inherit; font-weight: 700; padding: 8px 6px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
 .view-opt.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -5090,4 +5089,105 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) {
   .fold-body, .fold-body > div, .cat-tog .tw, .cat-tog .bar i, .cat-btn, .tool-dot { transition: none; }
   .mark-now .mk.hop, .cat-tog .pg b.roll, .cat-tog[aria-expanded="false"] .peek, .tile-new.gone, .tile.flash, .tile.pop-in, .tool-dot { animation: none; }
+}
+/* ---------- UI・UX の24回目（2026-12-06）の小窓の分（main.js の dragToClose・askLeave・fillInviteFaces・openView） ---------- */
+/* 小窓を下へ引いて閉じる: 箱の上の端のつまみ。引けるのはつまみと見出しから（そこだけ指の動きをブラウザのスクロールに渡さない） */
+.invite-pop > .has-grip { position: relative; }
+.pop-grip { position: absolute; top: 0; left: 50%; width: 72px; height: 18px; margin-left: -36px; cursor: grab; touch-action: none; }
+.pop-grip::before { content: ""; position: absolute; left: 50%; top: 6px; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); }
+.invite-pop :is(.invite-title, .sheet-head, .draw-head) { touch-action: none; }
+.invite-pop > .pop-moved { animation: none; } /* 引いたあとは出てくる動きの fill を外して transform を効かせる（.sheet-pop > .game-sheet より後ろに書く） */
+.invite-pop > .pop-drag, .invite-pop > .pop-drag .pop-grip { cursor: grabbing; }
+/* 部屋を出る確認の小窓 */
+.leave-pic { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; min-height: 52px; }
+.lv-seat { position: relative; height: 44px; min-width: 130px; max-width: 230px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); font-weight: 700; overflow: hidden; transition: border-color .5s; }
+.lv-seat span { position: absolute; inset: 0; padding: 0 10px; line-height: 41px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: transform .5s cubic-bezier(.3, .9, .3, 1), opacity .5s; }
+.lv-seat .b { transform: translateY(100%); opacity: 0; color: var(--muted); }
+.leave-pic.on .lv-seat { border-style: dashed; }
+.leave-pic.on .lv-seat .a { transform: translateY(-100%); opacity: 0; }
+.leave-pic.on .lv-seat .b { transform: none; opacity: 1; }
+.lv-mini { max-width: 8.5em; padding: 5px 9px; border: 1.5px solid var(--line); border-radius: 9px; background: var(--field); font-weight: 700; font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .5s, filter .5s; }
+.lv-mini.me { border-color: var(--accent); }
+.lv-host.on :is(.lv-mini:not(.me), .lv-more) { opacity: .4; filter: grayscale(1); }
+.lv-pause { font-size: 1.4rem; opacity: 0; transition: opacity .4s; }
+.lv-host.on .lv-pause { opacity: 1; }
+.leave-say { font-weight: 700; margin: 6px 0 0; word-break: keep-all; overflow-wrap: anywhere; } /* 句読点で折る（「始められま／せん」と割れないように） */
+/* 招待の小窓に部屋の人 */
+.invite-in { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 12px 0 2px; min-height: 30px; }
+.in-cnt { font-size: .85rem; font-weight: 800; color: var(--muted); margin-right: 2px; }
+.in-cnt b { display: inline-block; font-size: 1.05rem; color: var(--ink); }
+.in-cnt b.roll { animation: u24-roll .35s ease-out; }
+.in-who { display: inline-flex; align-items: center; gap: 4px; max-width: 11em; padding: 2px 10px 2px 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); font-size: .85rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.in-who.me { border-color: var(--accent); }
+.in-who.new { animation: u24-who-in .5s cubic-bezier(.3, 1.5, .5, 1) backwards; border-color: var(--win); }
+@keyframes u24-who-in { from { transform: scale(.3); opacity: 0; } }
+.qr-in { margin: 0; max-width: min(92vw, 520px); }
+.qr-in .in-cnt, .qr-in .in-cnt b { color: #444; }
+.qr-in .in-who { background: #f3f3f3; border-color: #ccc; color: #222; }
+/* 見やすさの小窓の見本（左に見本、右に切り替え） */
+.view-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; align-items: center; }
+.view-row .rank-head { grid-column: 1 / -1; margin-bottom: 2px; }
+.pv { position: relative; height: 72px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
+.pv-tag { padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-weight: 700; font-size: 13px; white-space: nowrap; transition: font-size .3s; }
+.pv-big.on .pv-tag { font-size: 15px; }
+.pv-grid { display: grid; grid-template-columns: repeat(3, 20px); gap: 2px; }
+.pv-grid i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: #e8dcc6; }
+.pv-grid i.tap { animation: u24-tap .45s ease-out; }
+@keyframes u24-tap { 0% { box-shadow: 0 0 0 0 rgba(60, 50, 40, .45); } 100% { box-shadow: 0 0 0 9px rgba(60, 50, 40, 0); } }
+.pv-grid b { width: 14px; height: 14px; border-radius: 50%; background: var(--p0); transform: scale(0); }
+.pv-grid b.ghost { transform: scale(1); opacity: .35; }
+.pv-grid b.put { transform: scale(1); opacity: 1; transition: transform .15s; }
+.pv-dots { display: flex; gap: 5px; }
+.pv-dots i { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; color: #fff; font-size: 9px; font-style: normal; line-height: 1; }
+.pv-dots span { opacity: 0; transform: scale(.3); transition: opacity .25s, transform .25s; }
+.pv-shapes.on .pv-dots span { opacity: 1; transform: none; }
+.pv-fine { display: grid; grid-template-columns: repeat(6, 9px); gap: 1px; margin-top: 14px; }
+.pv-fine i, .pv-lens i { aspect-ratio: 1; border-radius: 1px; background: #e8dcc6; }
+.pv-fine i:nth-child(15), .pv-lens i:nth-child(5) { background: var(--p0); border-radius: 50%; }
+.pv-fine i:nth-child(22), .pv-lens i:nth-child(9) { background: var(--p1); border-radius: 50%; }
+.pv-lens { position: absolute; left: 50%; top: 4px; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%; border: 2px solid var(--ink); background: var(--panel); overflow: hidden; display: grid; place-items: center; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .2s; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.pv-lens > span { display: grid; grid-template-columns: repeat(3, 9px); gap: 1px; }
+.pv-loupe.on.down .pv-lens { opacity: 1; transform: none; }
+.pv-finger { position: absolute; left: 50%; top: 46px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: rgba(45, 42, 38, .3); border: 2px solid rgba(255, 255, 255, .85); opacity: 0; transition: opacity .2s; }
+.pv-loupe.down .pv-finger { opacity: 1; }
+.pv-res { display: grid; justify-items: center; gap: 5px; }
+.pv-res > b { font-size: .8rem; padding: 1px 8px; border: 2px solid var(--win); border-radius: 6px; color: var(--win); transform: rotate(-4deg); }
+.pv-bar { display: grid; gap: 2px; justify-items: center; font-size: .68rem; font-weight: 700; color: var(--muted); opacity: 0; transition: opacity .25s; }
+.pv-bar > i { display: block; width: 76px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.pv-bar em { display: block; height: 100%; width: 70%; background: var(--accent); border-radius: 3px; transition: width .7s cubic-bezier(.3, .9, .3, 1); }
+.pv-goal.on .pv-bar { opacity: 1; }
+.pv-goal.grown .pv-bar em { width: 80%; }
+@media (prefers-reduced-motion: reduce) {
+  .lv-seat, .lv-seat span, .lv-mini, .lv-pause, .pv-tag, .pv-grid b, .pv-dots span, .pv-lens, .pv-finger, .pv-bar, .pv-bar em { transition: none; }
+  .in-cnt b.roll, .in-who.new, .pv-grid i.tap { animation: none; }
+}
+/* ---------- UI・UX の24回目（2026-12-06）の待合室の分（main.js の seatDots・renderRoomBar の nm-chip と lonely・drawPanel の draw-q） ---------- */
+/* あと何人入れるかを席の点で */
+.seat-dots { display: flex; align-items: center; gap: 6px 10px; margin: 2px 0 2px; }
+.seat-row { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
+.seat { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); font-style: normal; font-size: .9rem; line-height: 1; box-sizing: border-box; }
+.seat.man { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+.seat.man.me { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.seat.man:not(.initial) { background: var(--field); color: var(--ink); } /* マークの絵文字は淡い地に（地を塗ると絵文字が見えにくい） */
+.seat.man.me:not(.initial) { background: color-mix(in srgb, var(--accent) 22%, var(--field)); }
+.seat.initial { font-size: .72rem; font-weight: 800; }
+.seat.cpu { border-style: dashed; color: var(--muted); font-size: .78rem; }
+.seat.fx { animation: u24-seat .45s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+@keyframes u24-seat { 0% { transform: scale(.5); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: none; } }
+.seat-left { flex: none; font-size: .85rem; font-weight: 800; color: var(--muted); white-space: nowrap; }
+.seat-left b { display: inline-block; font-size: 1.05rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.seat-left b.fx { animation: u24-roll .35s ease-out backwards; }
+.seat-range { margin: 0 0 4px; font-size: .75rem; color: var(--muted); }
+/* 部屋の名前は「🏷 名前を付ける」の札を押したときだけ欄を開く */
+.nm-chip { font: inherit; font-size: .82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1.5px dashed var(--line); background: none; color: var(--muted); cursor: pointer; }
+.nm-chip[aria-expanded="true"] { border-style: solid; color: var(--ink); }
+.room-bar .lobby-roomname { animation: u24-fade .2s; }
+/* ひとりの間は「招待する」のまわりに輪がゆっくり広がる */
+#btn-invite.lonely { animation: u24-ring 2.4s ease-out infinite; }
+@keyframes u24-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); } }
+/* 抽選の説明は「？」で開く */
+.draw-q { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--field); color: var(--muted); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; }
+.draw-q[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) {
+  .seat.fx, .seat-left b.fx, #btn-invite.lonely, .room-bar .lobby-roomname { animation: none; }
 }

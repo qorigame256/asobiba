@@ -361,42 +361,100 @@ function openView() {
   const box = document.createElement('div');
   box.className = 'invite-box view-box';
   pop.append(box);
+  // 見やすさの小窓は、文のかわりに動く見本で（2026-12-06。UI・UX の24回目の8）: 設定ごとの長い説明の文をやめ、横に小さな見本を置く。「切る／使う」を押すと、その場で見本が変わる。
+  // Claude の判断: 説明の文は見本の読み上げ（role="img" の aria-label）にだけ残す（画面には出さない）。「この端末だけの設定です」の一言も見本のとおり出さない。
+  // 見本の中身（どれもこの端末のいまの設定で描き、押すと変わる）: 字の大きさ＝名前の札の字が 1.15 倍（.big-text の zoom と同じ）／2回押して置く＝3×3 の盤に石を置いていき、
+  // 使うなら薄い印のあとに置く／色に形を添える＝4人の色の丸に ● ▲ ■ ◆／拡大鏡＝小さいマスの盤を指が押し、使うなら指の上に丸い窓／次に手に入るもの＝結果の札の下に帯が伸びる。
+  // 動く見本は小窓が開いている間だけ繰り返す（閉じたら止まる）。動きを減らす設定では動かさず、後の形で止める。
   const rows = [
-    ['big', '字の大きさ', '状態の欄・ボタン・名前などの字をひと回り大きくします', [[false, 'ふつう'], [true, '大きい']]],
-    ['twoTap', '2回押して置く', 'マルバツ・四目並べ・リバーシ・五目並べ・立体四目並べ・点と線・灯りの陣取り・多数決の陣地・矢印の盤・満ち潮の島・傾ける盤で、1回目に薄い印が出て、同じ所をもう一度押すと置きます（押し間違いを防ぎます）', [[false, '切る'], [true, '使う']]],
-    ['shapes', '色に形を添える', '3〜4人の盤で、人ごとの色の上に ● ▲ ■ ◆ を重ねます（色が見分けにくいときに）', [[false, '切る'], [true, '使う']]],
-    ['loupe', '小さいマスの拡大鏡', '五目並べ・リバーシ・点と線・マルバツ・立体四目並べ・海戦ゲームで、指を当てている間は指の上に拡大した丸い窓を出し、指を離した所に置きます（指でずらして合わせられます。指で触る端末だけで働きます）。イライラ棒では、玉をつかんでいる間、玉のまわりを映します', [[false, '切る'], [true, '使う']]],
-    ['goal', '次に手に入るもの', 'オンラインの対局の決着のあと、遊んで解放する色のうち、いちばん近いものまでの帯を結果の画面に出します', [[false, '切る'], [true, '使う']]],
+    ['big', '字の大きさ', '状態の欄・ボタン・名前などの字をひと回り大きくします', [[false, 'ふつう'], [true, '大きい']], '<span class="pv-tag">🐱 たろう</span>'],
+    ['twoTap', '2回押して置く', 'マルバツ・四目並べ・リバーシ・五目並べ・立体四目並べ・点と線・灯りの陣取り・多数決の陣地・矢印の盤・満ち潮の島・傾ける盤で、1回目に薄い印が出て、同じ所をもう一度押すと置きます（押し間違いを防ぎます）', [[false, '切る'], [true, '使う']], `<div class="pv-grid">${'<i><b></b></i>'.repeat(9)}</div>`],
+    ['shapes', '色に形を添える', '3〜4人の盤で、人ごとの色の上に ● ▲ ■ ◆ を重ねます（色が見分けにくいときに）', [[false, '切る'], [true, '使う']], `<div class="pv-dots">${['●', '▲', '■', '◆'].map((s, i) => `<i style="background:var(--p${i})"><span>${s}</span></i>`).join('')}</div>`],
+    ['loupe', '小さいマスの拡大鏡', '五目並べ・リバーシ・点と線・マルバツ・立体四目並べ・海戦ゲームで、指を当てている間は指の上に拡大した丸い窓を出し、指を離した所に置きます（指でずらして合わせられます。指で触る端末だけで働きます）。イライラ棒では、玉をつかんでいる間、玉のまわりを映します', [[false, '切る'], [true, '使う']], `<div class="pv-fine">${'<i></i>'.repeat(36)}</div><span class="pv-lens"><span>${'<i></i>'.repeat(9)}</span></span><span class="pv-finger"></span>`],
+    ['goal', '次に手に入るもの', 'オンラインの対局の決着のあと、遊んで解放する色のうち、いちばん近いものまでの帯を結果の画面に出します', [[false, '切る'], [true, '使う']], '<div class="pv-res"><b>勝ち！</b><span class="pv-bar"><span>🍇 7/10</span><i><em></em></i></span></div>'],
   ];
   const now = (k) => (k === 'loupe' ? loupePref() : !!viewPref[k]);
-  const draw = () => {
-    box.innerHTML = '<div class="invite-title">👓 見やすさ</div><p class="invite-note">この端末だけの設定です（ほかの人には変わりません）。</p>';
-    for (const [k, label, note, choices] of rows) {
-      const row = document.createElement('div');
-      row.className = 'view-row';
-      row.innerHTML = '<div class="rank-head"></div><p class="view-note"></p><div class="view-seg" role="radiogroup"></div>';
-      row.querySelector('.rank-head').textContent = label;
-      row.querySelector('.view-note').textContent = note;
-      const seg = row.querySelector('.view-seg');
-      seg.setAttribute('aria-label', label);
-      for (const [v, t] of choices) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'view-opt' + (now(k) === v ? ' on' : '');
-        b.setAttribute('role', 'radio');
-        b.setAttribute('aria-checked', String(now(k) === v));
-        b.textContent = t;
-        b.onclick = () => { setView(k, v); draw(); };
-        seg.append(b);
-      }
-      box.append(row);
+  box.innerHTML = '<div class="invite-title">👓 見やすさ</div>';
+  const pvs = {};
+  const mark = (k) => {
+    const on = now(k);
+    pvs[k].classList.toggle('on', on);
+    for (const b of pvs[k].closest('.view-row').querySelectorAll('.view-opt')) {
+      const hit = (b.dataset.v === '1') === on;
+      b.classList.toggle('on', hit);
+      b.setAttribute('aria-checked', String(hit));
     }
-    const acts = document.createElement('div');
-    acts.className = 'invite-actions';
-    acts.append(makeButton('閉じる', closeInvite, 'primary'));
-    box.append(acts);
   };
-  draw();
+  for (const [k, label, note, choices, pv] of rows) {
+    const row = document.createElement('div');
+    row.className = 'view-row';
+    row.innerHTML = `<div class="rank-head"></div><div class="pv pv-${k}" role="img">${pv}</div><div class="view-seg" role="radiogroup"></div>`;
+    row.querySelector('.rank-head').textContent = label;
+    pvs[k] = row.querySelector('.pv');
+    pvs[k].setAttribute('aria-label', note);
+    const seg = row.querySelector('.view-seg');
+    seg.setAttribute('aria-label', label);
+    for (const [v, t] of choices) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'view-opt';
+      b.dataset.v = v ? '1' : '0';
+      b.setAttribute('role', 'radio');
+      b.textContent = t;
+      b.onclick = () => { setView(k, v); mark(k); if (k === 'twoTap') pvClear(); };
+      seg.append(b);
+    }
+    box.append(row);
+    mark(k);
+  }
+  const acts = document.createElement('div');
+  acts.className = 'invite-actions';
+  acts.append(makeButton('閉じる', closeInvite, 'primary'));
+  box.append(acts);
+  // 2回押して置くの見本: 真ん中・左上・右下・右上・左下の順に置いていき、5つ置いたら消してまた置く
+  const cells = [...pvs.twoTap.querySelectorAll('.pv-grid i')];
+  const ORDER = [4, 0, 8, 2, 6];
+  let n = 0;
+  const pvClear = () => { n = 0; for (const c of cells) c.firstChild.className = ''; };
+  const tapFx = (c) => { c.classList.remove('tap'); void c.offsetWidth; c.classList.add('tap'); };
+  const alive = () => pop.isConnected && !pop.classList.contains('closing');
+  if (lessMotion()) {
+    cells[ORDER[0]].firstChild.className = 'put';
+    cells[ORDER[1]].firstChild.className = 'ghost';
+    pvs.loupe.classList.add('down');
+    pvs.goal.classList.add('grown');
+  } else {
+    const twice = () => {
+      if (!alive()) return;
+      if (n % ORDER.length === 0) pvClear();
+      const c = cells[ORDER[n++ % ORDER.length]];
+      tapFx(c);
+      if (now('twoTap')) {
+        c.firstChild.className = 'ghost';
+        setTimeout(() => { if (!alive() || c.firstChild.className !== 'ghost') return; tapFx(c); c.firstChild.className = 'put'; }, 800);
+      } else c.firstChild.className = 'put';
+      setTimeout(twice, 1900);
+    };
+    setTimeout(twice, 500);
+    // 拡大鏡の見本: 指が下りている間だけ（使うなら）窓が出る
+    const lens = () => {
+      if (!alive()) return;
+      pvs.loupe.classList.add('down');
+      setTimeout(() => { if (alive()) pvs.loupe.classList.remove('down'); }, 1400);
+      setTimeout(lens, 2200);
+    };
+    setTimeout(lens, 700);
+    // 次に手に入るものの見本: 帯が 7/10 から 8/10 へ伸びる
+    const goal = () => {
+      if (!alive()) return;
+      pvs.goal.classList.remove('grown');
+      const t = pvs.goal.querySelector('.pv-bar > span');
+      t.textContent = '🍇 7/10';
+      setTimeout(() => { if (!alive()) return; pvs.goal.classList.add('grown'); t.textContent = '🍇 8/10'; }, 700);
+      setTimeout(goal, 2600);
+    };
+    setTimeout(goal, 300);
+  }
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
   pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
   document.body.append(pop);
@@ -1170,6 +1228,7 @@ function onDrawn(msg) {
   if (msg.g === DRAW_OTHER || GAMES[msg.g]?.ready) drawnToast(msg.g, msg.tie === true);
 }
 let drawTick = null;
+let drawNoteOpen = false; // 抽選の説明を「？」で開いているか
 // 待合室の抽選の欄（抽選の前は始めるボタン、抽選の間は6つの札）
 function drawPanel() {
   if (S.mode !== 'online' || S.order) return null;
@@ -1182,9 +1241,18 @@ function drawPanel() {
       else { send({ type: 'drawStart', round: S.round }); toast('🎰 抽選しています…'); }
     }, 'secondary');
     b.disabled = !drawOpts().length;
+    // 説明は「？」を押したときだけ出す（2026-12-06。UI・UX の24回目の11）。開け閉めはこの端末だけ（drawNoteOpen）
+    const q = document.createElement('button');
+    q.type = 'button';
+    q.className = 'draw-q';
+    q.textContent = '？';
+    q.setAttribute('aria-label', '遊びの抽選とは');
+    q.setAttribute('aria-expanded', String(drawNoteOpen));
     const note = document.createElement('small');
     note.textContent = `直近${DRAW_RECENT}回に遊んだゲームを除いて${DRAW_PICK}つ引き、「ほかの遊び」と合わせた${DRAW_PICK + 1}つからみんなで選びます`;
-    box.append(b, note);
+    note.hidden = !drawNoteOpen;
+    q.onclick = () => { drawNoteOpen = !drawNoteOpen; note.hidden = !drawNoteOpen; q.setAttribute('aria-expanded', String(drawNoteOpen)); };
+    box.append(b, q, note);
     return box;
   }
   checkDraw();
@@ -1318,6 +1386,7 @@ setInterval(() => {
 // Claude の判断: 16文字まで。外から来た文字なので、出すときは textContent か esc() を通す。state の roomName で送る。空なら出さない。
 // 付けるのはホストの待合室だけ（ゲストには部屋の欄に出る）。付ける欄は部屋の帯の中（renderRoomBar が置く。2026-11-22 本人の依頼で部屋コードの近くへ）。
 const cleanRoomName = (t) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 16);
+let nameOpen = false; // 部屋の名前の欄を開いているか（renderRoomBar の「🏷 名前を付ける」）
 function roomNamePanel() {
   if (S.mode !== 'online' || !S.isHost) return null;
   const label = document.createElement('label');
@@ -1331,9 +1400,18 @@ function roomNamePanel() {
   input.onchange = () => {
     if (isBad(cleanRoomName(input.value))) { toast(BAD_TEXT_NOTE); input.value = S.roomName ?? ''; return; }
     S.roomName = cleanRoomName(input.value);
+    nameOpen = false; // 名前を決めたら欄を閉じる（2026-12-06。renderRoomBar の「🏷 名前を付ける」）
     saveRoom();
     sendState();
     render();
+  };
+  // Enter で決める（変わっていなくても閉じる）・Esc で閉じる
+  input.onkeydown = (e) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.preventDefault();
+    if (e.key === 'Enter' && input.value !== (S.roomName ?? '')) { input.blur(); return; } // blur で change が出て、そこで閉じる
+    nameOpen = false;
+    renderRoomBar();
   };
   label.append(text, input);
   return label;
@@ -1843,6 +1921,15 @@ function gameChangeFx() {
   timer = setTimeout(hide, GAME_BANNER_MS);
 }
 
+// お知らせが下のボタンを隠さない（2026-12-06。UI・UX の24回目の6）: 下に留めた段（待合室の「始める」「準備OK」の #dock）がある間は、お知らせをその段のすぐ上に出す。
+// Claude の判断: 段の高さは ResizeObserver で見張って --dock-h に入れる（お知らせを出すときに測らない。描き直しの途中で高さを読まない決まりのため）。
+// 段が隠れている（ホーム・対局の画面）ときは 0 で、今までどおり下から 24px。結果の画面の「もう一回」の段は下に留めていない（#controls の中）ので変わらない
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(([e]) => {
+    const h = Math.round(e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height);
+    document.documentElement.style.setProperty('--dock-h', `${h}px`);
+  }).observe(el('dock'));
+}
 function toast(text) {
   const t = el('toast');
   t.textContent = text;
@@ -2615,12 +2702,27 @@ function renderRoomBar() {
   el('room-name').hidden = !S.roomName;
   // 部屋の名前を付ける欄（ホストの待合室だけ）: 2026-11-22 本人の依頼で待合室の中から部屋コードの上へ移した。帯は通信の具合が変わるたびに描き直すので、
   // 欄は1回だけ作って残し、打っている間（フォーカスがある間）は中身を書き換えない
+  // 部屋を作った人の待合室を短く（2026-12-06。UI・UX の24回目の11）: 欄はいつも出さず、「🏷 名前を付ける」（付けたあとは「🏷 変える」）の小さな札を押したときだけ開く。
+  // 付けた名前は今までどおり帯の上の行（#room-name）に出す。Claude の判断: 名前を決めた（Enter か欄の外へ出た）ら閉じる。開け閉めは部屋の人に送らない（この端末だけ）
   let edit = bar.querySelector('.lobby-roomname');
+  let chip = bar.querySelector('.nm-chip');
   if (S.isHost && !playing) {
-    if (!edit) { edit = roomNamePanel(); el('room-name').after(edit); }
-    else if (document.activeElement !== edit.querySelector('input')) edit.querySelector('input').value = S.roomName ?? '';
-    el('room-name').hidden = true;
-  } else edit?.remove();
+    if (!chip) {
+      chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'nm-chip';
+      chip.onclick = () => { nameOpen = !nameOpen; renderRoomBar(); if (nameOpen) bar.querySelector('.lobby-roomname input')?.focus(); };
+      el('btn-invite').after(chip);
+    }
+    chip.textContent = S.roomName ? '🏷 変える' : '🏷 名前を付ける';
+    chip.setAttribute('aria-expanded', String(nameOpen));
+    if (nameOpen) {
+      if (!edit) { edit = roomNamePanel(); chip.after(edit); }
+      else if (document.activeElement !== edit.querySelector('input')) edit.querySelector('input').value = S.roomName ?? '';
+    } else edit?.remove();
+  } else { edit?.remove(); chip?.remove(); nameOpen = false; }
+  // ひとりの間は「招待する」がゆっくり光る（2026-12-06。UI・UX の24回目の10）: 部屋に自分しかいない間（待合室）だけ、まわりに輪が広がる。だれかが入ったら止まる
+  el('btn-invite').classList.toggle('lonely', !playing && S.members.length === 1); // つながる前でも招待のリンクは送れるので、つながり具合は見ない
 
   const others = S.members.filter((id) => id !== S.myId);
   const lost = others.filter((id) => !alive(id)).length;
@@ -3076,6 +3178,7 @@ function render() {
   try { renderPage(); } finally {
     syncDrawPop(); // 遊びの抽選の小窓（2026-11-22）
     syncLook(); // 待合室でいま見ている物（2026-12-01）
+    syncInviteFaces(); // 招待の小窓の部屋の人（2026-12-06）
     body.style.minHeight = '';
     setTurnTitle(S?.myTurnNow);
     if (S) S.turnAt = timerKey();
@@ -5365,6 +5468,36 @@ function greetStart(res, game) {
   }
 }
 
+// あと何人入れるかを席の点で（2026-12-06。UI・UX の24回目の3）: 「3〜8人で遊べます。足りない分は CPU が入ります。」の文のかわりに、席の数だけ点を並べる。
+// 人は塗った丸（マーク。無い人は名前の1文字目。自分は朱）、CPU は点線の丸に 🤖、空きは薄い丸。右に「あと◯人」（人があと何人、遊ぶ側に入れるか）、下に小さく遊べる人数。
+// Claude の判断: 席の数は lineup の上限（決まった人数のゲームはその数）。CPU の入らないゲームは下の小さな字に「CPU は入れません」（決まった数だけ入るなら「CPU は◯人だけ」）を添える。
+// 人が入って CPU の点が人に替わった・空きが埋まった点は跳ね、「あと◯人」の数は回る。待合室は何度も描き直すので、変わった時刻を覚えて、描き直しても続きから動かす（抽選の印と同じ）。
+const SEAT_FX_MS = 450;
+let seatFx = { key: '', kinds: [], at: [], left: null, leftAt: 0 };
+function seatDots(game, humans, cpus, total, fixed) {
+  const key = `${S.code}:${S.gameId}`;
+  const now = Date.now();
+  const kinds = Array.from({ length: total }, (_, i) => (i < humans.length ? 'h:' + humans[i] : i < humans.length + cpus ? 'cpu' : ''));
+  if (seatFx.key !== key) seatFx = { key, kinds, at: kinds.map(() => 0), left: null, leftAt: 0 }; // 部屋に入った・ゲームを変えたときは跳ねない
+  const left = Math.max(0, total - humans.length - (game.noCpu ? cpus : 0)); // CPU の入るゲームは、人が入ると CPU が席をゆずる
+  if (seatFx.left !== null && seatFx.left !== left) seatFx.leftAt = now;
+  seatFx.left = left;
+  const fx = (age) => (age < SEAT_FX_MS && !lessMotion() ? ` fx" style="animation-delay:-${age}ms` : '');
+  const dots = kinds.map((k, i) => {
+    if (seatFx.kinds[i] !== k) seatFx.at[i] = now;
+    const age = now - (seatFx.at[i] ?? 0);
+    if (k === 'cpu') return `<i class="seat cpu${fx(age)}" title="CPU">🤖</i>`;
+    if (!k) return '<i class="seat"></i>';
+    const id = k.slice(2);
+    const m = voterMark(id);
+    return `<i class="seat man${id === S.myId ? ' me' : ''}${m.classList.contains('initial') ? ' initial' : ''}${fx(age)}" title="${esc(id === S.myId ? 'あなた' : nameOf(id))}">${esc(m.textContent)}</i>`;
+  }).join('');
+  seatFx.kinds = kinds;
+  const leftAge = now - seatFx.leftAt;
+  const range = (fixed ? `${total}人` : playersText(game)) + (game.noCpu ? (cpus ? `・CPU は${cpus}人だけ` : '・CPU は入れません') : '');
+  return `<div class="seat-dots" role="img" aria-label="${total}席のうち 人${humans.length}・CPU ${cpus}。あと${left}人入れます"><span class="seat-row">${dots}</span><span class="seat-left">あと <b class="${leftAge < SEAT_FX_MS && !lessMotion() ? 'fx' : ''}" style="animation-delay:-${leftAge}ms">${left}</b>人</span></div><p class="seat-range">${range}</p>`;
+}
+
 function renderLobby(game) {
   const status = el('status');
   const board = el('board');
@@ -5374,13 +5507,13 @@ function renderLobby(game) {
       ? '<div class="status-main">待合室</div><div class="status-sub">✋ 全員の準備ができました。「始める」を押してください。</div>'
       : !readyDone(game)
         ? '<div class="status-main">待合室</div><div class="status-sub">遊ぶ人が全員「準備OK」を押すと始められます。</div>'
-        : '<div class="status-main">待合室</div><div class="status-sub">友だちがそろったら「始める」を押してください。<br>上の「招待する」で部屋のリンクを送れます。</div>')
+        : '<div class="status-main">待合室</div>') // ひとりの間は「招待する」が光る（2026-12-06。renderRoomBar の lonely）ので、説明の2行はやめた
     : '<div class="status-main">待合室</div><div class="status-sub">部屋を作った人が始めるのを待っています…<br>準備ができたら「準備OK」を押してください。</div>';
 
   const { humans, watchers, cpus, seats, max } = lineup(game);
   const row = (text, cls = '', m = '') => `<li class="${cls}"${m ? ` data-m="${esc(m)}"` : ''}>${text}</li>`;
   const short = game.noCpu && humans.length + cpus < game.minPlayers;
-  let html = `<p class="lobby-note">${seats ? `${seats}人` : playersText(game)}で遊べます。${game.noCpu ? (cpus ? `CPU は${cpus}人だけ入ります。` : 'CPU は入れません。') : '足りない分は CPU が入ります。'}</p><ul class="lobby-list">`;
+  let html = `${seatDots(game, humans, cpus, seats ?? max, !!seats)}<ul class="lobby-list">`;
   for (const id of humans) {
     const marks = [id === S.myId ? 'あなた' : '', id === S.members[0] ? '部屋を作った人' : ''].filter(Boolean).join('・');
     html += row(`${esc(nameOf(id))}${marks ? ` <small>（${marks}）</small>` : ''}`, '', id);
@@ -6938,7 +7071,11 @@ function enterPlay() {
 
 // ask = false は、もう聞いたあと（ブラウザの「戻る」で聞いた）
 function leave(ask = true) {
-  if (S?.mode === 'online' && ask && !confirm('部屋を出ますか？')) return;
+  if (S?.mode === 'online' && ask) {
+    const s0 = S;
+    askLeave().then((ok) => { if (ok && S === s0) leave(false); });
+    return;
+  }
   ffwStop(false);
   stopLive();
   closeInvite();
@@ -6965,29 +7102,113 @@ function leave(ask = true) {
 //    「部屋を出る」で出たときは受け皿を自分で消す（dropBack）。再読み込みしたときは、もう受け皿の上にいるので足さない（history.state の bgGuard）。
 //  - タブを閉じる・再読み込み・ほかのページへ移るときは、ブラウザの確認（beforeunload）を出す。文はブラウザが決める（iPhone の Safari では出ないことがある）。
 //    再読み込みでも出るが、そのまま進めば今までどおり部屋に戻れる。
+// スマホの「戻る」で小窓だけ閉じる（2026-12-06。UI・UX の24回目の5）: 小窓（.invite-pop・名前の札の .profile-pop・QR の全画面 .qr-full）が出ている間の「戻る」は、
+// いちばん上の小窓を閉じるだけにする（部屋では「部屋を出ますか？」を聞かない・ホームではサイトの前のページへ戻らない）。小窓が無いときは今までどおり。
+// Claude の判断: 受け皿は部屋と小窓で1つを分け合う（部屋にいる間か小窓が出ている間だけ置く）。2つ積むと、部屋を出るときと小窓を閉じるときに「戻る」を続けて2回
+// 使うことになり、ブラウザによっては1回にまとまって、前のページまで戻ってしまうため。小窓が出た・消えたは body の直下の出入りで見る（小窓を作る所は直さない）。
+// 閉じ方は、その小窓の Esc と同じ（Esc の受け口が無い小窓は外側を押したのと同じ）。どちらでも閉じない小窓なら、今までどおり部屋を出るかを聞く。
 let backArmed = false; // 受け皿がいまの位置にあるか
 let backDropping = false; // 自分で受け皿を消している途中（その popstate は聞かない）
-function armBack() {
-  if (backArmed) return;
-  backArmed = true;
-  if (history.state?.bgGuard) return;
-  history.pushState({ bgGuard: true }, '', location.href);
+let roomGuard = false; // 部屋（同じ画面の対局も）にいる間（armBack〜dropBack）
+const POP_TOP = 'body > .invite-pop:not(.closing), body > .profile-pop, body > .qr-full';
+const topPop = () => [...document.querySelectorAll(POP_TOP)].pop() ?? null;
+function syncGuard() {
+  if (backDropping) return; // 消している途中に足すと、消す「戻る」が足した方を消すことがある（popstate のあとで見直す）
+  const want = roomGuard || !!topPop();
+  if (want && !backArmed) {
+    backArmed = true;
+    if (!history.state?.bgGuard) history.pushState({ bgGuard: true }, '', location.href); // 再読み込みしたときは、もう受け皿の上にいる
+  } else if (!want && backArmed) {
+    backArmed = false;
+    backDropping = true;
+    history.back();
+  }
 }
-function dropBack() {
-  if (!backArmed) return;
-  backArmed = false;
-  backDropping = true;
-  history.back();
+function armBack() { roomGuard = true; syncGuard(); }
+function dropBack() { roomGuard = false; syncGuard(); }
+// 小窓を「戻る」で閉じる。閉じたら true
+function closeByBack(pop) {
+  if (pop.matches('.qr-full')) { pop.click(); return true; }
+  if (pop.matches('.profile-pop')) { closeProfile(); return true; }
+  const shut = () => !pop.isConnected || pop.classList.contains('closing');
+  pop.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  if (shut()) return true;
+  pop.click(); // 外側を押したのと同じ（e.target が小窓の地）
+  return shut();
 }
+new MutationObserver((recs) => {
+  for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1 && n.classList.contains('invite-pop')) dragToClose(n); // 下へ引いて閉じる（dropPop の下）
+  syncGuard();
+}).observe(document.body, { childList: true });
 window.addEventListener('popstate', () => {
-  const asking = backArmed && !backDropping;
+  const dropping = backDropping;
+  const asking = backArmed && !dropping;
   backDropping = false;
   backArmed = false;
-  if (!S) { setUrlRoom(null); return; } // 前の部屋のリンクのままの履歴に戻ったときも、部屋には入らない
-  if (!asking) return;
-  if (confirm(S.mode === 'online' ? '部屋を出ますか？' : '対局をやめてホームに戻りますか？')) leave(false);
-  else armBack();
+  if (!S) setUrlRoom(null); // 前の部屋のリンクのままの履歴に戻ったときも、部屋には入らない
+  if (!asking) { syncGuard(); return; }
+  const pop = topPop();
+  if (pop && closeByBack(pop)) { syncGuard(); return; }
+  if (!S || !roomGuard) { syncGuard(); return; }
+  syncGuard(); // 聞いている間も受け皿を置く（聞く小窓が出ている間の「戻る」は「残る」と同じ）
+  const s0 = S;
+  askLeave().then((ok) => { if (ok && S === s0) leave(false); });
 });
+
+// 部屋を出る確認を小窓に（2026-12-06。UI・UX の24回目の9）: ブラウザの確認の窓のかわりに、アプリの小窓で聞き、出ると何が起きるかを絵で見せる。
+// 押し間違えにくいよう、目立つボタンは「残る」。答えは Promise（出るなら true）。外側・Esc・「戻る」は「残る」と同じ。
+// Claude の判断（出す絵と一言。どれも今の動きのとおりで、変わることは言わない）:
+//  - 対局の途中のゲストで、自分が席にいる → 自分の札が「🤖 CPU」にめくれ「あなたの席は CPU が代わりに打ちます」（cpuControlled。部屋を出た人の席は CPU が打つ）。
+//    毎フレーム動くゲーム（live）と CPU の入らないゲーム（noCpu）は、出たあとの席の扱いが違うので絵を出さない。
+//  - ホストで、部屋にほかの人がいる → 部屋の人の札が止まって薄くなり、対局の途中は「みんなの対局が止まります」、待合室は「みんなは次の対局を始められません」
+//    （CPU の手はホストの端末だけが考え、ゲストは始められないため。ゲストの画面は「部屋を作った人が出ました」になる）。
+//  - それ以外（待合室のゲスト・観戦の人・ひとりのホスト）は「部屋を出ますか？」だけ。同じ画面の対局は「対局をやめてホームに戻りますか？」。
+function askLeave() {
+  return new Promise((resolve) => {
+    closeInvite();
+    const online = S?.mode === 'online';
+    const game = GAMES[S?.gameId];
+    const mid = online && !!S.order && !resultUp;
+    const others = online ? S.members.filter((id) => id !== S.myId) : [];
+    let pic = '';
+    let say = '';
+    if (online && S.isHost && others.length) {
+      const faces = [S.myId, ...others].slice(0, 4).map((id) => `<span class="lv-mini${id === S.myId ? ' me' : ''}">${esc(id === S.myId ? 'あなた' : nameOf(id))}</span>`).join('');
+      pic = `<div class="leave-pic lv-host" aria-hidden="true">${faces}${others.length > 3 ? '<span class="lv-more">…</span>' : ''}<span class="lv-pause">⏸️</span></div>`;
+      say = mid ? 'あなたが出ると、みんなの対局が止まります' : 'あなたが出ると、みんなは次の対局を始められません';
+    } else if (mid && !S.isHost && myPlayer() >= 0 && game && !game.live && !(game.multi && game.noCpu)) {
+      pic = `<div class="leave-pic" aria-hidden="true"><div class="lv-seat"><span class="a">${esc(nameOf(S.myId))}</span><span class="b">🤖 CPU</span></div></div>`;
+      say = 'あなたの席は CPU が代わりに打ちます';
+    }
+    const title = online ? '部屋を出ますか？' : '対局をやめてホームに戻りますか？';
+    const pop = document.createElement('div');
+    pop.className = 'invite-pop leave-pop';
+    pop.setAttribute('role', 'alertdialog');
+    pop.setAttribute('aria-modal', 'true');
+    pop.setAttribute('aria-label', title);
+    pop.innerHTML = `<div class="invite-box"><div class="invite-title">${title}</div>${pic}${say ? `<p class="leave-say">${say}</p>` : ''}</div>`;
+    let settled = false;
+    const done = (v) => { if (settled) return; settled = true; dropPop(pop); syncLook(); resolve(v); };
+    const row = document.createElement('div');
+    row.className = 'invite-actions';
+    row.append(makeButton(online ? '残る' : '続ける', () => done(false), 'primary'), makeButton(online ? '出る' : 'ホームへ', () => done(true), 'secondary'));
+    pop.querySelector('.invite-box').append(row);
+    pop.addEventListener('click', (e) => { if (e.target === pop) done(false); });
+    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(false); });
+    document.body.append(pop);
+    row.querySelector('button').focus();
+    // 小窓が出てから少しして札がめくれる・止まる（動きを減らす設定では、はじめから後の形で出す）
+    const p = pop.querySelector('.leave-pic');
+    if (p) {
+      const turn = () => p.classList.add('on');
+      if (lessMotion()) turn(); else setTimeout(turn, 650);
+    }
+    // 小窓が外から消されたら（部屋を出された・ほかの小窓が開いた）残ったことにする
+    const watch = new MutationObserver(() => { if (!pop.isConnected || pop.classList.contains('closing')) { watch.disconnect(); done(false); } });
+    watch.observe(document.body, { childList: true });
+    watch.observe(pop, { attributes: true, attributeFilter: ['class'] });
+  });
+}
 window.addEventListener('beforeunload', (e) => {
   if (!S) return;
   e.preventDefault();
@@ -7097,6 +7318,64 @@ function dropPop(pop) {
   pop.setAttribute('aria-hidden', 'true');
   for (const x of pop.querySelectorAll('[id]')) x.removeAttribute('id');
   setTimeout(() => pop.remove(), 160);
+}
+
+// 小窓を下へ引いて閉じる（2026-12-06。UI・UX の24回目の7）: 小窓の箱の上の端に短いつまみを出し、下へ引くと指に付いて動き、ある程度引いて離すと閉じる。少しだけなら元に戻る。
+// Claude の判断:
+//  - 付けるのは .invite-pop の全部（body に足されたときに付ける。小窓を作る所は直さない）。閉じ方は「戻る」と同じ closeByBack（その小窓の Esc か外側を押したのと同じ）。
+//  - 引けるのはつまみと見出し（.invite-title・ゲームの小窓の .sheet-head・抽選の .draw-head）から（箱の中の欄・ボタン・横に送る列・音量の棒と取り合わないように）。
+//  - GRAB_CLOSE px より下で離すか、速く払う（GRAB_FLICK px/ms より速く、24px より下）と閉じる。上へは動かさない。
+//  - 箱を作り直す小窓（見やすさ・抽選 など）でもつまみが消えないよう、小窓の中が変わったら付け直す。つまみは箱の最後の子に置く（:first-child を使う見た目と取り合わないように）。
+const GRAB_CLOSE = 90;
+const GRAB_FLICK = 0.6;
+const GRAB_FROM = '.pop-grip, .invite-title, .sheet-head, .draw-head';
+function dragToClose(pop) {
+  if (pop.dataset.grab) return;
+  pop.dataset.grab = '1';
+  const grip = document.createElement('i');
+  grip.className = 'pop-grip';
+  grip.setAttribute('aria-hidden', 'true');
+  const put = () => {
+    const box = pop.firstElementChild;
+    if (box && box !== grip && grip.parentNode !== box) { box.append(grip); box.classList.add('has-grip'); }
+  };
+  put();
+  new MutationObserver(put).observe(pop, { childList: true, subtree: true });
+  let d = null;
+  pop.addEventListener('pointerdown', (e) => {
+    const box = pop.firstElementChild;
+    if (d || e.button > 0 || pop.classList.contains('closing') || !box?.contains(e.target)) return;
+    if (!e.target.closest(GRAB_FROM) || e.target.closest('button, a, input, select, textarea, label')) return;
+    const t = performance.now();
+    d = { id: e.pointerId, box, y0: e.clientY, dy: 0, at: [[t, e.clientY], [t, e.clientY]] };
+    box.setPointerCapture?.(e.pointerId);
+    box.classList.add('pop-moved', 'pop-drag'); // pop-moved: 出てくる動き（animation の fill）を外して transform を効かせる。外すと出てくる動きがもう一度始まるので付けたまま
+    box.style.transition = 'none';
+  });
+  pop.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    d.dy = Math.max(0, e.clientY - d.y0);
+    d.at = [d.at[1], [performance.now(), e.clientY]];
+    d.box.style.transform = d.dy ? `translateY(${d.dy}px)` : '';
+    pop.style.backgroundColor = d.dy ? `rgba(0, 0, 0, ${Math.max(0.08, 0.45 - d.dy / 700)})` : '';
+  });
+  const end = (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const { box, dy, at } = d;
+    d = null;
+    box.classList.remove('pop-drag');
+    const v = (at[1][1] - at[0][1]) / Math.max(1, at[1][0] - at[0][0]);
+    const quick = lessMotion();
+    if ((dy > GRAB_CLOSE || (dy > 24 && v > GRAB_FLICK)) && closeByBack(pop)) {
+      if (!quick) { box.style.transition = 'transform .16s ease-in'; box.style.transform = `translateY(${dy + 160}px)`; }
+      return;
+    }
+    box.style.transition = quick ? 'none' : 'transform .28s cubic-bezier(.3, 1.4, .5, 1)';
+    box.style.transform = '';
+    pop.style.backgroundColor = '';
+  };
+  pop.addEventListener('pointerup', end);
+  pop.addEventListener('pointercancel', end);
 }
 
 /* ---------- お問い合わせ・通報・ライセンス（2026-10-21 本人の決定。App Store の審査 1.2 の連絡先と通報） ---------- */
@@ -7637,6 +7916,51 @@ function unlockRoom() {
   invite();
 }
 
+// 招待の小窓を開いたまま、入ってきた人が見える（2026-12-06。UI・UX の24回目の4）: 招待の小窓と QR の全画面に「いま◯人」と部屋の人の札を出し、だれかが入ると札がぽんと増える。
+// Claude の判断: 札はマーク（無い人は名前の1文字目の丸。抽選の印と同じ voterMark）と名前。並びは部屋の人の順（ホストが先頭）。出た人の札は消す。
+// 数えるのは部屋の人全部（観戦の人も。招待の文の「いま◯人」と同じ）。描き直し（render）のたびに作り直さず、増えた人の札だけ足す（足した札だけが跳ねる）。
+// ウェブ版の「そばにいる友だちは、スマホのカメラでこの QR コードを読み取ると入れます。」の一言は、札の場所を空けるためにやめた（見本のとおり。アプリ版の一言は残す）。
+const inName = (id) => (S.hidden?.includes(id) ? HIDDEN_NAME : (S.names?.[id] ? mask(S.names[id]) : 'ゲスト'));
+function fillInviteFaces(row) {
+  if (!S || !row) return;
+  let cnt = row.querySelector('.in-cnt');
+  if (!cnt) {
+    cnt = document.createElement('span');
+    cnt.className = 'in-cnt';
+    cnt.innerHTML = 'いま <b></b>人';
+    row.append(cnt);
+  }
+  const num = cnt.querySelector('b');
+  const n = String(S.members.length);
+  if (num.textContent !== n) {
+    if (num.textContent && !lessMotion()) { num.classList.remove('roll'); void num.offsetWidth; num.classList.add('roll'); }
+    num.textContent = n;
+  }
+  const grown = row.dataset.ready === '1' && !lessMotion(); // 開いたときにいた人は跳ねない
+  const have = new Map([...row.querySelectorAll('.in-who')].map((x) => [x.dataset.id, x]));
+  let prev = cnt;
+  for (const id of S.members) {
+    let w = have.get(id);
+    have.delete(id);
+    if (!w) {
+      w = document.createElement('span');
+      w.className = 'in-who' + (id === S.myId ? ' me' : '') + (grown ? ' new' : '');
+      w.dataset.id = id;
+      w.addEventListener('animationend', () => w.classList.remove('new'), { once: true });
+    }
+    const label = inName(id);
+    if (w.dataset.label !== label + (S.marks?.[id] ?? '')) {
+      w.dataset.label = label + (S.marks?.[id] ?? '');
+      w.replaceChildren(voterMark(id), document.createTextNode(label));
+    }
+    if (prev.nextSibling !== w) prev.after(w); // 置き直すと跳ねる動きがもう一度始まるので、場所が違うときだけ
+    prev = w;
+  }
+  for (const w of have.values()) w.remove();
+  row.dataset.ready = '1';
+}
+function syncInviteFaces() { for (const row of document.querySelectorAll('.invite-in')) fillInviteFaces(row); }
+
 function invite() {
   closeInvite();
   const href = inviteUrl();
@@ -7648,10 +7972,12 @@ function invite() {
   pop.innerHTML = `<div class="invite-box">
     <div class="invite-title">友だちを招待する</div>${S.roomName ? `<div class="invite-room">🏷 ${esc(S.roomName)}</div>` : ''}
     <div class="invite-qr" aria-live="polite"><span class="invite-wait">QR コードを作っています…</span></div>
-    <p class="invite-note">${IS_APP ? '友だちはアプリで部屋コードを入れると入れます（ブラウザ版の人とは同じ部屋で遊べません）。' : 'そばにいる友だちは、スマホのカメラでこの QR コードを読み取ると入れます。'}</p>
+    ${IS_APP ? '<p class="invite-note">友だちはアプリで部屋コードを入れると入れます（ブラウザ版の人とは同じ部屋で遊べません）。</p>' : ''}
     <div class="invite-code">部屋コード <strong>${esc(S.code)}</strong></div>
     ${S.lockPw ? `<div class="invite-code invite-lock">🔒 パスワード <strong>${esc(S.lockPw)}</strong><br><small>リンクと QR コードには入っていません。友だちに伝えてください。</small></div>` : ''}
+    <div class="invite-in" aria-live="polite"></div>
   </div>`;
+  fillInviteFaces(pop.querySelector('.invite-in'));
   const box = pop.querySelector('.invite-box');
   const row = document.createElement('div');
   row.className = 'invite-actions';
@@ -7685,7 +8011,8 @@ function invite() {
       full.setAttribute('aria-modal', 'true');
       full.setAttribute('aria-label', '部屋に入るための QR コード');
       full.tabIndex = -1;
-      full.innerHTML = `${qrSvg(qrcode, href)}<b class="qr-full-code">${esc(code)}</b><span class="qr-full-note">押すと戻ります</span>`;
+      full.innerHTML = `${qrSvg(qrcode, href)}<b class="qr-full-code">${esc(code)}</b><div class="invite-in qr-in" aria-live="polite"></div><span class="qr-full-note">押すと戻ります</span>`;
+      fillInviteFaces(full.querySelector('.invite-in'));
       const close = () => { full.remove(); slot.focus(); };
       full.addEventListener('click', close);
       // キーボードでも「押すと戻る」: 開いたのと同じ Enter・Space でも戻る（押しっぱなしの繰り返しでは戻さない。2026-12-04 の Codex の点検）
@@ -8756,7 +9083,9 @@ el('join-code').addEventListener('blur', showCodeBoxes);
 el('code-boxes').addEventListener('click', () => el('join-code').focus());
 el('btn-leave').onclick = async () => {
   if (!resultUp) { leave(); return; }
-  if (S?.mode === 'online' && !confirm('部屋を出ますか？')) return; // 広告を見たあとで「やめる」にならないよう、先に聞く
+  const s0 = S;
+  if (S?.mode === 'online' && !(await askLeave())) return; // 広告を見たあとで「やめる」にならないよう、先に聞く
+  if (S !== s0) return; // 聞いている間に部屋を出された
   if (await beforeLeaveResult()) leave(false); // 出ると答えたので、広告の間に次の対局が始まっていても出る
 };
 el('btn-invite').onclick = invite;

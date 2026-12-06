@@ -1,0 +1,88 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/uiux24-lobby.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/play-two.mjs",
+    "daifugo",
+    "--guests",
+    "0",
+    "--no-start",
+    "--script",
+    "tools/probes/uiux24-lobby.mjs",
+    "--timeout",
+    "200"
+  ],
+  "failPattern": "^NG  (.+)$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 280,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "ひとりの間も招待するに輪を付けない",
+      "file": "app/js/main.js",
+      "old": "S.members.length === 1); // つながる前でも",
+      "new": "S.members.length === 0); // つながる前でも",
+      "expect": ["10 ひとりの間は招待するに輪"]
+    },
+    {
+      "name": "人が入っても輪を止めない",
+      "file": "app/js/main.js",
+      "old": "S.members.length === 1); // つながる前でも",
+      "new": "S.members.length >= 1); // つながる前でも",
+      "expect": ["10 人が入ると輪が止まる"]
+    },
+    {
+      "name": "状態の欄の説明の2行を戻す",
+      "file": "app/js/main.js",
+      "old": ": '<div class=\"status-main\">待合室</div>') // ひとりの間は",
+      "new": ": '<div class=\"status-main\">待合室</div><div class=\"status-sub\">上の「招待する」で部屋のリンクを送れます。</div>') // ひとりの間は",
+      "expect": ["10 状態の欄の説明の2行が無い"]
+    },
+    {
+      "name": "あと何人に部屋の人を数えない",
+      "file": "app/js/main.js",
+      "old": "const left = Math.max(0, total - humans.length - (game.noCpu ? cpus : 0));",
+      "new": "const left = Math.max(0, total - (game.noCpu ? cpus : 0));",
+      "expect": ["3 席の点が8つ・あと7人"]
+    },
+    {
+      "name": "名前の欄をいつも開いておく",
+      "file": "app/js/main.js",
+      "old": "    } else edit?.remove();\n  } else { edit?.remove(); chip?.remove(); nameOpen = false; }",
+      "new": "    } else if (!edit) { edit = roomNamePanel(); chip.after(edit); }\n  } else { edit?.remove(); chip?.remove(); nameOpen = false; }",
+      "expect": ["11 名前の欄は閉じている"]
+    },
+    {
+      "name": "抽選の説明をいつも開いておく",
+      "file": "app/js/main.js",
+      "old": "note.hidden = !drawNoteOpen;\n    q.onclick",
+      "new": "note.hidden = false;\n    q.onclick",
+      "expect": ["11 抽選の説明は閉じている"]
+    },
+    {
+      "name": "お知らせを下の段の高さで持ち上げない（前の位置）",
+      "file": "app/css/style.css",
+      "old": "bottom: calc(max(24px, var(--dock-h, 0px) + 8px) + var(--ad-h, 0px) + env(safe-area-inset-bottom));",
+      "new": "bottom: calc(24px + var(--ad-h, 0px) + env(safe-area-inset-bottom));",
+      "expect": ["6 お知らせが下の段に重ならない"]
+    }
+  ]
+}
