@@ -151,6 +151,79 @@ function regroupLater(box, slots, stones, z, n, w, pt, delay) {
   }, delay);
 }
 
+// 動かした石が飛んで移る（2026-12-07 の UI・UX の25回目。本人がおすすめの6つを選んだ。board-games.md）
+// Claude の判断: 石を動かす手が届いたら、その石の写しを元の陣地の石があった所から持ち上げ（FLY_LIFT）、弧を描いて行き先の陣地の石の所へ飛ばし（FLY_MS）、着いたら少しつぶれる。
+//   飛んでいる間は行き先の石を隠し、2つの陣地の席ごとの数は動かす前の数を出しておき、着いたら今の数にして「−1」「+1」を浮かべる（動かした人の色）。
+//   元の石があった所は、前に描いた陣地の並び（seenZones）と比べて見つける（無ければいちばん上の石の所）。
+//   描き直されても、始めた時刻からの続きで飛ぶ（自分の手が中継サーバーから戻ったとき など。写しは描き直しのたびに作り直す）。動きを減らす設定では出さない。
+const FLY_LIFT = 200;
+const FLY_MS = 550;
+const FLY_LAND = FLY_LIFT + FLY_MS;
+let shiftFx = null; // 飛ばし始めた動かす手（鍵・時刻・席・元と行き先の陣地・元の石の番号）
+let seenZones = null; // 前に画面に描いた陣地の並び（点の並びが同じ対局のときだけ使う）
+let flyEls = []; // 飛んでいる写しと浮かぶ数（描き直すたびに消して作り直す）
+const tallyHtml = (c) => {
+  const mx = Math.max(...c);
+  return c.map((v, p) => (v ? `<b class="p${col(p)}${v === mx ? ' lead' : ''}">${v}</b>` : '')).filter(Boolean).join('');
+};
+function shiftFly(fx, from, to, dest, tallies) {
+  for (const e of flyEls) e.remove();
+  const made = [];
+  flyEls = made;
+  const ago = Date.now() - fx.t0;
+  const pc = `var(--p${col(fx.p)})`;
+  if (ago < FLY_LAND && from && to) {
+    const a = from.getBoundingClientRect();
+    const b = to.getBoundingClientRect();
+    if (a.width && b.width) {
+      const g = document.createElement('span');
+      g.className = 'tsu-stone tsu-flyst';
+      g.setAttribute('aria-hidden', 'true');
+      g.style.setProperty('--pc', pc);
+      Object.assign(g.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+      document.body.append(g);
+      made.push(g);
+      const dx = b.left - a.left;
+      const dy = b.top - a.top;
+      const arc = 36 + Math.abs(dx) * 0.15;
+      const lift = FLY_LIFT / FLY_LAND;
+      const kf = [{ transform: 'translate(0px, 0px) scale(1)', offset: 0 }, { transform: 'translate(0px, -8px) scale(1.14)', offset: lift }];
+      for (let i = 1; i <= 6; i++) {
+        const u = i / 6;
+        kf.push({ transform: `translate(${(dx * u).toFixed(1)}px, ${(-8 + (dy + 8) * u - arc * Math.sin(Math.PI * u)).toFixed(1)}px) scale(${(1.14 - 0.14 * u).toFixed(3)})`, offset: lift + (1 - lift) * u });
+      }
+      g.animate(kf, { duration: FLY_LAND, delay: -ago, fill: 'both' });
+    }
+  }
+  // 行き先の石: 着くまで隠し、着いたら少しつぶれる
+  if (dest) {
+    if (ago < FLY_LAND) { dest.style.opacity = '0'; setTimeout(() => { if (dest.isConnected) { dest.style.opacity = ''; dest.classList.add('tsu-land'); } }, FLY_LAND - ago); }
+    else if (ago < FLY_LAND + 220) { dest.classList.add('tsu-land'); dest.style.animationDelay = `${FLY_LAND - ago}ms`; }
+  }
+  // 2つの陣地の数: 着くまでは動かす前の数。着いたら今の数にして「−1」「+1」（数の欄は空だと幅が無いので、浮かぶ数は陣地の枠の下のほうを基準にする）
+  const rects = tallies.map(([, , , box]) => box?.getBoundingClientRect() ?? null);
+  tallies.forEach(([el, old, now]) => {
+    if (!el) return;
+    if (ago < FLY_LAND) { el.innerHTML = tallyHtml(old); setTimeout(() => { if (el.isConnected) el.innerHTML = tallyHtml(now); }, FLY_LAND - ago); }
+  });
+  if (ago < FLY_LAND + 900) {
+    tallies.forEach((_, k) => {
+      const r = rects[k];
+      if (!r?.width) return;
+      const f = document.createElement('span');
+      f.className = 'tsu-float';
+      f.textContent = k === 0 ? '−1' : '+1';
+      f.style.setProperty('--pc', pc);
+      f.style.setProperty('--dl', `${FLY_LAND - ago}ms`);
+      Object.assign(f.style, { left: r.left + r.width / 2 + 'px', top: r.bottom - 24 + 'px' });
+      document.body.append(f);
+      made.push(f);
+      setTimeout(() => f.remove(), Math.max(0, FLY_LAND + 900 - ago));
+    });
+  }
+  setTimeout(() => { for (const e of made) if (!e.classList.contains('tsu-float')) e.remove(); }, Math.max(0, FLY_LAND - ago) + 40);
+}
+
 let bigSel = { key: null, on: false }; // 大きな石で置くを押している途中か（この端末だけ。描き直しで消えないよう外に持つ）
 let shiftSel = { key: null, on: false, from: null }; // 石を動かすを押している途中か・選んだ元の陣地（同じ）
 const doneAt = (s, i) => s.zones[i].length >= CAP || !!s.shut?.[i]; // 埋まったか締め切った陣地
@@ -580,6 +653,19 @@ export default {
     const useBig = canBig && bigSel.key === bk && bigSel.on && !useShift;
     // 参りましたの手（util.js の withGiveUp。s.last・s.rev は参る前の手のまま）では、前の手の動きをもう一度出さない（同じ点検）
     const moved = s.gave === undefined;
+    // 動かした石が飛んで移る（上の shiftFly）。2回押しの薄い石を作る1手先の盤（画面に付いていない入れ物）では、覚えも動きも触らない。
+    // CPU が0.6秒ほどで次の手を打っても、動かした石が行き先にあるうちは続ける
+    const live = root.isConnected;
+    if (live && o.fresh && moved && s.mv && !quiet) {
+      const before = seenZones?.pts === String(s.pts) ? seenZones.zones[s.mv.f] : null;
+      const after = s.zones[s.mv.f];
+      let j = before && before.length === after.length + 1 ? before.findIndex((x, k) => x !== after[k]) : -1;
+      if (j < 0) j = after.length;
+      shiftFx = { pts: String(s.pts), t0: Date.now(), p: s.mv.p, f: s.mv.f, t: s.mv.t, j, dk: s.zones[s.mv.t].length - 1 };
+    }
+    const sfx = live && !quiet && shiftFx && shiftFx.pts === String(s.pts) && Date.now() - shiftFx.t0 < FLY_LAND + 900 && s.zones[shiftFx.t][shiftFx.dk] === shiftFx.p ? shiftFx : null;
+    if (live) seenZones = { pts: String(s.pts), zones: s.zones.map((z) => z.slice()) };
+    const fxEls = { from: null, to: null, dest: null, tallies: [[null], [null]] };
     s.zones.forEach((z, i) => {
       const w = ownerOf(s.n, z, !!s.shut?.[i], bigsAt(s, i));
       const c = countIn(s.n, z, bigsAt(s, i));
@@ -622,15 +708,18 @@ export default {
           if (last) st.dataset.last = '';
           sl.append(st);
           stoneEls[k] = st;
+          if (sfx && i === sfx.t && k === sfx.dk) { st.classList.remove('pop'); fxEls.to = sl; fxEls.dest = st; }
         } else if (mine === i && k === z.length) {
           const st = document.createElement('span');
           st.className = 'tsu-stone pend p' + col(me);
           sl.append(st);
         }
+        if (sfx && i === sfx.f && k === sfx.j) fxEls.from = sl;
         slots.append(sl);
       }
       box.append(slots);
-      if (justDone) regroupLater(box, slots, stoneEls, z, s.n, w, pt, hit ? 1250 : 450); // 一斉に置く回は石が落ちてから
+      // 一斉に置く回は石が落ちてから。動かした石で埋まった陣地は、石が飛んで着いてから
+      if (justDone) regroupLater(box, slots, stoneEls, z, s.n, w, pt, hit ? 1250 : sfx && sfx.t === i ? Math.max(450, FLY_LAND + 250 - (Date.now() - sfx.t0)) : 450);
       }
       // 一斉に置く: 重なってはじかれた石は、陣地の上に浮かんでから寄ってぶつかり、弾け飛ぶ（せーので落ちる。同じ14回目）
       if (hit && !quiet) {
@@ -648,11 +737,14 @@ export default {
       const tally = document.createElement('div');
       tally.className = 'tsu-tally';
       if (w !== null) tally.textContent = (s.shut?.[i] ? '締め切り・' : '') + (w >= 0 ? `${this.players[col(w)]}の陣地` : 'だれも取らない');
-      else if (z.length) {
-        const mx = Math.max(...c);
-        tally.innerHTML = c.map((v, p) => (v ? `<b class="p${col(p)}${v === mx ? ' lead' : ''}">${v}</b>` : '')).filter(Boolean).join('');
-      }
+      else if (z.length) tally.innerHTML = tallyHtml(c);
       box.append(tally);
+      // 動かした石: 元の陣地は1つ多い数、行き先は1つ少ない数を、石が着くまで出す（shiftFly）
+      if (sfx && w === null && (i === sfx.f || i === sfx.t)) {
+        const old = c.slice();
+        old[sfx.p] += i === sfx.f ? 1 : -1;
+        fxEls.tallies[i === sfx.f ? 0 : 1] = [tally, old, c, box];
+      }
       if (box.classList.contains('bounce') && !quiet) box.style.animationDelay = '.85s'; // はじかれた石がぶつかるときに揺れる
       box.setAttribute('aria-label', `${s.pts[i]}点の陣地（石 ${z.length}/${CAP}）`);
       if (o.canMove && w === null && useShift) {
@@ -678,6 +770,8 @@ export default {
       row.append(box);
     });
     root.append(row);
+    // 測るのは描き直しが済んでから（CLAUDE.md の「描き直しの途中で測らない」）
+    if (sfx) setTimeout(() => { if (row.isConnected) shiftFly(sfx, fxEls.from, fxEls.to, fxEls.dest, fxEls.tallies); }, 0);
     // 大きな石・石を動かすのボタンは1つの入れ物にまとめる。ボタンを出さないときも空の入れ物を置く（2回押しの薄い石を作る main.js の ghostOne は、
     // 押せない形で描いた1手先の盤と子の数で並びを比べるため。前は大きな石が残っている番だけ子の数が合わず、薄い石が出ずに輪だけになっていた。
     // 2026-11-30 の Codex の点検。満ち潮の島の sio-bar と同じ）

@@ -108,6 +108,101 @@ function nextToAct(s, from) {
 let helpOpen = false;
 let forceSel = { key: null, on: false }; // 取り替えさせるを押している途中か（この端末だけ。描き直しで消えないよう外に持つ）
 
+// 札を替えさせた矢印（2026-12-07 の UI・UX の25回目。本人がおすすめの6つを選んだ。card-games.md）
+// Claude の判断: 取り替えさせる手が届いたら、押した人（自分なら手元の札、ほかの人ならその人の名前の札）から相手の札へ朱の矢印が伸び（〜FX.arrow）、
+//   もとの札が場の右へ抜けて消え（〜FX.out）、場の左から裏向きの札が飛んできて（〜FX.in）表に返る（〜FX.flip。替えさせられたのが自分なら裏のまま）。
+//   描き直されても始めた時刻からの続きで動く（写しは描き直しのたびに作り直す）。もとの札は前に画面に出した札（seenCards）から取る（無ければ fswap）。
+//   勝負がついたら、もとの札を小さく「A → 4」と並べる（wasEl。新しく届いた局面のときだけ滑り込む）。動きを減らす設定では出さない。
+const FX = { arrow: 350, out: 800, in: 1250, flip: 1450, end: 1650 };
+let forceFx = null; // 動かし始めた取り替えさせる手（回・時刻・押した人・相手・もとの札・新しい札）
+let seenCards = null; // 前に画面に出した札（同じ回のときだけ使う）
+let forceEls = []; // 動いている写し（描き直すたびに消して作り直す）
+const wasEl = (c, anim) => {
+  const w = document.createElement('span');
+  w.className = 'ht-was' + (anim ? ' in' : '');
+  w.setAttribute('aria-label', `取り替えさせられる前は ${cardLabel(c)}`);
+  w.append(cardEl(c));
+  const a = document.createElement('b');
+  a.className = 'ht-was-arrow';
+  a.textContent = '→';
+  w.append(a);
+  return w;
+};
+function forceFly(fx, root, me) {
+  for (const e of forceEls) e.remove();
+  const made = [];
+  forceEls = made;
+  const ago = Date.now() - fx.t0;
+  const seat = (p) => root.querySelector(`.cc-opp[data-seat="${p}"]`);
+  const card = fx.q === me ? root.querySelector('.ht-mine > .pcard') : seat(fx.q)?.querySelector('.ht-card > .pcard'); // 「A → 4」の小さな札（.ht-was の中）は数えない
+  const from = fx.p === me ? root.querySelector('.ht-mine > .pcard') : seat(fx.p);
+  const table = root.querySelector('.pk-table');
+  if (!card || !table) return;
+  const T = card.getBoundingClientRect();
+  const B = table.getBoundingClientRect();
+  const F = from?.getBoundingClientRect();
+  if (!T.width || !B.width) return;
+  const place = (el, x, y) => {
+    el.classList.add('ht-flyc');
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', width: T.width + 'px', height: T.height + 'px' });
+    document.body.append(el);
+    made.push(el);
+  };
+  // 矢印: 押した人から相手の札の縁まで伸びる
+  if (F?.width && ago < FX.end) {
+    const up = F.top > T.top;
+    const x1 = Math.min(Math.max(T.left + T.width / 2, F.left + 8), F.right - 8);
+    const y1 = up ? F.top : F.bottom;
+    const x2 = T.left + T.width / 2;
+    const y2 = up ? T.bottom + 4 : T.top - 4;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    const pt = (d, r) => `${(x2 + Math.cos(a + d) * r).toFixed(1)},${(y2 + Math.sin(a + d) * r).toFixed(1)}`;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'ht-arrow');
+    svg.setAttribute('width', String(window.innerWidth));
+    svg.setAttribute('height', String(window.innerHeight));
+    svg.innerHTML = `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke-dasharray="${len.toFixed(1)}"/><polygon points="${pt(0, 2)} ${pt(2.6, 12)} ${pt(-2.6, 12)}"/>`;
+    document.body.append(svg);
+    made.push(svg);
+    svg.firstChild.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: FX.arrow, delay: -ago, fill: 'both', easing: 'ease-out' });
+    svg.lastChild.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 80, delay: FX.arrow - 80 - ago, fill: 'both' });
+    svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FX.end - FX.flip, delay: FX.flip - ago, fill: 'both' });
+  }
+  // もとの札: 場の右へ抜けて消える（替えさせられたのが自分なら裏のまま）
+  if (ago < FX.out) {
+    const c = fx.q === me || !fx.old ? backEl() : cardEl(fx.old);
+    place(c, T.left, T.top);
+    const dx = B.right - 24 - T.width - T.left;
+    const dy = B.top + B.height / 2 - T.height / 2 - T.top;
+    c.animate([
+      { transform: 'none', opacity: 1, offset: 0 },
+      { transform: 'none', opacity: 1, offset: FX.arrow / FX.out },
+      { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(16deg) scale(.9)`, opacity: 0 },
+    ], { duration: FX.out, delay: -ago, fill: 'both', easing: 'ease-in' });
+  }
+  // 新しい札: 場の左から裏向きで飛んできて、着いたら本物の札が表に返る
+  if (ago < FX.in) {
+    const c = backEl();
+    const x0 = B.left + 24;
+    const y0 = B.top + B.height / 2 - T.height / 2;
+    place(c, x0, y0);
+    c.animate([
+      { transform: 'none', opacity: 0, offset: 0 },
+      { transform: 'none', opacity: 0, offset: FX.out / FX.in - 0.001 },
+      { transform: 'none', opacity: 1, offset: FX.out / FX.in },
+      { transform: `translate(${(T.left - x0).toFixed(1)}px, ${(T.top - y0).toFixed(1)}px)`, opacity: 1 },
+    ], { duration: FX.in, delay: -ago, fill: 'both', easing: 'ease-out' });
+  }
+  // 本物の札は、着くまで隠す（着いたら表に返す。自分の札は裏のまま出す）
+  const show = FX.in;
+  if (ago < show) {
+    card.style.opacity = '0';
+    setTimeout(() => { if (card.isConnected) { card.style.opacity = ''; if (fx.q !== me) card.classList.add('ht-flipin'); } }, show - ago);
+  } else if (fx.q !== me && ago < FX.flip) { card.classList.add('ht-flipin'); card.style.animationDelay = `${show - ago}ms`; }
+  setTimeout(() => { for (const e of made) e.remove(); }, Math.max(0, FX.end - ago) + 40);
+}
+
 function logText(s, nameP) {
   const L = s.last;
   if (!L) return `第${s.round}回。自分の札は見えません。ほかの人の札を見て、勝負するか決めてください`;
@@ -249,6 +344,16 @@ export default {
     root.innerHTML = '';
     root.className = 'board pk ht';
     root.append(roundBadge(s));
+    // 札を替えさせた矢印（上の forceFly）: 画面に付いていない入れ物に描くとき（ほかの道具が1手先を描く など）は、覚えも動きも触らない
+    const live = root.isConnected;
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ck = `${s.seed}:${s.round}`;
+    if (live && o.fresh && s.last?.t === 'force' && !quiet) {
+      const old = seenCards?.key === ck ? seenCards.cards[s.last.q] : s.fswap?.[s.last.q];
+      forceFx = { ck, t0: Date.now(), p: s.last.p, q: s.last.q, old: old ?? null, now: s.cards[s.last.q] };
+    }
+    const ffx = live && !quiet && forceFx?.ck === ck && Date.now() - forceFx.t0 < FX.end && s.cards[forceFx.q] === forceFx.now ? forceFx : null;
+    if (live) seenCards = { key: ck, cards: s.cards.slice() };
     // 取り替えさせる: 「取り替えさせる」を押してから、相手の札（名前の札）を押す。押している途中かはこの端末だけで覚える（同じ局面の間だけ）
     const targets = o.canMove && me !== null ? forceTargets(s, me) : [];
     const fk = `${s.seed}:${s.round}:${s.step}`;
@@ -261,6 +366,7 @@ export default {
       const p = ((me ?? 0) + k) % s.n;
       const chip = document.createElement('div');
       chip.className = 'cc-opp' + (this.turn(s) === p ? ' turn' : '') + (s.ranking && placeOf(s, p) === 1 ? ' won' : '');
+      chip.dataset.seat = p; // 札を替えさせた矢印の出どころと行き先（forceFly）
       if (forcing && targets.includes(p)) {
         chip.classList.add('ht-target');
         chip.tabIndex = 0;
@@ -279,6 +385,7 @@ export default {
       if (s.cards[p]) {
         const row = document.createElement('div');
         row.className = 'pk-mini ht-card';
+        if (shown && s.fswap?.[p]) row.append(wasEl(s.fswap[p], o.fresh)); // 勝負がついたら「A → 4」
         row.append(cardEl(s.cards[p])); // ほかの人の札は見える
         chip.append(row);
       }
@@ -305,6 +412,8 @@ export default {
     table.innerHTML = `<div class="pk-pot">場の点 <b>${s.pot}</b>${s.carry && shown ? `（次の回へ ${s.carry}）` : ''}</div>`
       + `<div class="pk-meta">参加料 ${ANTE}・勝負 ${BET}</div>`;
     root.append(table);
+    // 測るのは描き直しが済んでから（手元の札はこのあとで足すので、それも待つ）
+    if (ffx) setTimeout(() => { if (table.isConnected) forceFly(ffx, root, me); }, 0);
 
     const log = document.createElement('p');
     log.className = 'cc-log';
@@ -343,7 +452,7 @@ export default {
 
     const mine = document.createElement('div');
     mine.className = 'pk-hand ht-mine';
-    if (shown) mine.append(cardEl(s.cards[me]));
+    if (shown) { if (forcedMe) mine.append(wasEl(forcedMe, o.fresh)); mine.append(cardEl(s.cards[me])); }
     else { const b = backEl(); b.classList.add('ht-hidden'); b.textContent = '？'; mine.append(b); }
     root.append(mine);
 

@@ -49,7 +49,8 @@ const SPREAD = 80; // けった玉の横の速さ（いちばん端に当てた�
 export const POINTS = [[5, '5点'], [3, '3点'], [7, '7点']];
 export const CPU_MISS = { gk: [0.3, 0.2], df: [0.5, 0.2], fw: [0.5, 0.2] }; // CPU が見落とす割合（棒ごと）: いちばん遅い玉 ＋ 玉の速さで増える分
 const READY_MS = 2600;
-const NEXT_MS = 2000;
+const NEXT_MS = 5000; // 点が入ってから次の玉まで。2026-12-07 の UI・UX の25回目「ゴールの瞬間をもう一度」の分だけ 2000 から延ばした（下の replayPhase）
+const WORD_MS = 1700; // 「ゴール！」の字を出す長さ（もう一度を流さない画面。前の NEXT_MS − 300）
 export const LATE_MS = 2500;
 const HEAD_MAX = 1000;
 const CHAIN_MAX = 3;
@@ -167,7 +168,7 @@ export function elapsedOf(s) {
 
 let ui = null;
 // 確認の台本（tools/probes/tsoccer-two.mjs）が、いま画面に出している玉と人形の位置を読む。ゲームでは使わない
-export const peekUi = () => (ui ? { ball: ui.ball, k: ui.cur.s.k, leg: ui.leg && { kind: ui.leg.kind, T: ui.leg.T, holder: ui.leg.kind === 'rod' ? holderOf(ui.cur.s.n, ui.leg.rod) : -1 }, can: !!ui.cur.o.canMove, guess: ui.guess.slice(), phase: ui.cur.s.phase, score: ui.cur.s.score.slice(), flip: ui.flip, me: ui.me, u: ui.u, rods: Object.fromEntries(Object.entries(ui.rods).map(([q, r]) => [q, Math.round(r.disp)])) } : null);
+export const peekUi = () => (ui ? { rep: replayPhase(performance.now())?.mode ?? null, kickAge: ui.kick ? performance.now() - ui.kick.at : null, ball: ui.ball, k: ui.cur.s.k, leg: ui.leg && { kind: ui.leg.kind, T: ui.leg.T, holder: ui.leg.kind === 'rod' ? holderOf(ui.cur.s.n, ui.leg.rod) : -1 }, can: !!ui.cur.o.canMove, guess: ui.guess.slice(), phase: ui.cur.s.phase, score: ui.cur.s.score.slice(), flip: ui.flip, me: ui.me, u: ui.u, rods: Object.fromEntries(Object.entries(ui.rods).map(([q, r]) => [q, Math.round(r.disp)])) } : null);
 
 // 脚の途中の玉の位置（描くためだけ。小数になる）。t が T を過ぎたら着いた所で止める（ゴールは網の中まで進める）
 function alongLeg(s, leg, t) {
@@ -203,7 +204,7 @@ function ballNow(s, t) {
       const next = arrive(cur, leg, c, q);
       item = { s: next, leg: legOf(next), c, q };
       ui.chain.list.push(item);
-      if (next.last.t === 'kick') ui.fx = { x: next.x, y: next.y, at: performance.now() };
+      if (next.last.t === 'kick') { ui.fx = { x: next.x, y: next.y, at: performance.now() }; noteKick(leg.rod, c, next.x); }
     }
     rest -= leg.T;
     cur = item.s;
@@ -248,6 +249,57 @@ function draw(now) {
     } else r.disp += (r.target - r.disp) * (1 - Math.exp(-dt / 70));
   }
   g.clearRect(0, 0, ui.scale, ui.scale * ((L + 2 * NET) / W));
+  const rp = replayPhase(now);
+  if (rp && (rp.mode === 'play' || rp.mode === 'fade')) { drawReplay(rp, g, k, sx, sy); return; }
+  drawField(g, k, s, seatC, sx, sy);
+  // 玉
+  let [bx, by] = ballNow(s, t);
+  if (ui.blend) {
+    const u = (now - ui.blend.at) / 140;
+    if (u >= 1) ui.blend = null;
+    else { bx = ui.blend.x + (bx - ui.blend.x) * u; by = ui.blend.y + (by - ui.blend.y) * u; }
+  }
+  ui.ball = [bx, by];
+  if (s.phase === 'fly') remember(now, bx, by);
+  kickMarks(g, k, s, now, sx, sy);
+  if (ui.fx && now - ui.fx.at < 200) {
+    const u = (now - ui.fx.at) / 200;
+    g.strokeStyle = `rgba(255,236,130,${1 - u})`;
+    g.lineWidth = 3;
+    g.beginPath(); g.arc(sx(ui.fx.x), sy(ui.fx.y), (R + 60 * u) * k, 0, Math.PI * 2); g.stroke();
+  }
+  drawBall(g, k, sx(bx), sy(by));
+  // 玉を出す向き（始まる前と、点が入ったあと）
+  if (s.phase === 'ready') {
+    const up = (s.to === 0) !== ui.flip; // 画面の上へ出るか
+    const cx = (W / 2) * k;
+    const cy = (NET + L / 2) * k + (up ? -1 : 1) * 70 * k;
+    g.fillStyle = TEAM_FILL[s.to];
+    g.strokeStyle = TEAM_EDGE[s.to];
+    g.beginPath();
+    g.moveTo(cx, cy + (up ? -1 : 1) * 34 * k); g.lineTo(cx - 30 * k, cy); g.lineTo(cx + 30 * k, cy);
+    g.closePath(); g.fill(); g.stroke();
+  }
+  // ゴールの字: 局面に入る前（自分の画面で玉が口に入ったとき）から出す。もう一度を流す画面では、流し始めるまで（決着の点でも出す）
+  const scored = s.last?.t === 'goal' && s.phase !== 'fly' ? s.last.side : s.phase === 'fly' && ui.leg.kind === 'goal' && t >= ui.leg.T ? ui.leg.side : null;
+  if (scored !== null) { const gk = s.phase === 'fly' ? s.k : s.k - 1; startReplay(now, `${s.seed}:${gk}`, gk); }
+  if (scored !== null && (rp ? rp.mode === 'pre' : s.phase !== 'end' && (s.phase === 'fly' || now - ui.stateAt < WORD_MS))) {
+    const gy = sy(scored === 0 ? L - 330 : 330); // 入ったゴールの手前（まん中の玉・矢印・点の数字に重ねない）
+    g.font = `bold ${Math.round(130 * k)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 6;
+    g.strokeStyle = TEAM_EDGE[scored];
+    g.fillStyle = TEAM_FILL[scored];
+    g.strokeText('ゴール！', (W / 2) * k, gy);
+    g.fillText('ゴール！', (W / 2) * k, gy);
+  }
+  if (rp?.mode === 'dim') { g.fillStyle = `rgba(0,0,0,${(DIM_A * rp.a).toFixed(3)})`; g.fillRect(0, NET * k, W * k, L * k); }
+  g.textBaseline = 'alphabetic';
+}
+
+// 盤・ゴール・点・棒と人形（ふつうの描き替えと、ゴールの瞬間をもう一度の両方で使う）。cOf(q) は席 q の人形の動かした量
+function drawField(g, k, s, cOf, sx, sy) {
   // ゴール（盤の外）: 下が見ている側のチーム
   const view = ui.flip ? 1 : 0;
   for (const [top, team] of [[true, 1 - view], [false, view]]) {
@@ -283,63 +335,180 @@ function draw(now) {
     g.strokeStyle = '#cfd5dc';
     g.lineWidth = Math.max(2, 9 * k);
     g.beginPath(); g.moveTo(0, y); g.lineTo(W * k, y); g.stroke();
-    const mine = q === ui.me;
-    for (const fx of figsOf(i, seatC(q))) {
-      const x = sx(fx);
-      const w = FIG * 2 * k;
-      const h = 56 * k;
-      g.fillStyle = TEAM_FILL[rod.team];
-      g.strokeStyle = mine && s.n >= 4 ? '#f2c230' : TEAM_EDGE[rod.team];
-      g.lineWidth = mine && s.n >= 4 ? 2.5 : 1.5;
-      g.beginPath();
-      if (g.roundRect) g.roundRect(x - w / 2, y - h / 2, w, h, 5); else g.rect(x - w / 2, y - h / 2, w, h);
-      g.fill(); g.stroke();
-      g.fillStyle = TEAM_EDGE[rod.team];
-      g.beginPath(); g.arc(x, y, 13 * k, 0, Math.PI * 2); g.fill();
-    }
+    const mine = q === ui.me && s.n >= 4;
+    for (const fx of figsOf(i, cOf(q))) drawFig(g, k, sx(fx), y, rod.team, mine);
   }
-  // 玉
-  let [bx, by] = ballNow(s, t);
-  if (ui.blend) {
-    const u = (now - ui.blend.at) / 140;
-    if (u >= 1) ui.blend = null;
-    else { bx = ui.blend.x + (bx - ui.blend.x) * u; by = ui.blend.y + (by - ui.blend.y) * u; }
-  }
-  ui.ball = [bx, by];
-  if (ui.fx && now - ui.fx.at < 200) {
-    const u = (now - ui.fx.at) / 200;
-    g.strokeStyle = `rgba(255,236,130,${1 - u})`;
-    g.lineWidth = 3;
-    g.beginPath(); g.arc(sx(ui.fx.x), sy(ui.fx.y), (R + 60 * u) * k, 0, Math.PI * 2); g.stroke();
-  }
+}
+
+function drawFig(g, k, x, y, team, mine) {
+  const w = FIG * 2 * k;
+  const h = 56 * k;
+  g.fillStyle = TEAM_FILL[team];
+  g.strokeStyle = mine ? '#f2c230' : TEAM_EDGE[team];
+  g.lineWidth = mine ? 2.5 : 1.5;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(x - w / 2, y - h / 2, w, h, 5); else g.rect(x - w / 2, y - h / 2, w, h);
+  g.fill(); g.stroke();
+  g.fillStyle = TEAM_EDGE[team];
+  g.beginPath(); g.arc(x, y, 13 * k, 0, Math.PI * 2); g.fill();
+}
+
+function drawBall(g, k, x, y) {
   g.fillStyle = 'rgba(0,0,0,.25)';
-  g.beginPath(); g.arc(sx(bx) + 2, sy(by) + 3, R * k, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(x + 2, y + 3, R * k, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fff';
   g.strokeStyle = '#333';
   g.lineWidth = 1.5;
-  g.beginPath(); g.arc(sx(bx), sy(by), R * k, 0, Math.PI * 2); g.fill(); g.stroke();
-  // 玉を出す向き（始まる前と、点が入ったあと）
-  if (s.phase === 'ready') {
-    const up = (s.to === 0) !== ui.flip; // 画面の上へ出るか
-    const cx = (W / 2) * k;
-    const cy = (NET + L / 2) * k + (up ? -1 : 1) * 70 * k;
-    g.fillStyle = TEAM_FILL[s.to];
-    g.strokeStyle = TEAM_EDGE[s.to];
-    g.beginPath();
-    g.moveTo(cx, cy + (up ? -1 : 1) * 34 * k); g.lineTo(cx - 30 * k, cy); g.lineTo(cx + 30 * k, cy);
-    g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.arc(x, y, R * k, 0, Math.PI * 2); g.fill(); g.stroke();
+}
+
+// ---------- 当てた所と向き（2026-12-07 の UI・UX の25回目。本人がおすすめの6つを選んだ。action-games.md） ----------
+// Claude の判断: けった人形の、当たった側（人形の幅を3つに分けた 左はし・まん中・右はし。けった玉の横の向きはここで決まる）を0.5秒光らせ、
+//   けられてからの玉の通り道に、けったチームの色の短い尾を0.7秒引く（尾は描き替えで覚えた位置のうち、いまから TAIL_MS 前まで）。
+//   前からある黄色い輪（ui.fx。0.2秒）は残す。けったかは、自分の画面で仮に決めた続き（ballNow）か、届いた局面（onState）で知る（noteKick）。
+const KICK_GLOW = 500;
+const KICK_TAIL = 700;
+const TAIL_MS = 220;
+function noteKick(rod, c, x) {
+  if (!okC(c)) return;
+  const fl = figsOf(rod, c);
+  const fi = fl.findIndex((f) => Math.abs(x - f) <= HIT); // arrive と同じく最初に届いた人形
+  if (fi < 0) return;
+  const off = x - fl[fi];
+  ui.kick = { at: performance.now(), rod, fi, side: off < -HIT / 3 ? 0 : off > HIT / 3 ? 2 : 1, team: RODS[rod].team };
+}
+function kickMarks(g, k, s, now, sx, sy) {
+  const kk = ui.kick;
+  if (!kk) return;
+  const age = now - kk.at;
+  if (age < KICK_GLOW) {
+    const fx = figsOf(kk.rod, seatC(holderOf(s.n, kk.rod)))[kk.fi];
+    if (fx !== undefined) {
+      const third = (FIG * 2) / 3;
+      const a = sx(fx - FIG + kk.side * third);
+      const b = sx(fx - FIG + (kk.side + 1) * third);
+      g.save();
+      g.shadowColor = '#ffe066';
+      g.shadowBlur = 10;
+      g.fillStyle = `rgba(255,228,110,${(1 - age / KICK_GLOW).toFixed(3)})`;
+      g.fillRect(Math.min(a, b), sy(RODS[kk.rod].y) - 28 * k, Math.abs(b - a), 56 * k);
+      g.restore();
+    }
   }
-  // ゴールの字: 局面に入る前（自分の画面で玉が口に入ったとき）から出す
-  const scored = s.last?.t === 'goal' && s.phase !== 'fly' ? s.last.side : s.phase === 'fly' && ui.leg.kind === 'goal' && t >= ui.leg.T ? ui.leg.side : null;
-  if (scored !== null && s.phase !== 'end' && (s.phase === 'fly' || now - ui.stateAt < NEXT_MS - 300)) {
-    const gy = sy(scored === 0 ? L - 330 : 330); // 入ったゴールの手前（まん中の玉・矢印・点の数字に重ねない。決着のときは判子が出るので出さない）
-    g.font = `bold ${Math.round(130 * k)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
-    g.lineWidth = 6;
-    g.strokeStyle = TEAM_EDGE[scored];
-    g.fillStyle = TEAM_FILL[scored];
-    g.strokeText('ゴール！', (W / 2) * k, gy);
-    g.fillText('ゴール！', (W / 2) * k, gy);
+  if (age < KICK_TAIL && s.phase === 'fly') {
+    const pts = ui.trail.filter((f) => f.t >= kk.at && f.t >= now - TAIL_MS);
+    if (pts.length >= 2) {
+      const a = (1 - age / KICK_TAIL) * 0.85;
+      g.save();
+      g.strokeStyle = kk.team === 0 ? `rgba(224,75,60,${a.toFixed(3)})` : `rgba(255,255,255,${a.toFixed(3)})`;
+      g.lineWidth = Math.max(3, 18 * k);
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(sx(pts[0].x), sy(pts[0].y));
+      for (const p of pts.slice(1)) g.lineTo(sx(p.x), sy(p.y));
+      g.stroke();
+      g.restore();
+    }
   }
+}
+
+// ---------- ゴールの瞬間をもう一度（2026-12-07 の UI・UX の25回目。本人がおすすめの6つを選んだ。action-games.md） ----------
+// Claude の判断: 描き替えごとに、画面に出した玉と全員の人形の位置を4秒ぶん覚える（ui.trail）。自分の画面で点が入ったら、
+//   「ゴール！」を REP_PRE 見せてから盤を暗くし、最後にけった時刻から入った時刻までを流し直す（0.6倍。流す長さが REP_PLAY を超えるときは
+//   REP_PLAY に収まる速さにし、けったのが REP_SPAN より前なら REP_SPAN 前から流して輪は付けない）。玉の通り道に線を残し、けった人形を金色の輪で囲む。
+//   次の玉を出すまで（NEXT_MS）は、いちばん長い流し方（0.7＋0.25＋2.8＋0.3＋0.25 ≒ 4.3秒）が収まるよう 5秒にした。
+//   決着の点では、流し終わるまで判子を待たせる（render の data-end-hold）。次の玉が出た局面が届いたら途中でやめる（onState）。
+//   動きを減らす設定の端末と、玉が飛ぶのを見ていなかった画面（途中から開いた など）では流さない。どの端末で流すかは送らない（各画面の見た目だけ）。
+const REP_PRE = 700;
+const REP_DIM = 250;
+const REP_SLOW = 0.6;
+const REP_PLAY = 2800;
+const REP_SPAN = 2800;
+const REP_HOLD = 300;
+const REP_FADE = 250;
+const DIM_A = 0.48;
+const lessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function remember(now, x, y) {
+  const s = ui.cur.s;
+  const cs = [];
+  for (let q = 0; q < s.n; q++) cs.push(seatC(q));
+  ui.trail.push({ t: now, x, y, cs });
+  while (ui.trail.length > 2 && ui.trail[0].t < now - 4000) ui.trail.shift();
+}
+function startReplay(now, key, gk) {
+  if (ui.repKey === key) return;
+  ui.repKey = key;
+  ui.rep = null;
+  if (lessMotion()) return;
+  const last = ui.trail[ui.trail.length - 1];
+  if (!last || now - last.t > 400) return;
+  const kick = ui.kick && ui.kick.at >= last.t - REP_SPAN ? ui.kick : null;
+  const from = kick ? kick.at : last.t - REP_SPAN;
+  const frames = ui.trail.filter((f) => f.t >= from - 20);
+  if (frames.length < 4) return;
+  const span = frames[frames.length - 1].t - frames[0].t;
+  const play = Math.min(span / REP_SLOW, REP_PLAY);
+  ui.rep = { at: now, k: gk, frames, kick, span, play, end: now + REP_PRE + REP_DIM + play + REP_HOLD + REP_FADE };
+}
+function replayPhase(now) {
+  const r = ui.rep;
+  if (!r) return null;
+  if (now >= r.end) { ui.rep = null; return null; }
+  const e = now - r.at;
+  if (e < REP_PRE) return { mode: 'pre', r };
+  if (e < REP_PRE + REP_DIM) return { mode: 'dim', r, a: (e - REP_PRE) / REP_DIM };
+  if (e < REP_PRE + REP_DIM + r.play + REP_HOLD) return { mode: 'play', r, u: Math.min(1, (e - REP_PRE - REP_DIM) / r.play), a: 1 };
+  return { mode: 'fade', r, u: 1, a: clamp(1 - (e - REP_PRE - REP_DIM - r.play - REP_HOLD) / REP_FADE, 0, 1) };
+}
+function drawReplay(p, g, k, sx, sy) {
+  const { s } = ui.cur;
+  const { r } = p;
+  const ft = r.frames[0].t + r.span * p.u;
+  let i = 0;
+  while (i < r.frames.length - 2 && r.frames[i + 1].t <= ft) i++;
+  const a = r.frames[i];
+  const b = r.frames[Math.min(i + 1, r.frames.length - 1)];
+  const w = b.t > a.t ? clamp((ft - a.t) / (b.t - a.t), 0, 1) : 0;
+  const bx = a.x + (b.x - a.x) * w;
+  const by = a.y + (b.y - a.y) * w;
+  drawField(g, k, s, (q) => a.cs[q] ?? 0, sx, sy);
+  g.fillStyle = `rgba(0,0,0,${(DIM_A * p.a).toFixed(3)})`;
+  g.fillRect(0, NET * k, W * k, L * k);
+  g.save();
+  g.globalAlpha = p.a;
+  // 通り道
+  g.strokeStyle = '#ff7a5c';
+  g.shadowColor = '#ff6a4a';
+  g.shadowBlur = 8;
+  g.lineWidth = Math.max(2.5, 12 * k);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(sx(r.frames[0].x), sy(r.frames[0].y));
+  for (let j = 1; j <= i; j++) g.lineTo(sx(r.frames[j].x), sy(r.frames[j].y));
+  g.lineTo(sx(bx), sy(by));
+  g.stroke();
+  g.shadowBlur = 0;
+  // けった人形（金色の輪）
+  if (r.kick) {
+    const fx = figsOf(r.kick.rod, a.cs[holderOf(s.n, r.kick.rod)] ?? 0)[r.kick.fi];
+    if (fx !== undefined) {
+      const x = sx(fx);
+      const y = sy(RODS[r.kick.rod].y);
+      drawFig(g, k, x, y, r.kick.team, false);
+      g.strokeStyle = '#ffd23f';
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(x, y, FIG * k + 6 + 2 * Math.sin(performance.now() / 110), 0, Math.PI * 2); g.stroke();
+    }
+  }
+  drawBall(g, k, sx(bx), sy(by));
+  g.fillStyle = '#fff';
+  g.font = `bold ${Math.max(12, Math.round(44 * k))}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillText('▶ もう一度', 8, NET * k + 16);
+  g.restore();
   g.textBaseline = 'alphabetic';
 }
 
@@ -354,7 +523,7 @@ function loop() {
       const c = clamp(Math.round(ui.flip ? -ui.u : ui.u), -100, 100);
       if (c !== ui.sentC) { ui.sentC = c; ui.lastSend = now; o.stream({ c }); }
     }
-    if (s.phase !== 'end') requestAnimationFrame(step);
+    if (s.phase !== 'end' || me.rep) requestAnimationFrame(step); // 決着の点のもう一度は、流し終わるまで描き替える
   };
   requestAnimationFrame(step);
 }
@@ -373,7 +542,8 @@ function onState(s, o) {
   const hit = !!head && sameBall(head.s, s);
   if (head) ui.guess[hit ? 0 : 1] += 1;
   ui.chain = { k: s.k, list: hit ? ui.chain.list.slice(1) : [] };
-  if (s.last?.t === 'kick' && !hit) ui.fx = { x: s.x, y: s.y, at: now };
+  if (s.last?.t === 'kick' && !hit) { ui.fx = { x: s.x, y: s.y, at: now }; noteKick(s.last.rod, s.c[s.last.p], s.x); }
+  if (ui.rep && s.phase === 'fly' && s.k >= ui.rep.k + 2) ui.rep = null; // 次の玉が出たら、もう一度は途中でやめる
   if (s.phase === 'fly' && old) {
     const [nx, ny] = ballNow(s, elapsedOf(s));
     if (Math.hypot(nx - old[0], ny - old[1]) > 45 && prev.phase === 'fly') ui.blend = { x: old[0], y: old[1], at: now };
@@ -521,7 +691,11 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.note.textContent = noteText(s, me);
-      if (s.phase === 'end' && !ended) draw(performance.now());
+      if (s.phase === 'end' && !ended) {
+        draw(performance.now());
+        // 決着の点のもう一度を流している間は、判子と勝ち負けの音を待たせる（main.js が盤の中の data-end-hold を見る）
+        if (o.fresh && ui.rep) ui.wrap.dataset.endHold = String(Math.max(0, Math.round(ui.rep.end - performance.now())) + 200);
+      }
       return;
     }
     root.innerHTML = '';
@@ -538,9 +712,10 @@ export default {
     const prev = ui?.key === key ? ui : null;
     const view = o.me >= 0 ? teamOf(o.me) : 0;
     ui = {
-      key, canvas, ctx: canvas.getContext('2d'), chips, note, me, flip: view === 1, cur: { s, o }, leg: legOf(s), chain: { k: -1, list: [] }, guess: prev?.guess ?? [0, 0],
+      key, canvas, ctx: canvas.getContext('2d'), wrap, chips, note, me, flip: view === 1, cur: { s, o }, leg: legOf(s), chain: { k: -1, list: [] }, guess: prev?.guess ?? [0, 0],
       u: prev?.u ?? 0, rods: prev?.rods ?? {}, drag: null, sent: prev?.sent ?? null, sentC: null, lastSend: 0,
       last: performance.now(), stateAt: prev?.stateAt ?? performance.now(), ball: null, blend: null, fx: null, scale: 300,
+      trail: prev?.trail ?? [], kick: prev?.kick ?? null, rep: prev?.rep ?? null, repKey: prev?.repKey ?? null, // 当てた所と向き・ゴールの瞬間をもう一度（25回目）
     };
     const fit = () => { if (canvas.isConnected) ui.scale = fitCanvas(canvas, ui.ctx, (L + 2 * NET) / W, { maxW: 340, below: 44 }); };
     fit();
@@ -569,7 +744,7 @@ export default {
     const up = (e) => { if (own.drag?.id === e.pointerId) own.drag = null; };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
-    if (s.phase === 'end') draw(performance.now());
+    if (s.phase === 'end' && !ui.rep) draw(performance.now());
     else loop();
     // 描き替えが止まっている間（タブが裏に回ったとき）も、自分の棒の手は時計で送る
     const tick = () => { if (ui !== own || !canvas.isConnected) return; decide(); if (ui.cur.s.phase !== 'end') setTimeout(tick, 120); };

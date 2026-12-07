@@ -142,6 +142,35 @@ function cpuMoves(s) {
 
 let ui = { key: null };
 let relitShown = null; // 組み変わった道を光らせた手（種:手の数）
+let slideFx = null; // すべった道を光らせ始めた手（種:手の数）と時刻（描き直しても続きから光らせる）
+
+// すべった道が光る（2026-12-07 の UI・UX の25回目。本人がおすすめの6つを選んだ。board-games.md）
+// Claude の判断: すべる矢印で2マス以上進んだ手だけ。駒は進んだマスの数だけ長く、だんだん速く滑り（main.js の flyPlay が data-fly-ms・data-fly-ease を見る。傾ける盤と同じ速さの付き方）、
+//   元のマスと通り過ぎたマスの矢印は、駒がそこを通る時刻に順に光って押し出すように見える（style.css の .yj-cell.slid。時刻は速さの付き方の曲線から逆に求める）。
+//   止まったマスで少しつんのめり（.yj-stop）、「◯マス」が浮かんで消える（.yj-slidn）。新しく届いた手（o.fresh）のときだけ。
+const SLIDE_MS = (dist) => 200 + 110 * dist;
+const SLIDE_EASE = 'cubic-bezier(.45, 0, .95, .7)';
+const EASE_PTS = [0.45, 0, 0.95, 0.7];
+// 速さの付き方（cubic-bezier）で、進みが p になる時刻の割合
+function timeAt(p) {
+  const [x1, y1, x2, y2] = EASE_PTS;
+  const B = (t, a, b) => 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t;
+  for (let i = 0; i <= 200; i++) { const t = i / 200; if (B(t, y1, y2) >= p) return B(t, x1, x2); }
+  return 1;
+}
+// 直前のすべった手の道: 光らせるマス（元のマス＋通り過ぎたマス）と光る時刻・進んだマスの数・長さ・向き。1マスだけならすべっていないので null
+function slidePath(s) {
+  const e = s.arrows[s.last.f];
+  const cells = [];
+  for (let c = s.last.f; c !== s.last.d; c = stepOf(c, e)) {
+    if (c < 0 || cells.length > N) return null;
+    cells.push(c);
+  }
+  if (cells.length < 2) return null;
+  const dist = cells.length;
+  const ms = SLIDE_MS(dist);
+  return { e, dist, ms, at: new Map(cells.map((c, j) => [c, j === 0 ? 0 : Math.round(timeAt(j / dist) * ms)])) };
+}
 
 export default {
   id: 'yajirushi',
@@ -237,6 +266,11 @@ export default {
     if (!o.fresh) relitShown = null;
     const relit = o.fresh && can && s.last?.t === 'rot' && relitShown !== `${s.seed}:${s.ply}` && pathOf({ ...s, arrows: unrotated(s) }, p).join() !== pathList.join();
     if (relit) relitShown = `${s.seed}:${s.ply}`;
+    // すべった道: 新しく届いた手で始め、そのあとの描き直し（自分の手が中継サーバーから戻ったとき など）でも、始めた時刻からの続きで光らせる
+    // （相手がすぐ次の手を打っても、すべった駒がそのマスにいる間は続ける。CPU は0.6秒ほどで打つので、そこで消すと「◯マス」が見えない）
+    if (o.fresh && s.slide && s.last?.t === 'go') { const sp = slidePath(s); slideFx = sp ? { seed: s.seed, ply: s.ply, p: s.pos.indexOf(s.last.d), d: s.last.d, t0: Date.now(), ...sp } : null; }
+    const slid = slideFx && slideFx.seed === s.seed && s.ply >= slideFx.ply && s.pos[slideFx.p] === slideFx.d && Date.now() - slideFx.t0 < slideFx.ms + 1500 ? slideFx : null;
+    const ago = slid ? Date.now() - slid.t0 : 0;
 
     root.innerHTML = '';
     root.className = 'board yj';
@@ -259,6 +293,7 @@ export default {
       if (s.last && ((s.last.t === 'rot' && s.last.c === c) || (s.last.t === 'go' && (s.last.f === c || s.last.d === c)))) cell.classList.add('last');
       if (pathMe.has(c)) cell.classList.add('path');
       if (relit && pathMe.has(c)) { cell.classList.add('relit'); cell.style.setProperty('--dl', `${300 + pathList.indexOf(c) * 90}ms`); }
+      if (slid?.at.has(c)) { cell.classList.add('slid'); cell.style.setProperty('--dl', `${slid.at.get(c) - ago}ms`); }
       if (c === dest) cell.classList.add('dest');
       if (s.won?.cells?.includes(c)) cell.classList.add('win');
       const arr = document.createElement('span');
@@ -276,6 +311,21 @@ export default {
         if (moved) Object.assign(pawn.dataset, { flyFrom: `yj:${who}`, flySlide: '' });
         if (moved) pawn.dataset.last = 'still'; // 決め手のスロー（main.js の slowFinish）
         cell.append(pawn);
+        if (slid && who === slid.p && c === slid.d) {
+          if (moved) { pawn.dataset.flyMs = String(slid.ms); pawn.dataset.flyEase = SLIDE_EASE; }
+          const sd = (slid.e + turnArr) % 4; // 画面での進んだ向き
+          pawn.style.setProperty('--bx', [0, 4, 0, -4][sd] + 'px');
+          pawn.style.setProperty('--by', [-4, 0, 4, 0][sd] + 'px');
+          const left = slid.ms - ago;
+          if (left > 0) setTimeout(() => { if (pawn.isConnected) pawn.classList.add('yj-stop'); }, left);
+          else if (left > -260) { pawn.classList.add('yj-stop'); pawn.style.animationDelay = left + 'ms'; }
+          const bd = document.createElement('span');
+          bd.className = 'yj-slidn' + (k < N ? ' below' : ''); // いちばん上の段では駒の下に出す
+          bd.textContent = `${slid.dist}マス`;
+          bd.style.setProperty('--dl', left + 'ms');
+          bd.setAttribute('aria-hidden', 'true');
+          cell.append(bd);
+        }
       }
       if (rotatable) {
         cell.type = 'button';

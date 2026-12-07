@@ -40,6 +40,7 @@ export const TROOPS = 100;
 const ROUNDS = 5;
 export const POOL_PER = 80; // 兵を回をまたいで使うとき、1回あたりの兵（全部で 回数×80人）
 const LIMIT = 60000;
+const KX_MS = 1500; // 決戦場ありの回で、表が返ってから点を出すまでの足し（style.css の .ht.kx の 1500ms とそろえる）
 const READY_MS = 3000;
 const SHOWN_MS = 7000;
 const GRACE_MS = 800;
@@ -254,10 +255,13 @@ export default {
       return s.last.pts[p] ? `<span class="pt-ok flip-after">+${s.last.pts[p]}</span>` : '<span class="pt-ng flip-after">0</span>'; // 表が返ってから出す（一斉に裏返す。2026-11-16）
     };
     root.innerHTML = '';
-    root.className = 'board kj ht';
+    // 2倍になる瞬間（2026-12-07 の UI・UX の25回目。本人がおすすめの6つを選んだ。extra-games.md）: 決戦場ありの回を見せるときは、表が返ったあと
+    // 決戦場のマスに ⚔ が刺さり、数が2倍へ数え上がってから、戦場ごとに取った人の色が付き、点が出る（style.css の .ht.kx。点は KX_MS 遅らせる）
+    const kx = s.phase === 'shown' && !!s.log?.[s.log.length - 1]?.dbl;
+    root.className = 'board kj ht' + (kx ? ' kx' : '');
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    wrap.append(scoreChips(o, s.scores, { won, extra, steady: true, gainDelay: s.phase === 'shown' ? FLIP_AFTER : 0 }));
+    wrap.append(scoreChips(o, s.scores, { won, extra, steady: true, gainDelay: s.phase === 'shown' ? FLIP_AFTER + (kx ? KX_MS : 0) : 0 }));
     root.append(wrap);
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
     if (s.phase === 'ready') {
@@ -271,7 +275,7 @@ export default {
     if (s.phase === 'shown') {
       // 一斉に裏返して見せる（2026-11-16 の UI・UX の7回目。本人の選択）: 全員の配り方の表のマスを同時に返す
       flipTimes(root, key + ':shown', o.fresh);
-      const tb = this.table(s.log[s.log.length - 1], me, o, true);
+      const tb = this.table(s.log[s.log.length - 1], me, o, true, kx);
       tb.querySelector('table').classList.add('flip-rows');
       wrap.append(tb);
       return;
@@ -407,7 +411,7 @@ export default {
   },
 
   // 1回ぶんの表: 戦場ごとの点と、席ごとの人数。取った人のマスに印
-  table(x, me, o, big) {
+  table(x, me, o, big, kx = false) {
     const t = document.createElement('table');
     t.className = 'ht-table' + (big ? ' big' : '');
     const head = document.createElement('tr');
@@ -426,9 +430,16 @@ export default {
         if (x.dbl?.[p] === f) { // 決戦場: ⚔ と「×2」を添える
           td.classList.add('dbl');
           td.title = `決戦場（${ev}人と数える）`;
-          td.insertAdjacentHTML('afterbegin', '<i class="ht-kchip" aria-hidden="true">⚔</i>');
-          td.insertAdjacentHTML('beforeend', '<small class="ht-x2">×2</small>');
+          if (kx) {
+            // 2倍になる瞬間: 数は ::after に出す（読み上げ用に aria-label）。もとの数は下に小さく「25×2」
+            td.textContent = '';
+            td.insertAdjacentHTML('beforeend', `<i class="ht-kchip" aria-hidden="true">⚔</i><span class="ht-dn" style="--from:${v};--to:${ev}" aria-label="${ev}"></span><small class="ht-x2b">${v}×2</small>`);
+          } else {
+            td.insertAdjacentHTML('afterbegin', '<i class="ht-kchip" aria-hidden="true">⚔</i>');
+            td.insertAdjacentHTML('beforeend', '<small class="ht-x2">×2</small>');
+          }
         }
+        if (kx) td.style.setProperty('--wi', f); // 取った人の色を戦場の順に少しずつずらして付ける
         if (x.owner[f] === p) td.classList.add('win');
         else if (x.owner[f] === null && ev > 0 && ev === Math.max(...x.picks.map((_, q) => effOf(x.picks, x.dbl ?? null, q, f)))) td.classList.add('tie');
         tr.append(td);

@@ -1498,6 +1498,19 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .ht .cc-opp.ht-target { cursor: pointer; outline: 3px dashed #c0392b; outline-offset: 2px; animation: ht-target 1s ease-in-out infinite; }
 @keyframes ht-target { 50% { transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .ht .cc-opp.ht-target { animation: none; } }
+/* 札を替えさせた矢印（2026-12-07 の UI・UX の25回目。hitai.js の forceFly・wasEl）: 写しと矢印は body に置く。着いた札は表に返る。勝負がついたら「A → 4」 */
+.pcard.ht-flyc { position: fixed; z-index: 60; margin: 0; pointer-events: none; box-shadow: 0 6px 12px rgba(0, 0, 0, .3); }
+.ht-arrow { position: fixed; left: 0; top: 0; z-index: 59; pointer-events: none; overflow: visible; }
+.ht-arrow line { stroke: #d2553a; stroke-width: 3.5; stroke-linecap: round; }
+.ht-arrow polygon { fill: #d2553a; }
+.ht .pcard.ht-flipin { animation: ht-flipin .2s ease-out both; }
+@keyframes ht-flipin { from { transform: scaleX(0); } }
+.ht-was { display: inline-flex; align-items: center; gap: 2px; margin-right: 3px; opacity: .65; }
+.ht .ht-card .ht-was .pcard, .ht .ht-mine .ht-was .pcard { width: 26px; }
+.ht-was-arrow { color: #b2431d; font-size: .85rem; }
+.ht-was.in { animation: ht-was .4s ease-out .35s both; }
+@keyframes ht-was { from { opacity: 0; transform: translateX(14px); } }
+@media (prefers-reduced-motion: reduce) { .pcard.ht-flyc, .ht-arrow { display: none; } .ht .pcard.ht-flipin, .ht-was.in { animation: none; } }
 .pk-help summary { cursor: pointer; }
 .pk-help ol { margin: 6px 0 0; padding-left: 1.6em; }
 
@@ -4086,6 +4099,21 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes fc-after { from { opacity: 0; } to { opacity: 1; } }
 .ht-table.flip-rows td { animation: fc-row .45s ease-out both; animation-delay: var(--fd, 0ms); }
 @keyframes fc-row { 0% { transform: rotateX(0); background: #2f6fb3; color: transparent; } 49.9% { transform: rotateX(90deg); background: #2f6fb3; color: transparent; } 50% { transform: rotateX(90deg); } 100% { transform: rotateX(0); } }
+/* 2倍になる瞬間（兵の振り分けの決戦場。2026-12-07 の UI・UX の25回目。heitai.js の kx）: 表が返ったあと（--fa）、決戦場のマスに ⚔ が刺さり（0〜0.3秒）、
+   数が2倍へ数え上がり（0.35〜0.85秒）、戦場の順に取った人の色が付き（0.95秒〜）、点が出る（1.5秒。heitai.js の KX_MS とそろえる）。
+   取った人の色は、表を返す動き（fc-row）より前に並べた動き（ht-win）で隠しておく（同じ所を動かすときは後ろの動きが勝つので、返す間の青い裏は fc-row が出す） */
+@property --htn { syntax: '<integer>'; inherits: false; initial-value: 0; }
+.ht.kx .ht-table td.dbl .ht-kchip { display: inline-block; opacity: 1; animation: ht-kdrop .3s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: var(--fa, 0ms); }
+@keyframes ht-kdrop { from { opacity: 0; transform: translateY(-10px) scale(2.2) rotate(-30deg); } }
+.ht-dn { --htn: var(--to); counter-reset: htn var(--htn); animation: ht-dn .5s ease-out both; animation-delay: calc(var(--fa, 0ms) + 350ms); }
+.ht-dn::after { content: counter(htn); }
+@keyframes ht-dn { from { --htn: var(--from); } }
+.ht-x2b { display: block; font-size: .62rem; line-height: 1.1; color: inherit; font-weight: 700; animation: fc-after .25s ease-out both; animation-delay: calc(var(--fa, 0ms) + 350ms); } /* 字の色はマスに合わせる（取った人の色が付くと白になる） */
+.ht.kx .ht-table.flip-rows td:is(.win, .tie) { animation: ht-win .3s ease-out both, fc-row .45s ease-out both; animation-delay: calc(var(--fa, 0ms) + 950ms + var(--wi, 0) * 110ms), var(--fd, 0ms); }
+@keyframes ht-win { from { background: transparent; color: var(--ink, #2d2a26); text-decoration-color: transparent; } }
+.ht.kx .ht-table.flip-rows td.ht-pt { animation: fc-after .25s ease-out both, fc-row .45s ease-out both; animation-delay: calc(var(--fa, 0ms) + 1500ms), var(--fd, 0ms); }
+.ht.kx .flip-after { animation-delay: calc(var(--fa, 0ms) + 1500ms); }
+@media (prefers-reduced-motion: reduce) { .ht.kx .ht-table td.dbl .ht-kchip, .ht-dn, .ht-x2b, .ht.kx .ht-table.flip-rows td:is(.win, .tie), .ht.kx .ht-table.flip-rows td.ht-pt { animation: none; } }
 /* 親の札を最後に開く（以心伝心の親に合わせる。2026-11-30 の UI・UX の15回目。ishin.js の oyaRow）: 親の札は --fo まで伏せたまま、ほかの札が返ったあと小さく揺れて待つ。
    寄せ終わったら、親と同じ答えの札（と親）は金色に光り、ちがう札は薄くなる */
 .ishin .flip-card.oya-card .fc-face { animation-delay: var(--fo, 0ms); }
@@ -4630,6 +4658,13 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board .tsu-zone.tsu-from { border-style: dashed; border-color: var(--pc); cursor: pointer; }
 .tsu-stone.lift { transform: translateY(-5px); box-shadow: 0 7px 6px rgba(0, 0, 0, .3); transition: transform .2s; }
 .board .tsu-zone.tsu-dim { opacity: .5; }
+/* 動かした石が飛んで移る（2026-12-07 の UI・UX の25回目。tasuu.js の shiftFly）: 写しは body に置く（--pc は写しに直に書く）。着いた石が少しつぶれる・「−1」「+1」 */
+.tsu-stone.tsu-flyst { position: fixed; z-index: 60; margin: 0; pointer-events: none; box-shadow: 0 8px 10px rgba(0, 0, 0, .3); }
+.tsu-stone.tsu-land { animation: tsu-land .22s ease-out; }
+@keyframes tsu-land { 40% { transform: scale(1.12, .84); } 75% { transform: scale(.97, 1.04); } }
+.tsu-float { position: fixed; z-index: 61; transform: translate(-50%, -100%); padding: 0 6px; border-radius: 999px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); color: var(--pc); font-weight: 900; font-size: .9rem; line-height: 1.35; pointer-events: none; opacity: 0; animation: tsu-float .9s ease-out var(--dl, 0ms) forwards; }
+@keyframes tsu-float { 0% { opacity: 0; transform: translate(-50%, -60%); } 20%, 65% { opacity: 1; transform: translate(-50%, -100%); } 100% { opacity: 0; transform: translate(-50%, -180%); } }
+@media (prefers-reduced-motion: reduce) { .tsu-stone.tsu-flyst, .tsu-float { display: none; } .tsu-stone.tsu-land { animation: none; } }
 .board .tsu-zone.shut .tsu-pt::before { content: '🔒'; font-size: .45em; vertical-align: middle; margin-right: 1px; }
 .board .tsu-zone.bounce { animation: tsu-bounce .5s ease-out; }
 @keyframes tsu-bounce { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
@@ -4702,7 +4737,20 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* 回された矢印で組み変わった自分の近道が、足元から順に光る（2026-11-30 の UI・UX の15回目。yajirushi.js の relit） */
 .board .yj-cell.relit { animation: yj-relit .5s ease-out var(--dl, 0ms) backwards; }
 @keyframes yj-relit { from { background: #8f9bb0; } 45% { background: #dfe7f4; } }
-@media (prefers-reduced-motion: reduce) { .yj-arr { transition: none; } .yj-arr.spin, .board .yj-cell.relit { animation: none; } }
+/* すべった道が光る（2026-12-07 の UI・UX の25回目。yajirushi.js の slidePath）: 駒が通る時刻（--dl）に矢印が光って押し出す・止まったマスでつんのめる・「◯マス」 */
+.board .yj-cell.slid { animation: yj-slid-bg .45s ease-out var(--dl, 0ms) backwards; }
+.board .yj-cell.slid .yj-arr { animation: yj-push .45s ease-out var(--dl, 0ms) backwards; }
+.board .yj-cell.slid .yj-arr svg { animation: yj-push-fill .45s ease-out var(--dl, 0ms) backwards; }
+@keyframes yj-slid-bg { 30% { background: #d2c07a; } }
+@keyframes yj-push { 30% { transform: rotate(calc(var(--r) * 90deg)) scale(1.25); } }
+@keyframes yj-push-fill { 30% { fill: #fff3b0; filter: drop-shadow(0 0 5px #ffd23f); } }
+.yj-pawn.yj-stop { animation: yj-stop .26s ease-out; }
+@keyframes yj-stop { 40% { transform: translate(var(--bx, 0), var(--by, 0)); } }
+.yj-slidn { position: absolute; z-index: 4; left: 50%; top: -4px; padding: 0 8px; border-radius: 999px; background: #fff; color: #b2431d; font-weight: 800; font-size: .8rem; line-height: 1.5; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); pointer-events: none; transform: translate(-50%, -100%); opacity: 0; animation: yj-slidn 1.4s ease-out var(--dl, 0ms) forwards; }
+.yj-slidn.below { top: auto; bottom: -4px; transform: translate(-50%, 100%); animation-name: yj-slidn-b; }
+@keyframes yj-slidn { 0% { opacity: 0; transform: translate(-50%, -70%); } 15%, 70% { opacity: 1; transform: translate(-50%, -100%); } 100% { opacity: 0; transform: translate(-50%, -125%); } }
+@keyframes yj-slidn-b { 0% { opacity: 0; transform: translate(-50%, 70%); } 15%, 70% { opacity: 1; transform: translate(-50%, 100%); } 100% { opacity: 0; transform: translate(-50%, 125%); } }
+@media (prefers-reduced-motion: reduce) { .yj-arr { transition: none; } .yj-arr.spin, .board .yj-cell.relit, .board .yj-cell.slid, .board .yj-cell.slid .yj-arr, .board .yj-cell.slid .yj-arr svg, .yj-pawn.yj-stop { animation: none; } .yj-slidn { display: none; } }
 
 /* ---------- 三すくみの駒（sukumi.js。2026-11-30） ---------- */
 /* 6×6 の明るい木の盤に、席の色の丸い駒。中の絵（✊✌️✋）は手。上下の段には、そこをゴールにする人の色の線。盤の地は直に書く */
