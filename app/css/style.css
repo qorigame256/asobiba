@@ -1494,6 +1494,10 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .ht .ht-mine { justify-content: center; }
 .ht .ht-mine .pcard { width: 72px; }
 .ht .pcard.ht-hidden { display: grid; place-items: center; color: #fff; font-size: 2rem; font-weight: 700; aspect-ratio: 2 / 3; }
+/* 取り替えさせる（詳細設定 force。2026-12-07）: 選べる相手の名前の札を点線で囲んで揺らす */
+.ht .cc-opp.ht-target { cursor: pointer; outline: 3px dashed #c0392b; outline-offset: 2px; animation: ht-target 1s ease-in-out infinite; }
+@keyframes ht-target { 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .ht .cc-opp.ht-target { animation: none; } }
 .pk-help summary { cursor: pointer; }
 .pk-help ol { margin: 6px 0 0; padding-left: 1.6em; }
 
@@ -3713,6 +3717,13 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .ht-val small { color: var(--muted); margin-left: 4px; letter-spacing: 0; }
 .ht-carry { color: #c0392b; font-weight: 900; letter-spacing: 0; margin-left: 2px; } /* 並んだ戦場は持ち越し: 前の回から足された点 */
 .ht-carry-note { color: #c0392b; }
+/* 決戦場（詳細設定 kessen。2026-12-07）: 戦場の名前を押して選ぶ。選んだ戦場の行は金色で囲み、表のマスに ⚔ と「×2」 */
+.board button.ht-lab { text-align: left; padding: 0; color: inherit; cursor: pointer; }
+.ht-kchip { font-style: normal; margin-right: 2px; opacity: .3; }
+.ht-row.kessen { border-color: #c88a12; background: color-mix(in srgb, #f0c040 18%, var(--field)); }
+.ht-row.kessen .ht-kchip, .ht-table td.dbl .ht-kchip { opacity: 1; }
+.ht-table td.dbl { white-space: nowrap; }
+.ht-x2 { color: #c88a12; font-weight: 900; margin-left: 1px; }
 .ht-meter { position: relative; height: 26px; border-radius: 7px; background: var(--line); overflow: hidden; }
 .ht-bar { position: absolute; inset: 0 auto 0 0; background: var(--accent); opacity: .55; transition: width .12s; }
 .ht-num { position: relative; display: block; text-align: center; line-height: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
@@ -4615,6 +4626,10 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.btn.tsu-bigbtn { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 10px auto 0; }
 .tsu-bigbtn .tsu-stone.big { width: 18px; height: 18px; flex: none; }
 .tsu-pick { margin-left: 2px; opacity: .8; font-size: .8em; }
+/* 石を動かす（詳細設定 shift。2026-12-07）: 選んだ元の陣地は点線で囲み、動く石を浮かせる。選べない陣地は薄くする */
+.board .tsu-zone.tsu-from { border-style: dashed; border-color: var(--pc); cursor: pointer; }
+.tsu-stone.lift { transform: translateY(-5px); box-shadow: 0 7px 6px rgba(0, 0, 0, .3); transition: transform .2s; }
+.board .tsu-zone.tsu-dim { opacity: .5; }
 .board .tsu-zone.shut .tsu-pt::before { content: '🔒'; font-size: .45em; vertical-align: middle; margin-right: 1px; }
 .board .tsu-zone.bounce { animation: tsu-bounce .5s ease-out; }
 @keyframes tsu-bounce { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
@@ -4982,6 +4997,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ou-reveal { font-size: 1.15rem; font-weight: 700; animation: ou-pop .5s 1.1s ease-out both; } /* 割り箸が返って指名の箸が上がるのと同じころに出す */
 .ou-mynum { font-size: 1.3rem; font-weight: 700; padding: 6px 16px; border-radius: 999px; background: var(--field); border: 1px solid var(--line); }
 .ou-note { font-size: .82rem; color: var(--muted); min-height: 1.2em; }
+.ou-note.ou-warn { color: #c0392b; font-weight: 700; } /* 仕返しあり（詳細設定 revenge）で王様が鬼を選んだとき */
 .ou-row { display: flex; flex-direction: column; gap: 4px; width: 100%; }
 .ou-label { font-size: .8rem; color: var(--muted); }
 .ou-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }

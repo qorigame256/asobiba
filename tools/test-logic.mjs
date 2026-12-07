@@ -4250,6 +4250,42 @@ assert.notEqual(GM.cpu(s, 0, { cpu: 'strong' }), 3, 'ぴったり五目の CPU �
     }
   }
   assert.ok(cpuSwaps > 0, 'CPU もときどき札を取り替える');
+  // 取り替えさせる（2026-12-07 の55回目の案。key は force）: なしでは前と同じ形・対局の間に1人1回・相手の札を山の次の札と・自分の番のまま
+  assert.deepEqual(HT.init(3, 42, { rules: { force: false } }), HT.init(3, 42, { rules: {} }), '取り替えさせる: なしでは局面の形が前と同じ');
+  assert.equal(HT.apply(HT.init(3, 42, { rules: {} }), { p: 0, t: 'force', r: 1, q: 1 }), null, '取り替えさせる: なしでは使えない');
+  let f = HT.init(3, 42, { rules: { force: true } });
+  assert.deepEqual(f.cards, HT.init(3, 42, { rules: {} }).cards, '取り替えさせる: ありでも配る札は同じ');
+  assert.equal(HT.apply(f, { p: 0, t: 'force', r: 1, q: 0 }), null, '取り替えさせる: 自分には使えない');
+  const fb1 = f.cards[1];
+  f = HT.apply(f, { p: 0, t: 'force', r: 1, q: 1 });
+  assert.ok(f && f.cards[1] !== fb1 && f.fswap[1] === fb1 && ![f.cards[0], f.cards[2]].includes(f.cards[1]), '取り替えさせる: 相手の札が山の次の札に変わり、前の札を覚える');
+  assert.deepEqual([f.toAct, f.pot, f.forceLeft, f.last], [0, 3, [false, true, true], { p: 0, t: 'force', q: 1 }], '取り替えさせる: 自分の番のまま・点は払わない・使った');
+  assert.equal(HT.apply(f, { p: 0, t: 'force', r: 1, q: 2 }), null, '取り替えさせる: 1人1回だけ');
+  f = HT.apply(f, { p: 0, t: 'fold', r: 1 });
+  assert.equal(HT.apply(f, { p: 1, t: 'force', r: 1, q: 0 }), null, '取り替えさせる: 降りた人には使えない');
+  const fb2 = f.cards[2];
+  f = HT.apply(f, { p: 1, t: 'force', r: 1, q: 2 });
+  assert.ok(![fb2, fb1, f.cards[0], f.cards[1]].includes(f.cards[2]), '取り替えさせる: 2人目は山のさらに次の札（配った札・前の札は来ない）');
+  f = HT.apply(HT.apply(f, { p: 1, t: 'bet', r: 1 }), { p: 2, t: 'bet', r: 1 });
+  assert.equal(f.phase, 'end');
+  f = HT.apply(f, { p: 0, t: 'next', r: 1 });
+  assert.deepEqual([f.fswap, f.forceLeft], [[null, null, null], [false, false, true]], '取り替えさせる: 次の回は前の札を忘れるが、使ったかは対局の間ずっと');
+  let cpuForces = 0;
+  for (let g = 0; g < 40; g++) {
+    const n = 2 + (g % 7);
+    let st = HT.init(n, g * 613 + 5, { rules: { rounds: 10, force: true, swap: g % 2 === 0 } });
+    for (let guard = 0; !HT.result(st); guard++) {
+      const p = st.phase === 'end' ? g % n : st.toAct;
+      const q = HT.canAct(st, p) ? p : [...Array(n).keys()].find((i) => HT.canAct(st, i));
+      const mv = HT.cpu(st, q);
+      if (mv.t === 'force') cpuForces++;
+      st = HT.apply(st, { ...mv, p: q });
+      assert.ok(st && guard < 1000, '取り替えさせる: ひたいカードの CPU が反則');
+      const used = [...st.cards.filter(Boolean), ...(st.swapped ?? []).filter(Boolean), ...st.fswap.filter(Boolean)];
+      assert.equal(new Set(used).size, used.length, '取り替えさせる: 同じ札が2回出てこない');
+    }
+  }
+  assert.ok(cpuForces > 0, '取り替えさせる: CPU もときどき使う');
   console.log('hitai OK');
 }
 
@@ -8012,6 +8048,21 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   assert.equal(G.result(u).draw, true, '雪合戦: 同じなら引き分け');
   assert.equal(G.apply(u, { p: 0, t: 'hit', k: 0, by: 1, b: '1:x0' }), null, '雪合戦: 終わったあとは当たらない');
   assert.equal(G.referee(G.apply(G.init(2, 1, { rules: {} }), { p: -1, t: 'go' })).ms, 90000 + 1500, '雪合戦: 最初は90秒');
+  // 助け合い（2026-12-07 の55回目の案。詳細設定 rescue）: 倒れた味方に触ると、ライフ1で起き上がる（1人1回まで）
+  assert.deepEqual(G.init(4, 3, { rules: { rescue: false, lives: '3' } }), G.init(4, 3, { rules: { lives: '3' } }), '雪合戦: 助け合いなしは前と同じ局面');
+  let rs = run(G.init(4, 3, { rules: { rescue: true, lives: '1' } }), [{ p: -1, t: 'go' }, { p: 1, t: 'hit', k: 0, by: 0, b: '0:a0' }]);
+  assert.deepEqual([rs.dead[1], rs.rev, rs.phase, 'rescue' in rs.rules], [true, [0, 0, 0, 0], 'play', false], '雪合戦: 助け合いでもライフが尽きたら倒れる');
+  assert.equal(G.apply(rs, { p: 0, t: 'rescue', q: 1 }), null, '雪合戦: 相手のチームは起こせない');
+  assert.equal(G.apply(rs, { p: 3, t: 'rescue', q: 2 }), null, '雪合戦: 倒れていない人は起こせない');
+  rs = run(rs, [{ p: 3, t: 'rescue', q: 1 }]);
+  assert.deepEqual([rs.dead[1], rs.rev[1], Y.lifeSums(rs), G.canAct(rs, 1)], [false, 1, [2, 2], true], '雪合戦: 味方が起こすとライフ1で起き上がる（残りのライフの合計にも入る）');
+  assert.equal(G.apply(rs, { p: 3, t: 'rescue', q: 1 }), null, '雪合戦: 同じ起こす手が2回届いても1回だけ');
+  rs = run(rs, [{ p: 1, t: 'hit', k: 1, by: 2, b: '2:a0' }]);
+  assert.equal(rs.dead[1], true, '雪合戦: 起き上がった人も次に当たったら倒れる');
+  assert.equal(G.apply(rs, { p: 3, t: 'rescue', q: 1 }), null, '雪合戦: 起き上がれるのは1人1回まで');
+  assert.equal(G.apply(run(G.init(4, 3, { rules: { lives: '1' } }), [{ p: -1, t: 'go' }, { p: 1, t: 'hit', k: 0, by: 0, b: '0:a0' }]), { p: 3, t: 'rescue', q: 1 }), null, '雪合戦: 助け合いなしでは起こせない');
+  rs = run(rs, [{ p: 3, t: 'hit', k: 0, by: 0, b: '0:a1' }]);
+  assert.equal(rs.phase, 'end', '雪合戦: 助け合いでも、片方のチームが全員倒れたらその場で終わり');
   // 陣地と壁
   assert.equal(Y.WALLS.length, 6);
   for (let n = 2; n <= 10; n += 2) {
@@ -11617,6 +11668,32 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     assert.ok(G.result(st) && st.log.length === 3, '兵: 持ち越しでも CPU どうしで最後まで');
     assert.ok(st.log[2].carry.every((v) => v === 0), '兵: 最後の回の分は持ち越さない');
   }
+  // 55回目の案（2026-12-07）: 決戦場（そこの兵は2倍に数える）
+  {
+    const { effOf, lateDbl, cpuDbl } = await import('../app/js/games/heitai.js');
+    assert.deepEqual(G.init(3, 9, { rules: { kessen: false } }), G.init(3, 9), '兵: 決戦場なしは今までと全く同じ局面');
+    assert.deepEqual(scoreRound([[40, 60, 0, 0, 0], [70, 30, 0, 0, 0]], [1, 2, 3, 4, 5], [0, 1]).owner, [0, null, null, null, null], '兵: 決戦場の兵は2倍に数えて比べる（40×2 が 70 に勝ち、60 と 30×2 は並ぶ）');
+    assert.equal(effOf([[10, 20, 0, 0, 70]], [4], 0, 4), 140, '兵: 決戦場の数え方');
+    assert.equal(lateDbl([2, 5, 3, 5, 1]), 1, '兵: 決めなかった人の決戦場はいちばん点の高い戦場（並んだら上）');
+    assert.equal(cpuDbl([10, 50, 40, 0, 0], () => 0.9), 1, '兵: CPU の決戦場はいちばん多く置いた戦場');
+    for (let i = 0; i < 50; i++) assert.ok([0, 1, 2].includes(cpuDbl([10, 50, 40, 0, 0])), '兵: CPU の決戦場は置いた戦場のどれか');
+    const v0 = valuesOf(9, 0);
+    let k = G.apply(G.init(2, 9, { rules: { kessen: true } }), { p: -1, t: 'next' });
+    assert.deepEqual(k.dbl, [null, null], '兵: 決戦場ありの局面に dbl');
+    assert.equal(G.apply(k, { p: 0, t: 'pick', r: 0, a: [20, 20, 20, 20, 20] }), null, '兵: 決戦場ありでは決戦場の無い手は弾く');
+    assert.equal(G.apply(k, { p: 0, t: 'pick', r: 0, a: [20, 20, 20, 20, 20], d: 5 }), null, '兵: 決戦場は5つの戦場のどれか');
+    k = G.apply(k, { p: 0, t: 'pick', r: 0, a: [40, 60, 0, 0, 0], d: 0 });
+    k = G.apply(k, { p: 1, t: 'pick', r: 0, a: [70, 30, 0, 0, 0], d: 1 });
+    k = G.apply(k, { p: -1, t: 'close' });
+    assert.deepEqual([k.last.owner, k.scores, k.log[0].dbl], [[0, null, null, null, null], [v0[0], 0], [0, 1]], '兵: 一斉に見せたとき決戦場を2倍に数えて点を付け、ふりかえりに決戦場を残す');
+    k = G.apply(k, { p: -1, t: 'next' });
+    assert.deepEqual(k.dbl, [null, null], '兵: 次の回は決戦場を選び直す');
+    k = G.apply(k, { p: -1, t: 'close' });
+    const v1 = valuesOf(9, 1);
+    assert.deepEqual(k.log[1].dbl, [lateDbl(v1), lateDbl(v1)], '兵: 決めなかった人の決戦場はいちばん点の高い戦場');
+    const st = runCpus(G, 3, 17, { kessen: true, pool: true, rounds: 3 }, 300, 8000);
+    assert.ok(G.result(st) && st.log.length === 3 && st.log.every((x) => x.dbl.every((d) => Number.isInteger(d) && d >= 0 && d < FIELDS)), '兵: 決戦場でも CPU どうしで最後まで（またいで使うと一緒）');
+  }
   console.log('heitai OK');
 }
 
@@ -14331,6 +14408,53 @@ await heavy('多数決の陣地', 1.6, async () => {
   console.log('tasuu big OK');
 }
 
+// 多数決の陣地の石を動かす（2026-12-07 の55回目の案。tasuu.js の shift）
+{
+  const TS = GAMES.tasuu;
+  const { SHIFT, SHIFT_BONUS2, BONUS, shiftMoves, scoresOf } = await import('../app/js/games/tasuu.js');
+  const mv = (f, t) => SHIFT + f * 5 + t;
+  const plain = TS.init({ rules: { players: 2 }, seed: 1 });
+  assert.ok(!('shift' in plain) && !('mv' in plain), '石を動かす: なしの局面は今までと同じ形');
+  assert.equal(TS.init({ rules: { players: 2, shift: true, together: true }, seed: 1 }).shift, undefined, '石を動かす: 一斉に置くでは使えない');
+  let s = TS.init({ rules: { players: 2, shift: true }, seed: 1 });
+  assert.deepEqual([s.shift, s.mv, s.bonus], [[null, null], null, [0, SHIFT_BONUS2]], '石を動かす: 2人の2番手のおまけ点は SHIFT_BONUS2');
+  assert.deepEqual(TS.init({ rules: { players: 3, shift: true }, seed: 1 }).bonus, BONUS[3], '石を動かす: 3人のおまけ点は今のまま');
+  assert.deepEqual(shiftMoves(s), [], '石を動かす: 自分の石が無いうちは動かせない');
+  s = TS.apply(TS.apply(TS.apply(s, 0), 0), 0); // 陣地0: 赤・青・赤、番は青
+  s = TS.apply(s, 1); // 陣地1: 青、番は赤
+  assert.equal(TS.apply(s, mv(1, 2)), null, '石を動かす: 自分の石の無い陣地からは動かせない');
+  assert.equal(TS.apply(s, mv(0, 0)), null, '石を動かす: 同じ陣地へは動かせない');
+  const m1 = TS.apply(s, mv(0, 2));
+  assert.deepEqual([m1.zones[0], m1.zones[2], m1.turn, m1.moves, m1.shift, m1.mv, m1.last], [[0, 1], [0], 1, 4, [{ f: 0, t: 2 }, null], { p: 0, f: 0, t: 2 }, 2],
+    '石を動かす: 元の陣地のいちばんあとに置いた自分の石を行き先へ移し、置いた数は変わらず番が回る');
+  const m2 = TS.apply(m1, 3);
+  assert.equal(m2.mv, null, '石を動かす: 次の手で動かした印は消える');
+  assert.equal(TS.apply(m2, mv(2, 4)), null, '石を動かす: 1人1回だけ');
+  const full = { ...s, zones: [[0, 1, 0], [1, 1, 0, 0, 1], [], [], []], moves: 8 };
+  assert.deepEqual([TS.apply(full, mv(1, 2)), TS.apply(full, mv(0, 1))], [null, null], '石を動かす: 埋まった陣地から・へは動かせない');
+  const fill = { ...s, zones: [[0, 1, 0], [1, 0, 1, 0], [], [], []], moves: 7 };
+  const m3 = TS.apply(fill, mv(0, 1));
+  assert.deepEqual([m3.zones[1], scoresOf(m3)[0]], [[1, 0, 1, 0, 0], m3.pts[1]], '石を動かす: 行き先が埋まったら、置いたときと同じくその場で決まる');
+  // 大きな石は動かせない。抜いた石より後ろの大きな石は、置いた順の番号がずれる
+  const both = { ...TS.init({ rules: { players: 2, shift: true, big: true }, seed: 1 }), zones: [[0, 1, 0], [], [], [], []], big: [{ z: 0, k: 2 }, null], moves: 3 };
+  const m4 = TS.apply(both, mv(0, 3));
+  assert.deepEqual([m4.zones[0], m4.big[0], m4.zones[3]], [[1, 0], { z: 0, k: 1 }, [0]], '石を動かす: 大きな石は動かさず、ふつうの石を動かす（大きな石の番号は1つ前へ）');
+  assert.deepEqual(shiftMoves({ ...both, zones: [[0], [], [], [], []], big: [{ z: 0, k: 0 }, null], moves: 1 }), [], '石を動かす: 大きな石しか無い陣地からは動かせない');
+  // 形勢: だれかが動かす手を残している間は数えない。使い切ったら数える
+  assert.equal(TS.judge(m1), null, '石を動かす: 動かす手が残っている間は形勢を数えない');
+  assert.equal(typeof TS.judge({ ...m2, shift: [{ f: 0, t: 2 }, { f: 1, t: 4 }] }), 'number', '石を動かす: みんな使い切ったら形勢を数える');
+  for (const [np, lv] of [[2, 'strong'], [3, 'normal'], [4, 'weak']]) {
+    let x = TS.init({ rules: { players: np, shift: true }, seed: 7 });
+    for (let i = 0; !TS.result(x); i++) {
+      const nx = TS.apply(x, TS.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < 40, `石を動かす: CPU（${np}人・${lv}）どうしが最後まで`);
+      x = nx;
+    }
+    assert.equal(x.moves, 25, '石を動かす: 石は全部で25個のまま');
+  }
+  console.log('tasuu shift OK');
+}
+
 // 色うつり四目（2026-11-27。utsuri.js）
 await heavy('色うつり四目', 1.6, async () => {
   const UT = GAMES.utsuri;
@@ -14459,6 +14583,34 @@ await heavy('矢印の盤', 1.1, async () => {
   // つよいは1手で勝てるなら勝つ
   const one = { ...s, pos: [at(1, 2), at(5, 5)] };
   assert.equal(YJ.cpu(one, 0, { cpu: 'strong' }), GO, '矢印の盤: CPU（つよい）は勝てる手を打つ');
+  // すべる矢印（2026-12-07 の55回目の案。詳細設定 slide）: 進んだ先の矢印も同じ向きなら進み続ける
+  const { pathOf } = await import('../app/js/games/yajirushi.js');
+  assert.equal(YJ.init({ seed: 5, rules: { slide: true } }).slide, true, '矢印の盤: すべる矢印ありの局面に slide');
+  assert.ok(!('slide' in YJ.init({ seed: 5, rules: {} })), '矢印の盤: すべる矢印なしの局面は今までと同じ形');
+  const sl = { ...clear, slide: true }; // 全部上向き・相手の駒は左上の角
+  const slWin = YJ.apply(sl, GO);
+  assert.deepEqual([slWin.pos[0], YJ.result(slWin)?.winner], [at(0, 3), 0], '矢印の盤: すべる矢印は同じ向きが続く限り進み、ゴールの辺に着けば勝ち');
+  assert.equal(YJ.apply(clear, GO).pos[0], at(5, 3), '矢印の盤: すべる矢印なしなら1マスだけ');
+  const turnAt = (st, c, d) => ({ ...st, arrows: st.arrows.map((x, i) => (i === c ? d : x)) });
+  assert.equal(goDest(turnAt(sl, at(3, 3), 1)), at(3, 3), '矢印の盤: すべる矢印は向きの違う矢印のマスで止まる');
+  assert.equal(goDest({ ...sl, pos: [at(6, 3), at(2, 3)] }), at(3, 3), '矢印の盤: すべる矢印は相手の駒の手前で止まる');
+  assert.equal(goDest({ ...sl, arrows: Array(49).fill(3), pos: [at(3, 5), at(0, 0)] }), at(3, 0), '矢印の盤: すべる矢印は盤の端で止まる');
+  assert.equal(goDest({ ...sl, arrows: Array(49).fill(2), pos: [at(5, 0), at(0, 3)], turn: 1 }, 1), at(6, 3), '矢印の盤: 2番手もすべって下の辺へ');
+  assert.equal(distOf(sl, 0).d, 1, '矢印の盤: すべる矢印ならゴールまで1回');
+  // 足元から上へすべって (3,3)（右向き）で止まり、右へ1マス出て (3,4) から上へすべる道が3回でいちばん近い。通り過ぎるマスも道に入る
+  const bend = turnAt(sl, at(3, 3), 1);
+  assert.equal(distOf(bend, 0).d, 3, '矢印の盤: すべる矢印のゴールまでの回数は止まるマスごとに数える');
+  assert.deepEqual(pathOf(bend, 0), [at(6, 3), at(5, 3), at(4, 3), at(3, 3), at(3, 4), at(2, 4), at(1, 4)], '矢印の盤: すべる矢印の道には通り過ぎるマスも入る');
+  const bendPlain = turnAt(clear, at(3, 3), 1);
+  assert.deepEqual([distOf(bendPlain, 0).d, pathOf(bendPlain, 0)], [7, pathOf(bend, 0)], '矢印の盤: すべる矢印なしなら同じ道を1マスずつ数えて7回');
+  for (const lv of ['weak', 'strong']) {
+    let x = YJ.init({ seed: 31, rules: { slide: true } });
+    for (let i = 0; !YJ.result(x); i++) {
+      const nx = YJ.apply(x, YJ.cpu(x, x.turn, { cpu: lv }));
+      assert.ok(nx && i < MAX_PLY, `矢印の盤: すべる矢印で CPU（${lv}）どうしが最後まで`);
+      x = nx;
+    }
+  }
   console.log('yajirushi OK');
 });
 
@@ -15615,6 +15767,15 @@ await heavy('王様ゲーム', 0.5, async () => {
     assert.deepEqual([auto.phase, auto.order.num, auto.order.ch, auto.order.lv], ['play', 1, s0.cands[0][0], 1], '王様ゲーム: 王様が選ばなければ 1番・最初のお題・ふつう');
     assert.deepEqual(G.referee(s0), { key: 'pick:0', ms: 45000, move: { t: 'timeout', i: 0, ph: 'pick' } }, '王様ゲーム: 王様は45秒');
     assert.equal(G.referee(s).ms, 60000, '王様ゲーム: 挑戦は60秒');
+    // 仕返し（2026-12-07 の55回目の案。詳細設定 revenge）: 鬼で成功されたら王様に落書き
+    assert.ok(!('revenge' in G.init(4, 11)) && !('revenge' in win.last), '王様ゲーム: 仕返しなしの局面は今までと同じ形');
+    assert.equal(G.init(4, 11, { rules: { revenge: true } }).revenge, true, '王様ゲーム: 仕返しありの局面に revenge');
+    const rv = { ...s, revenge: true };
+    const rvWin = G.apply(rv, { p: tg, t: 'done', i: 0, ok: true, v: 5 });
+    assert.deepEqual([rvWin.marks[k], rvWin.marks[tg], rvWin.last.revenge], [1, 0, true], '王様ゲーム: 仕返しありで鬼に成功されたら王様に落書き');
+    assert.deepEqual(G.apply(rv, { p: tg, t: 'done', i: 0, ok: false, v: 5 }).marks, fail.marks, '王様ゲーム: 鬼でも失敗なら仕返しは無い');
+    const rvAuto = G.apply({ ...auto, revenge: true }, { p: auto.order.target, t: 'done', i: 0, ok: true, v: 0 });
+    assert.deepEqual([rvAuto.marks, 'revenge' in rvAuto.last], [[0, 0, 0, 0], false], '王様ゲーム: 鬼でない命令に成功されても仕返しは無い');
   }
   { // 落書きの少ない人の勝ち・順位
     let s = G.init(3, 5);

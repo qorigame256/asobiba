@@ -1,0 +1,150 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "矢印の盤: 進むときにすべらない",
+      "file": "app/js/games/yajirushi.js",
+      "old": "return s.slide ? slideEnd(s.arrows, d, e, s.pos[1 - p], goalRow(p)) : d;",
+      "new": "return d;",
+      "expect": ["矢印の盤: すべる矢印は同じ向きが続く限り進み、ゴールの辺に着けば勝ち"]
+    },
+    {
+      "name": "矢印の盤: すべって相手の駒のマスに入る",
+      "file": "app/js/games/yajirushi.js",
+      "old": "if (nx < 0 || nx === other) return d;",
+      "new": "if (nx < 0) return d;",
+      "expect": ["矢印の盤: すべる矢印は相手の駒の手前で止まる"]
+    },
+    {
+      "name": "矢印の盤: 道に通り過ぎるマスを入れない",
+      "file": "app/js/games/yajirushi.js",
+      "old": "    for (let c = stepOf(u, dirs[v]); c !== v; c = stepOf(c, dirs[v])) out.push(c);\n",
+      "new": "",
+      "expect": ["矢印の盤: すべる矢印の道には通り過ぎるマスも入る"]
+    },
+    {
+      "name": "多数決の陣地: いちばん前に置いた石を動かす",
+      "file": "app/js/games/tasuu.js",
+      "old": "for (let k = s.zones[z].length - 1; k >= 0; k--) if (s.zones[z][k] === p && k !== bigK) return k;",
+      "new": "for (let k = 0; k < s.zones[z].length; k++) if (s.zones[z][k] === p && k !== bigK) return k;",
+      "expect": ["石を動かす: 元の陣地のいちばんあとに置いた自分の石を行き先へ移し、置いた数は変わらず番が回る"]
+    },
+    {
+      "name": "多数決の陣地: 動かす手を何回でも使える",
+      "file": "app/js/games/tasuu.js",
+      "old": "const shiftLeft = (s, p = s.turn) => !!s.shift && s.shift[p] === null;",
+      "new": "const shiftLeft = (s, p = s.turn) => !!s.shift;",
+      "expect": ["石を動かす: 1人1回だけ"]
+    },
+    {
+      "name": "多数決の陣地: 抜いた石より後ろの大きな石の番号を直さない",
+      "file": "app/js/games/tasuu.js",
+      "old": "if (s0.big) next.big = s0.big.map(",
+      "new": "if (false) next.big = s0.big.map(",
+      "expect": ["石を動かす: 大きな石は動かさず、ふつうの石を動かす（大きな石の番号は1つ前へ）"]
+    },
+    {
+      "name": "多数決の陣地: 石を動かすありでも2番手のおまけ点を4点のままにする",
+      "file": "app/js/games/tasuu.js",
+      "old": "...(n === 2 ? { bonus: [0, SHIFT_BONUS2] } : {}), ",
+      "new": "",
+      "expect": ["石を動かす: 2人の2番手のおまけ点は SHIFT_BONUS2"]
+    },
+    {
+      "name": "兵の振り分け: 決戦場を2倍に数えない",
+      "file": "app/js/games/heitai.js",
+      "old": "allocs[p][f] * (dbl && dbl[p] === f ? 2 : 1);",
+      "new": "allocs[p][f] * 1;",
+      "expect": ["兵: 決戦場の兵は2倍に数えて比べる（40×2 が 70 に勝ち、60 と 30×2 は並ぶ）"]
+    },
+    {
+      "name": "兵の振り分け: 一斉に見せるときに決戦場を渡さない",
+      "file": "app/js/games/heitai.js",
+      "old": "const { owner, pts } = scoreRound(allocs, s.values, dbl);",
+      "new": "const { owner, pts } = scoreRound(allocs, s.values);",
+      "expect": ["兵: 一斉に見せたとき決戦場を2倍に数えて点を付け、ふりかえりに決戦場を残す"]
+    },
+    {
+      "name": "王様ゲーム: 仕返しで王様に落書きしない",
+      "file": "app/js/games/ousama.js",
+      "old": "  if (revenge) s.marks[kingOf(s0)] += 1;\n",
+      "new": "",
+      "expect": ["王様ゲーム: 仕返しありで鬼に成功されたら王様に落書き"]
+    },
+    {
+      "name": "王様ゲーム: 鬼でなくても仕返しが起きる",
+      "file": "app/js/games/ousama.js",
+      "old": "const revenge = !!s0.revenge && ok && o.lv === 2;",
+      "new": "const revenge = !!s0.revenge && ok;",
+      "expect": ["王様ゲーム: 鬼でない命令に成功されても仕返しは無い"]
+    },
+    {
+      "name": "ひたいカード: 取り替えさせるを使っても回数が減らない",
+      "file": "app/js/games/hitai.js",
+      "old": "      s.forceLeft[p] = false;\n",
+      "new": "",
+      "expect": ["取り替えさせる: 自分の番のまま・点は払わない・使った"]
+    },
+    {
+      "name": "ひたいカード: 降りた人にも取り替えさせられる",
+      "file": "app/js/games/hitai.js",
+      "old": "s.phase === 'bet' ? alive(s).filter((q) => q !== p && s.act[q] !== 'fold')",
+      "new": "s.phase === 'bet' ? alive(s).filter((q) => q !== p)",
+      "expect": ["取り替えさせる: 降りた人には使えない"]
+    },
+    {
+      "name": "雪合戦: 起こしても起き上がらない",
+      "file": "app/js/games/yuki.js",
+      "old": "      s.dead[m.q] = false;\n",
+      "new": "",
+      "expect": ["雪合戦: 味方が起こすとライフ1で起き上がる（残りのライフの合計にも入る）"]
+    },
+    {
+      "name": "雪合戦: 何回でも起き上がれる",
+      "file": "app/js/games/yuki.js",
+      "old": "export const canRaise = (s, q) => !!s.rev && s.dead[q] && s.rev[q] < 1;",
+      "new": "export const canRaise = (s, q) => !!s.rev && s.dead[q];",
+      "expect": ["雪合戦: 起き上がれるのは1人1回まで"]
+    },
+    {
+      "name": "雪合戦: 残りのライフの合計に起き上がった分を入れない",
+      "file": "app/js/games/yuki.js",
+      "old": "a + (teamOf(p) === t ? Math.max(0, capOf(s, p) - h) : 0)",
+      "new": "a + (teamOf(p) === t ? Math.max(0, livesOf(s) - h) : 0)",
+      "expect": ["雪合戦: 味方が起こすとライフ1で起き上がる（残りのライフの合計にも入る）"]
+    }
+  ]
+}

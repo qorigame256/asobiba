@@ -12,6 +12,11 @@
 // 局面: { arrows: マスごとの向き（0 上・1 右・2 下・3 左。盤の上から見た向き）, pos: [席0の駒のマス, 席1の駒のマス], turn, ply, last, won, seed }。
 //   last = { t: 'go', f: 元のマス, d: 行き先 } か { t: 'rot', c: 回したマス }。
 // 手 = 回すマスの番号（段*7+列。段0が一番上）か GO（足元の矢印の向きへ進む）。
+//
+// 「すべる矢印」（2026-12-07 の55回目の案。本人が選んだ。詳細設定 slide、最初は なし）: 進んだ先の矢印も同じ向きなら、止まらずに進み続ける。
+// Claude の判断: 止まるのは「着いたマスの矢印の向きが違う」「その先が盤の外」「その先が相手の駒のマス」「自分のゴールの辺に着いた」のどれか（slideEnd）。
+//   すべるのは1手で、途中のマスの矢印は変わらない。ゴールまでの番の数（distOf）も、1回進むと止まるマスまで行く数え方にする（CPU と「ゴールまで あと◯回」がこれを使う）。
+//   ありのときだけ局面に slide: true を持つ（なしなら今までと同じ局面）。
 
 import { CPU_SETTING, mulberry32, boardCpu, boardJudge, col } from './util.js';
 
@@ -42,10 +47,22 @@ export function startArrows(seed) {
   return a;
 }
 
-// 席 p が進めるときの行き先（進めなければ -1）
+// すべる矢印: 向き e へ進んでマス d に着いたあと、止まるマス。d の矢印も e なら、もう1マス進む（盤の外・相手の駒 other の手前・ゴールの辺 gr で止まる）
+export function slideEnd(arrows, d, e, other, gr) {
+  for (;;) {
+    if (Math.floor(d / N) === gr || arrows[d] !== e) return d;
+    const nx = stepOf(d, e);
+    if (nx < 0 || nx === other) return d;
+    d = nx;
+  }
+}
+
+// 席 p が進めるときの行き先（進めなければ -1）。すべる矢印なら、すべって止まるマス
 export function goDest(s, p = s.turn) {
-  const d = stepOf(s.pos[p], s.arrows[s.pos[p]]);
-  return d < 0 || d === s.pos[1 - p] ? -1 : d;
+  const e = s.arrows[s.pos[p]];
+  const d = stepOf(s.pos[p], e);
+  if (d < 0 || d === s.pos[1 - p]) return -1;
+  return s.slide ? slideEnd(s.arrows, d, e, s.pos[1 - p], goalRow(p)) : d;
 }
 
 // 打てる手（進む手と、相手の駒のマス以外を回す手）
@@ -57,8 +74,9 @@ export function movesOf(s) {
 }
 
 // 席 p がゴールまでに要る自分の番の数（矢印がいまのままとして）。足元から向き e へ出るには、足元を右へ (e − 矢印) 回回してから1回進む。
-// 相手の駒のマスは通れないとして数える。prev を渡すと、いちばん近い道の1つ前のマスを書き込む
-export function distOf(s, p, prev) {
+// 相手の駒のマスは通れないとして数える。すべる矢印なら、1回進むとすべって止まるマスまで行く（途中のマスには止まれない）。
+// prev を渡すと、いちばん近い道の1つ前に止まるマスを、dirs を渡すとそこから出た向きを書き込む
+export function distOf(s, p, prev, dirs) {
   const dist = new Array(CELLS).fill(Infinity);
   const done = new Array(CELLS).fill(false);
   const other = s.pos[1 - p];
@@ -71,10 +89,12 @@ export function distOf(s, p, prev) {
     if (Math.floor(u / N) === gr) return { d: dist[u], at: u };
     done[u] = true;
     for (let e = 0; e < 4; e++) {
-      const v = stepOf(u, e);
-      if (v < 0 || v === other || done[v]) continue;
+      let v = stepOf(u, e);
+      if (v < 0 || v === other) continue;
+      if (s.slide) v = slideEnd(s.arrows, v, e, other, gr);
+      if (done[v]) continue;
       const nd = dist[u] + ((e - s.arrows[u] + 4) % 4) + 1;
-      if (nd < dist[v]) { dist[v] = nd; if (prev) prev[v] = u; }
+      if (nd < dist[v]) { dist[v] = nd; if (prev) prev[v] = u; if (dirs) dirs[v] = e; }
     }
   }
 }
@@ -84,12 +104,20 @@ function unrotated(s) {
   a[s.last.c] = (a[s.last.c] + 3) % 4;
   return a;
 }
-// 席 p のいちばん近い道のマス（足元から順。ゴールのマスは入れない）
+// 席 p のいちばん近い道のマス（足元から順。ゴールのマスは入れない）。すべる矢印でも、すべって通り過ぎるマスを入れる
 export function pathOf(s, p) {
   const prev = new Array(CELLS).fill(-1);
-  const { at } = distOf(s, p, prev);
+  const dirs = new Array(CELLS).fill(-1);
+  const { at } = distOf(s, p, prev, dirs);
+  const stops = []; // 止まるマス（足元は入れない。ゴールのマスは入れる）
+  for (let c = at; c >= 0 && prev[c] >= 0; c = prev[c]) stops.unshift(c);
   const out = [];
-  for (let c = at < 0 ? -1 : prev[at]; c >= 0; c = prev[c]) out.unshift(c);
+  let u = s.pos[p];
+  for (const v of stops) {
+    out.push(u);
+    for (let c = stepOf(u, dirs[v]); c !== v; c = stepOf(c, dirs[v])) out.push(c);
+    u = v;
+  }
   return out;
 }
 
@@ -124,7 +152,10 @@ export default {
   flip: true, // 盤の向きを変える（⇅）ボタンを出す（main.js）
   keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）
   players: ['赤', '青'],
-  settings: [CPU_SETTING],
+  settings: [
+    { key: 'slide', label: 'すべる矢印', desc: '進んだ先の矢印も同じ向きなら、止まらずに進み続ける（向きの違う矢印のマス・盤の端・相手の駒の手前・ゴールの辺で止まる）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    CPU_SETTING,
+  ],
 
   // CPU: 読む深さで強さを変える（読む手は cpuMoves で絞る）
   cpu(s, p, rules) {
@@ -135,8 +166,9 @@ export default {
 
   judge(s) { return boardJudge(this, s, cpuMoves, score, 2, 30); },
 
-  init({ seed = 0 } = {}) {
-    return { arrows: startArrows(seed), pos: START.slice(), turn: 0, ply: 0, last: null, won: null, seed };
+  init({ rules = {}, seed = 0 } = {}) {
+    const s = { arrows: startArrows(seed), pos: START.slice(), turn: 0, ply: 0, last: null, won: null, seed };
+    return rules.slide === true ? { ...s, slide: true } : s;
   },
 
   turn(s) { return s.turn; },

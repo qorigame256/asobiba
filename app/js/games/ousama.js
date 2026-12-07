@@ -14,6 +14,9 @@
 //   - CPU の王様は番号・お題・難しさをくじで選ぶ（ふつうが半分）。CPU の挑戦は、やさしい 80%・ふつう 55%・鬼 30% でできたことにする。
 //   - 落書きは決まった順に増える（ひげ・ぐるぐるほっぺ・つながりまゆげ・めがね・「肉」…）。10個より多いぶんは数で出す。
 //   - 順位は落書きの少ない順（result の place）。全員同じ数なら引き分け。
+// 「仕返し」（2026-12-07 の55回目の案。本人が選んだ。詳細設定 revenge、最初は なし）: 「鬼」で指名された人が成功したら、王様の顔に落書きが1つ増える。
+// Claude の判断: 王様が45秒選ばなかったときの命令は「ふつう」なので仕返しは起きない。王様が「鬼」を押したら、選ぶ画面に一言出す。CPU の王様の選び方は今のまま。
+//   ありのときだけ局面に revenge: true を持ち、仕返しが起きた回の記録（log・last）に revenge: true を付ける（なしなら今までと同じ局面）。
 // 手: 王様 { p, t: 'order', i: 何回目の命令, num: 番号, ch: 候補の何番目（0〜2）, lv: 難しさ（0 やさしい・1 ふつう・2 鬼） }
 //     挑戦した人 { p, t: 'done', i, ok: true | false, v: 見せる数（整数。お題ごとの意味は CHALLENGES の show） }
 //     進行役（p = -1）{ t: 'timeout', i, ph: 'pick' | 'play' }
@@ -403,7 +406,9 @@ function finish(s0, ok, v, late = false) {
   const o = s0.order;
   const s = { ...s0, marks: s0.marks.slice(), log: s0.log.slice() };
   if (!ok) s.marks[o.target] += 1;
-  const entry = { i: s0.i, king: kingOf(s0), target: o.target, num: o.num, ch: o.ch, lv: o.lv, ok, v: Number.isInteger(v) ? v : null, late };
+  const revenge = !!s0.revenge && ok && o.lv === 2; // 仕返し: 鬼で成功されたら王様に落書き
+  if (revenge) s.marks[kingOf(s0)] += 1;
+  const entry = { i: s0.i, king: kingOf(s0), target: o.target, num: o.num, ch: o.ch, lv: o.lv, ok, v: Number.isInteger(v) ? v : null, late, ...(revenge ? { revenge: true } : {}) };
   s.log.push(entry);
   s.last = entry;
   s.order = null;
@@ -476,7 +481,8 @@ function moodOf(s, p) {
 
 function faces(s, o, me) {
   const row = div('ou-faces' + (s.phase === 'play' ? ' stk-room' : ''));
-  const fl = s.last && ui?.flashI === s.last.i && !s.last.ok && now() - ui.flashAt < 1200 ? s.last.target : -1; // 新しく増えた落書きを描く動きは、届いてすぐの描き直しの間だけ
+  // 新しく増えた落書きを描く動きは、届いてすぐの描き直しの間だけ（仕返しなら王様の顔）
+  const fl = s.last && ui?.flashI === s.last.i && now() - ui.flashAt < 1200 ? (!s.last.ok ? s.last.target : s.last.revenge ? s.last.king : -1) : -1;
   const since = s.phase === 'play' && ui?.revealI === s.i && !lessMotion() ? now() - ui.revealAt : Infinity;
   for (let p = 0; p < s.n; p++) {
     const f = div('ou-who' + (p === me ? ' me' : '') + (s.phase === 'play' && s.order?.target === p ? ' on' : ''));
@@ -513,7 +519,8 @@ function lastText(s, nameP) {
   if (!x) return '';
   const ch = chById(x.ch);
   const val = x.v === null ? (x.late ? '時間切れ' : '') : ch.show(x.v);
-  return `${esc(nameP(x.target))}の ${ch.icon}${ch.name}【${LEVELS[x.lv]}】: ${esc(val)} → ${x.ok ? '<b class="ou-ok">成功！</b>' : '<b class="ou-ng">失敗… 落書き +1</b>'}`;
+  return `${esc(nameP(x.target))}の ${ch.icon}${ch.name}【${LEVELS[x.lv]}】: ${esc(val)} → ${x.ok ? '<b class="ou-ok">成功！</b>' : '<b class="ou-ng">失敗… 落書き +1</b>'}`
+    + (x.revenge ? `<br><b class="ou-ng">仕返し！ 👑${esc(nameP(x.king))}に落書き +1</b>` : '');
 }
 
 // 王様の選ぶ画面
@@ -539,6 +546,7 @@ function pickPanel(box, s, o) {
   row('お題', s.cands[s.i].map((id, j) => { const c = chById(id); return [`${c.icon}${c.name}`, j]; }), 'ch');
   row('難しさ', LEVELS.map((t, j) => [t, j]), 'lv');
   if (sel.ch !== null) box.append(div('ou-note', chById(s.cands[s.i][sel.ch]).rule(sel.lv ?? 1)));
+  if (s.revenge && sel.lv === 2) box.append(div('ou-note ou-warn', '⚠ 仕返しあり: 成功されたら王様の顔に落書き'));
   const go = btn('命令する！');
   go.disabled = sel.num === null || sel.ch === null || sel.lv === null;
   go.onclick = () => { if (!go.disabled) ui.cur.o.onMove({ t: 'order', i: s.i, num: sel.num, ch: sel.ch, lv: sel.lv }); };
@@ -613,8 +621,14 @@ export default {
   multi: true,
   minPlayers: 3,
   maxPlayers: 8,
+  settings: [
+    { key: 'revenge', label: '仕返し', desc: '「鬼」で指名された人が成功したら、王様の顔に落書きが1つ増える', def: false },
+  ],
 
-  init(n, seed) { return initState(n, seed); },
+  init(n, seed, { rules = {} } = {}) {
+    const s = initState(n, seed);
+    return rules.revenge === true ? { ...s, revenge: true } : s;
+  },
 
   turn(s) { return s.phase === 'pick' ? kingOf(s) : s.phase === 'play' ? s.order.target : null; },
   canAct(s, p) { return (s.phase === 'pick' && kingOf(s) === p) || (s.phase === 'play' && s.order.target === p); },

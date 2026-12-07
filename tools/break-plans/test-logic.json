@@ -11,7 +11,9 @@
     "tools/font-texts.mjs",
     "tools/voice-texts.mjs",
     "tools/probes/uiux13-logic.mjs",
-    "tools/probes/uiux14-logic.mjs"
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs"
   ],
   "cwd": "copy",
   "env": {

@@ -21,8 +21,15 @@
 //   - 詳細設定「壁の数」（鍵は walls）: なし・3つ（最初。前と同じ置き場所）・5つ（3つに、真ん中の壁と同じ段の左右の端寄りに1つずつ足す）。
 //     遊び方の違いなのでおまかせで抽選してよい。壁なしでは CPU は壁の裏へ歩かず、いつも空いた所へ歩く。
 //   - 壁はモジュールの walls に持ち、render と cpu が対局の詳細設定に合わせる（useWalls）。歩く・雪玉・描く・CPU は全部これを見る。
+// 2026-12-07 の55回目の案（本人が選んだ。分かれ目は Claude の判断。action-games.md の「雪合戦」）:
+//   - 詳細設定「助け合い」（鍵は rescue）: やられた味方はその場に倒れて残り、生きている味方が歩いて触ると、ライフ1で起き上がる（起き上がれるのは1人1回まで）。
+//     触ったかは、起こす人の端末が自分の画面で決めて手 { t: 'rescue', q } にする（当たりと同じく、動いている人の画面で決める）。CPU が起こすのはホストの画面で決める（cpu()）。
+//     倒れた人の位置は、各画面で最後に見えた所（送りっぱなしの位置の最後）。起き上がった人は倒れた所から続け、当たらない時間（SAFE_MS）が付く。
+//     片方のチームが全員やられたらその場で終わるのは今までどおり（最後の1人が倒れたら起こす人はいない）。90秒で決まらないときの「残りのライフの合計」には起き上がった分も入る。
+//     CPU は、起こせる味方が倒れていると、歩く先を選ぶときに6割でそこへ歩く。
+//     ありのときだけ局面に rev（席ごとに起き上がった回数）を持ち、ライフの上限は 決めたライフ＋rev（capOf）。なしでは局面の形も rules も前と同じ。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready →(3秒)→ go → play →(時間＋待ち)→ end。片方のチームが全員脱落したら、その手で end。
-// 手: { p: -1, t: 'go' | 'end' } / { p, t: 'hit', k, by, b }
+// 手: { p: -1, t: 'go' | 'end' } / { p, t: 'hit', k, by, b } / { p, t: 'rescue', q }（助け合いのときだけ）
 
 import { since, scoreChips, teamIntro } from './party.js';
 import { fitCanvas, toBoard, clamp } from './action.js';
@@ -69,10 +76,15 @@ export const useWalls = (rules) => { walls = wallsOf(rules); return walls; };
 const livesOf = (s) => ([1, 3, 5].includes(Number(s.rules.lives)) ? Number(s.rules.lives) : 3);
 const durOf = (s) => ([60, 90, 120].includes(Number(s.rules.time)) ? Number(s.rules.time) : 90);
 const goKey = (s) => `yuki:${s.seed}:go`;
-const clone = (s) => ({ ...s, hits: s.hits.slice(), got: s.got.slice(), dead: s.dead.slice(), hitB: s.hitB.slice(), used: (s.used ?? []).slice() });
+const clone = (s) => ({ ...s, hits: s.hits.slice(), got: s.got.slice(), dead: s.dead.slice(), hitB: s.hitB.slice(), used: (s.used ?? []).slice(), ...(s.rev ? { rev: s.rev.slice() } : {}) });
 export const aliveOf = (s, t) => s.dead.map((d, p) => (!d && teamOf(p) === t ? p : -1)).filter((p) => p >= 0);
+// 席 p が何回当たったら脱落するか（助け合いで起き上がった分だけ増える）
+export const capOf = (s, p) => livesOf(s) + (s.rev?.[p] ?? 0);
+// 助け合い: 起こせる人（倒れていて、まだ起き上がっていない人）か
+export const canRaise = (s, q) => !!s.rev && s.dead[q] && s.rev[q] < 1;
+export const RAISE_D = PR * 2.3; // 倒れた味方に触ったと見る近さ（中心どうし）
 // チームごとの残りのライフの合計
-export const lifeSums = (s) => [0, 1].map((t) => s.hits.reduce((a, h, p) => a + (teamOf(p) === t ? Math.max(0, livesOf(s) - h) : 0), 0));
+export const lifeSums = (s) => [0, 1].map((t) => s.hits.reduce((a, h, p) => a + (teamOf(p) === t ? Math.max(0, capOf(s, p) - h) : 0), 0));
 
 // 始めの立ち位置（チームの中の並び順で横に散らす）
 export function spawnOf(p, n) {
@@ -175,7 +187,7 @@ function draw() {
   const k = ui.scale;
   const now = performance.now();
   // あと1回でおしまいのとき、盤のふちが赤く光る（2026-11-24 本人の選択「もっと控えめに」。style.css の .ac-canvas.pinch）。ライフが2つ以上の設定のときだけ
-  ui.canvas.classList.toggle('pinch', playing(s) && ui.me !== null && !ui.out && !s.dead[ui.me] && livesOf(s) > 1 && livesOf(s) - ui.hits.length === 1);
+  ui.canvas.classList.toggle('pinch', playing(s) && ui.me !== null && !ui.out && !s.dead[ui.me] && livesOf(s) > 1 && capOf(s, ui.me) - ui.hits.length === 1);
   // 雪原
   ctx.fillStyle = '#eef6fb';
   ctx.fillRect(0, 0, k, k * H);
@@ -221,8 +233,35 @@ function draw() {
     ctx.stroke();
   }
   // 人
-  const lives = livesOf(s);
   for (let p = 0; p < s.n; p++) {
+    // 助け合い: 倒れた人をその場に灰色で残す。自分のチームで起こせる人には ✚ の輪（触ると起き上がる）
+    if (s.dead[p] && s.rev) {
+      const pl = posOf(p);
+      if (pl) {
+        const g = pl.dx !== undefined ? [pl.dx, pl.dy] : [pl.x, pl.y];
+        const [x, y] = view(g[0], g[1]);
+        const help = canRaise(s, p) && ui.me !== null && teamOf(p) === ui.team && s.phase === 'play';
+        ctx.beginPath();
+        ctx.ellipse(x * k, y * k, PR * 1.15 * k, PR * 0.7 * k, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(150, 160, 170, .55)';
+        ctx.fill();
+        if (help) {
+          const pulse = ui.calm ? 0 : (Math.sin(now / 250) + 1) / 2;
+          ctx.strokeStyle = '#3a9d55';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([k * 0.012, k * 0.01]);
+          ctx.beginPath();
+          ctx.arc(x * k, y * k, (RAISE_D + pulse * 0.01) * k, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#3a9d55';
+          ctx.font = `bold ${Math.max(12, k * 0.04)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('✚', x * k, (y + 0.012) * k);
+        }
+      }
+      continue;
+    }
     if (s.dead[p] || (p === ui.me && ui.out)) continue;
     const pl = posOf(p);
     if (!pl) continue;
@@ -240,7 +279,7 @@ function draw() {
     ctx.stroke();
     ctx.globalAlpha = 1;
     // 残りのライフ（頭の上の小さな点）
-    const left = Math.max(0, lives - s.hits[p]);
+    const left = Math.max(0, capOf(s, p) - s.hits[p]);
     for (let i = 0; i < left; i++) {
       ctx.beginPath();
       ctx.arc((x + (i - (left - 1) / 2) * 0.018) * k, (y - PR - 0.014) * k, 0.006 * k, 0, Math.PI * 2);
@@ -280,7 +319,7 @@ function draw() {
     const [x, y] = view(q.x, q.y);
     const a = (now - q.at) / 500;
     ctx.globalAlpha = 1 - a;
-    ctx.fillStyle = q.hit ? '#ffd43b' : '#ffffff';
+    ctx.fillStyle = q.raise ? '#3a9d55' : q.hit ? '#ffd43b' : '#ffffff'; // raise: 助け合いで起き上がった
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
       ctx.beginPath();
@@ -349,7 +388,7 @@ function draw() {
   if (ui.me !== null && ui.out && s.phase !== 'end') {
     ctx.font = `bold ${Math.max(13, k * 0.045)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
     ctx.fillStyle = '#c0392b';
-    ctx.fillText('やられた！ 仲間を応援しよう', k / 2, (MID + 0.12) * k);
+    ctx.fillText(s.rev && canRaise(s, ui.me) ? 'やられた！ 味方が触れば起き上がれる' : 'やられた！ 仲間を応援しよう', k / 2, (MID + 0.12) * k);
   }
 }
 
@@ -359,7 +398,13 @@ function stepCpu(c, p, s, dt, now) {
   if (now >= c.nextMove) {
     c.nextMove = now + 1200 + Math.random() * 1400;
     const per = walls.length / 2; // 1チームの壁の数
-    if (per > 0 && Math.random() < 0.5) {
+    // 助け合い: 起こせる味方が倒れていたら、6割でそこへ歩く
+    const down = s.rev ? [...Array(s.n).keys()].filter((q) => q !== p && teamOf(q) === t && canRaise(s, q) && posOf(q)) : [];
+    if (down.length && Math.random() < 0.6) {
+      const f = posOf(down[Math.floor(Math.random() * down.length)]);
+      c.tx = f.x;
+      c.ty = f.y;
+    } else if (per > 0 && Math.random() < 0.5) {
       // 自分の陣地の壁の裏（真ん中から遠い側）へ
       const w = walls[t * per + Math.floor(Math.random() * per)];
       c.tx = w.x + Math.random() * w.w;
@@ -388,7 +433,7 @@ function stepCpu(c, p, s, dt, now) {
   if (c.seen.size > 200) c.seen.clear();
   // 同じチームの CPU と重ならないように少し離す（同じ壁の裏へ集まって重なって見えたため）
   for (const [q, o2] of sims) {
-    if (o2 === c || o2.hits >= livesOf(s) || !q.startsWith(`${s.seed}:`) || teamOf(Number(q.split(":")[1])) !== t) continue;
+    if (o2 === c || !q.startsWith(`${s.seed}:`) || o2.hits >= capOf(s, Number(q.split(':')[1])) || teamOf(Number(q.split(':')[1])) !== t) continue;
     const dx = c.x - o2.x; const dy = c.y - o2.y;
     const d = Math.hypot(dx, dy);
     if (d < PR * 2 && d > 1e-6) { c.x += (dx / d) * (PR * 2 - d) * 0.5; c.y += (dy / d) * (PR * 2 - d) * 0.5; }
@@ -429,7 +474,7 @@ function step() {
     if (ui.self && !ui.out && live) walk(ui.self, ui.team, h);
     for (const p of cpus) {
       const c = sims.get(simKey(s, p));
-      if (c.hits < livesOf(s)) stepCpu(c, p, s, h, now);
+      if (c.hits < capOf(s, p)) stepCpu(c, p, s, h, now);
     }
     ui.balls = ui.balls.filter((b) => {
       if (!stepBall(b, h)) { ui.puffs.push({ x: b.x, y: b.y, at: now }); return false; }
@@ -439,14 +484,14 @@ function step() {
         ui.fx = { from: b.from, to: ui.me, at: now }; // だれの雪玉に当たったか（2026-11-24。draw の「だれの雪玉か」）
         ui.safeUntil = now + SAFE_MS;
         ui.puffs.push({ x: b.x, y: b.y, at: now, hit: true });
-        if (ui.hits.length >= livesOf(s)) ui.out = true;
+        if (ui.hits.length >= capOf(s, ui.me)) ui.out = true;
         sendHit(true);
         return false;
       }
       // CPU に当たったか（ホストの画面で決める）
       for (const p of cpus) {
         const c = sims.get(simKey(s, p));
-        if (c.hits >= livesOf(s) || teamOf(b.from) === teamOf(p) || now < c.safeUntil || !touches(b, c)) continue;
+        if (c.hits >= capOf(s, p) || teamOf(b.from) === teamOf(p) || now < c.safeUntil || !touches(b, c)) continue;
         c.hits += 1;
         c.hitList.push({ by: b.from, b: b.id });
         c.safeUntil = now + SAFE_MS;
@@ -464,6 +509,16 @@ function step() {
     g.dy += (g.y - g.dy) * 0.25;
   }
   // 位置を送る（自分と、ホストなら CPU の分も）。前の知らせのあとに投げた雪玉も、まだ盤にあればいまの位置で一緒に送る
+  // 助け合い: 自分が倒れた味方に触ったら、起こす手を送る（局面に入るまで0.5秒ごとに送り直す。同じ手が2回届いても、起き上がったあとは弾かれる）
+  if (live && s.rev && ui.self && !ui.out && o.canMove) {
+    for (let q = 0; q < s.n; q++) {
+      if (q === ui.me || teamOf(q) !== ui.team || !canRaise(s, q)) continue;
+      const f = posOf(q);
+      if (!f || Math.hypot(f.x - ui.self.x, f.y - ui.self.y) > RAISE_D || now - (ui.raiseAt.get(q) ?? -1e9) < RESEND_MS) continue;
+      ui.raiseAt.set(q, now);
+      o.onMove({ t: 'rescue', q });
+    }
+  }
   if (live && now - ui.lastSend >= SEND_MS) {
     ui.lastSend = now;
     const a = [];
@@ -485,7 +540,7 @@ function sendHit(force) {
   // 先にほかの人に当たったと決まった雪玉（局面の used）の当たりは、送っても弾かれるので捨てる（残すと、そのあとの当たりが全部送れなくなる）
   let dropped = false;
   while (ui.hits[k] && s.used?.includes(ui.hits[k].b)) { ui.hits.splice(k, 1); dropped = true; }
-  if (dropped && !s.dead[ui.me]) ui.out = ui.hits.length >= livesOf(s);
+  if (dropped && !s.dead[ui.me]) ui.out = ui.hits.length >= capOf(s, ui.me);
   const h = ui.hits[k];
   if (!h) return;
   if (!force && performance.now() - ui.lastHitSend < RESEND_MS) return;
@@ -525,17 +580,21 @@ export default {
     { key: 'lives', label: 'ライフ', desc: '何回当たったら脱落するか', def: '3', choices: [['1', '1'], ['3', '3'], ['5', '5']] },
     { key: 'time', label: '時間', desc: '1回の勝負の長さ。決まらなければ残りのライフの合計で決める', def: '90', choices: [['60', '60秒'], ['90', '90秒'], ['120', '120秒']] },
     { key: 'walls', label: '壁の数', desc: '自分の陣地にある雪の壁の数。なしは打ち合い、5つは隠れ合いになる', def: '3', choices: [['0', 'なし'], ['3', '3つ'], ['5', '5つ']] },
+    { key: 'rescue', label: '助け合い', desc: 'やられた味方はその場に倒れて残り、生きている味方が触ると、ライフ1で起き上がる（1人1回まで）', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
-    const r = { lives: '3', time: '90', walls: '3', ...rules };
-    return { n, seed, rules: r, phase: 'ready', hits: Array(n).fill(0), got: Array(n).fill(0), dead: Array(n).fill(false), hitB: Array(n).fill(null), used: [], step: 0 };
+    const { rescue, ...rest } = rules; // 助け合いは rules に入れず、ありのときだけ局面に rev を持つ（なしでは前と同じ局面）
+    const r = { lives: '3', time: '90', walls: '3', ...rest };
+    const s = { n, seed, rules: r, phase: 'ready', hits: Array(n).fill(0), got: Array(n).fill(0), dead: Array(n).fill(false), hitB: Array(n).fill(null), used: [], step: 0 };
+    return rescue === true ? { ...s, rev: Array(n).fill(0) } : s;
   },
 
   turn() { return null; },
   canAct(s, p) { return s.phase === 'play' && !s.dead[p]; },
   sound(a, b, m, me) {
     if (m.p === -1) return m.t === 'go' ? 'question' : null;
+    if (m.t === 'rescue') return m.p === me || m.q === me ? 'correct' : null; // 助け合い: 起こした人と起きた人だけ
     if (m.p === me) return 'punch';
     if (m.by === me) return 'hit';
     return null; // ほかの人どうしの当たりは鳴らさない（にぎやかすぎるため）
@@ -573,6 +632,15 @@ export default {
       }
       return null;
     }
+    if (m.t === 'rescue') {
+      // 助け合い: 生きている人が、倒れたまだ起き上がっていない味方を起こす（ライフ1で起き上がる）
+      if (s0.phase !== 'play' || !okSeat(m.p, s0.n) || s0.dead[m.p] || !okSeat(m.q, s0.n) || m.q === m.p || teamOf(m.q) !== teamOf(m.p) || !canRaise(s0, m.q)) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.dead[m.q] = false;
+      s.rev[m.q] += 1;
+      return s;
+    }
     if (s0.phase !== 'play' || m.t !== 'hit' || !okSeat(m.p, s0.n) || s0.dead[m.p]) return null;
     if (m.k !== s0.hits[m.p] || !okSeat(m.by, s0.n) || teamOf(m.by) === teamOf(m.p)) return null;
     if (typeof m.b !== 'string' || m.b.length > 24) return null;
@@ -583,7 +651,7 @@ export default {
     s.got[m.by] += 1;
     s.hitB[m.p] = m.b;
     s.used.push(m.b);
-    if (s.hits[m.p] >= livesOf(s)) s.dead[m.p] = true;
+    if (s.hits[m.p] >= capOf(s, m.p)) s.dead[m.p] = true;
     if (!aliveOf(s, 0).length || !aliveOf(s, 1).length) s.phase = 'end';
     return s;
   },
@@ -607,7 +675,16 @@ export default {
     const k = s.hits[p];
     while (c.hitList[k] && s.used?.includes(c.hitList[k].b)) { c.hitList.splice(k, 1); c.hits -= 1; } // 上の sendHit と同じ（先にほかの人に当たった雪玉の分は捨てる）
     const h = c.hitList[k];
-    return h ? { t: 'hit', k, by: h.by, b: h.b } : null;
+    if (h) return { t: 'hit', k, by: h.by, b: h.b };
+    // 助け合い: 倒れた味方に触っていたら起こす（触ったかはホストの画面で決める）
+    if (s.rev && ui && c.hits < capOf(s, p)) {
+      for (let q = 0; q < s.n; q++) {
+        if (q === p || teamOf(q) !== teamOf(p) || !canRaise(s, q)) continue;
+        const f = posOf(q);
+        if (f && Math.hypot(f.x - c.x, f.y - c.y) <= RAISE_D) return { t: 'rescue', q };
+      }
+    }
+    return null;
   },
 
   onStream(d, from) {
@@ -641,10 +718,9 @@ export default {
     if (s.phase === 'ready') teamIntro(root, 'yuki:' + s.seed, o, s.n, (p) => teamOf(p), 2); // 始まる前に名前の札がチームへ分かれる（2026-11-24。party.js の teamIntro）
     useWalls(s.rules);
     const me = o.me >= 0 && !o.watching ? o.me : null;
-    const lives = livesOf(s);
     const chips = scoreChips(o, s.got, {
       gain: false,
-      extra: (p) => `<span style="color:${teamOf(p) ? '#777' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span> ${s.dead[p] ? '💀' : '❤'.repeat(Math.max(0, lives - s.hits[p]))}`,
+      extra: (p) => `<span style="color:${teamOf(p) ? '#777' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span> ${s.dead[p] ? (canRaise(s, p) ? '💫' : '💀') : '❤'.repeat(Math.max(0, capOf(s, p) - s.hits[p]))}`,
     });
     const key = `${s.seed}:${me}`;
     if (ui?.key === key && root.contains(ui.canvas)) {
@@ -664,6 +740,16 @@ export default {
       // 同じ人への当たりが2つ以上まとめて届くと、s.hitB には最後の雪玉しか残らない。もう当たった雪玉（s.used）はすべて消す
       // （残すと、自分に触れて当たりは弾かれるのに無敵の時間だけ付いた。2026-12-04 の Codex の点検）
       if (s.used?.length) ui.balls = ui.balls.filter((x) => !s.used.includes(x.id));
+      // 助け合い: 起き上がった人（局面の rev が増えた）。自分なら続きから動けるようにし、起き上がった人には当たらない時間を付ける
+      s.rev?.forEach((r, p) => {
+        if (r <= (ui.cur.s.rev?.[p] ?? 0)) return;
+        const until = now + SAFE_MS;
+        if (p === me) { ui.out = false; ui.safeUntil = until; } else ui.blink.set(p, until);
+        const c = sims.get(simKey(s, p));
+        if (c) c.safeUntil = until;
+        const pl = posOf(p);
+        if (pl) ui.puffs.push({ x: pl.x, y: pl.y, at: now, raise: true });
+      });
       chips.scrollLeft = ui.chips.scrollLeft;
       ui.chips.replaceWith(chips);
       ui.chips = chips;
@@ -698,13 +784,13 @@ export default {
       self: me === null ? null : { ...spawnOf(me, s.n) }, out: me !== null && s.dead[me],
       hits: me === null ? [] : Array(s.hits[me]).fill(null), safeUntil: 0, lastThrow: 0, thrown: 0, tag: Math.random().toString(36).slice(2, 6), // 雪玉の印の頭（読み込み直しても前の印と重ならないように）
       balls: [], outBalls: [], ids: new Set(), puffs: [], ghosts: new Map(), blink: new Map(),
-      last: performance.now(), lastSend: 0, lastHitSend: 0,
+      last: performance.now(), lastSend: 0, lastHitSend: 0, raiseAt: new Map(), // raiseAt: 助け合いで起こす手を最後に送った時刻（倒れた人ごと）
       calm: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     };
     if (prev) {
-      for (const k of ['self', 'safeUntil', 'lastThrow', 'thrown', 'tag', 'balls', 'outBalls', 'ids', 'ghosts', 'blink']) ui[k] = prev[k];
+      for (const k of ['self', 'safeUntil', 'lastThrow', 'thrown', 'tag', 'balls', 'outBalls', 'ids', 'ghosts', 'blink', 'raiseAt']) ui[k] = prev[k];
       if (prev.hits.length >= ui.hits.length) ui.hits = prev.hits;
-      ui.out = ui.out || ui.hits.length >= livesOf(s);
+      ui.out = ui.out || ui.hits.length >= capOf(s, me);
     }
     for (let p = 0; p < s.n; p++) if (p !== me && !ui.ghosts.has(p)) ui.ghosts.set(p, { ...spawnOf(p, s.n) });
     resize();

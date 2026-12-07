@@ -8,7 +8,13 @@
 //   自分の札（見えない）を山の次の札と取り替えられる。新しい札も自分には見えない。点は払わない（本人の選択）。取り替えたあとも自分の番のまま。
 //   Claude の判断: 取り替えた札は山に戻さず、勝負がついたら「取り替える前は K」と全員に見せる。CPU は2割ほどで取り替える（自分の札は見えないので、得も損もしない）。
 //   なしのときは局面の形が前と全く同じ（swapped・next を持たない）。
-// 手: { p, t: 'bet' | 'fold' | 'swap' | 'next', r: 何回目か }。r が今の回と違う手は反則（同じ「次へ」が2回届いても1回だけ進む）。
+// 詳細設定「取り替えさせる」（2026-12-07 の55回目の案。本人が選んだ。key は force。最初は なし）: 対局の間に1人1回だけ、自分の番に勝負か降りるかを選ぶ前に、
+//   ほかの1人の札を山の次の札と取り替えさせられる（その人には新しい札も見えない）。点は払わない。取り替えさせたあとも自分の番のまま。
+//   Claude の判断: 相手に選べるのは、残っていてまだ降りていない人（もう勝負した人も選べる）。1回の中で同じ人が何度取り替えさせられても、勝負がついたら
+//   「取り替えられる前は A」と最初の札を見せる。札の取り替え（自分の札）とは別の回数で、一緒に使える。
+//   CPU は、まだ降りていないほかの人が K か A を持っていたら、5割でいちばん強い札の人に使う。
+//   ありのときだけ局面に rules.force・forceLeft（席ごとにまだ使えるか）・fswap（この回に取り替えさせられる前の札）・next を持つ（なしなら前と全く同じ形）。
+// 手: { p, t: 'bet' | 'fold' | 'swap' | 'next', r: 何回目か } / { p, t: 'force', r, q: 取り替えさせる相手 }。r が今の回と違う手は反則（同じ「次へ」が2回届いても1回だけ進む）。
 
 import { mulberry32, shuffle } from './util.js';
 import { rankOf, makeDeck, cardEl, backEl, cardLabel } from './cards.js';
@@ -18,7 +24,8 @@ const ANTE = 1;
 const BET = 2;
 const power = (c) => (rankOf(c) === 1 ? 14 : rankOf(c)); // A が一番強い
 
-const clone = (s) => ({ ...s, chips: s.chips.slice(), outOrder: s.outOrder.slice(), cards: s.cards.slice(), act: s.act.slice(), paid: s.paid.slice(), got: s.got.slice(), ...(s.swapped ? { swapped: s.swapped.slice() } : {}) });
+const clone = (s) => ({ ...s, chips: s.chips.slice(), outOrder: s.outOrder.slice(), cards: s.cards.slice(), act: s.act.slice(), paid: s.paid.slice(), got: s.got.slice(), ...(s.swapped ? { swapped: s.swapped.slice() } : {}),
+  ...(s.fswap ? { fswap: s.fswap.slice(), forceLeft: s.forceLeft.slice() } : {}) });
 // その回の山（配る札も、取り替えで引く札も、ここから順に使う）
 const roundDeck = (s) => shuffle(makeDeck(), mulberry32((s.seed ^ (s.round * 0x9e3779b9)) >>> 0));
 const alive = (s) => Array.from({ length: s.n }, (_, p) => p).filter((p) => !s.outOrder.includes(p));
@@ -58,7 +65,11 @@ function startRound(s) {
   s.toAct = s.dealer;
   // 札の取り替え: 取り替える前の札（取り替えていなければ null）と、山の次に引く札の位置
   if (s.rules.swap) { s.swapped = Array(s.n).fill(null); s.next = live.length; }
+  // 取り替えさせる: この回に取り替えさせられる前の札（取り替えさせられていなければ null）。山の次に引く札の位置は札の取り替えと同じ next を使う
+  if (s.rules.force) { s.fswap = Array(s.n).fill(null); s.next = live.length; }
 }
+// 取り替えさせる相手に選べる人（自分のほかで、残っていてまだ降りていない人）
+export const forceTargets = (s, p) => (s.rules.force && s.forceLeft[p] && s.phase === 'bet' ? alive(s).filter((q) => q !== p && s.act[q] !== 'fold') : []);
 
 // 全員が選び終えたら勝負
 function resolve(s) {
@@ -95,6 +106,7 @@ function nextToAct(s, from) {
 }
 
 let helpOpen = false;
+let forceSel = { key: null, on: false }; // 取り替えさせるを押している途中か（この端末だけ。描き直しで消えないよう外に持つ）
 
 function logText(s, nameP) {
   const L = s.last;
@@ -102,6 +114,7 @@ function logText(s, nameP) {
   if (L.t === 'bet') return `${nameP(L.p)}は勝負！（${L.amount}点）`;
   if (L.t === 'fold') return `${nameP(L.p)}は降りた`;
   if (L.t === 'swap') return `${nameP(L.p)}は札を取り替えた`;
+  if (L.t === 'force') return `${nameP(L.p)}は${nameP(L.q)}の札を取り替えさせた！`;
   if (L.t === 'next') return `第${s.round}回を始めます`;
   return '';
 }
@@ -118,14 +131,16 @@ export default {
   settings: [
     { key: 'rounds', label: '回数', desc: 'この回数で持ち点が一番多い人の勝ち（持ち点が0になった人は抜ける）', def: 10, choices: [[5, '5回'], [10, '10回'], [15, '15回']] },
     { key: 'swap', label: '札の取り替え', desc: '毎回1度だけ、勝負か降りるかを選ぶ前に、自分の見えない札を山の札と取り替えられる（新しい札も見えない。点は払わない）', def: false },
+    { key: 'force', label: '取り替えさせる', desc: '対局の間に1人1回だけ、勝負か降りるかを選ぶ前に、ほかの1人の札を山の札と取り替えさせられる（その人には新しい札も見えない）', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const s = {
-      n, seed, rules: { rounds: [5, 10, 15].includes(rules.rounds) ? rules.rounds : 10, ...(rules.swap === true ? { swap: true } : {}) }, chips: Array(n).fill(START), outOrder: [],
+      n, seed, rules: { rounds: [5, 10, 15].includes(rules.rounds) ? rules.rounds : 10, ...(rules.swap === true ? { swap: true } : {}), ...(rules.force === true ? { force: true } : {}) }, chips: Array(n).fill(START), outOrder: [],
       round: 0, dealer: n - 1, carry: 0, pot: 0, cards: [], act: [], paid: [], got: [], winners: [],
       phase: 'bet', toAct: null, over: false, ranking: null, step: 0, last: null,
     };
+    if (s.rules.force) s.forceLeft = Array(n).fill(true);
     startRound(s);
     return s;
   },
@@ -146,7 +161,7 @@ export default {
   sound(a, b, m) {
     if (m.t === 'next') return 'shuffle';
     if (b.phase === 'end' && a.phase !== 'end') return 'chip';
-    return m.t === 'bet' ? 'chip' : m.t === 'swap' ? 'card' : 'pop';
+    return m.t === 'bet' ? 'chip' : m.t === 'swap' || m.t === 'force' ? 'card' : 'pop';
   },
   cpuDelay(s) { return s.phase === 'end' ? 3200 : 700; }, // 札を見せる間は長めに
 
@@ -178,6 +193,16 @@ export default {
       s.last = { p, t: 'swap' };
       return s;
     }
+    if (m.t === 'force') {
+      // 取り替えさせる: 対局の間に1人1回だけ。相手の札を山の次の札と替え、自分の番のまま
+      if (!forceTargets(s0, p).includes(m.q)) return null;
+      if (s.fswap[m.q] === null) s.fswap[m.q] = s.cards[m.q];
+      s.cards[m.q] = roundDeck(s)[s.next];
+      s.next += 1;
+      s.forceLeft[p] = false;
+      s.last = { p, t: 'force', q: m.q };
+      return s;
+    }
     if (m.t === 'bet') {
       const amount = Math.min(BET, s.chips[p]);
       s.chips[p] -= amount;
@@ -200,8 +225,15 @@ export default {
     if (s.phase === 'end') return { t: 'next', r: s.round };
     // 札の取り替え: 自分の札は見えないので得も損もしないが、使うこともあるように2割ほどで取り替える
     if (s.rules.swap && s.swapped[p] === null && Math.random() < 0.2) return { t: 'swap', r: s.round };
+    // 取り替えさせる: まだ降りていないほかの人が K か A を持っていたら、5割でいちばん強い札の人に使う
+    const ft = forceTargets(s, p);
+    if (ft.length) {
+      const top = ft.reduce((a, q) => (power(s.cards[q]) > power(s.cards[a]) ? q : a), ft[0]);
+      if (power(s.cards[top]) >= 13 && Math.random() < 0.5) return { t: 'force', r: s.round, q: top };
+    }
     const others = alive(s).filter((q) => q !== p && s.act[q] !== 'fold');
-    const seen = [...alive(s).filter((q) => q !== p).map((q) => s.cards[q]), ...(s.swapped ?? []).filter((c, q) => c && q !== p)]; // ほかの人が取り替えて捨てた札も見えている
+    // ほかの人が取り替えて捨てた札・取り替えさせられる前の札も見えている（自分の札だったものは見えない）
+    const seen = [...alive(s).filter((q) => q !== p).map((q) => s.cards[q]), ...(s.swapped ?? []).filter((c, q) => c && q !== p), ...(s.fswap ?? []).filter((c, q) => c && q !== p)];
     const pool = makeDeck().filter((c) => !seen.includes(c)); // 自分の札の候補（見えていない札）
     const best = others.length ? Math.max(...others.map((q) => power(s.cards[q]))) : 0;
     const chance = pool.reduce((a, c) => a + (power(c) > best ? 1 : power(c) === best ? 0.5 : 0), 0) / pool.length;
@@ -217,6 +249,11 @@ export default {
     root.innerHTML = '';
     root.className = 'board pk ht';
     root.append(roundBadge(s));
+    // 取り替えさせる: 「取り替えさせる」を押してから、相手の札（名前の札）を押す。押している途中かはこの端末だけで覚える（同じ局面の間だけ）
+    const targets = o.canMove && me !== null ? forceTargets(s, me) : [];
+    const fk = `${s.seed}:${s.round}:${s.step}`;
+    if (targets.length && forceSel.key !== fk) forceSel = { key: fk, on: false };
+    const forcing = targets.length > 0 && forceSel.key === fk && forceSel.on;
 
     const opps = document.createElement('div');
     opps.className = 'cc-opps pk-opps';
@@ -224,6 +261,14 @@ export default {
       const p = ((me ?? 0) + k) % s.n;
       const chip = document.createElement('div');
       chip.className = 'cc-opp' + (this.turn(s) === p ? ' turn' : '') + (s.ranking && placeOf(s, p) === 1 ? ' won' : '');
+      if (forcing && targets.includes(p)) {
+        chip.classList.add('ht-target');
+        chip.tabIndex = 0;
+        chip.setAttribute('role', 'button');
+        chip.setAttribute('aria-label', `${o.names[p]}の札を取り替えさせる`);
+        chip.onclick = () => { forceSel.on = false; o.onMove({ t: 'force', r: s.round, q: p }); };
+        chip.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chip.onclick(); } };
+      }
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = (s.dealer === p ? 'Ⓓ ' : '') + o.names[p];
@@ -240,6 +285,7 @@ export default {
       const tags = [];
       if (s.got[p]) tags.push(['rank', `+${s.got[p]}`]);
       if (s.swapped?.[p]) tags.push(['rank', shown ? `取り替える前 ${cardLabel(s.swapped[p])}` : '取り替えた']);
+      if (s.fswap?.[p]) tags.push(['rank', shown ? `取り替えさせられる前 ${cardLabel(s.fswap[p])}` : '取り替えさせられた']);
       if (s.act[p] === 'bet') tags.push(['last', '勝負']);
       else if (s.act[p] === 'fold') tags.push(['away', '降りた']);
       if (o.away[p]) tags.push(['away', '応答なし']);
@@ -287,9 +333,11 @@ export default {
     head.textContent = `あなた（${s.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${s.chips[me]}）`;
     const now = document.createElement('small');
     const swappedMe = s.swapped?.[me];
-    now.textContent = shown ? `あなたの札は ${cardLabel(s.cards[me])} でした${swappedMe ? `（取り替える前は ${cardLabel(swappedMe)}）` : ''}${s.got[me] ? `／ +${s.got[me]}` : ''}`
-      : s.act[me] === 'bet' ? '勝負しました' : s.act[me] === 'fold' ? '降りました'
-        : swappedMe ? '札を取り替えました（新しい札も見えません）' : 'あなたの札は見えません（おでこに貼ってあるつもり）';
+    const forcedMe = s.fswap?.[me]; // ほかの人に取り替えさせられた
+    now.textContent = shown ? `あなたの札は ${cardLabel(s.cards[me])} でした${swappedMe ? `（取り替える前は ${cardLabel(swappedMe)}）` : ''}${forcedMe ? `（取り替えさせられる前は ${cardLabel(forcedMe)}）` : ''}${s.got[me] ? `／ +${s.got[me]}` : ''}`
+      : (s.act[me] === 'bet' ? '勝負しました' : s.act[me] === 'fold' ? '降りました'
+        : swappedMe ? '札を取り替えました（新しい札も見えません）' : 'あなたの札は見えません（おでこに貼ってあるつもり）')
+        + (forcedMe ? '／札を取り替えさせられました' : '');
     head.append(now);
     root.append(head);
 
@@ -323,6 +371,16 @@ export default {
         swap.title = '自分の札を山の札と取り替えます（この回に1度だけ・点は払いません）。新しい札も見えません';
         swap.onclick = () => o.onMove({ t: 'swap', r: s.round });
         actions.append(swap);
+      }
+      if (targets.length) {
+        // 取り替えさせる（対局の間に1人1回・点は払わない）。押してから相手の名前の札を押す。押したあとも自分の番のまま
+        const force = document.createElement('button');
+        force.type = 'button';
+        force.className = forcing ? 'btn primary' : 'btn ghost';
+        force.setAttribute('aria-pressed', String(forcing));
+        force.textContent = forcing ? '取り替えさせる人の札を押す（やめる）' : '🔁 取り替えさせる（1回だけ）';
+        force.onclick = () => { forceSel.on = !forceSel.on; this.render(root, s, o); };
+        actions.append(force);
       }
       root.append(actions);
     } else if (o.canMove && shown) {

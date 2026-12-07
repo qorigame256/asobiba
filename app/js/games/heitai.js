@@ -22,8 +22,14 @@
 //     持ち越しは何回でも重なる。最後の回で取られなかった点はなくなる。
 //     ありのときだけ局面に carry（次の回へ持ち越す点）・bonus（いまの回の点に入っている持ち越しの点）を持つ（なしでは今までと全く同じ局面）。
 //     values は持ち越しを足した点なので、点の数え方も CPU（点の高い戦場を選びやすい）もそのまま持ち越しを見る。
+// 2026-12-07 の55回目の案（本人が選んだ。分かれ目は Claude の判断。extra-games.md の「兵の振り分け」）:
+//   - 詳細設定「決戦場」（kessen）: 毎回、配り方と一緒に自分だけの決戦場を1つ選び、そこに置いた兵は2倍に数える（だれの決戦場がどこかは、一斉に見せるときに分かる）。
+//     選ぶのは戦場の名前を押す（もう一度押すと外す）。選ぶまで「これで決める」は押せない。時間内に決めなかった人は、いちばん点の高い戦場（並んだら上の戦場）を決戦場にする。
+//     一番多いか・並んだかは2倍にしたあとの数で比べる。兵を回をまたいで使う・並んだ戦場は持ち越しとも一緒に使える。
+//     CPU は、いちばん多く置いた戦場を決戦場にする（3割は置いた戦場から適当に選ぶ）。
+//     ありのときだけ局面に kessen・dbl（席ごとのこの回の決戦場）を持ち、ふりかえりの1回ぶん（log）にも dbl を持つ（なしでは今までと全く同じ局面）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end
-// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pick', r: 何回目（0 から）, a: [5つの戦場の人数] }
+// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pick', r: 何回目（0 から）, a: [5つの戦場の人数], d: 決戦場（決戦場ありのときだけ。0〜4） }
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { flipTimes, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar } from './party.js';
@@ -64,12 +70,14 @@ export function evenSpend(left, k) {
 }
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
+// 席 p が戦場 f に置いた兵の数え方（決戦場なら2倍）。dbl は席ごとの決戦場（決戦場なしなら null）
+export const effOf = (allocs, dbl, p, f) => allocs[p][f] * (dbl && dbl[p] === f ? 2 : 1);
 // 1回ぶんの結果: 戦場ごとに取った人（並んだら・だれも置かなければ null）と、席ごとの点
-export function scoreRound(allocs, values) {
+export function scoreRound(allocs, values, dbl = null) {
   const owner = values.map((_, f) => {
-    const top = Math.max(...allocs.map((a) => a[f]));
+    const top = Math.max(...allocs.map((_, p) => effOf(allocs, dbl, p, f)));
     if (top <= 0) return null;
-    const who = allocs.map((a, p) => (a[f] === top ? p : -1)).filter((p) => p >= 0);
+    const who = allocs.map((_, p) => (effOf(allocs, dbl, p, f) === top ? p : -1)).filter((p) => p >= 0);
     return who.length === 1 ? who[0] : null;
   });
   const pts = allocs.map((_, p) => owner.reduce((t, o, f) => t + (o === p ? values[f] : 0), 0));
@@ -77,11 +85,20 @@ export function scoreRound(allocs, values) {
 }
 
 const rKey = (s, r = s.r) => `heitai:${s.seed}:${r}`;
-const clone = (s) => ({ ...s, scores: s.scores.slice(), picks: s.picks.slice(), ...(s.pool ? { left: s.left.slice() } : {}), ...(s.carry ? { carry: s.carry.slice(), bonus: s.bonus.slice() } : {}) });
+const clone = (s) => ({ ...s, scores: s.scores.slice(), picks: s.picks.slice(), ...(s.pool ? { left: s.left.slice() } : {}), ...(s.carry ? { carry: s.carry.slice(), bonus: s.bonus.slice() } : {}), ...(s.kessen ? { dbl: s.dbl.slice() } : {}) });
 const okPick = (s, p, a) => (s.pool ? okSpend(a, s.left[p]) : okAlloc(a));
+const okField = (d) => Number.isInteger(d) && d >= 0 && d < FIELDS;
 const lateAlloc = (s, p) => (s.pool ? evenSpend(s.left[p], s.total - s.r) : EVEN.slice());
+export const lateDbl = (values) => values.indexOf(Math.max(...values)); // 決めなかった人の決戦場（いちばん点の高い戦場。並んだら上）
+// CPU の決戦場: いちばん多く置いた戦場（並んだら上）。3割は置いた戦場から適当に
+export function cpuDbl(a, rnd = Math.random) {
+  const used = a.map((x, f) => (x > 0 ? f : -1)).filter((f) => f >= 0);
+  if (used.length && rnd() < 0.3) return used[Math.floor(rnd() * used.length)];
+  return a.indexOf(Math.max(...a));
+}
 const cpuPlan = new Map();
 const drafts = new Map(); // この端末で作っている（まだ決めていない）配り方。描き直しても消えないように回ごとに覚える
+const draftDbl = new Map(); // 同じく、選んでいる決戦場
 
 // CPU の配り方。点の高い戦場を選びやすく、3〜4か所に寄せる。3割は適当
 export function cpuAlloc(values, rnd = Math.random, troops = TROOPS) {
@@ -118,6 +135,7 @@ export default {
     { key: 'rounds', label: '回数', desc: 'この回数をくり返して、合計点で勝負', def: 5, choices: [[3, '3回'], [5, '5回'], [7, '7回']] },
     { key: 'pool', label: '兵を回をまたいで使う', desc: `毎回100人ではなく、全部の回で合わせて「回数×${POOL_PER}人」（5回なら400人）を持ち、どの回に何人使うかも決める。使わなかった兵は次の回へ残る`, def: false },
     { key: 'carry', label: '並んだ戦場は持ち越し', desc: 'だれも取れなかった戦場（一番多い人が並んだ・だれも置かなかった）の点が、次の回の同じ戦場の点に足される。最後の回の分はなくなる', def: false },
+    { key: 'kessen', label: '決戦場', desc: '毎回、自分だけの決戦場を1つこっそり選び、そこに置いた兵は2倍に数える（だれの決戦場がどこかは、見せるときに分かる）', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -128,6 +146,7 @@ export default {
     };
     if (rules.pool === true) { s.pool = true; s.left = Array(n).fill(POOL_PER * total); }
     if (rules.carry === true) { s.carry = Array(FIELDS).fill(0); s.bonus = Array(FIELDS).fill(0); }
+    if (rules.kessen === true) { s.kessen = true; s.dbl = Array(n).fill(null); }
     return s;
   },
 
@@ -173,6 +192,7 @@ export default {
           s.carry = Array(FIELDS).fill(0);
         }
         s.picks = Array(s.n).fill(null);
+        if (s.kessen) s.dbl = Array(s.n).fill(null);
         return s;
       }
       if (m.t === 'close' && s0.phase === 'open') {
@@ -181,11 +201,13 @@ export default {
         s.phase = 'shown';
         const late = s.picks.map((a) => a === null);
         const allocs = s.picks.map((a, p) => a ?? lateAlloc(s, p));
-        const { owner, pts } = scoreRound(allocs, s.values);
+        const dbl = s.kessen ? s.dbl.map((d) => d ?? lateDbl(s.values)) : null;
+        const { owner, pts } = scoreRound(allocs, s.values, dbl);
         pts.forEach((v, p) => { s.scores[p] += v; });
         s.picks = allocs;
         s.last = { owner, pts, late };
         const x = { values: s.values.slice(), picks: allocs, owner, pts, late };
+        if (dbl) { s.dbl = dbl; x.dbl = dbl.slice(); }
         if (s.pool) { allocs.forEach((a, p) => { s.left[p] -= sum(a); }); x.left = s.left.slice(); }
         if (s.carry) {
           s.carry = owner.map((o, f) => (o === null ? s.values[f] : 0));
@@ -199,9 +221,11 @@ export default {
     }
     if (m.t !== 'pick' || s0.phase !== 'open' || m.r !== s0.r || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.picks[m.p] !== null) return null;
     if (!okPick(s0, m.p, m.a)) return null;
+    if (s0.kessen && !okField(m.d)) return null;
     const s = clone(s0);
     s.step += 1;
     s.picks[m.p] = m.a.slice();
+    if (s.kessen) s.dbl[m.p] = m.d;
     return s;
   },
 
@@ -212,10 +236,11 @@ export default {
     let plan = cpuPlan.get(key);
     if (!plan) {
       plan = { at: 3000 + Math.random() * 9000, a: s.pool ? cpuAlloc(s.values, Math.random, cpuBudget(s.values, s.left[p], s.total - s.r)) : cpuAlloc(s.values) };
+      if (s.kessen) plan.d = cpuDbl(plan.a);
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(rKey(s)) >= plan.at ? { t: 'pick', r: s.r, a: plan.a } : null;
+    return since(rKey(s)) >= plan.at ? { t: 'pick', r: s.r, a: plan.a, ...(s.kessen ? { d: plan.d } : {}) } : null;
   },
 
   render(root, s, o) {
@@ -238,7 +263,7 @@ export default {
     if (s.phase === 'ready') {
       const card = document.createElement('div');
       card.className = 'kj-card';
-      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">${s.pool ? `全部で${POOL_PER * s.total}人の兵を、${s.total}回に分けて5つの戦場に配ろう` : '100人の兵を5つの戦場に配ろう'}。一番多く置いた人がその戦場の点を取る・全${s.total}回${s.carry ? '。だれも取れなかった戦場の点は次の回へ持ち越し' : ''}</div>`;
+      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">${s.pool ? `全部で${POOL_PER * s.total}人の兵を、${s.total}回に分けて5つの戦場に配ろう` : '100人の兵を5つの戦場に配ろう'}。一番多く置いた人がその戦場の点を取る・全${s.total}回${s.carry ? '。だれも取れなかった戦場の点は次の回へ持ち越し' : ''}${s.kessen ? '。⚔ 決戦場に選んだ戦場の兵は2倍' : ''}</div>`;
       wrap.append(card);
       return;
     }
@@ -258,6 +283,8 @@ export default {
     const dk = key + ':' + me;
     if (!drafts.has(dk)) { drafts.set(dk, Array(FIELDS).fill(0)); if (drafts.size > 50) drafts.delete(drafts.keys().next().value); }
     const draft = mine ?? drafts.get(dk);
+    // 決戦場（詳細設定 kessen）: 戦場の名前を押して選ぶ。決めたあとは局面の dbl、決める前はこの端末の覚え（draftDbl）
+    const dblNow = () => (!s.kessen ? null : mine !== null ? s.dbl[me] : draftDbl.get(dk) ?? null);
     const cap = s.pool ? (me !== null ? s.left[me] : 0) : TROOPS; // この回に配れる上限
     const lastRound = s.r + 1 >= s.total;
     const box = document.createElement('div');
@@ -278,10 +305,12 @@ export default {
         left.innerHTML = mine !== null ? '配り終えました' : `のこり <b>${rest}</b> 人`;
         left.classList.toggle('done', rest === 0);
       }
-      rows.forEach(({ num, bar, btns }, f) => {
-        num.textContent = String(draft[f]);
+      const dsel = dblNow();
+      rows.forEach(({ row, num, bar, btns }, f) => {
+        num.textContent = String(draft[f]) + (dsel === f ? '×2' : '');
         bar.style.width = (cap > 0 ? Math.min(100, (draft[f] / cap) * 100) : 0) + '%';
         btns.forEach(([b, d]) => { b.disabled = !can || draft[f] + d < 0 || (d > 0 && rest <= 0); });
+        row.classList.toggle('kessen', dsel === f);
       });
       if (s.pool) {
         go.disabled = !can;
@@ -290,14 +319,21 @@ export default {
         go.disabled = !can || rest !== 0;
         go.textContent = mine !== null ? 'これで決めた' : rest === 0 ? 'これで決める' : `あと ${rest}人 配ろう`;
       }
+      if (s.kessen && mine === null && dsel === null && !go.disabled) { go.disabled = true; go.textContent = '⚔ 決戦場（戦場の名前）を選ぼう'; }
     };
     s.values.forEach((v, f) => {
       const row = document.createElement('div');
       row.className = 'ht-row';
-      const lab = document.createElement('div');
+      // 決戦場ありでは、戦場の名前を押して決戦場を選ぶ（もう一度押すと外す）
+      const lab = document.createElement(s.kessen && can ? 'button' : 'div');
       lab.className = 'ht-lab';
       const bonus = s.bonus?.[f] ?? 0; // 前の回から持ち越した点（並んだ戦場は持ち越し）
-      lab.innerHTML = `<span class="ht-name">${FIELD_NAMES[f]}</span><span class="ht-val">${'★'.repeat(v - bonus)}${bonus ? `<b class="ht-carry">+${bonus}</b>` : ''}<small>${v}点</small></span>`;
+      lab.innerHTML = `<span class="ht-name">${s.kessen ? '<i class="ht-kchip" aria-hidden="true">⚔</i>' : ''}${FIELD_NAMES[f]}</span><span class="ht-val">${'★'.repeat(v - bonus)}${bonus ? `<b class="ht-carry">+${bonus}</b>` : ''}<small>${v}点</small></span>`;
+      if (s.kessen && can) {
+        lab.type = 'button';
+        lab.setAttribute('aria-label', `${FIELD_NAMES[f]}を決戦場にする`);
+        lab.onclick = () => { draftDbl.set(dk, dblNow() === f ? null : f); if (draftDbl.size > 50) draftDbl.delete(draftDbl.keys().next().value); paint(); };
+      }
       const meter = document.createElement('div');
       meter.className = 'ht-meter';
       const bar = document.createElement('div');
@@ -323,7 +359,7 @@ export default {
         ctl.append(b);
       }
       row.append(lab, meter, ctl);
-      rows.push({ num, bar, btns });
+      rows.push({ row, num, bar, btns });
       box.append(row);
     });
     const tools = document.createElement('div');
@@ -343,9 +379,10 @@ export default {
     );
     go.onclick = () => {
       if (!can || go.dataset.sent || since(key) >= LIMIT || !okPick(s, me, draft)) return;
+      if (s.kessen && !okField(dblNow())) return;
       go.dataset.sent = '1';
       go.disabled = true;
-      o.onMove({ t: 'pick', r: s.r, a: draft.slice() });
+      o.onMove({ t: 'pick', r: s.r, a: draft.slice(), ...(s.kessen ? { d: dblNow() } : {}) });
     };
     wrap.append(left, box);
     if (mine === null && me !== null) wrap.append(tools);
@@ -355,7 +392,8 @@ export default {
     note.className = 'cc-log';
     if (me === null) note.textContent = '観戦中';
     else if (mine !== null) note.textContent = 'ほかの人が決めるのを待っています…';
-    else note.textContent = s.pool ? '時間内に決めないと、のこりを残りの回の数で割った人数を均等に配ったことになります' : '時間内に決めないと、20人ずつ配ったことになります';
+    else note.textContent = (s.pool ? '時間内に決めないと、のこりを残りの回の数で割った人数を均等に配ったことになります' : '時間内に決めないと、20人ずつ配ったことになります')
+      + (s.kessen ? '（決戦場はいちばん点の高い戦場）' : '');
     wrap.append(note);
     if (s.log.length) {
       const prev = document.createElement('details');
@@ -384,8 +422,15 @@ export default {
       a.forEach((v, f) => {
         const td = document.createElement('td');
         td.textContent = String(v);
-        if (x.owner[f] === p) td.className = 'win';
-        else if (x.owner[f] === null && v > 0 && v === Math.max(...x.picks.map((b) => b[f]))) td.className = 'tie';
+        const ev = effOf(x.picks, x.dbl ?? null, p, f); // 決戦場なら2倍に数えた数
+        if (x.dbl?.[p] === f) { // 決戦場: ⚔ と「×2」を添える
+          td.classList.add('dbl');
+          td.title = `決戦場（${ev}人と数える）`;
+          td.insertAdjacentHTML('afterbegin', '<i class="ht-kchip" aria-hidden="true">⚔</i>');
+          td.insertAdjacentHTML('beforeend', '<small class="ht-x2">×2</small>');
+        }
+        if (x.owner[f] === p) td.classList.add('win');
+        else if (x.owner[f] === null && ev > 0 && ev === Math.max(...x.picks.map((_, q) => effOf(x.picks, x.dbl ?? null, q, f)))) td.classList.add('tie');
         tr.append(td);
       });
       const pt = document.createElement('td');
