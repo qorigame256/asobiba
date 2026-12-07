@@ -15678,6 +15678,8 @@ await import('./probes/uiux13-logic.mjs');
 await import('./probes/uiux14-logic.mjs');
 // 2026-12-06 の UI・UX の24回目（ゲームを探す欄の「もしかして」の近さ）。中身は tools/probes/uiux24-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux24-logic.mjs');
+// 2026-12-07 に足したテーブルサッカー（玉の進み方・けった／通り抜けた・手の受け付け・点と決着・CPU の弱さ・玉の時計）。中身は tools/probes/tsoccer-logic.mjs（壊す確認はそちらだけで流す）
+await import('./probes/tsoccer-logic.mjs');
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）
 else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');

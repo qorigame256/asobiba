@@ -51,6 +51,11 @@ async function drive(game, page, stopAt, tapHz) {
       await page.mouse.up();
       await sleep(400);
     }
+  } else if (game === 'tsoccer') {
+    // 盤の上でマウスを左右に振り続ける（人形の位置の送りを起こす。玉が自分の棒に着くたびの手は、ゲームが自分で送る）
+    const cy = box.y + box.height * 0.8;
+    let a = 0;
+    while (Date.now() < stopAt) { a += 0.2; await page.mouse.move(cx + Math.sin(a) * box.width * 0.4, cy); await sleep(33); }
   } else if (game === 'yuki') {
     let i = 0;
     while (Date.now() < stopAt) {

@@ -1,0 +1,131 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "HIT ちょうどは当たらない",
+      "file": "app/js/games/tsoccer.js",
+      "old": "find((f) => Math.abs(leg.x - f) <= HIT) : undefined;",
+      "new": "find((f) => Math.abs(leg.x - f) < HIT) : undefined;",
+      "expect": ["テーブルサッカー: HIT ちょうどは当たり"]
+    },
+    {
+      "name": "けった玉が自分のゴールへ飛ぶ",
+      "file": "app/js/games/tsoccer.js",
+      "old": "s.vy = (RODS[leg.rod].team === 0 ? 1 : -1) * sp;",
+      "new": "s.vy = (RODS[leg.rod].team === 0 ? -1 : 1) * sp;",
+      "expect": ["テーブルサッカー: まん中でけるとまっすぐ相手のゴールへ（最初のキックの速さ）"]
+    },
+    {
+      "name": "けっても速くならない",
+      "file": "app/js/games/tsoccer.js",
+      "old": "Math.max(BASE_SP, s0.sp + ACC)",
+      "new": "Math.max(BASE_SP, s0.sp)",
+      "expect": ["テーブルサッカー: けるたびに速くなる"]
+    },
+    {
+      "name": "横の壁で跳ねた向きを通り抜けで忘れる",
+      "file": "app/js/games/tsoccer.js",
+      "old": "s.vx = leg.flip ? -s0.vx : s0.vx;",
+      "new": "s.vx = s0.vx;",
+      "expect": ["テーブルサッカー: 跳ね返った玉は通り抜けても横の向きが逆のまま"]
+    },
+    {
+      "name": "奥の壁で跳ねた向きを忘れる",
+      "file": "app/js/games/tsoccer.js",
+      "old": "s.vy = leg.back ? -s0.vy : s0.vy;",
+      "new": "s.vy = s0.vy;",
+      "expect": ["テーブルサッカー: 奥の壁で跳ねた玉は手前へ進む"]
+    },
+    {
+      "name": "ゴールの口の端を入れない",
+      "file": "app/js/games/tsoccer.js",
+      "old": "if (xw >= GOAL[0] && xw <= GOAL[1])",
+      "new": "if (xw > GOAL[0] && xw <= GOAL[1])",
+      "expect": ["テーブルサッカー: 口の端ちょうどはゴール"]
+    },
+    {
+      "name": "入れたチームへ玉が出る",
+      "file": "app/js/games/tsoccer.js",
+      "old": "s.to = 1 - leg.side;",
+      "new": "s.to = leg.side;",
+      "expect": ["テーブルサッカー: 点が入ったら、入れられたチームへ玉が出る"]
+    },
+    {
+      "name": "何本目かの違う手を受け付ける",
+      "file": "app/js/games/tsoccer.js",
+      "old": "if (!m || m.n !== s0.k || s0.phase === 'end') return null;",
+      "new": "if (!m || s0.phase === 'end') return null;",
+      "expect": ["テーブルサッカー: 何本目かが違う手は弾く"]
+    },
+    {
+      "name": "棒を持たない人の手を受け付ける",
+      "file": "app/js/games/tsoccer.js",
+      "old": "leg.kind !== 'rod' || holderOf(s0.n, leg.rod) !== m.p) return null;",
+      "new": "leg.kind !== 'rod') return null;",
+      "expect": ["テーブルサッカー: 棒を持っていない人の手は弾く"]
+    },
+    {
+      "name": "決めた点に届いても終わらない",
+      "file": "app/js/games/tsoccer.js",
+      "old": "s.phase = s.score[leg.side] >= s.max ? 'end' : 'ready';",
+      "new": "s.phase = s.score[leg.side] > s.max ? 'end' : 'ready';",
+      "expect": ["テーブルサッカー: 3点で終わる"]
+    },
+    {
+      "name": "CPU が見落とさない",
+      "file": "app/js/games/tsoccer.js",
+      "old": "const miss = rnd() < m0 + m1 * fast;",
+      "new": "const miss = rnd() < 0;"
+    },
+    {
+      "name": "4人で攻めの棒を後ろの人が持つ",
+      "file": "app/js/games/tsoccer.js",
+      "old": "(n >= 4 && RODS[rod].kind === 'fw' ? RODS[rod].team + 2 : RODS[rod].team)",
+      "new": "(n >= 4 && RODS[rod].kind === 'gk' ? RODS[rod].team + 2 : RODS[rod].team)",
+      "expect": ["テーブルサッカー: 4人なら攻めの棒は席2・3"]
+    },
+    {
+      "name": "玉の時計を5秒までさかのぼる",
+      "file": "app/js/games/tsoccer.js",
+      "old": "const HEAD_MAX = 1000;",
+      "new": "const HEAD_MAX = 5000;",
+      "expect": ["テーブルサッカー: さかのぼるのは1秒まで"]
+    },
+    {
+      "name": "続きの脚の時計を届いた時刻から数える",
+      "file": "app/js/games/tsoccer.js",
+      "old": "if (over > 0) t0 = now - Math.min(over, HEAD_MAX);",
+      "new": "if (over > 0) t0 = now;",
+      "expect": ["テーブルサッカー: 続きの脚の時計は前の脚が着いた時刻から"]
+    },
+    {
+      "name": "CPU が玉の着く前に打つ",
+      "file": "app/js/games/tsoccer.js",
+      "old": "return elapsedOf(s) >= leg.T ? { t: 'at', n: s.k, c: cpuC(s, p) } : null;",
+      "new": "return elapsedOf(s) >= 0 ? { t: 'at', n: s.k, c: cpuC(s, p) } : null;",
+      "expect": ["テーブルサッカー: CPU は玉が棒に着くまで待つ"]
+    }
+  ]
+}
