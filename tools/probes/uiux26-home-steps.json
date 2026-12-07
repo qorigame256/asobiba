@@ -1,0 +1,23 @@
+[
+  {"wait": 800},
+  {"click": "#btn-skin"},
+  {"wait": 700},
+  {"eval": "({ minis: document.querySelectorAll('.skin-pop .skin-mini').length, sw: document.querySelectorAll('.skin-pop .skin-sw').length, dark: document.querySelectorAll('.skin-pop .skin-mini.dark').length, bars: [...document.querySelectorAll('.skin-pop .skin-need-bar')].map((b) => b.textContent.trim() + '|' + b.querySelector('i').style.width), mini: (() => { const m = document.querySelector('.skin-pop .skin-mini'); const r = m.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })() })", "as": "skins"},
+  {"shot": "skins", "selector": ".skin-pop .invite-box"},
+  {"click": ".skin-pop .skin-btn.locked"},
+  {"wait": 500},
+  {"eval": "document.getElementById('toast').textContent", "as": "lockedToast"},
+  {"press": "Escape"},
+  {"wait": 400},
+  {"click": "#btn-view"},
+  {"wait": 900},
+  {"eval": "({ rows: [...document.querySelectorAll('.view-row .rank-head')].map((h) => h.textContent), stamp: getComputedStyle(document.querySelector('.pv-stamp')).animationName, conf: getComputedStyle(document.querySelector('.pv-conf')).display, mm: matchMedia('(prefers-reduced-motion: reduce)').matches, css: !!document.getElementById('calm-css') })", "as": "viewBefore"},
+  {"shot": "view-normal", "selector": ".view-box"},
+  {"click": ".pv-calm ~ .view-seg .view-opt[data-v=\"1\"]"},
+  {"wait": 500},
+  {"eval": "({ stamp: getComputedStyle(document.querySelector('.pv-stamp')).animationName, conf: getComputedStyle(document.querySelector('.pv-conf')).display, mm: matchMedia('(prefers-reduced-motion: reduce)').matches, other: matchMedia('(min-width: 10px)').matches, cssLen: document.getElementById('calm-css')?.textContent.length ?? 0, cls: document.documentElement.classList.contains('calm'), saved: JSON.parse(localStorage.getItem('bg-view')).calm, ring: getComputedStyle(document.querySelector('.pv-grid i')).transitionDuration })", "as": "viewCalm"},
+  {"shot": "view-calm", "selector": ".view-box"},
+  {"click": ".pv-calm ~ .view-seg .view-opt[data-v=\"0\"]"},
+  {"wait": 400},
+  {"eval": "({ mm: matchMedia('(prefers-reduced-motion: reduce)').matches, css: !!document.getElementById('calm-css'), cls: document.documentElement.classList.contains('calm') })", "as": "viewBack"}
+]

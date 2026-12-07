@@ -12,7 +12,7 @@
 // 最後の1人まで続ける。同じ局面が4回・600手で引き分け。
 // 詳細設定「いつも成る」があり（局面に auto: true）なら、成れる手の成らない方を作らない（shogi.js と同じ）。
 
-import { grabbable, justDragged, promoFlip } from './util.js';
+import { grabbable, justDragged, promoFlip, askSure } from './util.js';
 
 const PAWN = 1;
 const SILVER = 4;
@@ -503,7 +503,7 @@ export function render(root, s, o) {
     resign.type = 'button';
     resign.className = 'btn ghost';
     resign.textContent = '投了する';
-    resign.onclick = () => { if (confirm('投了しますか？（脱落して、駒は盤から消えます）')) o.onMove({ resign: true }); };
+    resign.onclick = () => { askSure('投了しますか？（脱落して、駒は盤から消えます）').then((ok) => { if (ok) o.onMove({ resign: true }); }); };
     actions.append(resign);
     root.append(hint, actions);
   }

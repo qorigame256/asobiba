@@ -22,7 +22,7 @@
 //   ほかの回答者がいない（1人で遊んでいる）ときは今までどおりすぐ答えを出す。部屋を出た人の席は CPU が「はい」と答える。みんなが同時に押すので concurrent（main.js がホストで手を足し直す）。
 //   手: { p, t: 'see', ok }（ok = はい／いいえ。押した人の ok: false は取り下げ）
 
-import { esc } from './util.js';
+import { esc, askSure } from './util.js';
 import { since, kana } from './party.js';
 import { shown } from '../filter.js';
 import { PUZZLES, CPU_KEYS } from './umigame-data.js';
@@ -505,12 +505,12 @@ export default {
         if (cpuSetter(s)) {
           note('CPU の出題者は、質問の言葉の手がかりで答えます（短くはっきり聞くと答えやすい）');
           const ask = answerers(s).length > 1;
-          row(button('降参して答えを見る', 'ghost', () => { if (confirm(ask ? '答えを見ますか？（ほかの人にも聞き、全員が「はい」なら答えが出ます）' : '降参して答えを見ますか？')) o.onMove({ t: 'reveal' }); }));
+          row(button('降参して答えを見る', 'ghost', () => { askSure(ask ? '答えを見ますか？（ほかの人にも聞き、全員が「はい」なら答えが出ます）' : '降参して答えを見ますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
         }
       } else {
         note(`${nameP(s.turn)}が考えています…`);
       }
-      if (isSetter) row(button('答えを明かして終わる', 'ghost', () => { if (confirm('答えを明かして終わりますか？')) o.onMove({ t: 'reveal' }); }));
+      if (isSetter) row(button('答えを明かして終わる', 'ghost', () => { askSure('答えを明かして終わりますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
     } else if (s.phase === 'reply') {
       if (isSetter) {
         if (s.pending.kind === 'ask') {
@@ -523,7 +523,7 @@ export default {
           note('解答は合っていますか？ 大事なところが合っていれば「正解」にしてください');
           row(button('ちがいます', 'secondary', () => o.onMove({ t: 'judge', ok: false })), button('正解！', 'primary', () => o.onMove({ t: 'judge', ok: true })));
         }
-        row(button('答えを明かして終わる', 'ghost', () => { if (confirm('答えを明かして終わりますか？')) o.onMove({ t: 'reveal' }); }));
+        row(button('答えを明かして終わる', 'ghost', () => { askSure('答えを明かして終わりますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
       } else {
         note(`${nameP(s.setter)}の返事を待っています…`);
       }

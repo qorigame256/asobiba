@@ -13,7 +13,7 @@
 //   1枚でもあればパスできない。出せないときのパスは今までどおり回数に数え、超えたら失格。局面の forced。
 // 手: { p, t: 'play', c: 札 } / { p, t: 'play', c: 'JK', at: 置く所 } / { p, t: 'pass' }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, askSure } from './util.js';
 import { makeDeck, suitOf, rankOf, cardEl, cardLabel, SUITS, SUIT_MARK, JOKER, fanHand, dragSort, ownOrder, setOwnOrder, peekBox } from './cards.js';
 
 const clone = (s) => ({ ...s, hands: s.hands.map((h) => h.slice()), field: { ...s.field }, passes: s.passes.slice(), done: s.done.slice(), outs: s.outs.slice() });
@@ -340,7 +340,7 @@ export default {
           b.style.cursor = 'default';
           b.textContent = 'パス（出せる札があるのでできない）';
         }
-        b.onclick = () => { if (left > 0 || confirm('パスすると失格になり、手札を全部場に並べます。よろしいですか？')) o.onMove({ t: 'pass' }); };
+        b.onclick = () => { (left > 0 ? Promise.resolve(true) : askSure('パスすると失格になり、手札を全部場に並べます。よろしいですか？')).then((ok) => { if (ok) o.onMove({ t: 'pass' }); }); };
         act.append(b);
         root.append(act);
       }

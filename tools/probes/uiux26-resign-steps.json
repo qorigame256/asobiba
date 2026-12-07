@@ -1,0 +1,16 @@
+[
+  {"wait": 3000},
+  {"eval": "(() => { window.__native = 0; for (const k of ['confirm', 'alert', 'prompt']) window[k] = () => { window.__native++; return true; }; return 'ok'; })()", "as": "hook"},
+  {"click": "text=投了"},
+  {"wait": 900},
+  {"eval": "(() => { const x = document.querySelector('.leave-pop:not(.closing)'); return x ? { title: x.querySelector('.invite-title')?.textContent, say: x.querySelector('.leave-say')?.textContent, btns: [...x.querySelectorAll('.invite-actions .btn')].map((b) => b.textContent + ':' + (b.classList.contains('primary') ? 'primary' : 'secondary')) } : null; })()", "as": "pop"},
+  {"shot": "resign-pop"},
+  {"click": ".leave-pop:not(.closing) .invite-actions .btn.primary"},
+  {"wait": 600},
+  {"eval": "({ pop: !!document.querySelector('.leave-pop:not(.closing)'), status: document.getElementById('status').textContent.slice(0, 40) })", "as": "afterNo"},
+  {"click": "text=投了"},
+  {"wait": 600},
+  {"click": ".leave-pop:not(.closing) .invite-actions .btn.secondary"},
+  {"wait": 2500},
+  {"eval": "({ status: document.getElementById('status').textContent.slice(0, 60), native: window.__native })", "as": "afterYes"}
+]

@@ -25,7 +25,7 @@
 // 進行: ready →（3秒）open →（全員済み1.5秒 / 制限時間）end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', grid, ms, k?（3問のとき何問目か。0 から） } / { p, t: 'pass' }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, askSure } from './util.js';
 import { NANPURE } from './nanpure-data.js';
 import { since, scoreChips, timeBar, secText } from './party.js';
 
@@ -500,7 +500,7 @@ export default {
       pass.type = 'button';
       pass.className = 'btn ghost kj-pass';
       pass.textContent = 'あきらめる';
-      pass.onclick = () => { if (confirm('あきらめますか？（このあとは解けません）')) { pass.disabled = true; o.onMove({ t: 'pass' }); } };
+      pass.onclick = () => { askSure('あきらめますか？（このあとは解けません）').then((ok) => { if (ok) { pass.disabled = true; o.onMove({ t: 'pass' }); } }); };
       wrap.append(pad, memoBtn, pass);
       ui.press = (k) => {
         const MOV = { ArrowUp: -N, ArrowDown: N, ArrowLeft: -1, ArrowRight: 1 };

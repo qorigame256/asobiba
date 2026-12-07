@@ -21,7 +21,7 @@
 //   / { p, t: 'bite' | 'see' | 'guard', to, d } / { p: -1, t: 'tovote' | 'votetime' | 'dawn', d }（ホストの時間切れ）。
 //   k・v・d で、同じ手が2回届いても2回目は反則になる（realtime。main.js の rebase）。
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, askSure } from './util.js';
 import { timeBar, voteArrows, pointTalk, pointStream, holdToSee } from './party.js';
 import { shown } from '../filter.js';
 
@@ -454,7 +454,7 @@ export default {
     const note = (text) => { const p = document.createElement('p'); p.className = 'cc-log'; p.textContent = text; act.append(p); };
     const row = (els) => { const d = document.createElement('div'); d.className = 'cc-actions um-buttons'; d.append(...els); act.append(d); };
     if (s.phase === 'day' && me !== null && o.canMove) {
-      row([button('話し合いを終えて投票へ', 'secondary', () => { if (confirm('投票に進みますか？（全員の画面が投票に変わります）')) o.onMove({ t: 'tovote', d: s.day }); })]);
+      row([button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote', d: s.day }); }); })]);
     } else if (s.phase === 'vote') {
       if (s.vote === 2) note(`票が並んだので、${s.cands.map((q) => nameP(q)).join('・')}の中からもう一度投票します`);
       if (me !== null && o.canMove) {

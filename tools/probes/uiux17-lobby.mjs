@@ -33,8 +33,9 @@ export default async function ({ host, guests, shot, sleep }) {
   if (lot && !(await lot.isDisabled())) {
     // くじで並びが変わらない回は滑らないので、並びが変わるまで5回まで押し直す（前は1回だけ押し、変わらない回だと動きの数が0のままだった。2026-12-01）
     // 席ごとの名前（ホストは選ぶ欄の値、ゲストは字。選ぶ欄の textContent は選択肢を全部含むので並びが変わっても同じになる）
-    const order = (p) => p.evaluate(() => [...(document.querySelector('.lobby-pick')?.children ?? [])].map((r) => { const w = r.lastElementChild; return w?.value ?? w?.textContent ?? ''; }).join('|'));
-    const count = (p, ms) => p.evaluate((ms) => new Promise((ok) => { let n = 0; const t0 = performance.now(); const look = () => { n = Math.max(n, document.getAnimations().filter((a) => a.effect?.target?.closest?.('.lobby-pick')).length); if (performance.now() - t0 < ms) setTimeout(look, 20); else ok(n); }; look(); }), ms);
+    // 2026-12-07 から席は名前の札（main.js の renderBoardLobby の .seat-slot。前は .lobby-pick の選ぶ欄）。席ごとの札の鍵（人の id か cpu0…）で並びを見る
+    const order = (p) => p.evaluate(() => [...document.querySelectorAll('.seat-slot li[data-tag]')].map((li) => li.dataset.tag).join('|'));
+    const count = (p, ms) => p.evaluate((ms) => new Promise((ok) => { let n = 0; const t0 = performance.now(); const look = () => { n = Math.max(n, document.getAnimations().filter((a) => a.effect?.target?.matches?.('.seat-board li[data-tag]')).length); if (performance.now() - t0 < ms) setTimeout(look, 20); else ok(n); }; look(); }), ms);
     out.lotTries = 0;
     for (let i = 0; i < 5; i++) {
       const before = await order(host);
@@ -46,7 +47,7 @@ export default async function ({ host, guests, shot, sleep }) {
       await sleep(600);
     }
     await sleep(600);
-    out.lotAnimGuestAfter = await g1.evaluate(() => document.querySelector('.lobby-pick')?.textContent);
+    out.lotAnimGuestAfter = await g1.evaluate(() => document.querySelector('.seat-slots')?.textContent);
   }
   // 抽選: ホストが始めて、1人目が1つ選ぶ
   await host.click('text=🎰 遊びの抽選');

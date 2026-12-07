@@ -24,7 +24,7 @@
 //     { p, t: 'guess', n: その人のこの回の答えの数, text } / 進行役（p = -1）: { t: 'end', turn } / { t: 'next', turn }
 //     お題を選ぶ: { p, t: 'choose', k, i: 0 か 1 } / 進行役の時間切れ: { t: 'choose', turn }（1つ目に決める）
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, askSure } from './util.js';
 import { kana, scoreChips, leaders, ranks, winnersText, timeBar, since } from './party.js';
 import { TOPICS } from './oekaki-data.js';
 import { shown } from '../filter.js';
@@ -492,8 +492,8 @@ function build(root, s, key, res) {
     acts.append(b);
   };
   act('1つ戻す', 'secondary', () => send({ t: 'undo' }));
-  act('全部消す', 'secondary', () => { if (confirm('絵を全部消しますか？')) send({ t: 'clear' }); });
-  act('あきらめる', 'ghost', () => { if (confirm('この回を終えて答えを見せますか？')) send({ t: 'giveup' }); });
+  act('全部消す', 'secondary', () => { askSure('絵を全部消しますか？').then((ok) => { if (ok) send({ t: 'clear' }); }); });
+  act('あきらめる', 'ghost', () => { askSure('この回を終えて答えを見せますか？').then((ok) => { if (ok) send({ t: 'giveup' }); }); });
   ui.tools.append(colors, widths, acts);
 
   ui.chat = document.createElement('div');

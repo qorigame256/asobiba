@@ -244,6 +244,22 @@ p { margin: 0; }
 .tile-lock { position: absolute; right: 5px; bottom: 3px; font-size: .78rem; line-height: 1; }
 .unlock-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
 .sheet-lock { margin: 0; font-size: .88rem; font-weight: 700; color: var(--muted); }
+/* お休みの遊びの曜日の丸（2026-12-07。main.js の lockedActions）: 今日は濃い枠・過ぎた日は斜線・遊べる曜日に差し色・もう過ぎた番は薄い塗り */
+.lock-week { display: flex; gap: 5px; margin: 2px 0 0; }
+.lock-week i { flex: 1; display: grid; justify-items: center; gap: 2px; font-style: normal; font-size: .7rem; font-weight: 700; color: var(--muted); }
+.lock-week b { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); }
+.lock-week .past b { background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
+.lock-week .today b { border-color: var(--ink); }
+.lock-week .open { color: var(--accent); }
+.lock-week .open b { background: var(--accent); border-color: var(--accent); }
+.lock-week .was b { background: color-mix(in srgb, var(--muted) 35%, transparent); }
+/* 開いた遊びの錠が外れる（2026-12-07。main.js の openOpened）: 閉じた姿（.lk）から1つずつ色がつき（.un）、🔒 が外れて飛ぶ */
+.opened-pop .tile { transition: filter .5s, opacity .5s; }
+.opened-pop .tile.lk { filter: grayscale(1); opacity: .55; }
+.opened-pop .tile.un { animation: opened-un .5s cubic-bezier(.3, 1.6, .5, 1); }
+.opened-pop .un-lock { right: 5px; top: 4px; bottom: auto; font-size: .95rem; transition: transform .5s cubic-bezier(.3, 1.6, .5, 1), opacity .5s; }
+.opened-pop .tile.un .un-lock { transform: translate(8px, -16px) rotate(30deg); opacity: 0; }
+@keyframes opened-un { 40% { transform: scale(1.1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--win) 80%, transparent); } }
 .opened-pop .tiles { margin: 10px 0 4px; }
 .unlock-item { display: grid; gap: 2px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
 .unlock-item > span { font-size: .82rem; color: var(--muted); }
@@ -1166,9 +1182,22 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .btn.ready-go { animation: ready-go 1.2s ease-in-out infinite; } /* 全員の準備ができたら「始める」を目立たせる */
 @keyframes ready-go { 50% { box-shadow: 0 0 0 6px rgba(255, 170, 0, .45); } }
 @media (prefers-reduced-motion: reduce) { .btn.ready-go { animation: none; box-shadow: 0 0 0 3px rgba(255, 170, 0, .6); } }
-.lobby-pick { display: grid; gap: 8px; margin: 10px 0; }
-.lobby-pick label { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
-.lobby-pick select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); max-width: 60%; }
+/* 盤のゲームの席決めを名前の札で（2026-12-07。main.js の renderBoardLobby の .seat-board）: 席の枠に名前の札が座り、下に観戦の列。前は席ごとの選ぶ欄（.lobby-pick）だった */
+.seat-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0; }
+.seat-slot { display: grid; gap: 4px; justify-items: center; align-content: start; min-height: 74px; padding: 6px 8px 8px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--field); transition: box-shadow .15s, border-color .15s; }
+.seat-slot.can { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.seat-slot.can:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seat-slot.pick { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+.seat-slot-h { font-size: .85rem; color: var(--muted); }
+.seat-slot .lobby-faces { margin: 0; justify-content: center; }
+.seat-board .lobby-faces li { background: var(--panel); border-radius: 14px; overflow-wrap: anywhere; text-align: center; }
+.seat-slot .lobby-faces li { font-size: .92rem; padding: 4px 14px; }
+.lobby-faces li.cpu { border-style: dashed; color: var(--muted); }
+.seat-watch-h { margin: 8px 0 2px; font-size: .82rem; font-weight: 700; color: var(--muted); }
+.lobby-faces.seat-watch { margin: 0 0 8px; }
+.lobby-faces.seat-watch:not(:empty) { min-height: 38px; padding: 6px 8px; border: 1.5px dashed var(--line); border-radius: 12px; }
+.seat-board.picking .lobby-faces li { cursor: pointer; }
+.seat-board.picking .seat-watch li, .seat-board.picking .seat-slot:not(.pick) li { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
 .lobby-lot { margin: -2px 0 10px; }
 .controls .btn:disabled { opacity: .4; cursor: default; }
 
@@ -1372,6 +1401,29 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .want-badge { flex: none; align-self: center; font-size: .8rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
 .lobby-rules .want-who { color: var(--accent); font-weight: 700; }
 .lobby-rules small { color: var(--muted); display: block; }
+/* 詳細設定を短く（2026-12-07。main.js の rulesPanel）: 行は名前と選ぶ部品だけ。説明は名前を押したときに開く。盤の中のボタンは .board button が素に戻すので .board を付けて強く書く */
+.rule-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; min-height: 42px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.board .rule-name { flex: 1 1 7em; min-width: 0; display: flex; align-items: center; gap: 6px; font: inherit; text-align: left; color: var(--ink); padding: 8px 0; cursor: pointer; }
+.rule-row.chg .rule-name::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.rule-q { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); color: var(--muted); font-size: .68rem; font-weight: 800; }
+.rule-name[aria-expanded="true"] .rule-q { background: var(--chip); border-color: var(--chip); color: var(--chip-ink); }
+.board .rule-sw { flex: none; position: relative; width: 46px; height: 26px; border-radius: 999px; background: color-mix(in srgb, var(--muted) 40%, var(--line)); cursor: pointer; transition: background-color .2s; }
+.board .rule-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1); }
+.board .rule-sw.on { background: var(--accent); }
+.board .rule-sw.on::after { transform: translateX(20px); }
+.board .rule-sw:disabled, .board .rule-opt:disabled { cursor: default; }
+.board .rule-sw:disabled { opacity: .6; }
+.rule-seg { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.board .rule-opt { font: inherit; font-size: .85rem; padding: 4px 11px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.board .rule-opt.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.board .rule-opt:disabled:not(.on) { opacity: .55; }
+.rule-desc { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.3, .8, .3, 1); }
+.rule-desc > div { overflow: hidden; min-height: 0; }
+.rule-desc.open { grid-template-rows: 1fr; }
+.rule-desc p { margin: 6px 0; padding: 6px 10px; border-radius: 10px; background: var(--chip); color: var(--chip-ink); font-size: .82rem; line-height: 1.5; }
+.rule-extra { padding: 0 0 4px; font-size: .85rem; }
+.lobby-rules .rule-row.want-on { border-radius: 8px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) { .rule-desc, .board .rule-sw, .board .rule-sw::after { transition: none; } }
 
 /* ---------- トランプ ---------- */
 /* 札の絵は cards.js の cardEl が background-image で付ける。絵に縁があるので枠線は付けない。
@@ -2749,7 +2801,17 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .skin-btn { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer; }
 .skin-btn.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
-.skin-btn.locked .skin-sw { opacity: .45; }
+.skin-btn.locked .skin-sw, .skin-btn.locked .skin-mini { opacity: .45; }
+/* 色見本を小さな画面に・解放までを帯で（2026-12-07。main.js の skinMini と openSkins）。地（background）と差し色（--sa）は skin.js の sw。札の地と字の色は明るい組・暗い組の2通り */
+.skin-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-content: center; width: 100%; height: 60px; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .15); --si: #2d2a26; --sp: rgba(255, 255, 255, .75); --sl: rgba(0, 0, 0, .12); }
+.skin-mini.dark { --si: #eef1f7; --sp: rgba(255, 255, 255, .1); --sl: rgba(255, 255, 255, .18); }
+.skin-mini i { font-style: normal; }
+.sm-t { grid-column: 1 / -1; height: 5px; width: 52%; border-radius: 3px; background: var(--si); opacity: .85; }
+.sm-c { display: grid; place-items: center; height: 17px; border-radius: 4px; border: 1px solid var(--sl); background: var(--sp); font-size: 9px; line-height: 1; }
+.sm-b { grid-column: 1 / -1; justify-self: center; height: 10px; width: 62%; border-radius: 999px; background: var(--sa); }
+.skin-need-bar { display: grid; gap: 2px; width: 100%; }
+.snb-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.snb-track i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .skin-sw { position: relative; width: 100%; height: 36px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .15); }
 .skin-sw i { position: absolute; right: 8px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%; }
 .skin-name { font-weight: 700; font-size: .9rem; }
@@ -5175,6 +5237,23 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .lv-host.on :is(.lv-mini:not(.me), .lv-more) { opacity: .4; filter: grayscale(1); }
 .lv-pause { font-size: 1.4rem; opacity: 0; transition: opacity .4s; }
 .lv-host.on .lv-pause { opacity: 1; }
+/* 確認の小窓（2026-12-07。main.js の askYesNo）の絵: 成績の棒が0へ縮む・ゲームの絵が薄くなって待合室へ・戸口から出される */
+.ask-tally { display: block; text-align: left; }
+.ask-tally.on .tally-track i { width: 0 !important; }
+.ask-tally .tally-n { transition: opacity .6s; }
+.ask-tally.on .tally-n { opacity: .35; }
+.ask-home { font-size: 1.9rem; gap: 12px; }
+.ask-home .ah-arrow { font-size: 1.1rem; color: var(--muted); }
+.ask-home .ah-game { transition: opacity .6s, transform .6s; }
+.ask-home.on .ah-game { opacity: .25; transform: scale(.8); }
+.ask-door .ad-door { font-size: 2.4rem; }
+.ask-door .lv-mini { transition: transform .8s cubic-bezier(.4, 0, .6, 1), opacity .8s; }
+.ask-door.on .lv-mini { transform: translateX(40px); opacity: 0; }
+.btn.secondary.warn { color: #b3261e; }
+/* 部屋を作った人が出たときの小窓（2026-12-07。main.js の showHostLeft）の、この部屋のまとめ */
+.host-left-sum { display: grid; gap: 4px; margin: 4px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); text-align: left; overflow-wrap: anywhere; }
+.link-out { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: .9rem; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .ask-tally .tally-track i, .ask-tally .tally-n, .ask-home .ah-game, .ask-door .lv-mini { transition: none; } }
 .leave-say { font-weight: 700; margin: 6px 0 0; word-break: keep-all; overflow-wrap: anywhere; } /* 句読点で折る（「始められま／せん」と割れないように） */
 /* 招待の小窓に部屋の人 */
 .invite-in { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 12px 0 2px; min-height: 30px; }
@@ -5194,6 +5273,14 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .pv { position: relative; height: 72px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
 .pv-tag { padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-weight: 700; font-size: 13px; white-space: nowrap; transition: font-size .3s; }
 .pv-big.on .pv-tag { font-size: 15px; }
+/* 見やすさの「動き」の見本（2026-12-07。main.js の openView の calm）: ふつうは判子が押されて紙吹雪、ひかえめ（.on）は判子が止まって出ているだけ */
+.pv-stamp { padding: 0 8px; border: 3px solid #c8321f; border-radius: 8px; background: color-mix(in srgb, var(--field) 70%, transparent); color: #c8321f; font-weight: 900; font-size: 1.15rem; animation: pv-stamp 2.4s cubic-bezier(.3, 1.5, .5, 1) infinite; }
+.pv-conf { position: absolute; top: -8px; width: 6px; height: 9px; border-radius: 1px; animation: pv-conf 2.4s linear infinite; }
+@keyframes pv-stamp { 0% { transform: scale(2.6); opacity: 0; } 12% { transform: scale(.92); opacity: 1; } 18% { transform: scale(1.06); } 24%, 86% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+@keyframes pv-conf { 0%, 14% { transform: translateY(0) rotate(0); opacity: 0; } 18%, 80% { opacity: 1; } 100% { transform: translateY(92px) rotate(300deg); opacity: 0; } }
+.pv-calm.on .pv-stamp, .pv-calm.on .pv-conf { animation: none; }
+.pv-calm.on .pv-conf { display: none; }
+@media (prefers-reduced-motion: reduce) { .pv-stamp, .pv-conf { animation: none; } .pv-conf { display: none; } }
 .pv-grid { display: grid; grid-template-columns: repeat(3, 20px); gap: 2px; }
 .pv-grid i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: #e8dcc6; }
 .pv-grid i.tap { animation: u24-tap .45s ease-out; }
@@ -5242,16 +5329,27 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .seat-left b { display: inline-block; font-size: 1.05rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .seat-left b.fx { animation: u24-roll .35s ease-out backwards; }
 .seat-range { margin: 0 0 4px; font-size: .75rem; color: var(--muted); }
+/* 席の丸を押して CPU を足す・外す（2026-12-07。main.js の seatDots の tap）: 部屋を作った人の丸は指で押せる大きさに。次に座る丸は点線の差し色に「＋」 */
+.seat.can { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.seat.can::before { content: ""; position: absolute; inset: -6px -3px; } /* 丸は 26px のまま（8席が1行に入る大きさ）、指で押せる所だけ広げる */
+.seat.can:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seat.can:active { transform: scale(.9); }
+.seat.next { border-style: dashed; border-color: var(--accent); color: var(--accent); font-weight: 800; font-size: .9rem; }
 /* 部屋の名前は「🏷 名前を付ける」の札を押したときだけ欄を開く */
 .nm-chip { font: inherit; font-size: .82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1.5px dashed var(--line); background: none; color: var(--muted); cursor: pointer; }
 .nm-chip[aria-expanded="true"] { border-style: solid; color: var(--ink); }
 .room-bar .lobby-roomname { animation: u24-fade .2s; }
 /* ひとりの間は「招待する」のまわりに輪がゆっくり広がる */
 #btn-invite.lonely { animation: u24-ring 2.4s ease-out infinite; }
+/* 押すまで「✋ 準備OK」のまわりに輪が広がる（2026-12-07。main.js の readyButton）。せかされたときの揺れ（.nudged）が先 */
+.dock .btn.ready-ring:not(.nudged) { animation: u24-ring 2.4s ease-out infinite; }
+/* 待合室の名前の札にも 💤（2026-12-07。main.js の decorateFaces） */
+.lobby-list li.away, .lobby-faces li.away { opacity: .55; }
+.face-away { margin-left: 6px; }
 @keyframes u24-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); } }
 /* 抽選の説明は「？」で開く */
 .draw-q { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--field); color: var(--muted); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; }
 .draw-q[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) {
-  .seat.fx, .seat-left b.fx, #btn-invite.lonely, .room-bar .lobby-roomname { animation: none; }
+  .seat.fx, .seat-left b.fx, #btn-invite.lonely, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }
 }

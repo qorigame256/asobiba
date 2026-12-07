@@ -179,6 +179,7 @@
 - `app/js/native.js` … App Store 版の振動・実績（Game Center）・画像で保存と共有（ウェブ版では何もしない。iPhone 側は `native/plugins/asobiba-native`。作りは `.claude/rules/appstore.md`）。
 - `app/privacy.html` … プライバシーポリシー（ウェブ版・アプリ版で共通。https://qorigame256.github.io/asobiba/privacy.html を App Store Connect にも登録する）。
 - `app/js/records.js` … 自分の記録（遊んだ対局・人がいた対局の勝ち・自己ベスト・CPU 図鑑）と Game Center のランキングの番号。`app/js/skin.js` … スキン（色の一覧・使えるか・当てる）。`app/js/season.js` … 日付から季節を決める（流しそうめんが使う。季節の飾りは 2026-11-14 にやめた）。
+- `app/js/calm.js` … 「👓 見やすさ」の「動き: ひかえめ」（`main.js` がいちばん先に読む。`matchMedia` の「動きを減らす」の問いを包む。`room.md` の「壊しやすい所」）。
 - `app/js/near.js` … ゲームを探す欄の「もしかして」の近さの決め方（画面に頼らない。確認は `tools/probes/uiux24-logic.mjs`）。
 - `app/js/filter.js` … 汚い言葉のふるい。一覧は `app/js/ngwords.js`（`tools/make-ngwords.mjs` が別のアプリの一覧から作る。手で直さない。元の場所は Git に入れない `tools/local-paths.json` の `ngwordsDir`）。
 - `native/` … App Store 版の殻（Capacitor。`native/ios/` が Xcode のプロジェクト）。`tools/build-native.mjs` が `app/` を `native/www/` へ写して組み立てる（作りは `.claude/rules/appstore.md`）。

@@ -1,0 +1,16 @@
+[
+  {"wait": 800},
+  {"eval": "({ seats: [...document.querySelectorAll('.seat-dots .seat')].map((s) => s.className.replace('seat', '').trim() + ':' + s.textContent).join(' | '), cpus: document.querySelectorAll('.lobby-list li.cpu').length, buttons: [...document.querySelectorAll('#controls .btn')].map((b) => b.textContent), status: document.querySelector('#status').textContent })", "as": "lobby"},
+  {"shot": "lobby-host"},
+  {"click": ".seat-dots [data-keep=\"cpu-minus\"]"},
+  {"wait": 400},
+  {"eval": "document.querySelectorAll('.lobby-list li.cpu').length", "as": "cpusAfterMinus"},
+  {"eval": "(() => { const d = document.querySelector('#board details.lobby-rules:not(.vote-pick)'); d.open = true; return [...d.querySelectorAll('.rule-row')].map((r) => r.dataset.rule + (r.classList.contains('chg') ? '*' : '') + ':' + (r.querySelector('[role=switch]')?.getAttribute('aria-checked') ?? r.querySelector('.rule-opt.on')?.textContent ?? r.querySelector('select')?.value)).join(' '); })()", "as": "rules"},
+  {"click": ".rule-row[data-rule=\"stairRev\"] .rule-name"},
+  {"wait": 500},
+  {"eval": "({ open: [...document.querySelectorAll('.rule-desc.open')].map((d) => d.textContent), h: document.querySelector('.rule-desc.open')?.offsetHeight })", "as": "desc"},
+  {"shot": "rules-open", "selector": "#board details.lobby-rules:not(.vote-pick)"},
+  {"click": ".rule-row[data-rule=\"stairRev\"] [role=switch]"},
+  {"wait": 500},
+  {"eval": "({ on: document.querySelector('.rule-row[data-rule=\"stairRev\"] [role=switch]').getAttribute('aria-checked'), stillOpen: document.querySelectorAll('.rule-desc.open').length, chips: [...document.querySelectorAll('.rule-chip')].map((c) => c.textContent) })", "as": "afterSwitch"}
+]

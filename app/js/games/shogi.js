@@ -37,7 +37,7 @@
 //   王手をかけた駒が玉のとなりなら、そのマスにも × が付き、守っている駒からの線が「取れない理由」になる。本将棋・駒落ち・5五将棋だけ（王手の線と同じ）。
 //   Claude の判断: 王手の知らせが「なし」でも出す（決着のあとの説明で、指している間の知らせではないため）。
 
-import { CPU_SETTING, PEEK_SETTING, peekMark, mulberry32, judgeOf, grabbable, justDragged, promoFlip } from './util.js';
+import { CPU_SETTING, PEEK_SETTING, peekMark, mulberry32, judgeOf, grabbable, justDragged, promoFlip, askSure } from './util.js';
 import * as three from './shogi3.js';
 import * as four from './shogi4.js';
 
@@ -791,7 +791,7 @@ export default {
       resign.type = 'button';
       resign.className = 'btn ghost';
       resign.textContent = '投了する';
-      resign.onclick = () => { if (confirm('投了しますか？（負けになります）')) o.onMove({ resign: true }); };
+      resign.onclick = () => { askSure('投了しますか？（負けになります）').then((ok) => { if (ok) o.onMove({ resign: true }); }); };
       actions.append(resign);
       root.append(hint, actions);
     }

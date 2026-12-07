@@ -181,7 +181,17 @@ export function reachTag(text) {
 
 // ゲームの入力欄へ自分で focus を移してよいか（PC だけ）。選択欄（見る画面 など）や小窓（「ゲームを変える」の検索の欄・名前を聞く欄 など）を
 // 触っている間は取り上げない（取り上げると選択欄が閉じ、小窓の欄に打った字がゲームの欄へ行く）。呼ぶのは描き直しのときだけ（Node の自動確認からは呼ばれない）
-export const mayFocus = () => !matchMedia('(pointer: coarse)').matches && !document.activeElement?.closest?.('select, .invite-pop');
+// 確認の小窓（2026-12-07 本人の選択。.claude/rules/room.md「UI・UX の26回目」の6）: ゲームが「本当に？」を聞くときは、ブラウザの confirm でなくこれを使う。
+// main.js が読み込みのときにアプリの小窓（askYesNo）をつなぐ（setAsker）。答えは Promise（する＝true）。文の終わりの（…）は、小窓では下の一言になる。
+// 聞いている間に部屋や対局が替わったら false が返る。つながっていないとき（自動確認の Node など）は、ブラウザの確認の窓（無ければ「する」）。
+// 小窓が出ている間も盤は動くので、「する」のあとに出す手は、手のほう（ゲームの apply と main.js の canMove）で確かめられる形にしておく
+let asker = null;
+export function setAsker(fn) { asker = fn; }
+export function askSure(text, yes = 'はい', no = 'やめる') {
+  if (asker) return asker(text, yes, no);
+  return Promise.resolve(typeof confirm === 'function' ? confirm(text) : true);
+}
+export const mayFocus =() => !matchMedia('(pointer: coarse)').matches && !document.activeElement?.closest?.('select, .invite-pop');
 
 // 指でつまんで動かす（2026-11-17 本人の選択。room.md「UI・UX の8回目」。将棋の仲間・はさみ将棋）: 駒を押したまま 8px 以上動かすと「つまんだ」ことにし、
 // ゲームの pick() でその駒を選んだ形に描き直させ（行ける所が光る）、駒の写しを指の下に浮かべて付いてこさせる。指を離した所の data-drop の物を drop(その値) に渡す

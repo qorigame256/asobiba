@@ -88,7 +88,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
 async function open(args) {
-  const ctx = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 2, locale: 'ja-JP', isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 2, locale: 'ja-JP', isMobile: true, hasTouch: true, reducedMotion: args?.motion ? 'no-preference' : 'reduce' }); // motion: true の場面だけ動きを出す（錠が外れる動きを見る 3-reward）
   await ctx.addInitScript(fakeShell, args);
   const page = await ctx.newPage();
   page.errors = [];
@@ -152,16 +152,24 @@ await scene('2-locked-sheet', async (check) => {
   check(!text.includes('部屋を作る'), '「部屋を作る」は出ない');
   check(text.includes('広告を見て5つ開ける') && text.includes('買って開ける'), '広告と買うのボタン');
   check(!text.includes('券で開ける'), '券を買っていなければ券のボタンは出ない');
+  // お休みの遊びの曜日の丸（2026-12-07。main.js の lockedActions の .lock-week）: 7つ・今日が1つ・その遊びの曜日（これから＝open か、過ぎた＝was）が1つ
+  const week = await page.evaluate(() => { const w = document.querySelector('.game-sheet .lock-week'); return w ? { n: w.children.length, today: w.querySelectorAll('.today').length, mine: w.querySelectorAll('.open, .was').length, label: w.getAttribute('aria-label') } : null; });
+  check(week?.n === 7 && week.today === 1 && week.mine === 1, `曜日の丸が7つ・今日1つ・その遊びの曜日1つ（${JSON.stringify(week)}）`);
   return page;
 });
 
 await scene('3-reward', async (check) => {
-  const page = await home({ owned: [], reward: 'reward' });
+  const page = await home({ owned: [], reward: 'reward', motion: true });
   await page.locator('.unlock-bar button').first().click();
   await page.waitForSelector('.opened-pop .tile');
   const n = await count(page, '.opened-pop .tile');
   check(n === 5, `見終わると5つ開いた小窓（${n}）`);
   check(await count(page, '.opened-pop .tile.locked') === 0, '開いた札は閉じていない');
+  // 開いた遊びの錠が外れる（2026-12-07。main.js の openOpened）: はじめは閉じた姿（.lk）が残っていて、2.5秒後には全部外れている（.un）
+  const lk0 = await count(page, '.opened-pop .tile.lk');
+  await page.screenshot({ path: path.join(out, '3-reward-pop-locking.png') });
+  await sleep(2500);
+  check(lk0 >= 1 && await count(page, '.opened-pop .tile.lk') === 0 && await count(page, '.opened-pop .tile.un') === 5, `錠が1つずつ外れて、全部開く（はじめ閉じていた札 ${lk0}）`);
   await page.screenshot({ path: path.join(out, '3-reward-pop.png') });
   await page.locator('.opened-pop button:has-text("閉じる")').click();
   await sleep(300);
@@ -220,6 +228,12 @@ await scene('8-pick5', async (check) => {
   const id = await tile.getAttribute('data-id');
   await tile.click();
   await page.locator('.game-sheet button:has-text("券で開ける（あと5本）")').click();
+  // 確認はアプリの小窓（2026-12-07。main.js の askYesNo）。まず「やめる」で遊びの小窓が開け直されることを見てから、「開ける」
+  await page.locator('.leave-pop:not(.closing) .invite-actions button:has-text("やめる")').click();
+  await page.waitForSelector('.game-sheet button:has-text("券で開ける（あと5本）")');
+  check((await page.evaluate(() => localStorage.getItem('bg-picks'))) === null, '確認で「やめる」なら券は減らず、遊びの小窓に戻る');
+  await page.locator('.game-sheet button:has-text("券で開ける（あと5本）")').click();
+  await page.locator('.leave-pop:not(.closing) .invite-actions button:has-text("開ける")').click();
   await page.waitForSelector('.game-sheet button:has-text("部屋を作る")');
   check(true, '券で開けると「部屋を作る」が出る');
   const picks = await page.evaluate(() => JSON.parse(localStorage.getItem('bg-picks')));

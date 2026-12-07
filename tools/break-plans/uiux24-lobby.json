@@ -52,8 +52,8 @@
     {
       "name": "状態の欄の説明の2行を戻す",
       "file": "app/js/main.js",
-      "old": ": '<div class=\"status-main\">待合室</div>') // ひとりの間は",
-      "new": ": '<div class=\"status-main\">待合室</div><div class=\"status-sub\">上の「招待する」で部屋のリンクを送れます。</div>') // ひとりの間は",
+      "old": "  status.innerHTML = '<div class=\"status-main\">待合室</div>';",
+      "new": "  status.innerHTML = '<div class=\"status-main\">待合室</div><div class=\"status-sub\">上の「招待する」で部屋のリンクを送れます。</div>';",
       "expect": ["10 状態の欄の説明の2行が無い"]
     },
     {

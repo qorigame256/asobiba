@@ -1,0 +1,97 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/uiux26-lobby.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/play-two.mjs",
+    "gomoku",
+    "--rule",
+    "players=2",
+    "--guests",
+    "2",
+    "--no-start",
+    "--script",
+    "tools/probes/uiux26-lobby.mjs",
+    "--timeout",
+    "200"
+  ],
+  "failPattern": "^NG  (.+)$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 280,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "準備OK に輪を付けない",
+      "file": "app/js/main.js",
+      "old": "if (!on && readyNeed().includes(S.myId)) b.classList.add('ready-ring');",
+      "new": "if (!on && readyNeed().includes(S.myId)) b.classList.add('ready-ring-off');",
+      "expect": ["4 ゲストの準備OK に輪"]
+    },
+    {
+      "name": "観戦の人の準備OK も光らせる",
+      "file": "app/js/main.js",
+      "old": "if (!on && readyNeed().includes(S.myId)) b.classList.add('ready-ring');",
+      "new": "if (!on) b.classList.add('ready-ring');",
+      "expect": ["4 観戦の人の準備OK は光らない"]
+    },
+    {
+      "name": "状態の欄に説明の文を戻す",
+      "file": "app/js/main.js",
+      "old": "  status.innerHTML = `<div class=\"status-main\">待合室</div>${S.isHost && game.live ?",
+      "new": "  status.innerHTML = `<div class=\"status-main\">待合室</div><div class=\"status-sub\">準備ができたら「準備OK」を押してください。</div>${S.isHost && game.live ?",
+      "expect": ["4 状態の欄は「待合室」だけ（部屋を作った人）"]
+    },
+    {
+      "name": "札を押しても席に座らせない",
+      "file": "app/js/main.js",
+      "old": "      if (v === pick[i]) { render(); return; }",
+      "new": "      if (v !== undefined) { render(); return; }",
+      "expect": ["2 札を押すとその人が席に座る"]
+    },
+    {
+      "name": "席が変わっても札を滑らせない",
+      "file": "app/js/main.js",
+      "old": "    if (age >= SLIDE_MS || lessMotion()) return;\n    for (const li of tags) {",
+      "new": "    if (age >= 0 || lessMotion()) return;\n    for (const li of tags) {",
+      "expect": ["2 部屋を作った人の画面で札が滑る"]
+    },
+    {
+      "name": "席を選んでいなくても名前で席を替える",
+      "file": "app/js/main.js",
+      "old": "      if (S.seatPick != null && li) { e.stopPropagation(); e.preventDefault(); seat(S.seatPick, li.dataset.m ?? 'cpu'); return true; }",
+      "new": "      if (li) { e.stopPropagation(); e.preventDefault(); seat(S.seatPick ?? 1, li.dataset.m ?? 'cpu'); return true; }",
+      "expect": ["2 席を選んでいないときは名前を押しても席が変わらない"]
+    },
+    {
+      "name": "予備の CPU の札をゲストにも出す",
+      "file": "app/js/main.js",
+      "old": "  if (S.isHost && cpuPickable(game)) watch.append(tagOf('cpu', 'cpu-spare'));",
+      "new": "  if (cpuPickable(game)) watch.append(tagOf('cpu', 'cpu-spare'));",
+      "expect": ["2 ゲストの観戦の列に予備の CPU は無い・枠は押せない"]
+    },
+    {
+      "name": "待合室の札に 💤 を付けない",
+      "file": "app/js/main.js",
+      "old": "    if (offscreen(id)) { // 待合室の名前の札にも 💤",
+      "new": "    if (false && offscreen(id)) { // 待合室の名前の札にも 💤",
+      "expect": ["7 ほかの画面へ行った人の札が薄くなって 💤"]
+    }
+  ]
+}

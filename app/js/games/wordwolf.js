@@ -21,7 +21,7 @@ const PEACE_ODDS = 0.25; // ウルフがいない回になる見込み
 const NONE = -1; // 投票の「ウルフはいない」
 // 手: { p, t: 'tovote' }（p = -1 はホストの時間切れ）/ { p, t: 'vote', to（-1 は「ウルフはいない」）, v: 何回目の投票か } / { p, t: 'guess', text } / { p, t: 'giveup' } / { p, t: 'judge', ok }
 
-import { mulberry32, esc } from './util.js';
+import { mulberry32, esc, askSure } from './util.js';
 import { kana, timeBar, since, voteArrows, pointTalk, pointStream, holdToSee } from './party.js';
 import { PAIRS } from './wordwolf-data.js';
 import { shown } from '../filter.js';
@@ -244,7 +244,7 @@ export default {
       const timer = setInterval(() => { if (!left.isConnected) clearInterval(timer); else tick(); }, 500);
       root.append(left, timeBar(key, limit));
       note('通話などで、お題について話し合ってください。お題の言葉そのものは言わないように');
-      if (me !== null) row(button('話し合いを終えて投票へ', 'secondary', () => { if (confirm('投票に進みますか？（全員の画面が投票に変わります）')) o.onMove({ t: 'tovote' }); }));
+      if (me !== null) row(button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote' }); }); }));
     } else if (s.phase === 'vote') {
       const cand = (c) => (c === NONE ? '<b>ウルフはいない</b>' : b(c));
       if (s.vote === 2) note(`票が並んだので、${s.cands.map(cand).join('・')}の中からもう一度投票します`);
@@ -271,7 +271,7 @@ export default {
           input.className = 'um-input';
           wrap.append(input);
           root.append(wrap);
-          row(button('あきらめる', 'ghost', () => { if (confirm('あきらめますか？')) o.onMove({ t: 'giveup' }); }),
+          row(button('あきらめる', 'ghost', () => { askSure('あきらめますか？').then((ok) => { if (ok) o.onMove({ t: 'giveup' }); }); }),
             button('答える', 'primary', () => { if (input.value.trim()) o.onMove({ t: 'guess', text: input.value }); }));
         } else {
           note('ウルフがみんなのお題を当てれば、ウルフの逆転勝ちです');

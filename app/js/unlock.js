@@ -62,6 +62,8 @@ function groupsOf(now) {
 }
 // 今日の組
 export const todayGames = (now = new Date()) => groupsOf(now)[weekday(now)];
+// その遊びが今週の何曜日の組か（月曜を0。どの組にも無ければ -1）。お休みの遊びの小窓の曜日の丸（main.js の lockedActions）
+export const dayIndexOf = (id, now = new Date()) => groupsOf(now).findIndex((ids) => ids.includes(id));
 // その遊びが今週あと何曜日に来るか（来ない＝今週はもう来ないか今日なら null）
 export function nextDayOf(id, now = new Date()) {
   const g = groupsOf(now).findIndex((ids) => ids.includes(id));

@@ -54,11 +54,13 @@ export const ruleEvals = (gameId, pairs) => pairs.map((pair) => {
   const js = `(() => {
     const det = [...document.querySelectorAll('#board details.lobby-rules')].find((d) => (d.querySelector('summary')?.textContent ?? '').startsWith('詳細設定'));
     if (!det) throw new Error('待合室に詳細設定が無い');
-    const lab = [...det.querySelectorAll('label')].find((l) => l.querySelector('b')?.textContent === ${JSON.stringify(x.label)});
+    // 行は data-rule に鍵。選ぶ部品は、あり／なしのスイッチ（role="switch"）・札の列（.rule-opt の data-i）・選ぶ欄（select）のどれか（2026-12-07。main.js の rulesPanel）
+    const lab = det.querySelector('.rule-row[data-rule=' + ${JSON.stringify(JSON.stringify(key))} + ']');
     if (!lab) throw new Error('詳細設定の欄が無い: ' + ${JSON.stringify(x.label)});
-    const sel = lab.querySelector('select'); const cb = lab.querySelector('input[type=checkbox]');
+    const sel = lab.querySelector('select'); const sw = lab.querySelector('[role=switch]'); const opt = lab.querySelector('.rule-opt[data-i="' + ${JSON.stringify(String(want.idx ?? 0))} + '"]');
     if (sel) { sel.value = ${JSON.stringify(String(want.idx ?? 0))}; sel.dispatchEvent(new Event('change')); return sel.options[sel.selectedIndex].textContent; }
-    if (cb) { if (cb.checked !== ${JSON.stringify(want.on ?? false)}) cb.click(); return cb.checked; }
+    if (opt) { const t = opt.textContent; opt.click(); return t; }
+    if (sw) { const on = sw.getAttribute('aria-checked') === 'true'; if (on !== ${JSON.stringify(want.on ?? false)}) sw.click(); return ${JSON.stringify(want.on ?? false)}; }
     throw new Error('欄に選ぶ部品が無い: ' + ${JSON.stringify(x.label)});
   })()`;
   return { eval: js, as: `rule_${key}` };

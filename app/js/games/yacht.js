@@ -22,7 +22,7 @@
 // 手: { p, t: 'roll', r: 何回目, k: 何振り目(1〜3), keep: [残す5つの真偽] } / { p, t: 'score', r: 何回目, cat: 役の番号 }。
 // r と k を入れているので、同じ手が2回届いても2回目は弾かれる（realtime）。
 
-import { mulberry32, esc } from './util.js';
+import { mulberry32, esc, askSure } from './util.js';
 import { leaders, ranks, winnersText } from './party.js';
 
 export const CATS = ['1', '2', '3', '4', '5', '6', 'チョイス', 'フォーダイス', 'フルハウス', 'Sストレート', 'Bストレート', 'ヨット'];
@@ -354,7 +354,7 @@ export default {
           b.setAttribute('aria-label', `${label}に ${sc}点を書く${joker ? '（ジョーカー）' : ''}${plus ? `（ヨットのボーナス +${plus}点）` : ''}${ahead ? `。書くと ${ahead}` : ''}`);
           if (ahead) b.title = `書くと ${ahead}`;
           if (joker) { b.style.padding = '1px 2px'; b.append(subLine('ジョーカー', 'var(--p2)')); b.title = 'ジョーカー: 5個そろいをストレートに満点で書ける'; }
-          b.onclick = () => { if (sc || confirm(`${label}に 0点を書きますか？`)) o.onMove({ t: 'score', r: s.round, cat }); };
+          b.onclick = () => { (sc ? Promise.resolve(true) : askSure(`${label}に 0点を書きますか？`)).then((ok) => { if (ok) o.onMove({ t: 'score', r: s.round, cat }); }); };
           td.append(b);
         }
         return td;
