@@ -1,0 +1,58 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "勝ち負けの音が席ごとの順位を見ない（最下位で並んだ2人の音が分かれる）",
+      "file": "app/js/sound.js",
+      "old": "    if (Array.isArray(res.place) && res.place.length === res.ranking.length && res.place.every(Number.isInteger)) {",
+      "new": "    if (false) {",
+      "expect": ["最下位で並んだ2人はどちらも負けの音"]
+    },
+    {
+      "name": "組み分けは毎週同じで、組の中の並びだけが週ごとに変わる",
+      "file": "app/js/unlock.js",
+      "old": "  const rng = mulberry32(hash(`asobiba-week:${week}`));\n  const groups = Array.from({ length: GROUPS }, () => []);\n  let k = Math.floor(rng() * GROUPS);\n  for (const ids of cats) {\n    for (const id of shuffle(ids, rng)) {\n      groups[k].push(id);\n      k = (k + 1) % GROUPS;\n    }\n  }\n  return groups;",
+      "new": "  const rng = mulberry32(hash('asobiba-week'));\n  const groups = Array.from({ length: GROUPS }, () => []);\n  let k = Math.floor(rng() * GROUPS);\n  for (const ids of cats) {\n    for (const id of shuffle(ids, rng)) {\n      groups[k].push(id);\n      k = (k + 1) % GROUPS;\n    }\n  }\n  return groups.map((g) => shuffle(g, mulberry32(hash(week))));",
+      "expect": ["組み分けは毎週変わる"]
+    },
+    {
+      "name": "アプリ版に入れない遊びの一覧から人狼が消える",
+      "file": "app/js/games/index.js",
+      "old": "export const NOT_IN_APP = ['jinro'];",
+      "new": "export const NOT_IN_APP = [];",
+      "expect": ["アプリ版に入れない遊びに人狼がある"]
+    }
+  ]
+}

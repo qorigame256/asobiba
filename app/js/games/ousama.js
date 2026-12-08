@@ -128,7 +128,8 @@ const maru = {
     const note = div('ou-note', 'ここに描く');
     box.append(note);
     let pts = null, sentN = 0, timer = 0, over = false, pid = null; // pid: 描いている指（2本目の指の動き・離しは見ない。2026-12-04 の Codex の点検）
-    const flush = () => { if (!pts || pts.length <= sentN) return; api.send({ e: 'pts', a: pts.slice(sentN).flatMap((p) => [Math.round(p[0] * 999), Math.round(p[1] * 999)]) }); sentN = pts.length; };
+    // 描いている途中で盤ごと外された（部屋を出た など）ら、送る間隔の見張りも止める（2026-12-08 の Codex の点検）
+    const flush = () => { if (!c.isConnected) { clearInterval(timer); return; } if (!pts || pts.length <= sentN) return; api.send({ e: 'pts', a: pts.slice(sentN).flatMap((p) => [Math.round(p[0] * 999), Math.round(p[1] * 999)]) }); sentN = pts.length; };
     const at = (e) => { const r = c.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.width))]; };
     c.addEventListener('pointerdown', (e) => {
       if (pts || over) return;

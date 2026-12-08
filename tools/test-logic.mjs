@@ -2371,6 +2371,14 @@ for (let k = 0; k < 300; k++) {
   tbRounds += st.round;
 }
 console.log('tamebeam games 300, avg rounds', (tbRounds / 300).toFixed(1));
+// 同じ回にやられた人どうしで勝ち負けの音（と判子。main.js の stampOf も place で見る）が分かれない（2026-12-08 の Codex の点検）
+{
+  const { endSound } = await import('../app/js/sound.js');
+  const mid = { winner: 0, draw: false, ranking: [0, 1, 2, 3, 4], place: [1, 2, 3, 3, 5] };
+  assert.deepEqual([0, 1, 2, 3, 4].map((p) => endSound(mid, p)), ['win', 'draw_game', 'draw_game', 'draw_game', 'lose'], '途中で並んだ2人はどちらも引き分けの音');
+  const last = { winner: 0, draw: false, ranking: [0, 1, 2, 3, 4], place: [1, 2, 3, 4, 4] };
+  assert.deepEqual([3, 4].map((p) => endSound(last, p)), ['lose', 'lose'], '最下位で並んだ2人はどちらも負けの音');
+}
 // ためを隠す（2026-11-19 の45回目の案）: 見せ方だけ。なしなら今までと全く同じ局面・ありでも最後まで遊べる
 assert.deepEqual(TB.init(3, 5, { rules: { lives: 1, time: 0, hide: false } }), TB.init(3, 5, { rules: {} }), 'ためを隠すなしは今までと同じ局面');
 assert.deepEqual(TB.init(3, 5, { rules: { hide: true } }).rules, { lives: 1, hide: true }, 'ためを隠すは rules に入るだけ');
@@ -6999,6 +7007,8 @@ for (const id of GAME_ORDER) {
 {
   const U = await import('../app/js/unlock.js');
   const { CATEGORIES, NOT_IN_APP } = await import('../app/js/games/index.js');
+  // 人狼はアプリ版に入れない（2026-12-04 本人の決定。tools/app-sweep.mjs も同じ一覧を読むので、一覧から消えるとそちらでは気づけない。2026-12-08 の Codex の点検）
+  assert.ok(NOT_IN_APP.includes('jinro'), 'アプリ版に入れない遊びに人狼がある');
   const cats = CATEGORIES.map((c) => c.ids.filter((id) => !NOT_IN_APP.includes(id))); // アプリ版の一覧（Node ではウェブ版の一覧が読まれるため外す）
   const all = cats.flat();
   const spread = (xs) => Math.max(...xs) - Math.min(...xs);
@@ -7012,7 +7022,9 @@ for (const id of GAME_ORDER) {
     assert.ok(spread(g.map((x) => x.length)) <= 1, `${week} の週: 組の大きさの差は1まで（${g.map((x) => x.length)}）`);
     for (const ids of cats) assert.ok(spread(g.map((x) => x.filter((id) => ids.includes(id)).length)) <= 1, `${week} の週: どの仲間も組どうしの数の差は1まで`);
     assert.deepEqual(U.weekGroups(week, cats), g, `${week} の週: 同じ週なら同じ組`);
-    if (prev && JSON.stringify(prev) !== JSON.stringify(g)) changedWeeks++;
+    // 組の中の並びだけ変わったのは数えない（どの遊びがどの曜日かが変わったかを見る。2026-12-08 の Codex の点検）
+    const sets = (x) => JSON.stringify(x.map((ids) => [...ids].sort()));
+    if (prev && sets(prev) !== sets(g)) changedWeeks++;
     prev = g;
   }
   assert.equal(changedWeeks, 7, '組み分けは毎週変わる');

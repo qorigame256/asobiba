@@ -118,13 +118,22 @@ export const openList = (now = new Date()) => (allOpen() ? null : appIds().filte
 export function onOpenChange(fn) { watchers.add(fn); }
 export function changed() { watchers.forEach((fn) => fn()); }
 // 日付が替わったら知らせる（0時を少し過ぎたところで1回ずつ）
+// 裏から戻ったときも日付を見直す（端末の時計を進めて戻ると、予約した待ち時間のままでは知らせが遅れ、ホームの「今日の遊び」が前の曜日のままになる。2026-12-08 の Codex の点検）
 if (gate && typeof setTimeout !== 'undefined') {
+  let lastDay = dayKey(new Date());
   const tick = () => {
     const now = new Date();
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
-    setTimeout(() => { changed(); tick(); }, Math.min(next - now, 2 ** 31 - 1));
+    setTimeout(() => { lastDay = dayKey(new Date()); changed(); tick(); }, Math.min(next - now, 2 ** 31 - 1));
   };
   tick();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || dayKey(new Date()) === lastDay) return;
+      lastDay = dayKey(new Date());
+      changed();
+    });
+  }
 }
 
 // 自動確認（tools/test-logic.mjs）だけが使う: 閉じる仕組みを付け外しし、端末の保存の代わりを置く

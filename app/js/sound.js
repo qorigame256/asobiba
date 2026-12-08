@@ -280,6 +280,11 @@ export function endSound(res, me) {
   if (res.draw || res.winner === null || res.winner === undefined) return 'draw_game';
   if (!mine) return 'win';
   if (Array.isArray(res.ranking) && res.ranking.length > 2) { // 順位のあるゲーム: 1位 win・最下位 lose・ほかは draw_game
+    // 席ごとの順位（place）があればそれで見る（ためてビームで同じ回にやられた2人の音が、並びの順で分かれないように。2026-12-08 の Codex の点検）
+    if (Array.isArray(res.place) && res.place.length === res.ranking.length && res.place.every(Number.isInteger)) {
+      const pl = res.place[me];
+      return pl === 1 ? 'win' : pl === Math.max(...res.place) ? 'lose' : 'draw_game';
+    }
     const i = res.ranking.indexOf(me);
     return i === 0 ? 'win' : i === res.ranking.length - 1 ? 'lose' : 'draw_game';
   }

@@ -24,7 +24,7 @@
 //     手が届くまでの間は、人形の見えている位置で「けった・通り抜けた」を仮に決めて、先の脚（3本まで）を進めておく（外れたら、届いた手のとおりに 0.14秒でなめらかに直す）。
 //     自分の棒を仮に過ぎたときの c は覚えておき、局面が追いついたらその c を送る（自分の画面で見えたとおりに決まる）。
 //     こうしないと、玉を出したホストの画面だけ、相手の棒のたびに手が往復する間（測ったときは 0.6秒のうち次の棒までを引いた 0.2秒ほど）玉が止まって見える。
-//   - 人形の位置は見た目だけの送りっぱなし（o.stream / onStream。0.25秒おき＝1秒に4通。CLAUDE.md の「中継サーバーは…1秒ごとに10通まで」）。
+//   - 人形の位置は見た目だけの送りっぱなし（o.stream / onStream。動かしている間だけ 0.25秒おき＝1秒に4通、止めたら1秒後に1回。CLAUDE.md の「中継サーバーは…1秒ごとに10通まで」）。
 
 import { scoreChips, teamIntro } from './party.js';
 import { mulberry32 } from './util.js';
@@ -55,6 +55,7 @@ export const LATE_MS = 2500;
 const HEAD_MAX = 1000;
 const CHAIN_MAX = 3;
 const SEND_MS = 250;
+const SETTLE_MS = 1000; // 止めてから、同じ位置をもう1回送るまで（loop）
 const NET = 60; // ゴールの奥行き（盤の外に描く）
 const TEAM = ['赤', '白'];
 const TEAM_FILL = ['#e04b3c', '#f4f4f4'];
@@ -519,9 +520,12 @@ function loop() {
     draw(now);
     decide();
     const { s, o } = ui.cur;
-    if (ui.me !== null && s.phase !== 'end' && now - ui.lastSend >= SEND_MS) {
+    // 人形の位置は動かしたときだけ送り、止めたら SETTLE_MS 後にもう1回だけ同じ位置を送る（止めた位置が届かなかったときの埋め合わせ）。
+    // 2026-12-08 の Codex の点検のあと本人が推奨を承認。前は描き直しのたびに sentC を戻して同じ位置を送り直し、2対2・CPU 入りで1秒に最多9通になった
+    if (ui.me !== null && s.phase !== 'end') {
       const c = clamp(Math.round(ui.flip ? -ui.u : ui.u), -100, 100);
-      if (c !== ui.sentC) { ui.sentC = c; ui.lastSend = now; o.stream({ c }); }
+      if (c !== ui.sentC) { if (now - ui.lastSend >= SEND_MS) { ui.sentC = c; ui.lastSend = now; ui.settled = false; o.stream({ c }); } }
+      else if (!ui.settled && now - ui.lastSend >= SETTLE_MS) { ui.lastSend = now; ui.settled = true; o.stream({ c }); }
     }
     if (s.phase !== 'end' || me.rep) requestAnimationFrame(step); // 決着の点のもう一度は、流し終わるまで描き替える
   };
@@ -612,7 +616,9 @@ export default {
     if (s.phase === 'ready') return { key: 'r' + s.k, ms: s.k === 0 ? READY_MS : NEXT_MS, move: { t: 'serve', n: s.k } };
     if (s.phase !== 'fly') return null;
     const leg = legOf(s);
-    return leg.kind === 'goal' ? { key: 'g' + s.k, ms: leg.T, move: { t: 'goal', n: s.k } } : { key: 'l' + s.k, ms: leg.T + LATE_MS, move: { t: 'late', n: s.k } };
+    // ゴールは、ホストの画面の玉がもう進んだ分（elapsedOf。ゲストがけった手が届くまでの間に先へ進めている）を引いて待つ。
+    // 引かないと、玉が網に着いてから点が入るまで最大1秒ほど空いた（2026-12-08 の Codex の点検のあと本人が推奨を承認）
+    return leg.kind === 'goal' ? { key: 'g' + s.k, ms: Math.max(0, Math.round(leg.T - elapsedOf(s))), move: { t: 'goal', n: s.k } } : { key: 'l' + s.k, ms: leg.T + LATE_MS, move: { t: 'late', n: s.k } };
   },
 
   apply(s0, m) {
@@ -713,7 +719,7 @@ export default {
     const view = o.me >= 0 ? teamOf(o.me) : 0;
     ui = {
       key, canvas, ctx: canvas.getContext('2d'), wrap, chips, note, me, flip: view === 1, cur: { s, o }, leg: legOf(s), chain: { k: -1, list: [] }, guess: prev?.guess ?? [0, 0],
-      u: prev?.u ?? 0, rods: prev?.rods ?? {}, drag: null, sent: prev?.sent ?? null, sentC: null, lastSend: 0,
+      u: prev?.u ?? 0, rods: prev?.rods ?? {}, drag: null, sent: prev?.sent ?? null, sentC: prev?.sentC ?? null, lastSend: prev?.lastSend ?? 0, settled: prev?.settled ?? true,
       last: performance.now(), stateAt: prev?.stateAt ?? performance.now(), ball: null, blend: null, fx: null, scale: 300,
       trail: prev?.trail ?? [], kick: prev?.kick ?? null, rep: prev?.rep ?? null, repKey: prev?.repKey ?? null, // 当てた所と向き・ゴールの瞬間をもう一度（25回目）
     };

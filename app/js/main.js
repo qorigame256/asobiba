@@ -4885,8 +4885,9 @@ function stampOf(game, res, me, end) {
   if (me !== null && me >= 0) {
     if (end === 'win') return ['勝ち！', 'win'];
     if (end === 'lose') return ['負け', 'lose'];
-    // 引き分けで席ごとの順位（place）を持つゲームは、それで出す（並んだ1位は「引き分け」。並びの順で「2位」と出さない。2026-12-04 の Codex の点検。ためてビーム・スピード）
-    if (res.draw === true && Array.isArray(res.place) && Number.isInteger(res.place[me])) return res.place[me] > 1 ? [`${res.place[me]}位`, 'rank'] : ['引き分け', 'draw'];
+    // 席ごとの順位（place）を持つゲームは、それで出す（並んだ1位は「引き分け」。並びの順で「2位」と出さない。2026-12-04 の Codex の点検。ためてビーム・スピード）
+    // 勝った人がいる対局でも同じ（同じ回にやられた2人を「3位」「4位」と分けない。2026-12-08 の Codex の点検）
+    if (Array.isArray(res.place) && Number.isInteger(res.place[me])) return res.place[me] > 1 ? [`${res.place[me]}位`, 'rank'] : ['引き分け', 'draw'];
     const i = Array.isArray(res.ranking) ? res.ranking.indexOf(me) : -1;
     return i > 0 ? [`${i + 1}位`, 'rank'] : ['引き分け', 'draw'];
   }
