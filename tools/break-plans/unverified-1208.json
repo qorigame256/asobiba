@@ -1,0 +1,45 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1208.mjs",
+    "tools/probes/unverified-1208.steps.mjs",
+    "tools/probes/watch-again-left.mjs",
+    "tools/probes/vote-remark.mjs",
+    "tools/probes/sumo-noround.mjs",
+    "tools/probes/rejoin-history.mjs",
+    "tools/probes/react-calm.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": ["node", "tools/probes/unverified-1208.mjs", "shio-undo", "akari-end", "akari-give", "watch-again-left", "vote-remark", "seesaw3", "seesaw5", "darts", "kioku", "suretsu", "board-back", "danmaku-noround", "sumo-noround", "rejoin-history", "react-calm"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 400,
+  "breaks": [
+    { "name": "満ち潮の島: 待ったで戻した盤からも「+1」を飛ばす", "file": "app/js/games/shio.js", "old": "if (!(Number(root.dataset.sioPly) >= s.ply)) return;", "new": "if (false) return;", "expect": ["shio-undo"] },
+    { "name": "灯りの陣取り: 決着で見つかった隠し灯りももう一度開く（直す前の形）", "file": "app/js/games/akari.js", "old": "((o.fresh && s.found?.c === c) || ((o.fresh || o.gaveNow) && res && !s.open[lp]))", "new": "((o.fresh && (res || s.found?.c === c)) || (o.gaveNow && res))", "expect": ["akari-end", "akari-give"] },
+    { "name": "観戦の人の結果の画面に「残り ◯秒」の字を出さない", "file": "app/js/main.js", "old": "lessMotion() || !need.includes(S.myId) ? '　<b class=\"again-left\"></b>' : ''", "new": "lessMotion() ? '　<b class=\"again-left\"></b>' : ''", "expect": ["watch-again-left"] },
+    { "name": "投票: 選び直した人のほかの札の覚えを消さない（A→B→A）", "file": "app/js/main.js", "old": "if (c === ctx && ch !== choice && ids.includes(id)) voterSeen.delete(k);", "new": "if (false) voterSeen.delete(k);", "expect": ["vote-remark"] },
+    { "name": "投票: 0票になったゲームの印の覚えを、みんなが遊びたいゲームの欄で消さない", "file": "app/js/main.js", "old": "for (const k of voterSeen.keys()) if (k.startsWith('vote:') && !n[", "new": "for (const k of voterSeen.keys()) if (false && !n[", "expect": ["vote-remark"] },
+    { "name": "シーソー: 番のあるあいだは回数を見出しに添えない", "file": "app/js/games/seesaw.js", "old": "turnHead(s) { return this.phaseText(s); },", "new": "turnHead(s) { return ''; },", "expect": ["seesaw3", "seesaw5"] },
+    { "name": "ダーツ: 答え合わせでも残り時間の枠を置く（直す前の形）", "file": "app/js/games/darts.js", "old": "if (s.phase === 'open') { since(key); head.append(timeBar(key, LIMIT)); wrap.append(head); }", "new": "wrap.append(head); if (s.phase === 'open') { since(key); head.append(timeBar(key, LIMIT)); }", "expect": ["darts"] },
+    { "name": "記憶リレー: カードにも回数を出す（直す前の形）", "file": "app/js/games/kioku.js", "old": "    card.className = 'kj-card';", "new": "    card.className = 'kj-card'; { const hd = document.createElement('div'); hd.className = 'kj-num'; hd.textContent = `${s.round + 1}回目（${lenOf(s)}個）`; card.append(hd); }", "expect": ["kioku"] },
+    { "name": "数のきまり当て: 「だれかが正解！」の行を出るまで置かない（直す前の形）", "file": "app/js/games/suretsu.js", "old": "      card.insertAdjacentHTML('beforeend', `<div class=\"kj-sub\"${anySolved", "new": "      if (anySolved) card.insertAdjacentHTML('beforeend', `<div class=\"kj-sub\"${anySolved", "expect": ["suretsu"] },
+    { "name": "盤へ戻る: 名前の小窓を開いていても戻る", "file": "app/js/main.js", "old": "document.querySelector('.invite-pop, .profile-pop')) return;", "new": "document.querySelector('.invite-pop')) return;", "expect": ["board-back"] },
+    { "name": "弾幕回避: roundRect が無くても呼ぶ", "file": "app/js/games/danmaku.js", "old": "if (ctx.roundRect) ctx.roundRect(k / 2 - w / 2, k * ty - h * 0.72, w, h, h / 2);\n    else ctx.rect(", "new": "ctx.roundRect(k / 2 - w / 2, k * ty - h * 0.72, w, h, h / 2);\n    if (false) ctx.rect(", "expect": ["danmaku-noround"] },
+    { "name": "紙相撲: roundRect が無くても呼ぶ", "file": "app/js/games/sumo.js", "old": "if (g.roundRect) g.roundRect(tx - w / 2, ty - 12, w, 16, 8);\n      else g.rect(", "new": "g.roundRect(tx - w / 2, ty - 12, w, 16, 8);\n      if (false) g.rect(", "expect": ["sumo-noround"] },
+    { "name": "席の引き継ぎ: 対局の履歴の勝った人を新しい id に移さない", "file": "app/js/main.js", "old": "if (S.history) S.history = S.history.map(", "new": "if (false) S.history = S.history.map(", "expect": ["rejoin-history"] },
+    { "name": "まとめた吹き出し: 動きを減らす設定では消える時刻を数え直さない（直す前の形）", "file": "app/js/main.js", "old": "  b.style.animation = 'none'; void b.offsetWidth; b.style.animation = `react-out .4s ease-in ${BUBBLE_MS - 400}ms forwards`;", "new": "  if (!lessMotion()) { b.style.animation = 'none'; void b.offsetWidth; b.style.animation = `react-out .4s ease-in ${BUBBLE_MS - 400}ms forwards`; }", "expect": ["react-calm"] }
+  ]
+}
