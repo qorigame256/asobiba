@@ -9,6 +9,7 @@
 //   old-client は、上の写しの net.js の send の頭にも「globalThis.__out で送る知らせを書き換える」1行を足して動かす。
 // 同じ日の4回目（UI・UX の21回目の3人以上の表彰・18回目の光線の鏡の回した盤と2回押し・50回目の案の伏せ駒と船を動かすの人が2人の部屋）は
 //   tools/probes/unverified-1208d.mjs（UNV_CHECK で選ぶ。壊す確認は unverified-1208d.json）。
+// 同じ日の5回目（49回目の案の隠し灯り・一斉に置くと、UI・UX の18回目の重さの手番・満ち潮の島の人が2人の部屋）は tools/probes/unverified-1208e.mjs（UNV_CHECK で選ぶ。壊す確認は unverified-1208e.json）。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,6 +26,7 @@ const two = (game, script, ...more) => ['tools/play-two.mjs', game, '--script', 
 const twoB = (name, game, more = [], hook = false) => ({ args: two(game, 'tools/probes/unverified-1208b.mjs', ...more), env: { UNV_CHECK: name }, hook });
 const twoC = (name, game, more = [], hook = false) => ({ args: two(game, 'tools/probes/unverified-1208c.mjs', ...more), env: { UNV_CHECK: name }, hook });
 const twoD = (name, game, more = []) => ({ args: two(game, 'tools/probes/unverified-1208d.mjs', ...more), env: { UNV_CHECK: name } });
+const twoE = (name, game, more = []) => ({ args: two(game, 'tools/probes/unverified-1208e.mjs', ...more), env: { UNV_CHECK: name } });
 const CHECKS = {
   'shio-undo': shot('shio', 'shio-undo.json', '--timeout', '150'),
   'akari-end': shot('akari', 'akari-end.json', '--rule', 'hide=true', '--timeout', '200'),
@@ -63,6 +65,12 @@ const CHECKS = {
   'kousen-flip': twoD('kousen-flip', 'kousen', ['--no-start', '--timeout', '240']),
   'sukumi-fuse': twoD('sukumi-fuse', 'sukumi', ['--rule', 'fuse=true', '--timeout', '180']),
   'kaisen-move': twoD('kaisen-move', 'kaisen', ['--rule', 'move=on', '--timeout', '180']),
+  // 5回目（49回目の案の人が2人の部屋の分）
+  'akari-hide-two': twoE('akari-hide-two', 'akari', ['--rule', 'hide=true', '--no-start', '--timeout', '240']),
+  'tasuu-tog-two': twoE('tasuu-tog-two', 'tasuu', ['--rule', 'together=true', '--no-start', '--timeout', '180']),
+  // 5回目（UI・UX の18回目の重さの手番・満ち潮の島を人が2人の部屋で）
+  'omosa-burden-room': twoE('omosa-burden-room', 'omosa', ['--rule', 'burden=true', '--timeout', '180']),
+  'shio-ebb-room': twoE('shio-ebb-room', 'shio', ['--rule', 'ebb=true', '--timeout', '180']),
 };
 
 const want = process.argv.slice(2);

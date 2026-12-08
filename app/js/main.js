@@ -6700,9 +6700,14 @@ function sendPeek(d) {
 }
 function onPeek(msg) {
   if (msg.gameId !== S.gameId || msg.round !== S.round || !msg.d || typeof msg.d.peek !== 'object' || !msg.d.peek) return;
+  const was = peekInNow();
   S.peekIn = { k: `${timerKey()}:${msg.d.k}:${msg.d.u}`, d: msg.d.peek, from: msg.from };
+  // 何も見せていない所へ「何もつまんでいない」が届いたときは描き直さない（2026-12-08。重さの手番で相手が取ったあとも続けて番を持つと、相手の端末が手のすぐあとにこれを送り、
+  // 届いたばかりの手の動き（駒が滑る・重りが飛ぶ・時計の印が進む）を描き直しで消していた。画面に出す中身は変わらない）
+  if (blankPeek(was) && blankPeek(S.peekIn.d)) return;
   if (S.peekIn.k === ghostKey() && peekOn()) render();
 }
+const blankPeek = (d) => !d || Object.values(d).every((v) => v === null || v === undefined);
 const peekInNow = () => (S.peekIn && S.peekIn.k === ghostKey() && S.peekIn.from !== S.myId && peekOn() ? S.peekIn.d : null);
 function drawGhosts(game, st, board) {
   if (game.multi || game.live) return;

@@ -5368,7 +5368,8 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* 見やすさの小窓の見本（左に見本、右に切り替え） */
 .view-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; align-items: center; }
 .view-row .rank-head { grid-column: 1 / -1; margin-bottom: 2px; }
-.pv { position: relative; height: 72px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
+/* .view-row の中だけにかける（.pv だけだと、灯りの陣取りでマスにマウスをのせたときの印 .ak-cell.pv にもかかり、盤の行が 72px に伸びて一部が高さ0に潰れていた。2026-12-08 に画面で見つけた） */
+.view-row .pv { position: relative; height: 72px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
 .pv-tag { padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-weight: 700; font-size: 13px; white-space: nowrap; transition: font-size .3s; }
 .pv-big.on .pv-tag { font-size: 15px; }
 /* 見やすさの「動き」の見本（2026-12-07。main.js の openView の calm）: ふつうは判子が押されて紙吹雪、ひかえめ（.on）は判子が止まって出ているだけ */

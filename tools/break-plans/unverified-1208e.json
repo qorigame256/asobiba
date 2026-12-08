@@ -1,0 +1,44 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1208.mjs",
+    "tools/probes/unverified-1208.steps.mjs",
+    "tools/probes/unverified-1208e.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2"
+  },
+  "test": ["node", "tools/probes/unverified-1208.mjs", "akari-hide-two", "tasuu-tog-two", "omosa-burden-room", "shio-ebb-room"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "隠し灯り: 相手の迷いを止めない", "file": "app/js/games/akari.js", "old": "noPeek(rules) { return rules?.hide === true; }", "new": "noPeek(rules) { return false; }", "expect": ["akari-hide-two"] },
+    { "name": "隠し灯り: ほかの人の隠し灯りも画面に出す", "file": "app/js/games/akari.js", "old": "const v = res ? s : viewOf(s, me); // この画面から見える灯り", "new": "const v = s; // この画面から見える灯り", "expect": ["akari-hide-two"] },
+    { "name": "隠し灯り: 2回押しの薄い灯りを見えない灯りのある局面に当てる", "file": "app/js/games/akari.js", "old": "  ghostBase(s) {\n    if (!s.hide) return s;", "new": "  ghostBase(s) {\n    return s;", "expect": ["akari-hide-two"] },
+    { "name": "隠し灯り: 最後の1つでも薄い灯りの盤を出す", "file": "app/js/games/akari.js", "old": "  noGhost(s) {\n    if (!s.hide) return false;", "new": "  noGhost(s) {\n    return false;", "expect": ["akari-hide-two"] },
+    { "name": "一斉に置く: 回をそろえる1回目も薄い石の盤を出す", "file": "app/js/games/tasuu.js", "old": "noGhost(s) { return !!s.tog && s.pend.filter((x) => x === null).length === 1; }", "new": "noGhost(s) { return false; }", "expect": ["tasuu-tog-two"] },
+    { "name": "一斉に置く: 1番手の選びをだれの画面にも出す", "file": "app/js/games/tasuu.js", "old": "const mine = s.tog && me !== null ? s.pend[me] : null;", "new": "const mine = s.tog && me !== null ? s.pend[0] : null;", "expect": ["tasuu-tog-two"] },
+    { "name": "main.js: ゲームの noPeek を見ない", "file": "app/js/main.js", "old": "&& !GAMES[S.gameId].noPeek?.(rulesOf(S.gameId, S.rules));", "new": "&& !GAMES[S.gameId].noPeekX?.(rulesOf(S.gameId, S.rules));", "expect": ["akari-hide-two"] },
+    { "name": "main.js: ゲームの noGhost を見ない", "file": "app/js/main.js", "old": "if (game.noGhost?.(st, move)) {", "new": "if (game.noGhostX?.(st, move)) {", "expect": ["akari-hide-two", "tasuu-tog-two"] },
+    { "name": "見やすさの見本の .pv を盤にもかける（直す前に戻す）", "file": "app/css/style.css", "old": ".view-row .pv { position: relative; height: 72px;", "new": ".pv { position: relative; height: 72px;", "expect": ["akari-hide-two"] },
+    { "name": "main.js: 何も見せない相手の迷いでも描き直す（直す前に戻す）", "file": "app/js/main.js", "old": "  if (blankPeek(was) && blankPeek(S.peekIn.d)) return;", "new": "  if (false) return;", "expect": ["omosa-burden-room"] },
+    { "name": "重さの手番: 重りを駒が着く前に飛ばす", "file": "app/js/games/omosa.js", "old": "const WEIGHT_AT = 320;", "new": "const WEIGHT_AT = 0;", "expect": ["omosa-burden-room"] },
+    { "name": "重さの手番: 時計の印の数字を重りが着く前から進める", "file": "app/js/games/omosa.js", "old": "          mine.textContent = s.t[p] - lostW;", "new": "          mine.textContent = s.t[p];", "expect": ["omosa-burden-room"] },
+    { "name": "重さの手番: 時計の印を重りが着く前に滑らせる", "file": "app/js/games/omosa.js", "old": "          mine.style.animationDelay = WEIGHT_LAND + 'ms';", "new": "          mine.style.animationDelay = '0ms';", "expect": ["omosa-burden-room"] },
+    { "name": "満ち潮の島: 点の数字を「+1」が着く前に回す", "file": "app/js/games/shio.js", "old": "const wait = s.gain ? ` data-roll-wait=\"${riseTimes(s).land}\"` : '';", "new": "const wait = '';", "expect": ["shio-ebb-room"] },
+    { "name": "満ち潮の島: 潮も上がる手では引き潮の帯を出さない", "file": "app/js/games/shio.js", "old": "const ebbNow = !!(o.fresh && s.last?.a === EBB && !quiet && ebbShown !== riseKey);", "new": "const ebbNow = !!(o.fresh && s.last?.a === EBB && !s.gain && !quiet && ebbShown !== riseKey);", "expect": ["shio-ebb-room"] },
+    { "name": "満ち潮の島: 潮も上がる手でも水が引く動きを出す", "file": "app/js/games/shio.js", "old": "      if (!s.gain) {\n        const back = [];", "new": "      if (true) {\n        const back = [];", "expect": ["shio-ebb-room"] }
+  ]
+}
