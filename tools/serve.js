@@ -6,10 +6,13 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', process.argv[3] || 'app');
-const PORT = Number(process.argv[2]) || Number(process.env.PORT) || 8080; // PORT は起動設定 game-auto が空いている番号を渡す
+// PORT は起動設定 game-auto が空いている番号を渡す。0 を渡すと空いている番号を OS に選ばせ、選んだ番号を最初の行の URL に出す
+// （tools/play-common.mjs の startServer がその行を読む。番号を先に調べてから渡すと、その間にほかのサーバーに取られることがあるため）
+const PORT = process.argv[2] === '0' ? 0 : Number(process.argv[2]) || Number(process.env.PORT) || 8080;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', // tools/probes/ の手で作った局面のページが読む
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -42,7 +45,7 @@ const MUTE_SCRIPT = `<script>/* tools/serve.js が足した無音の仕掛け（
   if (window.speechSynthesis) { const s = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = (u) => { u.volume = 0; s(u); }; }
 })();</script>`;
 
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let file = path.join(ROOT, urlPath === '/' ? 'index.html' : urlPath);
   if (!file.startsWith(ROOT)) { res.writeHead(403); res.end(); return; }
@@ -52,4 +55,4 @@ http.createServer((req, res) => {
     if (QUIET && file === path.join(ROOT, 'index.html')) data = String(data).replace('<head>', `<head>${MUTE_SCRIPT}`);
     res.end(data);
   });
-}).listen(PORT, () => console.log(`http://localhost:${PORT}/`));
+}).listen(PORT, () => console.log(`http://localhost:${server.address().port}/`));

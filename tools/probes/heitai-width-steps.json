@@ -1,0 +1,17 @@
+[
+  {"wait": 2500},
+  {"waitFor": "#board .ht-tools"},
+  {"eval": "(() => { const b = [...document.querySelectorAll('#board .ht-tools button')][0]; b.click(); const ls = [...document.querySelectorAll('#board button.ht-lab')]; if (ls.length) ls[4].click(); return b.textContent + ' / 決戦場の札 ' + ls.length; })()", "as": "pick"},
+  {"eval": "(() => { const g = document.querySelector('#board .kb-go'); const t = g.textContent; g.click(); return t; })()", "as": "go"},
+  {"eval": "new Promise((ok) => { const t0 = Date.now(); const f = () => (document.querySelector('#board .ht-table.big') || Date.now() - t0 > 9000 ? ok(Date.now() - t0) : setTimeout(f, 200)); f(); })", "as": "waitShown1"},
+  {"eval": "new Promise((ok) => { const t0 = Date.now(); const f = () => (document.querySelector('#board .ht-table.big') || Date.now() - t0 > 9000 ? ok(Date.now() - t0) : setTimeout(f, 200)); f(); })", "as": "waitShown2"},
+  {"wait": 3500},
+  {"eval": "(() => { const t = document.querySelector('#board .ht-table.big'); const b = t.closest('.ht-tbox'); const r = (e) => Math.round(e.getBoundingClientRect().width); return { table: r(t), boxClient: b.clientWidth, boxScroll: b.scrollWidth, over: b.scrollWidth - b.clientWidth, board: r(document.querySelector('#board')), cols: t.rows[0].cells.length, rows: t.rows.length, pad: getComputedStyle(t.rows[1].cells[1]).paddingLeft, names: [...t.querySelectorAll('tr > th:first-child')].map((x) => x.textContent) }; })()", "as": "shown"},
+  {"shot": "shown"},
+  {"shot": "shown-table", "selector": "#board .ht-tbox"},
+  {"eval": "new Promise((ok) => { const t0 = Date.now(); const f = () => (document.querySelector('#board .ht-prev .ht-table') || Date.now() - t0 > 9000 ? ok(Date.now() - t0) : setTimeout(f, 200)); f(); })", "as": "waitPrev"},
+  {"wait": 500},
+  {"eval": "(() => { const t = document.querySelector('#board .ht-prev .ht-table'); const b = t.closest('.ht-tbox'); document.querySelector('#board .ht-prev').scrollIntoView({ block: 'center' }); return { table: Math.round(t.getBoundingClientRect().width), boxClient: b.clientWidth, boxScroll: b.scrollWidth, over: b.scrollWidth - b.clientWidth, pad: getComputedStyle(t.rows[1].cells[1]).paddingLeft }; })()", "as": "prev"},
+  {"wait": 300},
+  {"shot": "prev"}
+]

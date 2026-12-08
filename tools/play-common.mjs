@@ -2,7 +2,6 @@
 // ゲームの一覧と詳細設定・持ち主の印・確認用サーバーの起こし方を1か所に置く（2026-11-19。play-two.mjs を足したときに play-shot.mjs から分けた）。
 
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -78,21 +77,27 @@ export function ownerMark() {
 // ---------- 確認用サーバー（tools/serve.js）を空いている番号で起こす ----------
 // appDir = 見せるフォルダ（無ければ app/。絶対パスも書ける。app/ と native/www のほかは serve.js が無音にしないが、画面に出さないブラウザは音を消して起こす）。
 // 返すのは { base: 'http://localhost:番号/', stop() }。この台本が終わるときにも止める
+// 番号は serve.js に 0 を渡して OS に選ばせ、serve.js が最初の行に書いた URL から読む（2026-12-08）。前は空いた番号をここで 127.0.0.1 で一度待ち受けて
+// 確かめてから渡していたが、serve.js は [::]（IPv6 と IPv4 の両方）で待つので、ほかの写しの serve.js が使っている番号も 127.0.0.1 では空きに見える。
+// その番号を渡された serve.js は起きられずに終わり、下の「起きたか」の問い合わせにはほかの写しのサーバーが答えて、別の写しの画面を撮ってしまう
+// （同じ日の壊す確認で、別の写しで外していた直しが無い画面が撮れた。原因がこれだったかは確かめていない）。
 export async function startServer(appDir = null) {
-  const freePort = () => new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.once('error', reject);
-    s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
-  });
-  const port = await freePort();
-  const base = `http://localhost:${port}/`;
-  const server = spawn(process.execPath, [path.join(ROOT, 'tools', 'serve.js'), String(port), ...(appDir ? [appDir] : [])], { stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(ROOT, 'tools', 'serve.js'), '0', ...(appDir ? [appDir] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
   const stop = () => { try { server.kill(); } catch { /* もう止まっている */ } };
   process.on('exit', stop);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stop(); process.exit(130); });
+  let said = '';
+  const base = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 5000);
+    const done = (v) => { clearTimeout(timer); resolve(v); };
+    server.stdout.on('data', (b) => { said += b; const m = said.match(/http:\/\/localhost:\d+\//); if (m) done(m[0]); });
+    server.stderr.on('data', (b) => { said += b; });
+    server.once('exit', () => done(null));
+  });
+  if (!base) { stop(); fail(`確認用サーバーが起きません${said.trim() ? `:\n${said.trim()}` : ''}`); }
   let up = false;
   for (let i = 0; i < 50 && !up; i++) {
-    try { up = (await fetch(base)).ok; } catch { await new Promise((r) => setTimeout(r, 100)); }
+    try { up = (await fetch(base)).status > 0; } catch { await new Promise((r) => setTimeout(r, 100)); } // 返事があれば起きている（index.html の無いフォルダを出すときは 404）
   }
   if (!up) { stop(); fail(`確認用サーバーが起きません（${base}）`); }
   return { base, stop };

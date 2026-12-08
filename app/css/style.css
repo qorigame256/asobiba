@@ -3901,6 +3901,16 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .ht-table td.ht-pt { font-weight: 800; }
 .ht-table.big { font-size: .95rem; }
 .ht-table.big th, .ht-table.big td { padding: 6px 8px; }
+/* スマホの幅では左右の余白を詰めて、右端の「点」「のこり」の列まで横にずらさずに見せる（2026-12-08。幅390で、決戦場ありの2人の表が 377px、
+   兵を回をまたいで使う・決戦場ありの6人の表が 413px（前の回の表も 386px）と、入れ物の 358px を超えていた）。
+   見出しは折らない（前の回の表の「のこり」が「のこ／り」に折れていた）。そのぶん、前の回の表の決戦場のマスの「×2」を、一斉に見せる表と同じく数の下に置く
+   （横に並べたままだと、名前と数しだいで 364px になった。下に置くと 329〜335px） */
+@media (max-width: 480px) {
+  .ht-table th, .ht-table td, .ht-table.big th, .ht-table.big td { padding-left: 3px; padding-right: 3px; }
+  .ht-table th { white-space: nowrap; }
+  .ht-table td.dbl .ht-x2 { display: block; margin-left: 0; font-size: .7rem; line-height: 1.1; }
+  .ht-table td.dbl.win .ht-x2 { color: inherit; } /* 取った人の緑のマスでは白（一斉に見せる表の ht-x2b と同じ） */
+}
 
 /* ---------- 見えない鬼ごっこ（oni.js）。盤の地と木はどのスキンでも同じ色 ---------- */
 .on-wrap { display: grid; gap: 8px; }

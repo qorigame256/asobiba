@@ -1,0 +1,47 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1203.mjs",
+    "tools/probes/unverified-1203.steps.mjs",
+    "tools/probes/unverified-1203-view.mjs",
+    "tools/probes/unverified-1203-view.html",
+    "tools/probes/unverified-1203-page.mjs",
+    "tools/probes/award-close.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": ["node", "tools/probes/unverified-1203.mjs", "--marked"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 1200,
+  "breaks": [
+    { "name": "決着の演出の間も結果の文と成績を隠さない（holdEndText）", "file": "app/js/main.js", "old": "  if (left <= 0) return;", "new": "  if (left <= 0 || true) return; /* 壊す確認:hold-dots 壊す確認:hold-kousen */", "expect": ["hold-dots", "hold-kousen"] },
+    { "name": "点と線: ふりかえりで前の盤を見ている間も数え上げの点を書く", "file": "app/js/games/dots.js", "old": "  const shown = !!cur && keyOf(cur) === c.key;", "new": "  const shown = true; /* 壊す確認:dots-review */", "expect": ["dots-review"] },
+    { "name": "点と線: 数え終わったあとに着いた「−2」も足す", "file": "app/js/games/dots.js", "old": "onLand: () => { if (c.done) return; c.sums[p] += v;", "new": "onLand: () => { /* 壊す確認:dots-skull */ c.sums[p] += v;", "expect": ["dots-skull"] },
+    { "name": "輪投げ: 横取りの元を、あとからかかった輪も入った今の棒で見る", "file": "app/js/games/wanage.js", "old": "  const st = s.stacks[a.peg].filter((_, j) => s.stackK[a.peg][j] < a.k);", "new": "  const st = s.stacks[a.peg].slice(0, -1); /* 壊す確認:wanage-steal */", "expect": ["wanage-steal"] },
+    { "name": "輪投げ: 盤を作り直したとき、見ていない最後の投げの一言も出す", "file": "app/js/games/wanage.js", "old": "lastMsgK: s.last?.k ?? -1 };", "new": "lastMsgK: -1 }; /* 壊す確認:wanage-reload */", "expect": ["wanage-reload"] },
+    { "name": "輪投げ: 最後に動かした所から投げる（離した所でなく）", "file": "app/js/games/wanage.js", "old": "    const sx = clamp(b.x, 0.1, 0.9);", "new": "    const sx = clamp(pts.length > 1 ? pts[pts.length - 2].x : b.x, 0.1, 0.9); /* 壊す確認:wanage-release */", "expect": ["wanage-release"] },
+    { "name": "ボウリング: 最後に動かした所から投げる（離した所でなく）", "file": "app/js/games/bowling.js", "old": "      ui.ballX = clamp(b.x, LANE_L + BALL_R, LANE_R - BALL_R); // 離した時の横の位置から出す", "new": "      ui.ballX = clamp(ui.ballX, LANE_L + BALL_R, LANE_R - BALL_R); /* 壊す確認:bowling-release */ // 離した時の横の位置から出す", "expect": ["bowling-release"] },
+    { "name": "テーブルクロス引き: つかんだ知らせを押すたびに送る", "file": "app/js/games/cloth.js", "old": "if (!(now() - (ui.grabSent ?? -Infinity) < GRAB_GAP_MS)) {", "new": "if (true) { /* 壊す確認:cloth-grab */", "expect": ["cloth-grab"] },
+    { "name": "CPU だけになったら、どのゲームも0.2秒で次を打つ（ffDelay を使わない）", "file": "app/js/main.js", "old": "game.ffDelay?.(st, p) ?? ", "new": "/* 壊す確認:ff-cloth 壊す確認:ff-wanage */ ", "expect": ["ff-cloth", "ff-wanage"] },
+    { "name": "お絵描き当て: 盤が作り直されても前の盤の送る見張りを止めない", "file": "app/js/games/oekaki.js", "old": "timer = setInterval(() => { if (!canvas.isConnected) { clearInterval(timer); return; } flush(false); }, 500);", "new": "timer = setInterval(() => { /* 壊す確認:oekaki-rebuild */ flush(false); }, 500);", "expect": ["oekaki-rebuild"] },
+    { "name": "この部屋の対局の帯: 描き直すたびに右端へ戻す", "file": "app/js/main.js", "old": "  const keepX = fresh || S.histX === undefined ? null : S.histX;", "new": "  const keepX = null; /* 壊す確認:hist-strip */", "expect": ["hist-strip"] },
+    { "name": "お開きの表彰: 閉じている途中でも勝ちの音と紙吹雪を出す", "file": "app/js/main.js", "old": "if (cheered || !pop.isConnected || pop.classList.contains('closing')) return;", "new": "if (cheered || !pop.isConnected) return; /* 壊す確認:award-close */", "expect": ["award-close"] },
+    { "name": "招待の QR の全画面: Enter では戻らない（Esc だけ）", "file": "app/js/main.js", "old": "if (e.key === 'Escape' || ((e.key === 'Enter' || e.key === ' ') && !e.repeat)) {", "new": "if (e.key === 'Escape') { /* 壊す確認:qr-enter */", "expect": ["qr-enter"] },
+    { "name": "ためてビーム: かばってためが増えた人の、番号の小さい1人へだけ粒を飛ばす", "file": "app/js/games/tamebeam.js", "old": "if (e.kind === 'cover') for (const q of L.gain ?? []) if (L.picks[q]?.a === 'cover' && L.picks[q].to === e.to) dots(g, q);", "new": "if (e.kind === 'cover' && e.by !== undefined) dots(g, e.by); /* 壊す確認:tb-cover2 */", "expect": ["tb-cover2"] },
+    { "name": "王様ゲーム: 2本目の指を離しても一筆で丸を終える", "file": "app/js/games/ousama.js", "old": "    const end = (e) => {\n      if (!pts || over || e.pointerId !== pid) return;", "new": "    const end = (e) => {\n      if (!pts || over) return; /* 壊す確認:ou-finger */", "expect": ["ou-finger"] },
+    { "name": "王様ゲーム: 隠した人の丸も描く", "file": "app/js/games/ousama.js", "old": "const paint = () => { ctx.clearRect(0, 0, W, W); if (!hid()) drawLine(ctx, W, pts); };", "new": "const paint = () => { ctx.clearRect(0, 0, W, W); drawLine(ctx, W, pts); }; /* 壊す確認:ou-hide */", "expect": ["ou-hide"] },
+    { "name": "弾幕回避: 右端の大砲でも ★ を右に付ける", "file": "app/js/games/danmaku.js", "old": "      const left = (x + GUN_R + 0.006) * k + ctx.measureText(star).width > k;", "new": "      const left = false; /* 壊す確認:danmaku-star */", "expect": ["danmaku-star"] }
+  ]
+}
