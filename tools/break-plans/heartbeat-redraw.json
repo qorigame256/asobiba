@@ -1,0 +1,26 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/heartbeat-redraw.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": ["node", "tools/probes/heartbeat-redraw.mjs"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 300,
+  "breaks": [
+    { "name": "対局の間も通信の棒の段が変わったら描き直す（直す前の形）", "file": "app/js/main.js", "old": "  const redraw = lostKey !== S.lostKey || (sig !== S.lostSig && inLobby());", "new": "  const redraw = lostKey !== S.lostKey || sig !== S.lostSig; /* 壊す確認:game-no-redraw */", "expect": ["game-no-redraw"] },
+    { "name": "待合室でも通信の棒の段が変わっただけでは描き直さない", "file": "app/js/main.js", "old": "  const redraw = lostKey !== S.lostKey || (sig !== S.lostSig && inLobby());", "new": "  const redraw = lostKey !== S.lostKey; /* 壊す確認:lobby-sig */", "expect": ["lobby-sig"] }
+  ]
+}

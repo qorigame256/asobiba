@@ -7261,7 +7261,7 @@ function enterPlay() {
   S.undo ??= 0;
   Object.assign(S, {
     conn: S.mode === 'online' ? 'connecting' : 'local', seen: {}, full: false, hostLeft: false,
-    shownKey: null, shownLen: 0, lostKey: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
+    shownKey: null, shownLen: 0, lostKey: '', lostSig: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
   });
   showScreen('play');
   armBack();
@@ -8899,8 +8899,14 @@ setInterval(() => {
     if (Date.now() - (S.selfAt ?? 0) < SELF_FRESH_MS) { S.quiet ??= {}; for (const id of S.members) if (id !== S.myId) S.quiet[id] = (S.quiet[id] ?? 0) + 1; }
     else S.quiet = {};
   }
-  const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter(gone).join() + '|' + offKey() + '|' + sigKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す（待合室では通信の棒の段も）
-  if (lostKey !== S.lostKey) { S.lostKey = lostKey; render(); } else renderRoomBar();
+  const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter(gone).join() + '|' + offKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す
+  // 通信の棒の段（sigKey）は待合室の名前の札にしか出さないので、段が変わっただけで描き直すのは待合室の間だけ（2026-12-08 本人の選択「直す」）。
+  //   対局に入ると sigKey が空になり、前は始まって最初のこの見回りで盤を作り直して、そのとき動いていた演出（光線の鏡の光・「先」の印 など）が最後の形へ飛んでいた
+  const sig = sigKey();
+  const redraw = lostKey !== S.lostKey || (sig !== S.lostSig && inLobby());
+  S.lostKey = lostKey;
+  S.lostSig = sig;
+  if (redraw) render(); else renderRoomBar();
 }, HEARTBEAT_MS);
 
 /* ---------- UI・UX の19回目（2026-12-02 本人が「全部作る」。room.md「UI・UX の19回目」）: 対局の外の10の案のうち、この節にまとめたもの ---------- */
@@ -9089,7 +9095,7 @@ function catchUpBand() {
 
 // 6 名前の札に通信の具合の棒: 生存確認の ping に自分の遅れ（S.rtt）を r で載せ、受け取った側が rttOf に覚える。
 //   3本＝ふつう・2本（黄）＝遅れが SLOW_MS より長い・1本（赤）＝ほかの人の合図が LOOK_QUIET_MS より長く途切れている（裏に回っていると知らせてきた人は赤にしない）。
-//   まだ遅れを知らない人（古い版の端末・入ったばかり）には出さない。段が変わったら生存確認の見回り（lostKey）が描き直す。
+//   まだ遅れを知らない人（古い版の端末・入ったばかり）には出さない。段が変わったら生存確認の見回り（lostSig）が待合室の間だけ描き直す。
 const rttOf = {}; // 人の id → 遅れ（ms）
 function sigLevel(id) {
   if (!S || isCpu(id)) return 0;

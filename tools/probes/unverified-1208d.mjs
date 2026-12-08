@@ -151,7 +151,8 @@ async function kousenFlip({ host, guests, menu, readyAll, shot, sleep, ok }) {
   await host.click('#dock button:has-text("始める"):not([disabled])');
   await waitFor(host, () => document.querySelectorAll('#board .ksn-cell').length === 49, null, 15000);
   // 始まりの顔合わせのほか、始まってから最初の生存確認（main.js の HEARTBEAT_MS＝5秒おき）まで待つ。待合室の「通信の棒」の印（sigKey）が対局で空になるので、
-  // 最初の1回だけ盤を描き直し、そこで光っていると光の動きが最後の形へ飛ぶ（2026-12-08 に、ゲストの光る手と重なって火花と「先」の印の動きが消えたのを見つけた）
+  // 最初の1回だけ盤を描き直し、そこで光っていると光の動きが最後の形へ飛ぶ（2026-12-08 に、ゲストの光る手と重なって火花と「先」の印の動きが消えたのを見つけた）。
+  // → 同じ日に main.js で直した（対局の間は通信の棒の段が変わっても描き直さない。確かめは tools/probes/heartbeat-redraw.mjs）。この待ちは直す前に合わせたまま残している
   await sleep(5600);
   const hostFirst = await q(host, () => !!document.querySelector('#board .ksn-cell.playable'));
   ok('前提: ホストが1番手（赤）・ゲストが2番手（青）', hostFirst);
