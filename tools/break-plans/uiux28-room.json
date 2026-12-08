@@ -1,0 +1,111 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/uiux28-room.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js"
+  },
+  "build": [
+    "node",
+    "--check",
+    "app/js/main.js"
+  ],
+  "test": [
+    "node",
+    "tools/play-two.mjs",
+    "gomoku",
+    "--rule",
+    "players=2",
+    "--no-start",
+    "--script",
+    "tools/probes/uiux28-room.mjs",
+    "--timeout",
+    "200"
+  ],
+  "failPattern": "^NG  (.+)$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "お知らせを積まない（1枚だけ）",
+      "file": "app/js/main.js",
+      "old": "const TOAST_MAX = 3;",
+      "new": "const TOAST_MAX = 1;",
+      "expect": [
+        "3 続けて出たお知らせが2枚積まれる"
+      ]
+    },
+    {
+      "name": "退出をホストでない人に出す",
+      "file": "app/js/main.js",
+      "old": "if (S.isHost) add('🚪', '退出'",
+      "new": "if (!S.isHost) add('🚪', '退出'",
+      "expect": [
+        "2 ホストの名前の札に 隠す・通報・退出",
+        "2 ゲストの名前の札は 隠す・通報 だけ"
+      ]
+    },
+    {
+      "name": "タブの知らせを覚えない",
+      "file": "app/js/main.js",
+      "old": "  tabNote = text;",
+      "new": "  tabNote = '';",
+      "expect": [
+        "9 隠れたタブで人が入るとタブの名前に出る"
+      ]
+    },
+    {
+      "name": "対局の始まりをタブに出さない",
+      "file": "app/js/main.js",
+      "old": "if (began) tabNotice('始まりました');",
+      "new": "if (began) tabNotice('');",
+      "expect": [
+        "9 隠れたタブで対局が始まるとタブの名前に出る"
+      ]
+    },
+    {
+      "name": "パスワードちがいを欄に出さない",
+      "file": "app/js/main.js",
+      "old": "  if (bad) fieldError(input, 'パスワードがちがいます');",
+      "new": "  if (bad && !input) fieldError(input, 'パスワードがちがいます');",
+      "expect": [
+        "1 パスワードちがいは欄の下に出て、お知らせは出ない"
+      ]
+    },
+    {
+      "name": "「コピーしました」を出さない",
+      "file": "app/js/main.js",
+      "old": "  tip.hidden = false;",
+      "new": "  tip.hidden = true;",
+      "expect": [
+        "8 部屋コードが写り、字は残って「コピーしました」"
+      ]
+    },
+    {
+      "name": "小さい音を中の段にする",
+      "file": "app/js/main.js",
+      "old": "v <= 0.3 ? 1 : v <= 0.6 ? 2 : 3",
+      "new": "v <= 0.3 ? 2 : v <= 0.6 ? 2 : 3",
+      "expect": [
+        "7 小さい音は波1本・ボタンは 🔈"
+      ]
+    },
+    {
+      "name": "対局中も「部屋の人」の列を出さない",
+      "file": "app/js/main.js",
+      "old": "if (others.every((id) => shown.has(id))) return;",
+      "new": "if (others.length) return;",
+      "expect": [
+        "2 対局中のメニューに「部屋の人」の名前の列"
+      ]
+    }
+  ]
+}

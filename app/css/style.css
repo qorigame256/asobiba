@@ -204,6 +204,13 @@ p { margin: 0; }
 .tile-ic { font-size: 1.9rem; line-height: 1.15; }
 .tile-nm { font-size: .78rem; font-weight: 700; line-height: 1.3; min-height: 2.6em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile.fav { border-color: #e2c45a; }
+/* お気に入りの ★ がはじけて、札が先頭の段へ滑る（2026-12-08。main.js の favFx） */
+.fav-btn { position: relative; }
+.fav-btn.pop { animation: fav-pop .4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes fav-pop { 30% { transform: scale(1.7) rotate(-18deg); } }
+.fav-spark { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #f3c74b; pointer-events: none; animation: fav-spark .5s ease-out forwards; }
+@keyframes fav-spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+.tile.fav-fly { position: fixed; z-index: 60; margin: 0; pointer-events: none; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); }
 .tile.fav::after { content: "★"; position: absolute; top: 2px; right: 6px; font-size: .8rem; color: #c9a227; }
 .tile.not-ready { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .tile { transition: none; } .tile:active { transform: none; } }
@@ -474,6 +481,12 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
   font-size: .9rem;
 }
 .room-code-box strong { font-size: 1.15rem; letter-spacing: .15em; margin-left: 4px; }
+/* 部屋コードを押すと写せる（2026-12-08。main.js の copyCode）: コードの字はそのままで、すぐ下に「コピーしました」が一瞬出る（帯の中の物は動かさない） */
+button.room-code-box { position: relative; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(--muted) 60%, transparent); }
+.code-copied { position: absolute; left: 50%; top: calc(100% + 4px); z-index: 5; transform: translateX(-50%); white-space: nowrap; padding: 2px 10px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); font-size: .78rem; font-weight: 700; animation: code-copied .18s ease-out both; }
+@keyframes code-copied { from { opacity: 0; transform: translate(-50%, -4px); } }
+@media (prefers-reduced-motion: reduce) { .code-copied { animation: none; } }
 /* 対局の間は部屋の帯を「🔑 部屋」に畳む（2026-11-16。main.js の roomFolded）。開いたときの「▲ たたむ」は帯の右の端 */
 .room-bar.folded { background: none; border-color: transparent; padding: 0; margin-top: 6px; justify-content: flex-end; }
 .room-bar.folded > :not(.room-fold) { display: none; }
@@ -1625,17 +1638,29 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
   position: fixed;
   left: 50%;
   bottom: calc(max(24px, var(--dock-h, 0px) + 8px) + var(--ad-h, 0px) + env(safe-area-inset-bottom)); /* 下に留めた段（#dock）があればそのすぐ上に（2026-12-06。main.js の toast の上） */
-  transform: translate(-50%, 20px);
-  background: var(--chip);
-  color: var(--chip-ink);
-  padding: 10px 18px;
-  border-radius: 999px;
-  font-size: .92rem;
-  opacity: 0;
+  transform: translateX(-50%);
+  z-index: 80; /* 小窓（.invite-pop の 50・名前の札の 70）より上（2026-12-08。前は小窓の暗い幕の後ろに出ていた） */
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
   pointer-events: none;
-  transition: opacity .2s, transform .2s;
 }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* 入力のまちがいを、その欄で見せる（2026-12-08。main.js の fieldError）: 欄が赤く2回光り、すぐ下に一言。揺らさない。赤はどの色の組でも同じ */
+.field-bad, .name-ask input.field-bad { border-color: #c0392b; background: color-mix(in srgb, #c0392b 10%, var(--field)); animation: field-bad .5s ease-out 2; }
+.code-boxes span.need { border-color: #c0392b; background: color-mix(in srgb, #c0392b 10%, var(--field)); animation: field-bad .5s ease-out 2; }
+.field-note { flex-basis: 100%; margin: 4px 0 0; font-size: .84rem; font-weight: 700; color: color-mix(in srgb, #e0503e 78%, var(--ink)); text-align: left; } /* 暗い色の組では明るめの赤になる */
+.field-bad:focus, .field-bad:focus-visible { outline-color: #c0392b; } /* 打っている間の枠も赤（黒い枠が赤い縁を隠すため） */
+@keyframes field-bad { 50% { box-shadow: 0 0 0 5px rgba(192, 57, 43, .25); } }
+@media (prefers-reduced-motion: reduce) { .field-bad, .code-boxes span.need { animation: none; } }
+/* お知らせ1枚（2026-12-08。main.js の toast）: 3枚まで縦に積む。#toast は入れ物 */
+.toast-it { display: flex; align-items: center; gap: 6px; background: var(--chip); color: var(--chip-ink); padding: 10px 18px; border-radius: 22px; font-size: .92rem; animation: toast-in .2s ease-out both; }
+.toast-it.out { animation: toast-out .2s ease-in forwards; }
+.toast-it .voter { flex: none; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(20px); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .toast-it, .toast-it.out { animation-duration: .01s; } }
 /* 自己ベスト・CPU 図鑑・新しい色の札（2026-12-01。main.js の showGets）: 画面の下に出て、押すか約5秒で消える。字の色も地の色も札の中で決めて、どの色の組でも同じ見た目 */
 .get-pop { position: fixed; left: 50%; bottom: calc(80px + var(--ad-h, 0px) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); cursor: pointer; animation: get-in .3s cubic-bezier(.2, .9, .3, 1.2); max-width: calc(100vw - 24px); }
 .get-pop.closing { opacity: 0; transform: translate(-50%, 10px); transition: opacity .2s, transform .2s; }
@@ -2232,13 +2257,15 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .owner-box { margin-top: 28px; color: var(--muted); font-size: .9rem; }
 .owner-unlock summary { cursor: pointer; }
 .owner-note .btn { margin-left: 4px; }
-.member-panel { flex-basis: 100%; margin-top: 8px; color: var(--muted); font-size: .9rem; }
-.member-panel summary { cursor: pointer; }
-.member-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--ink); }
-/* 長い名前は「…」で切り、ボタンを2行目へ落とさない（2026-11-16 本人の依頼。名前の全部は title で見られる） */
-.member-row > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.member-acts { display: flex; flex: none; gap: 4px; justify-content: flex-end; }
-.member-acts .btn { white-space: nowrap; }
+/* 「部屋の人」（2026-12-08。main.js の appendMemberPanel）: 名前が盤に出ていない人がいるときだけ出す名前の札の列。押すと名前の札（隠す・通報・退出） */
+.member-panel { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; margin-top: 8px; color: var(--muted); font-size: .9rem; }
+.member-panel .member-chips { margin: 0; justify-content: center; color: var(--ink); }
+/* 名前の札の下の 隠す・通報・退出（2026-12-08。main.js の openProfile） */
+.pf-acts { display: flex; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.pf-acts button { flex: 1; display: grid; justify-items: center; font: inherit; font-size: .72rem; font-weight: 700; line-height: 1.3; color: var(--muted); background: none; border: 0; border-radius: 8px; padding: 4px 2px; min-height: 44px; cursor: pointer; }
+.pf-acts button i { font-style: normal; font-size: 1.25rem; line-height: 1.2; }
+.pf-acts button:hover { background: var(--bg); }
+.pf-acts button:focus-visible { outline: 2px solid var(--accent); }
 /* お問い合わせ・通報・ライセンス（2026-10-21） */
 .home-foot { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .home-foot a { text-decoration: none; }
@@ -2651,10 +2678,16 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .name-ask input { display: block; width: 100%; margin-top: 10px; font: inherit; font-size: 1.1rem; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
 .name-ask .invite-title { display: block; }
 /* 音量の小窓（main.js の openVolume） */
-.vol-row { display: grid; grid-template-columns: 4em 1fr 2.2em; align-items: center; gap: 8px; margin: 12px 0; text-align: left; }
+.vol-row { display: grid; grid-template-columns: 4em 2.4rem 1fr 2.2em; align-items: center; gap: 8px; margin: 12px 0; text-align: left; }
 .vol-row input { width: 100%; accent-color: var(--accent); }
 .vol-row input.off { opacity: .4; }
 .vol-row b { text-align: right; font-variant-numeric: tabular-nums; }
+/* 音の大きさのスピーカーの絵（2026-12-08。main.js の VOL_SPK）: 波は大きさの段だけ濃くなり、消している間は × */
+.vol-spk { width: 2.4rem; height: 1.5rem; color: var(--ink); }
+.vol-spk .wv { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; opacity: .14; transition: opacity .15s; }
+.vol-spk .wv.on { opacity: 1; }
+.vol-spk .x { fill: none; stroke: #c0392b; stroke-width: 2.8; stroke-linecap: round; opacity: 0; transition: opacity .15s; }
+.vol-spk.mute .x { opacity: 1; }
 /* お開きの表彰（main.js の showAward） */
 .award-list { list-style: none; margin: 12px 0 4px; padding: 0; text-align: left; }
 .award-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--hi, #fff7e0); margin-bottom: 6px; }

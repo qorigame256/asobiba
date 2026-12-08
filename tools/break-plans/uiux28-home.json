@@ -1,0 +1,57 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/uiux28-home.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js"
+  },
+  "build": [
+    "node",
+    "--check",
+    "app/js/main.js"
+  ],
+  "test": [
+    "node",
+    "tools/probes/uiux28-home.mjs"
+  ],
+  "failPattern": "^NG  (.+)$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 150,
+  "breaks": [
+    {
+      "name": "足りない箱を赤くしない",
+      "file": "app/js/main.js",
+      "old": "b.classList.add('need'); }",
+      "new": "b.classList.add('needx'); }",
+      "expect": [
+        "1 足りない箱2つが赤く、欄の下に「あと2文字」、お知らせは出ない"
+      ]
+    },
+    {
+      "name": "星の粒を出さない",
+      "file": "app/js/main.js",
+      "old": "p.className = 'fav-spark';",
+      "new": "p.className = 'fav-sparkx';",
+      "expect": [
+        "10 ★ がはじけ、粒8つと札の写しが出る"
+      ]
+    },
+    {
+      "name": "外すときに動かす（付けるときは動かさない）",
+      "file": "app/js/main.js",
+      "old": "if (favorites().includes(id)) favFx(",
+      "new": "if (!favorites().includes(id)) favFx(",
+      "expect": [
+        "10 ★ がはじけ、粒8つと札の写しが出る",
+        "10 外すときは動かさない"
+      ]
+    }
+  ]
+}

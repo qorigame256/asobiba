@@ -21,8 +21,8 @@
 //   host・guests[i] … Playwright のページ（page.click('セレクタ')・page.evaluate(() => …)・page.waitForSelector(…) など）。
 //   join(名前)     … もう1人を部屋に入れて、そのページを返す（guests にも足す）。page.context().close() で、その人のタブを閉じたことになる
 //   readyAll()     … 待合室で、対局する席のゲスト全員が「準備OK」を押す（押さないとホストの「始める」が押せない。--no-start でないときは台本が先に呼ぶ）
-//   menu(page, 文字) … 対局の画面の畳んである「⚙ 部屋のメニュー」（と、その中の「部屋の人」）を開けてから、その文字を含むボタンを押す
-//                    （待合室へ・みんなで待合室へ・退出させる など。遊びの操作のほかは全部この中にあり、開けないと押せない）
+//   menu(page, 文字) … 対局の画面の畳んである「⚙ 部屋のメニュー」を開けてから、その文字を含むボタンを押す
+//                    （待合室へ・みんなで待合室へ など。隠す・通報・退出は、名前を押すと出る名前の札 .profile-pop の .pf-acts の中。遊びの操作のほかは全部この中にあり、開けないと押せない）
 //   shot(page, 名前, { full }) … <out>/名前.png を撮る
 //   sleep(ミリ秒)
 //   目印は play-shot.mjs と同じ（盤 #board・下の段 #controls・大きなボタン #dock・上の知らせ #status）。
@@ -130,10 +130,10 @@ async function readyAll() {
   }
 }
 
-// 畳んである「⚙ 部屋のメニュー」と、その中の「部屋の人」を開けてから、その文字を含むボタンを押す
+// 畳んである「⚙ 部屋のメニュー」を開けてから、その文字を含むボタンを押す
 async function menu(page, text) {
   await page.evaluate(() => {
-    for (const sel of ['details.play-menu', 'details.member-panel']) { const d = document.querySelector(sel); if (d && !d.open) d.querySelector('summary').click(); }
+    const d = document.querySelector('details.play-menu'); if (d && !d.open) d.querySelector('summary').click();
   });
   await page.locator('button', { hasText: text }).first().click();
 }
