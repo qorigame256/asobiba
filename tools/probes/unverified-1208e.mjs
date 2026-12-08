@@ -5,6 +5,7 @@
 //     ホストが隠して置く1回目も、置いたあとも、ゲストの画面には何も出ない（相手の迷いを止めた noPeek・見えない灯りを除く viewOf）。
 //     ゲストがホストの隠し灯りのマスを1回押すと、空きマスと同じ自分の色の薄い灯りが出る（ghostBase。見つかった形にならない）。
 //     最後の1つの1回目は輪だけで、ホストの隠し灯りは出ない（noGhost）。2回目で決着すると開く（49回目の案）
+//     あわせて、2回押して置くの一言の行が対局の間いつもあり、1回目を押しても番が替わっても盤が動かないこと（2026-12-09 本人の決定。main.js の render の tap-hint）
 //   tasuu-tog-two  … node tools/play-two.mjs tasuu --rule together=true --no-start --script <この台本>（UNV_CHECK=tasuu-tog-two）
 //     多数決の陣地の一斉に置くを人が2人の部屋で、2人とも「2回押して置く」を使う。ホストの選びは1回目も選んだあとも、ゲストの画面に出ない（✓ だけ）。
 //     ゲストが回をそろえる1回目は輪だけで、ホストの選びは出ない（noGhost）。2回目でそろうと両方の画面に2人の石が開く（49回目の案）
@@ -88,13 +89,22 @@ async function akariHideTwo(ctx) {
   const myTurn = (p) => waitFor(p, () => !!document.querySelector('#board .ak-cell.playable'), null, 10000);
   const log = {};
 
+  // 盤の上の端（画面の中の位置）と、2回押して置くの一言の行（2026-12-09 本人の決定: 対局している間いつも同じ高さの行を置き、1回目を押しても番が替わっても盤を動かさない）
+  const topOf = (p) => q(p, () => Math.round(document.getElementById('board').getBoundingClientRect().top));
+  const hintOf = (p) => q(p, () => { const h = document.querySelector('#status .tap-hint'); return h ? { cls: h.className, txt: h.textContent, vis: getComputedStyle(h).visibility } : null; });
+  const top0 = { host: await topOf(host), guest: await topOf(g), hostHint: await hintOf(host), guestHint: await hintOf(g) };
+
   // 0手目（ホスト）: 隠して置く → 1回目 → ゲストの画面を見る → 2回目
   const g0 = await sig(g);
   const hideBtn = host.locator('#board button.ak-hide:not(.ak-move)');
   await hideBtn.click();
   await sleep(300);
-  await cell(host, A).click();
+  // 1回目は押したマスの真ん中を画面の位置で押し、押したあとも同じ位置の下が同じマスかを見る（前は一言の行が増えて盤が 24px 下へずれ、1つ上のマスになっていた）
+  const ptA = await q(host, (A) => { const r = document.querySelectorAll('#board .ak-grid > .ak-cell')[A].getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; }, A);
+  const topH = await topOf(host);
+  await host.mouse.click(ptA.x, ptA.y);
   await sleep(400);
+  const tap1 = { top: await topOf(host), hint: await hintOf(host), under: await q(host, ({ x, y }) => [...document.querySelectorAll('#board .ak-grid > .ak-cell')].indexOf(document.elementFromPoint(x, y)?.closest('.ak-cell')), ptA) };
   const h1 = { ghosts: await ghostsOf(host), a: await cellInfo(host, A) };
   ok('前提: ホストの画面で、隠して置く1回目に押したマスに薄い隠し灯りが出る', h1.ghosts.tap === 1 && /tap-ghost/.test(h1.a.cls) && /\bhid\b/.test(h1.a.lamp ?? ''), h1);
   await sleep(2200); // 相手の迷いが届くなら届いている時間（中継サーバーの片道は 0.2〜0.3秒）
@@ -115,6 +125,15 @@ async function akariHideTwo(ctx) {
   ok('前提: ホストの画面には、置いた隠し灯り（.hid）が見える', /\bhid\b/.test(hA.lamp ?? ''), hA);
   ok('2 ゲストの画面: 隠し灯りのマスは空きマスのまま（灯りが無く「灯りを置く」）で、盤はホストが置く前と同じ', gA.lamp === null && gA.label === '灯りを置く' && g2.same && g2.ghosts.peek === 0, g2);
   ok('2 ゲストの状態の欄: ホストの灯りの残りは減り（🏮5）、「隠し灯りは数えていない」と出る（場所は出ない）', /🏮5/.test(gSt) && /隠し灯りは数えていない/.test(gSt), gSt);
+  const turned = { host: await topOf(host), guest: await topOf(g), hostHint: await hintOf(host), guestHint: await hintOf(g) };
+  const sh = { top0, topH, tap1, turned };
+  log.shift = sh;
+  ok('6 2回押して置くの一言: 自分の番は「👆 2回押して置きます」、1回目のあとは「同じ所をもう一度押すと置きます」（.on）、ほかの人の番は見えない行（.idle）',
+    top0.hostHint?.txt === '👆 2回押して置きます' && top0.hostHint.vis === 'visible' && /\bidle\b/.test(top0.guestHint?.cls ?? '') && top0.guestHint.vis === 'hidden'
+    && /\bon\b/.test(tap1.hint?.cls ?? '') && tap1.hint.txt === '👆 同じ所をもう一度押すと置きます'
+    && /\bidle\b/.test(turned.hostHint?.cls ?? '') && turned.guestHint?.txt === '👆 2回押して置きます' && turned.guestHint.vis === 'visible', sh);
+  ok('6 1回目を押しても盤は動かない（同じ位置の下は同じマス）', tap1.top === topH && topH === top0.host && tap1.under === A, sh);
+  // 番が替わったときは、下のふつうの手（4手目 → 5手目）で比べる（隠し灯りを置いた手では状態の欄に「隠し灯りは数えていない」の行が増えて、両方の盤が下がるため）
   // 1手目（ゲスト）: ホストの隠し灯りのマスを1回押す → 自分の色の薄い灯り（空きマスと同じ）。ホストの画面には点線が出ない
   const hostLamp = (/\bp\d\b/.exec(hA.lamp ?? '') ?? [''])[0];
   const h0 = await sig(host);
@@ -147,9 +166,16 @@ async function akariHideTwo(ctx) {
   for (let k = 1; k < 6; k++) {
     if (!(await myTurn(host))) { ok(`前提: ${2 * k}手目（ホスト）の番が来た`, false); return log; }
     await sleep(300);
+    const before = k === 2 ? { host: await topOf(host), guest: await topOf(g) } : null;
     await dbl(host, HOST[k]);
     if (!(await myTurn(g))) { ok(`前提: ${2 * k + 1}手目（ゲスト）の番が来た`, false); return log; }
     await sleep(300);
+    if (before) {
+      const after = { host: await topOf(host), guest: await topOf(g), hostHint: await hintOf(host), guestHint: await hintOf(g) };
+      log.turn = { before, after };
+      ok('6 ふつうの手で番がホストからゲストへ替わっても、両方の画面で盤の上の端が同じ（一言の行はホストが見えない行・ゲストが見える行）',
+        after.host === before.host && after.guest === before.guest && /\bidle\b/.test(after.hostHint?.cls ?? '') && after.guestHint?.vis === 'visible', log.turn);
+    }
     if (k < 5) { await dbl(g, GUEST[k]); continue; }
     // 最後の1つ: 1回目は輪だけ（当てた局面は決着で、ホストの隠し灯りが開くため）
     await cell(g, GUEST[k]).click();

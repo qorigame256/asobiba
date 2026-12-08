@@ -3514,7 +3514,14 @@ function renderPage() {
   appendPeek(game, st, board, opts);
   if (game.multi) delete board.dataset.seats; else board.dataset.seats = boardSeats(S.gameId, S.rules); // 色に形を添える（2026-11-11。3〜4人の盤だけ）
   drawGhosts(game, st, board); // 2回押して置く・相手の迷い（2026-11-11）
-  if (tapGhost && tapGhost.k === ghostKey() && twoTapOn(game) && opts.canMove) status.insertAdjacentHTML('beforeend', '<div class="status-sub tap-hint">👆 同じ所をもう一度押すと置きます</div>');
+  // 2回押して置くの一言は、対局している間いつも同じ高さの行を置く（2026-12-09 本人の決定。前は1回目のあとだけ行が増えて盤が 24px 下へずれ、
+  // 小さいマスの盤では同じ所の下が1つ上のマスに変わって、同じ所を2回押しても置かれなかった）。自分の番は「2回押して置きます」、1回目のあとは「同じ所をもう一度押すと置きます」（.on）。
+  // ほかの人の番は同じ字の見えない行（.idle）を置く（番が来たときにも盤が動かないように。Claude の判断）
+  const me2 = myPlayer();
+  if (twoTapOn(game) && !res && (opts.canMove || (Number.isInteger(me2) && me2 >= 0))) {
+    const on = !!(opts.canMove && tapGhost && tapGhost.k === ghostKey());
+    status.insertAdjacentHTML('beforeend', `<div class="status-sub tap-hint${on ? ' on' : ''}${opts.canMove ? '' : ' idle'}"${opts.canMove ? '' : ' aria-hidden="true"'}>👆 ${on ? '同じ所をもう一度押すと置きます' : '2回押して置きます'}</div>`);
+  }
   lineHold.until = 0;
   const hold = slow ? slowFinish(board) : 0;
   // 決着の演出を盤が見せている間（灯りの陣取りの数え上げ。2026-11-27 の UI・UX の14回目）: ゲームが盤の中の要素に data-end-hold（ms）を付けたら、勝ち負けの音・判子をその分待たせる

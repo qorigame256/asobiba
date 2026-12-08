@@ -391,7 +391,7 @@ async function shioTapOnce() {
   const c1 = grid().children[i0];
   // 薄い石は、押したマスの空の石の入れ物（.sio-slot）に写される（main.js の ghostOne）
   T.tap1 = { i: i0, p0, placed: ply() !== p0, ghost: !!c1?.querySelector('.sio-slot.tap-ghost .sio-stone'), stone: !!c1?.querySelector('.sio-stone'), ghosts: document.querySelectorAll('#board .tap-ghost').length,
-    hint: !!document.querySelector('#status .tap-hint'), kids: grid().children.length };
+    hint: !!document.querySelector('#status .tap-hint.on'), kids: grid().children.length }; // .on = 1回目のあとの「同じ所をもう一度押すと置きます」（2026-12-09 から行は押す前からある）
   return 'tapped';
 }
 async function shioTapTwice() {

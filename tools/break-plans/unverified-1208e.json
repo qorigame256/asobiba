@@ -39,6 +39,8 @@
     { "name": "重さの手番: 時計の印を重りが着く前に滑らせる", "file": "app/js/games/omosa.js", "old": "          mine.style.animationDelay = WEIGHT_LAND + 'ms';", "new": "          mine.style.animationDelay = '0ms';", "expect": ["omosa-burden-room"] },
     { "name": "満ち潮の島: 点の数字を「+1」が着く前に回す", "file": "app/js/games/shio.js", "old": "const wait = s.gain ? ` data-roll-wait=\"${riseTimes(s).land}\"` : '';", "new": "const wait = '';", "expect": ["shio-ebb-room"] },
     { "name": "満ち潮の島: 潮も上がる手では引き潮の帯を出さない", "file": "app/js/games/shio.js", "old": "const ebbNow = !!(o.fresh && s.last?.a === EBB && !quiet && ebbShown !== riseKey);", "new": "const ebbNow = !!(o.fresh && s.last?.a === EBB && !s.gain && !quiet && ebbShown !== riseKey);", "expect": ["shio-ebb-room"] },
-    { "name": "満ち潮の島: 潮も上がる手でも水が引く動きを出す", "file": "app/js/games/shio.js", "old": "      if (!s.gain) {\n        const back = [];", "new": "      if (true) {\n        const back = [];", "expect": ["shio-ebb-room"] }
+    { "name": "満ち潮の島: 潮も上がる手でも水が引く動きを出す", "file": "app/js/games/shio.js", "old": "      if (!s.gain) {\n        const back = [];", "new": "      if (true) {\n        const back = [];", "expect": ["shio-ebb-room"] },
+    { "name": "2回押し一言: 1回目のあとだけ行を出す（前の形）", "file": "app/js/main.js", "old": "if (twoTapOn(game) && !res && (opts.canMove || (Number.isInteger(me2) && me2 >= 0))) {", "new": "if (twoTapOn(game) && !res && opts.canMove && tapGhost && tapGhost.k === ghostKey()) {", "expect": ["akari-hide-two"] },
+    { "name": "2回押し一言: ほかの人の番は行を置かない", "file": "app/js/main.js", "old": "if (twoTapOn(game) && !res && (opts.canMove || (Number.isInteger(me2) && me2 >= 0))) {", "new": "if (twoTapOn(game) && !res && opts.canMove) {", "expect": ["akari-hide-two"] }
   ]
 }

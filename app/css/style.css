@@ -3993,7 +3993,9 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .board .tap-ghost-ring { outline: 2.5px solid var(--accent); outline-offset: -2px; }
 .board .peek-ghost-ring { outline: 2.5px dashed #7a5cc2; outline-offset: -2px; }
 @keyframes tap-ghost { 0%, 100% { outline-color: var(--accent); } 50% { outline-color: transparent; } }
-.status-sub.tap-hint { color: var(--accent); font-weight: 700; }
+.status-sub.tap-hint { color: var(--muted); }
+.status-sub.tap-hint.on { color: var(--accent); font-weight: 700; } /* 1回目を押したあと（main.js の render。行の高さは押す前と同じ） */
+.status-sub.tap-hint.idle { visibility: hidden; } /* ほかの人の番は場所だけ取る */
 @media (prefers-reduced-motion: reduce) { .board .peek-aim::after, .board .tap-ghost { animation: none; } }
 .board .tap-ghost, .board .peek-ghost { color: color-mix(in srgb, currentColor 45%, transparent); }
 .board .ghost-fill { opacity: .5; } /* 中身が無く印だけで描く物（点と線の線。data-fill）の薄い姿 */

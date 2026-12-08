@@ -208,7 +208,7 @@ async function kousenFlip({ host, guests, menu, readyAll, shot, sleep, ok }) {
       sen: sen && senRow ? { who: sl.getAttribute('aria-label'), row: senRow.row, cy: Math.round((senR.top + senR.bottom) / 2), rowTop: Math.round(senRow.r.top), rowBottom: Math.round(senRow.r.bottom) } : null,
       ghost: [...document.querySelectorAll('#board .ksn-grid > .ksn-cell')].map((c, i) => (c.classList.contains('tap-ghost') ? i : -1)).filter((i) => i >= 0),
       ghostMir: document.querySelector('#board .ksn-cell.tap-ghost .ksn-mir')?.className ?? null,
-      hint: !!document.querySelector('#status .tap-hint'),
+      hint: !!document.querySelector('#status .tap-hint.on'), // .on = 1回目のあと（2026-12-09 から行は押す前からある）
       status: (document.querySelector('#status')?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 80),
     };
   });
