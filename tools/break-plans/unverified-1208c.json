@@ -1,0 +1,42 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "native/www",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1208.mjs",
+    "tools/probes/unverified-1208.steps.mjs",
+    "tools/probes/unverified-1208c.mjs",
+    "tools/probes/unverified-1208-app.mjs",
+    "tools/probes/ousama-play.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3",
+    "NO_BUILD": "1"
+  },
+  "test": ["node", "tools/probes/unverified-1208.mjs", "wanage-lobby", "cloth-two", "ousama-sticks", "tb-team", "old-client", "kaidan-greco", "app-web-rooms", "shio-ebb-tap"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "輪投げ: 盤を作り直したときも最後の投げの一言を出す（直す前の形）", "file": "app/js/games/wanage.js", "old": "lastMsgK: s.last?.k ?? -1 };", "new": "lastMsgK: -1 };", "expect": ["wanage-lobby"] },
+    { "name": "テーブルクロス引き: 局面に入った引きの点を引かずに、着いた分を足す（ほかの人の画面で点が先に合計まで増える）", "file": "app/js/games/cloth.js", "old": "if (s.k > a.k) pts[a.p] -= a.pts;", "new": "if (false) pts[a.p] -= a.pts;", "expect": ["cloth-two"] },
+    { "name": "王様ゲーム: 王様の箸に印（赤い先）を付けない", "file": "app/js/games/ousama.js", "old": "const box = div('ou-sticks'), st = div('ou-st' + (king ? ' king' : hit ? ' hit' : '')), inner = div('ou-sti');", "new": "const box = div('ou-sticks'), st = div('ou-st' + (hit ? ' hit' : '')), inner = div('ou-sti');", "expect": ["ousama-sticks"] },
+    { "name": "王様ゲーム: 指名された人の顔も暗くする", "file": "app/js/games/ousama.js", "old": "if (!king && !hit) f.classList.add('dim');", "new": "if (!king) f.classList.add('dim');", "expect": ["ousama-sticks"] },
+    { "name": "ためてビーム: チームの勝ちで光るのを判子に待たせない", "file": "app/js/games/tamebeam.js", "old": "if (wonLive && o.fresh) grid.dataset.endHold", "new": "if (false) grid.dataset.endHold", "expect": ["tb-team"] },
+    { "name": "はじめての印: nw の無い知らせでは、前に覚えた印を消さない（古い版の端末に前の印が残る）", "file": "app/js/main.js", "old": "    newTo[msg.from] = typeof msg.nw === 'string' && GAMES[msg.nw] ? msg.nw : '';", "new": "    if (msg.nw !== undefined) newTo[msg.from] = typeof msg.nw === 'string' && GAMES[msg.nw] ? msg.nw : '';", "expect": ["old-client"] },
+    { "name": "アプリ版のじゃんけん階段: グーの掛け声をグリコのままにする", "file": "native/www/js/games/kaidan.js", "old": "export const STEPS = { g: IS_APP ? 'グレコ' : 'グリコ'", "new": "export const STEPS = { g: IS_APP ? 'グリコ' : 'グリコ'", "expect": ["kaidan-greco"] },
+    { "name": "アプリ版とウェブ版で部屋の名前の頭を同じにする（直す前の形）", "file": "native/www/js/net.js", "old": "const TOPIC_PREFIX = IS_APP ? 'asobiba-q7m/app1/room/' : 'asobiba-q7m/v1/room/';", "new": "const TOPIC_PREFIX = 'asobiba-q7m/v1/room/';", "expect": ["app-web-rooms"] },
+    { "name": "満ち潮の島: 引き潮の帯を盤の入れ物の子として足す", "file": "app/js/games/shio.js", "old": "grid.dataset.ebb = `🌊 ${this.players[col(s.last.q)]}の引き潮`;", "new": "grid.dataset.ebb = `🌊 ${this.players[col(s.last.q)]}の引き潮`; grid.append(document.createElement('i'));", "expect": ["shio-ebb-tap"] },
+    { "name": "2回押して置く: 満ち潮の島を外す", "file": "app/js/main.js", "old": "'yajirushi', 'shio', 'katamuki'", "new": "'yajirushi', 'katamuki'", "expect": ["shio-ebb-tap"] }
+  ]
+}

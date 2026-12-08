@@ -8,6 +8,8 @@
 //   seesaw3 / seesaw5（--rule games=3 / 5）・darts・kioku・suretsu・board-back（reversi）・danmaku-noround … 2026-11-18 の Codex の点検の直し（中身は下の節ごとのコメント）
 //   tamebeam-tie（--cpus 3）… 2026-12-08 の Codex の点検の直し（ためてビームの判子。乱数に頼るので、壊す確認 tools/break-plans/unverified-1208.json には入れていない。
 //     かわりに、直す前の作りで出るはずの字（ranking の順）が今の字と違う局を見つけるまで続け、その局で今の字が place の順になっていることを見る）
+//   shio-ebb-tap.json（--rule ebb=true）… 同じ日の3回目（UI・UX の18回目）。満ち潮の島で「👓 見やすさ」の「2回押して置く」を入れ、自分の番に引き潮を使う。
+//     引き潮の帯（.sio-grid.ebb の data-ebb）と水が引く動き（.sio-cell.ebbed）が出た盤のマスが 49 のまま（盤の入れ物に子を足さない）で、次の番に1回押すと薄い石（.tap-ghost）が出て置かれず、2回目で置ける
 // 最後の eval が見立てと違えば投げる（headless-shot.js の終了コードが 2 になる）。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -330,4 +332,95 @@ put('danmaku-noround', [
   { eval: `${call(canvasFrames)}.then((r) => (window.__f = r))`, as: 'frames' },
   { shot: 'danmaku-noround' },
   { eval: `(${framesJudge.toString()})(window.__f)`, as: 'result' },
+]);
+
+/* ---------- 同じ日の3回目: 満ち潮の島の引き潮のあとも「2回押して置く」の薄い石が出る ---------- */
+// 自分の番が来るのを待つ関数をページに置く（CPU の潮の動きが終わるまで 1.8秒待つ）。盤の中の押せるマスがあれば自分の番。
+// eval の関数は1つずつ字にして渡すので、ほかの関数からは window に置いた物を呼ぶ（読み込み直したあとに置く）
+function shioWaitSetup() {
+  window.__shioWait = async (sleep) => {
+    for (let i = 0; i < 24; i++) {
+      if (document.querySelector('#board .sio-grid button')) { await sleep(1800); if (document.querySelector('#board .sio-grid button')) return true; }
+      await sleep(250);
+    }
+    return false;
+  };
+  return 'ok';
+}
+// 自分の番ごとに: 引き潮が使えれば使う（2回押して置くなので2回押す）。使えなければ石を置く（2回押す）。
+// 引き潮は周の最初の手（2人なので手の数が偶数）で使う（周の最後の手だと潮も上がり、水が引く動き（.ebbed）を出さないため。shio.js の ebbAt）
+async function shioToEbb() {
+  const T = (window.__se ??= { ebb: null });
+  if (T.ebb) return 'done';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ply = () => Number(document.querySelector('#board')?.dataset.sioPly);
+  if (!(await window.__shioWait(sleep))) return 'waiting';
+  const ebbBtn = () => [...document.querySelectorAll('#board .sio-bar button')].find((b) => b.textContent.includes('引き潮'));
+  const p0 = ply();
+  if (ebbBtn() && p0 % 2 === 0) {
+    ebbBtn().click();
+    await sleep(80);
+    if (ply() === p0) { ebbBtn()?.click(); await sleep(60); }
+    const g = document.querySelector('#board .sio-grid');
+    T.ebb = { p0, p1: ply(), cls: g?.className ?? '', band: g?.dataset.ebb ?? null, kids: g?.children.length, cells: g?.querySelectorAll('.sio-cell').length, ebbed: g?.querySelectorAll('.sio-cell.ebbed').length };
+    return 'ebb';
+  }
+  const i0 = [...document.querySelector('#board .sio-grid').children].findIndex((c) => c.tagName === 'BUTTON');
+  document.querySelector('#board .sio-grid').children[i0].click();
+  await sleep(120);
+  document.querySelector('#board .sio-grid').children[i0]?.click();
+  await sleep(120);
+  return `put ${p0} -> ${ply()}`;
+}
+// 引き潮のあとの自分の番に、石を置くマスを1回だけ押す（押したあとを撮る）
+async function shioTapOnce() {
+  const T = window.__se ?? {};
+  if (!T.ebb || T.tap1) return 'done';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ply = () => Number(document.querySelector('#board')?.dataset.sioPly);
+  // 次の自分の番（周ごとに先手が入れ替わるので、引き潮が周の最後の手ならすぐ自分の番が続く。潮の動きが終わるまで 1.8秒待つ）
+  if (!(await window.__shioWait(sleep))) return 'waiting';
+  const grid = () => document.querySelector('#board .sio-grid');
+  // 押せるマスのうちいちばん高いマスを押す（その手で潮が上がって沈むマスは、置いた石がすぐ流されるので、薄い石でなく枠 .tap-ghost-ring だけを出す作り）
+  const hOf = (c) => Number(c.querySelector('.sio-h')?.textContent ?? 0);
+  const cells = [...grid().children];
+  const i0 = cells.reduce((best, c, i) => (c.tagName === 'BUTTON' && (best < 0 || hOf(c) > hOf(cells[best])) ? i : best), -1);
+  const p0 = ply();
+  grid().children[i0].click();
+  await sleep(150);
+  const c1 = grid().children[i0];
+  // 薄い石は、押したマスの空の石の入れ物（.sio-slot）に写される（main.js の ghostOne）
+  T.tap1 = { i: i0, p0, placed: ply() !== p0, ghost: !!c1?.querySelector('.sio-slot.tap-ghost .sio-stone'), stone: !!c1?.querySelector('.sio-stone'), ghosts: document.querySelectorAll('#board .tap-ghost').length,
+    hint: !!document.querySelector('#status .tap-hint'), kids: grid().children.length };
+  return 'tapped';
+}
+async function shioTapTwice() {
+  const T = window.__se ?? {};
+  if (!T.tap1 || T.tap2) return 'done';
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ply = () => Number(document.querySelector('#board')?.dataset.sioPly);
+  document.querySelector('#board .sio-grid').children[T.tap1.i]?.click();
+  await sleep(150);
+  T.tap2 = { placed: ply() === T.tap1.p0 + 1, ghosts: document.querySelectorAll('#board .tap-ghost').length, stone: !!document.querySelector('#board .sio-grid').children[T.tap1.i]?.querySelector('.sio-stone') };
+  return 'placed';
+}
+function shioEbbJudge() {
+  const T = window.__se ?? {};
+  const e = T.ebb, a = T.tap1, b = T.tap2;
+  const ok = !!e && e.p1 === e.p0 + 1 && /(^| )ebb( |$)/.test(e.cls) && !/(^| )rise( |$)/.test(e.cls) && e.ebbed > 0 && /引き潮/.test(e.band ?? '') && e.kids === 49 && e.cells === 49
+    && !!a && !a.placed && a.ghost && a.stone && a.ghosts === 1 && a.hint && a.kids === 49 && !!b && b.placed && b.ghosts === 0 && b.stone;
+  if (!ok) throw new Error('NG ' + JSON.stringify(T));
+  return T;
+}
+put('shio-ebb-tap', [
+  { eval: "localStorage.setItem('bg-view', JSON.stringify({ twoTap: true })); location.reload(); 1", as: 'reload' },
+  { wait: 5000 },
+  { eval: call(shioWaitSetup), as: 'wait-setup' },
+  ...Array.from({ length: 10 }, (_, i) => ({ eval: call(shioToEbb), as: 'e' + (i + 1) })),
+  { shot: 'shio-ebb-band' },
+  ...Array.from({ length: 4 }, (_, i) => ({ eval: call(shioTapOnce), as: 'a' + (i + 1) })),
+  { shot: 'shio-tap-ghost' },
+  { eval: call(shioTapTwice), as: 'b' },
+  { shot: 'shio-placed' },
+  { eval: call(shioEbbJudge), as: 'result' },
 ]);

@@ -4,6 +4,9 @@
 // 1つずつの中身は、play-shot.mjs 用が tools/probes/unverified-1208.steps.mjs、play-two.mjs 用が --script のファイルの先頭。
 // 同じ日の2回目（Codex の点検 a6659c6..be82259 の直しのうち画面でまだ見ていなかったもの）は tools/probes/unverified-1208b.mjs（UNV_CHECK で選ぶ。壊す確認は unverified-1208b.json）。
 //   host-back は、net.js の受け取りの頭に「globalThis.__drop が true を返した知らせを捨てる」1行を足した app/ の写しで動かす（写しはこの台本が作って消す）。
+// 同じ日の3回目（UI・UX の18回目・21回目・22回目と、12-03 午後の Codex の点検の直しのうち画面でまだ見ていなかったもの）は tools/probes/unverified-1208c.mjs（UNV_CHECK で選ぶ）と、
+//   アプリ版のふりの tools/probes/unverified-1208-app.mjs と、unverified-1208.steps.mjs の shio-ebb-tap（壊す確認はどれも unverified-1208c.json）。
+//   old-client は、上の写しの net.js の send の頭にも「globalThis.__out で送る知らせを書き換える」1行を足して動かす。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +21,7 @@ const shot = (game, file, ...more) => ['tools/play-shot.mjs', game, '--steps', p
 const two = (game, script, ...more) => ['tools/play-two.mjs', game, '--script', script, ...more];
 // 2回目の分: { args, env, hook }（hook: 受け取りを捨てられる写しで動かす）
 const twoB = (name, game, more = [], hook = false) => ({ args: two(game, 'tools/probes/unverified-1208b.mjs', ...more), env: { UNV_CHECK: name }, hook });
+const twoC = (name, game, more = [], hook = false) => ({ args: two(game, 'tools/probes/unverified-1208c.mjs', ...more), env: { UNV_CHECK: name }, hook });
 const CHECKS = {
   'shio-undo': shot('shio', 'shio-undo.json', '--timeout', '150'),
   'akari-end': shot('akari', 'akari-end.json', '--rule', 'hide=true', '--timeout', '200'),
@@ -41,6 +45,16 @@ const CHECKS = {
   'hitai-force': twoB('hitai-force', 'hitai', ['--guests', '0', '--cpus', '3', '--rule', 'force=true']),
   'tsoccer-calm': twoB('tsoccer-calm', 'tsoccer', ['--guests', '0', '--rule', 'points=7']),
   'doubt-join': twoB('doubt-join', 'doubt', ['--guests', '0', '--rule', 'join=true', '--rule', 'window=6', '--timeout', '240']),
+  // 3回目（UI・UX の18回目・21回目・22回目と、12-03 午後の Codex の点検の直しのうち画面でまだ見ていなかったもの）
+  'wanage-lobby': twoC('wanage-lobby', 'wanage', ['--timeout', '200']),
+  'cloth-two': twoC('cloth-two', 'cloth', ['--timeout', '240']),
+  'ousama-sticks': twoC('ousama-sticks', 'ousama', ['--guests', '0', '--cpus', '2', '--timeout', '300']),
+  'tb-team': twoC('tb-team', 'tamebeam', ['--guests', '0', '--cpus', '1', '--rule', 'team=true', '--timeout', '520']), // チーム戦の「＋」は CPU を2人ずつ足す（自分と CPU 3人の4人）
+  'old-client': twoC('old-client', 'tictactoe', ['--no-start'], true),
+  'shio-ebb-tap': shot('shio', 'shio-ebb-tap.json', '--rule', 'ebb=true', '--timeout', '150'),
+  // アプリ版のふり（native/www）とウェブ版（app/）を両方動かす分は play-two.mjs を通さない別の台本（中身は先頭）
+  'kaidan-greco': { args: ['tools/probes/unverified-1208-app.mjs', 'kaidan-greco'] },
+  'app-web-rooms': { args: ['tools/probes/unverified-1208-app.mjs', 'app-web-rooms'] },
 };
 
 const want = process.argv.slice(2);
@@ -49,6 +63,12 @@ const names = want.length ? want : Object.keys(CHECKS);
 const gen = spawn(process.execPath, ['tools/probes/unverified-1208.steps.mjs', steps], { cwd: ROOT, stdio: 'inherit' });
 if (await new Promise((r) => gen.on('exit', r)) !== 0) { console.error('操作の JSON を書き出せませんでした'); process.exit(2); }
 
+// アプリ版のふりの分は、流す前に1回だけ native/www を組み立てる（同時に流す2本が別々に組み立てて書き合わないように）。
+// 壊す確認（tools/break-plans/unverified-1208c.json）は組み立て済みの native/www を写して壊すので、NO_BUILD=1 で組み立てない
+if (names.some((n) => CHECKS[n].args?.[0] === 'tools/probes/unverified-1208-app.mjs') && !process.env.NO_BUILD) {
+  const b = spawn(process.execPath, ['tools/build-native.mjs'], { cwd: ROOT, stdio: 'inherit' });
+  if (await new Promise((r) => b.on('exit', r)) !== 0) { console.error('native/www を組み立てられませんでした'); process.exit(2); }
+}
 // 受け取りを捨てられる写し（hook の確認があるときだけ作る）
 let hookApp = null;
 if (names.some((n) => CHECKS[n].hook)) {
@@ -59,7 +79,12 @@ if (names.some((n) => CHECKS[n].hook)) {
   const from = 'if (msg.from === myId) { onSelf?.(msg); return; }';
   const hits = src.split(from).length - 1;
   if (hits !== 1) { console.error(`net.js の受け取りの行が ${hits} 件（1件のはず）。net.js が変わったら、この台本の from を合わせる`); process.exit(2); }
-  fs.writeFileSync(netFile, src.replace(from, 'if (globalThis.__drop?.(msg)) return; ' + from));
+  // 送る知らせを書き換える（old-client。globalThis.__out を置かなければ何もしない）
+  const sendAt = 'send(msg, qos = 1) { if (allow(qos))';
+  const sends = src.split(sendAt).length - 1;
+  if (sends !== 1) { console.error(`net.js の send の行が ${sends} 件（1件のはず）。net.js が変わったら、この台本の sendAt を合わせる`); process.exit(2); }
+  fs.writeFileSync(netFile, src.replace(from, 'if (globalThis.__drop?.(msg)) return; ' + from)
+    .replace(sendAt, 'send(msg, qos = 1) { if (globalThis.__out) msg = globalThis.__out(msg); if (allow(qos))'));
 }
 const run = (name) => new Promise((done) => {
   const dir = path.join(out, name);
