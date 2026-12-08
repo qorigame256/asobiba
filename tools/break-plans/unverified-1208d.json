@@ -1,0 +1,39 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1208.mjs",
+    "tools/probes/unverified-1208.steps.mjs",
+    "tools/probes/unverified-1208d.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4"
+  },
+  "test": ["node", "tools/probes/unverified-1208.mjs", "award-three", "kousen-flip", "sukumi-fuse", "kaisen-move"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "お開きの表彰: 1位から順にめくる", "file": "app/js/main.js", "old": "const at = (i) => AWARD_FIRST_MS + (rows.length - 1 - i) * AWARD_STEP_MS;", "new": "const at = (i) => AWARD_FIRST_MS + i * AWARD_STEP_MS;", "expect": ["award-three"] },
+    { "name": "お開きの表彰: 紙吹雪をめくる前に出す", "file": "app/js/main.js", "old": "  if (!flip) { cheer(); return; }\n  const timer = setTimeout(cheer, at(0) + 350);", "new": "  cheer();\n  if (!flip) return;\n  const timer = setTimeout(cheer, at(0) + 350);", "expect": ["award-three"] },
+    { "name": "光線の鏡: 回した盤で火花を回さずに描く", "file": "app/js/games/kousen.js", "old": "      if (bottom === 1) { x = k - x; y = k - y; }", "new": "      if (bottom === 2) { x = k - x; y = k - y; }", "expect": ["kousen-flip"] },
+    { "name": "光線の鏡: 「先」の印を次の回の先の人の出口へ移さない", "file": "app/js/games/kousen.js", "old": "          lamps[firstNow].append(sen);", "new": "          lamps[senFrom].append(sen);", "expect": ["kousen-flip"] },
+    { "name": "2回押して置く: 光線の鏡を外す", "file": "app/js/main.js", "old": "'shio', 'katamuki', 'kousen']);", "new": "'shio', 'katamuki']);", "expect": ["kousen-flip"] },
+    { "name": "光線の鏡: 数え上げを判子に待たせない", "file": "app/js/games/kousen.js", "old": "    if (counting) grid.dataset.endHold = String(Math.round(cntEnd + 200));", "new": "    if (false) grid.dataset.endHold = String(Math.round(cntEnd + 200));", "expect": ["kousen-flip"] },
+    { "name": "伏せ駒: 相手の駒も手を出す", "file": "app/js/games/sukumi.js", "old": "export const hiddenTo = (s, i, viewer) => !!s.fuse && Number.isInteger(viewer)", "new": "export const hiddenTo = (s, i, viewer) => false && Number.isInteger(viewer)", "expect": ["sukumi-fuse"] },
+    { "name": "伏せ駒: 読み上げの名前に相手の駒の手を出す", "file": "app/js/games/sukumi.js", "old": "cell.setAttribute('aria-label', hid ? `${this.players[col(q)]}の伏せた駒` :", "new": "cell.setAttribute('aria-label', false ? `${this.players[col(q)]}の伏せた駒` :", "expect": ["sukumi-fuse"] },
+    { "name": "伏せ駒: 仕掛けて取られたとき、守った駒を「？」から開かない", "file": "app/js/games/sukumi.js", "old": "      const hiddenD = blind(1 - qa);", "new": "      const hiddenD = false;", "expect": ["sukumi-fuse"] },
+    { "name": "船を動かす: 相手にどの船かを出す", "file": "app/js/games/kaisen.js", "old": "    if (l.moved) return `${who}が船を1隻<b>動かした</b>（のこり ${s.shift[l.p]}回）`;", "new": "    if (l.moved) return `${who}が${shipName(fleetOf(sizeOf(s))[l.k])}を<b>動かした</b>（のこり ${s.shift[l.p]}回）`;", "expect": ["kaisen-move"] },
+    { "name": "船を動かす: 相手の海にも動かした船の縁取りを出す", "file": "app/js/games/kaisen.js", "old": "    if (k >= 0 && showShips && s.last?.moved && s.last.p === owner && s.last.k === k) cls += ' moved';", "new": "    if (k >= 0 && s.last?.moved && s.last.p === owner && s.last.k === k) cls += ' moved';", "expect": ["kaisen-move"] }
+  ]
+}

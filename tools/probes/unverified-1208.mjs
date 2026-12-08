@@ -7,6 +7,8 @@
 // 同じ日の3回目（UI・UX の18回目・21回目・22回目と、12-03 午後の Codex の点検の直しのうち画面でまだ見ていなかったもの）は tools/probes/unverified-1208c.mjs（UNV_CHECK で選ぶ）と、
 //   アプリ版のふりの tools/probes/unverified-1208-app.mjs と、unverified-1208.steps.mjs の shio-ebb-tap（壊す確認はどれも unverified-1208c.json）。
 //   old-client は、上の写しの net.js の send の頭にも「globalThis.__out で送る知らせを書き換える」1行を足して動かす。
+// 同じ日の4回目（UI・UX の21回目の3人以上の表彰・18回目の光線の鏡の回した盤と2回押し・50回目の案の伏せ駒と船を動かすの人が2人の部屋）は
+//   tools/probes/unverified-1208d.mjs（UNV_CHECK で選ぶ。壊す確認は unverified-1208d.json）。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +24,7 @@ const two = (game, script, ...more) => ['tools/play-two.mjs', game, '--script', 
 // 2回目の分: { args, env, hook }（hook: 受け取りを捨てられる写しで動かす）
 const twoB = (name, game, more = [], hook = false) => ({ args: two(game, 'tools/probes/unverified-1208b.mjs', ...more), env: { UNV_CHECK: name }, hook });
 const twoC = (name, game, more = [], hook = false) => ({ args: two(game, 'tools/probes/unverified-1208c.mjs', ...more), env: { UNV_CHECK: name }, hook });
+const twoD = (name, game, more = []) => ({ args: two(game, 'tools/probes/unverified-1208d.mjs', ...more), env: { UNV_CHECK: name } });
 const CHECKS = {
   'shio-undo': shot('shio', 'shio-undo.json', '--timeout', '150'),
   'akari-end': shot('akari', 'akari-end.json', '--rule', 'hide=true', '--timeout', '200'),
@@ -55,6 +58,11 @@ const CHECKS = {
   // アプリ版のふり（native/www）とウェブ版（app/）を両方動かす分は play-two.mjs を通さない別の台本（中身は先頭）
   'kaidan-greco': { args: ['tools/probes/unverified-1208-app.mjs', 'kaidan-greco'] },
   'app-web-rooms': { args: ['tools/probes/unverified-1208-app.mjs', 'app-web-rooms'] },
+  // 4回目（UI・UX の21回目の3人以上の表彰・18回目の光線の鏡・50回目の案の人が2人の部屋の分）
+  'award-three': twoD('award-three', 'tictactoe', ['--guests', '2', '--rule', 'players=3', '--timeout', '420']),
+  'kousen-flip': twoD('kousen-flip', 'kousen', ['--no-start', '--timeout', '240']),
+  'sukumi-fuse': twoD('sukumi-fuse', 'sukumi', ['--rule', 'fuse=true', '--timeout', '180']),
+  'kaisen-move': twoD('kaisen-move', 'kaisen', ['--rule', 'move=on', '--timeout', '180']),
 };
 
 const want = process.argv.slice(2);
