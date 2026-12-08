@@ -1620,6 +1620,29 @@ assert.deepEqual(ev('JK s2 s5 s7 s11'), [5, 14, 11, 7, 5, 2], 'フラッシュ�
 stronger('JK s2 h2 d2 c2', 's10 s11 s12 s13 s1', 'ファイブカード > ロイヤルストレートフラッシュ');
 stronger('JK s10 h10 d10 c10', 'JK s9 h9 d9 c9', 'ファイブカードどうしは数字で比べる');
 stronger('JK h1 d9 c4 s2', 's13 c13 h12 d11 c9', 'ジョーカーの A のペア > K のペア');
+// 見せ合いで持ち上げる役の札と、同じ役どうしの決め手の一言（2026-12-08 の UI・UX の27回目）
+{
+  const { handCards, whyText } = await import('../app/js/games/poker.js');
+  const hc = (str) => handCards(str.split(' '), ev(str)).join(' ');
+  assert.equal(hc('s12 h12 d4 c7 h9'), 's12 h12', 'ワンペアは2枚を持ち上げる');
+  assert.equal(hc('s13 h13 d4 c4 h2'), 's13 h13 d4 c4', 'ツーペアは4枚');
+  assert.equal(hc('s9 h9 d9 c2 h5'), 's9 h9 d9', 'スリーカードは3枚');
+  assert.equal(hc('s9 h9 d9 c9 h2'), 's9 h9 d9 c9', 'フォーカードは4枚');
+  assert.equal(hc('h2 d3 c4 s5 h6'), 'h2 d3 c4 s5 h6', 'ストレートは5枚とも');
+  assert.equal(hc('s9 h9 d9 c2 h2'), 's9 h9 d9 c2 h2', 'フルハウスは5枚とも');
+  assert.equal(hc('s1 h13 d4 c7 h9'), '', '役なしは持ち上げない');
+  assert.equal(hc('s12 JK d4 c7 h9'), 's12 JK', 'ジョーカーで作ったペアはジョーカーも');
+  const why = (...hands) => whyText(hands.map((h) => (h ? ev(h) : null)));
+  assert.equal(why('s9 h9 d13 c3 h5', 's12 h12 d4 c7 h2'), 'Q のペア ＞ 9 のペア', '強い方を左に');
+  assert.equal(why('s12 h12 d13 c7 h2', 'c12 d12 h11 c7 h2'), '同じ Q のペア。残りの札 K ＞ J');
+  assert.equal(why('s12 h12 d4 c7 h2', 's1 h3 d9 c7 h5'), '', '役が違えば出さない');
+  assert.equal(why('s12 h12 d4 c7 h2', null, 's9 h9 d13 c3 h5', 's2 h2 d4 c7 h9'), 'Q のペア ＞ 9 のペア', '降りた人を飛ばし、いちばん強い手と次の手を比べる');
+  assert.equal(why('s12 h12 d4 c7 h2', 'c12 d12 h4 s7 d2'), '', '引き分けなら出さない');
+  assert.equal(why('h2 d3 c4 s5 h6', 'h1 d2 c3 s4 h5'), 'いちばん上の札 6 ＞ 5');
+  assert.equal(why('s9 h9 d9 c13 h13', 'c9 h9 d9 c2 h2'), 'K のペア ＞ 2 のペア', 'フルハウスの3枚が同じならペア');
+  assert.equal(why('s13 h13 d4 c4 h2', 's13 c13 h3 s3 d12'), '下のペア 4 ＞ 3');
+  assert.equal(why('s1 s9 s7 s4 s2', 'h1 h8 h7 h4 h2'), '2番目に強い札 9 ＞ 8', 'フラッシュは強い札から順に');
+}
 stronger('JK s10 s11 s12 s13', 'JK h9 h10 h11 h12', 'ジョーカー入りのストレートフラッシュどうしは上の数字で比べる');
 stronger('s9 c9 h9 d13 s3', 'JK h9 d9 c4 s2', 'ジョーカー入りのスリーカードも残りの札で比べる');
 assert.equal(compareEval(ev('JK h13 d9 c4 s2'), ev('s13 c13 h9 d4 c2')), 0, 'ジョーカーの無い手と同じ強さなら引き分け');
@@ -1972,6 +1995,22 @@ console.log('hitblow games 100, avg rounds', (hbRounds / 100).toFixed(1));
   assert.deepEqual(HBM.score('3211', '1123'), { hit: 0, blow: 4 });
   assert.deepEqual(HBM.score('1312', '1123'), { hit: 1, blow: 3 });
   assert.deepEqual(HBM.score('1325', '1234'), { hit: 1, blow: 2 }, '重ならない数でも前と同じ');
+  // 答え合わせの色（2026-12-08 の UI・UX の27回目）: 桁ごとの h・b・x の数が、表の「ヒット・ブロー」と合う
+  assert.equal(HBM.marks('1325', '1234').join(''), 'hbbx');
+  assert.equal(HBM.marks('1111', '1123').join(''), 'hhxx', '答えにある個数より多い同じ数字ははずれ');
+  assert.equal(HBM.marks('3211', '1123').join(''), 'bbbb');
+  {
+    let x = 12345;
+    const digit = () => ((x = (x * 1103515245 + 12345) % 2147483648), Math.floor(x / 65536) % 10);
+    for (let k = 0; k < 2000; k++) {
+      const len = 3 + (k % 3);
+      const g = Array.from({ length: len }, digit).join('');
+      const ans = Array.from({ length: len }, digit).join('');
+      const m = HBM.marks(g, ans);
+      const sc = HBM.score(g, ans);
+      assert.deepEqual({ hit: m.filter((c) => c === 'h').length, blow: m.filter((c) => c === 'b').length }, sc, '色分けと数が合わない ' + g + ' / ' + ans);
+    }
+  }
   assert.equal(HB.init(2, 99, { rules: { digits: 4 } }).answer, HB.init(2, 99, { rules: { digits: 4, dup: 'off' } }).answer, '使わないときの答えは前と同じ');
   const answers = Array.from({ length: 200 }, (_, k) => HB.init(2, k, { rules: { dup: 'on' } }).answer);
   assert.ok(answers.every((a) => /^\d{4}$/.test(a)), '4桁');

@@ -241,9 +241,17 @@ export default {
       car.innerHTML = carSvg(SEAT_COLORS[p % SEAT_COLORS.length]);
       const tag = document.createElement('span');
       tag.className = 'ck-tag';
-      lane.append(name, car, tag);
+      // ブレーキの跡（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。action-games.md）: ブレーキを押した所から車の後ろまでタイヤの跡が伸び、結果でも残る。
+      // 結果では跡の始まりの左に「すべった ◯m」（その回の速さで決まる長さ。速い回ほど長い）。跡が左の名前の字とぶつからないよう、40m より手前で押した跡には字を出さない（Claude の判断）
+      const skid = document.createElement('div');
+      skid.className = 'ck-skid';
+      skid.hidden = true;
+      const slid = document.createElement('span');
+      slid.className = 'ck-slid';
+      slid.hidden = true;
+      lane.append(name, skid, car, tag, slid);
       road.append(lane);
-      return { p, car, tag };
+      return { p, car, tag, skid, slid };
     });
     road.insertAdjacentHTML('beforeend', '<div class="ck-edge" aria-hidden="true"></div>');
     root.append(road);
@@ -265,6 +273,20 @@ export default {
         l.car.style.transform = over > 0 ? `translate(-100%, ${Math.min(60, over * 3)}px) rotate(${Math.min(80, over * 6)}deg)` : 'translate(-100%, 0)';
         l.car.style.opacity = over > 0 ? String(Math.max(0, 1 - over / 18)) : '1';
         l.car.classList.toggle('braked', tb !== null && tb !== undefined && t >= tb);
+        // ブレーキの跡（上の lanes の「ブレーキの跡」）
+        const hit = tb !== null && tb !== undefined && tb < x.T && (shown || t >= tb);
+        const b = hit ? vOf(x) * tb : 0;
+        const end = Math.min(pos, D);
+        l.skid.hidden = !hit || end <= b;
+        if (!l.skid.hidden) {
+          l.skid.style.left = laneX(b);
+          l.skid.style.width = `calc((100% - 48px) * ${((end - b) / XMAX).toFixed(4)})`;
+        }
+        l.slid.hidden = !(shown && hit && b >= 40);
+        if (!l.slid.hidden) {
+          l.slid.style.left = laneX(b);
+          l.slid.textContent = `すべった ${Math.round(slideOf(x))}m`;
+        }
         if (shown) {
           const r = s.last.res[l.p];
           l.tag.textContent = r.fell ? '💥 落ちた' : `あと ${r1(D - r.pos)}m`;

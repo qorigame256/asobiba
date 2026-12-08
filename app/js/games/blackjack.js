@@ -31,6 +31,23 @@ const BETS = [5, 10, 20]; // 賭ける額を選ぶ（詳細設定）で選べる
 const START = 100;
 const SHOW_MS = 4500;
 
+// 親の札が返るたびに合計が進む（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。card-games.md）
+// Claude の判断: 結果の場面が始まった瞬間に見ていた画面だけ、親の伏せ札と引いた札を REV_GAP ごとに1枚ずつ返し（前は150msおき。枚数が多いときは全部で REV_ALL に収める）、
+//   返るたびに親の合計を進める（21を超えたら「バースト」と数字が揺れる）。全部返ってから、席ごとに勝ち負けを順に出し、名前の札の点の「+10」もそのあと。
+//   前は札が返り始める前に、親の合計と全員の勝ち負けが出ていた。見せる間（SHOW_MS）のうち最初の3秒ほどを使う。
+//   描き直しても始めた時刻から数える。あとから開いた画面・動きを減らす設定では、はじめから全部出す（親の合計の「バースト」は字だけで揺らさない）。
+const REV_GAP = 600;
+const REV_ALL = 1800;
+const revealSeen = new Map(); // 結果の場面を見始めた時刻（新しく届いた局面で初めて見たときだけ）
+function revealAgo(key, fresh) {
+  const now = Date.now();
+  if (fresh && !revealSeen.has(key)) {
+    revealSeen.set(key, now);
+    if (revealSeen.size > 50) revealSeen.delete(revealSeen.keys().next().value);
+  }
+  return revealSeen.has(key) ? now - revealSeen.get(key) : Infinity;
+}
+
 export function total(cards) {
   let v = 0;
   let aces = 0;
@@ -292,12 +309,23 @@ export default {
     const res = this.result(s);
     root.innerHTML = '';
     root.className = 'board bj';
+    const showDealer = s.phase === 'result';
+    // 親の札が返るたびに合計が進む（下の revealAgo）。ago = 結果の場面を見始めてからの時間（動かさないときは Infinity）
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ago = showDealer && !quiet ? revealAgo(`bj:${s.seed}:${s.round}`, o.fresh && root.isConnected) : Infinity;
+    const nd = s.dealer.length;
+    const gap = ago === Infinity ? 150 : Math.min(REV_GAP, REV_ALL / Math.max(1, nd - 1)); // 伏せ札・引いた札を返す間
+    const resAt = (nd - 2) * gap + 420 + 150; // 最後の札が返り終わったころ
+    const resStep = Math.min(280, 900 / Math.max(1, s.n)); // 席ごとに勝ち負けを出す間
+    const late = (html, k) => {
+      const d = Math.round(resAt + k * resStep - ago);
+      return d > 0 ? `<span class="bj-res" style="--d:${d}ms">${html}</span>` : html;
+    };
 
-    root.append(scoreChips({ ...o, me }, s.points, { won: res ? res.winners : [] }));
+    root.append(scoreChips({ ...o, me }, s.points, { won: res ? res.winners : [], gainDelay: ago === Infinity ? 0 : Math.max(0, resAt - ago) }));
     if (res) return;
     if (s.phase === 'bet') { renderBet(root, s, o, me, nameP); return; }
 
-    const showDealer = s.phase === 'result';
     const table = document.createElement('div');
     table.className = 'bj-table';
     table.dataset.flySrc = 'shoe'; // 配る札・引いた札が飛んでくる所（2026-11-09。卓のまん中から）
@@ -305,12 +333,31 @@ export default {
     dealer.className = 'bj-dealer';
     const dHead = document.createElement('div');
     dHead.className = 'bj-head';
-    dHead.innerHTML = `親（CPU）${showDealer ? ` <b>${handText(s.dealer)}</b>` : ''}`;
+    // 親の合計: 見始めた画面では、返った札の分だけ（返るたびに進み、21を超えたら「バースト」で揺れる）
+    const dTot = (k) => {
+      const cs = s.dealer.slice(0, k);
+      return total(cs).v > 21 ? `${handText(cs)} バースト` : handText(cs);
+    };
+    const upN = ago === Infinity ? nd : 1 + Array.from({ length: nd - 1 }, (_, i) => i * gap + 230 <= ago).filter(Boolean).length;
+    dHead.innerHTML = `親（CPU）${showDealer ? ` <b class="bj-tot${total(s.dealer.slice(0, upN)).v > 21 ? ' bj-over' : ''}">${dTot(upN)}</b>` : ''}`;
+    if (showDealer) {
+      for (let k = upN + 1; k <= nd; k++) {
+        setTimeout(() => {
+          const b = dHead.querySelector('.bj-tot');
+          if (!b?.isConnected) return;
+          b.textContent = dTot(k);
+          b.classList.remove('bj-step', 'bj-shake');
+          void b.offsetWidth; // 動きを付け直す（描き直しの途中ではなく、時計の中で読む）
+          if (total(s.dealer.slice(0, k)).v > 21) b.classList.add('bj-over', 'bj-shake');
+          else b.classList.add('bj-step');
+        }, (k - 2) * gap + 230 - ago);
+      }
+    }
     const dCards = document.createElement('div');
     dCards.className = 'bj-cards';
     s.dealer.forEach((c, i) => {
       const e = showDealer || i === 0 ? cardEl(c) : backEl();
-      if (showDealer && i > 0) turnUp(e, `bj:${s.seed}:${s.round}:${i}`, o.fresh, (i - 1) * 150); // 結果で親の札が順にくるっと返る（2026-11-06）
+      if (showDealer && i > 0) turnUp(e, `bj:${s.seed}:${s.round}:${i}`, o.fresh, (i - 1) * gap); // 結果で親の札が順にくるっと返る（2026-11-06。間は上の gap）
       // 札を配る動き（2026-11-09。main.js の flyPlay）: 回ごとに場のまん中から配られてくる。結果で返る札には付けない（くるっと返る動きとぶつかるため）
       else if (!showDealer) Object.assign(e.dataset, { fly: `bj:${s.round}:d:${i}`, flyFrom: 'shoe', flyDeal: '' });
       dCards.append(e);
@@ -327,12 +374,13 @@ export default {
       const head = document.createElement('div');
       head.className = 'bj-head';
       const h = s.hands[p];
+      const k = seats.indexOf(p); // 勝ち負けを出す順（上の late）
       const stText = (cards, done, g) => {
-        if (s.sur[p]) return s.phase === 'result' ? `サレンダー <span class="pt-ng">${g}</span>` : 'サレンダー';
+        if (s.sur[p]) return s.phase === 'result' ? late(`サレンダー <span class="pt-ng">${g}</span>`, k) : 'サレンダー';
         if (s.phase === 'result') {
-          if (total(cards).v > 21) return `バースト <span class="pt-ng">${g}</span>`;
-          if (isFive(s, cards)) return `<span class="pt-ok">ファイブカード +${g}</span>`;
-          return g > 0 ? `<span class="pt-ok">勝ち +${g}</span>` : g < 0 ? `<span class="pt-ng">負け ${g}</span>` : '引き分け ±0';
+          if (total(cards).v > 21) return late(`バースト <span class="pt-ng">${g}</span>`, k);
+          if (isFive(s, cards)) return late(`<span class="pt-ok">ファイブカード +${g}</span>`, k);
+          return late(g > 0 ? `<span class="pt-ok">勝ち +${g}</span>` : g < 0 ? `<span class="pt-ng">負け ${g}</span>` : '引き分け ±0', k);
         }
         return done ? (total(cards).v > 21 ? 'バースト' : bjOf(s, p, cards) ? 'ブラックジャック！' : isFive(s, cards) ? 'ファイブカード！' : 'スタンド') : '考え中…';
       };
@@ -357,7 +405,7 @@ export default {
         box.append(head, cardsRow(h, true));
       } else {
         // スプリットした人: 名前の下に2つの手を並べる（待っている2つ目は1枚だけ）
-        const sum = s.phase === 'result' ? ` 合計 ${s.out[p] > 0 ? '+' : ''}${s.out[p]}` : '';
+        const sum = s.phase === 'result' ? ` ${late(`合計 ${s.out[p] > 0 ? '+' : ''}${s.out[p]}`, k)}` : '';
         head.innerHTML = `<span class="bj-name">${esc(nameP(p))}</span> <small>スプリット</small>${sum}`;
         box.append(head);
         const part = (label, cards, bet, st, fresh) => {

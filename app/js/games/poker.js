@@ -90,6 +90,47 @@ export function compareEval(a, b) {
   return 0;
 }
 
+// 役の札を持ち上げる（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。card-games.md）
+// Claude の判断: 見せ合いで、役になっている札（handCards）を少し持ち上げ、役に入らない札を薄くする。勝った人の役の札は金の縁。役なしの手はどの札も動かさない。
+//   同じ役どうしで勝ち負けが決まったら、場に「Q のペア ＞ 9 のペア」のように決め手を一言（whyText。いちばん強い手と、その次に強い手を比べる）。
+//   見せ合いの瞬間に見ていた画面では、ほかの人の札が返り終わってから（liftWait）。描き直しても始めた時刻から数える。あとから開いた画面・動きを減らす設定では、はじめから持ち上げた形。
+export function handCards(cards, ev) {
+  if (!ev || ev[0] === 0) return [];
+  if ([4, 5, 6, 8, 9].includes(ev[0])) return cards.slice(); // ストレート・フラッシュ・フルハウス・ストレートフラッシュ・ファイブカードは5枚とも
+  const want = ev[0] === 2 ? [ev[1], ev[2]] : [ev[1]]; // ツーペアは2組、ワンペア・スリーカード・フォーカードは1組
+  return cards.filter((c) => c === JOKER || want.includes(pr(c)));
+}
+const rankWord = (r) => ({ 14: 'A', 13: 'K', 12: 'Q', 11: 'J' }[r] ?? String(r));
+export function whyText(evs) {
+  const list = evs.filter(Boolean).slice().sort((a, b) => compareEval(b, a));
+  const a = list[0];
+  const b = list.find((x) => compareEval(x, a) < 0);
+  if (!a || !b || a[0] !== b[0]) return '';
+  const i = a.findIndex((x, k) => x !== b[k]);
+  const pair = (x, y, what) => `${rankWord(x)} の${what} ＞ ${rankWord(y)} の${what}`;
+  const rest = () => `残りの札 ${rankWord(a[i])} ＞ ${rankWord(b[i])}`;
+  switch (a[0]) {
+    case 1: return i === 1 ? pair(a[1], b[1], 'ペア') : `同じ ${rankWord(a[1])} のペア。${rest()}`;
+    case 2: return i === 1 ? `上のペア ${rankWord(a[1])} ＞ ${rankWord(b[1])}` : i === 2 ? `下のペア ${rankWord(a[2])} ＞ ${rankWord(b[2])}` : `同じツーペア。${rest()}`;
+    case 3: return i === 1 ? pair(a[1], b[1], '3枚') : `同じ ${rankWord(a[1])} の3枚。${rest()}`;
+    case 7: return i === 1 ? pair(a[1], b[1], '4枚') : `同じ ${rankWord(a[1])} の4枚。${rest()}`;
+    case 6: return i === 1 ? pair(a[1], b[1], '3枚') : pair(a[2], b[2], 'ペア');
+    case 9: return pair(a[1], b[1], '5枚');
+    case 4: case 8: return `いちばん上の札 ${rankWord(a[1])} ＞ ${rankWord(b[1])}`;
+    default: return i === 1 ? `いちばん強い札 ${rankWord(a[1])} ＞ ${rankWord(b[1])}` : `${i}番目に強い札 ${rankWord(a[i])} ＞ ${rankWord(b[i])}`; // フラッシュ・役なし
+  }
+}
+const liftAt = new Map(); // 見せ合いを見た時刻（新しく届いた局面で初めて見たときだけ）
+function liftWait(key, fresh, total) {
+  const now = Date.now();
+  if (fresh && !liftAt.has(key)) {
+    liftAt.set(key, now);
+    if (liftAt.size > 50) liftAt.delete(liftAt.keys().next().value);
+  }
+  const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return quiet || !liftAt.has(key) ? 0 : Math.max(0, total - (now - liftAt.get(key)));
+}
+
 export const handName = (ev) => (ev[0] === 8 && ev[1] === 14 ? 'ロイヤルストレートフラッシュ' : HAND_NAMES[ev[0]]);
 
 const blinds = (no) => {
@@ -536,6 +577,14 @@ export default {
     // 優勝した人の札を光らせる。同点優勝なら全員（result の winners。2026-11-20 の Codex の点検。前は ranking の先頭の1人だけだった）
     const fin = this.result(s);
     const tops = fin ? (fin.winners ?? [fin.winner]) : [];
+    // 役の札を持ち上げる（上の handCards）。ほかの人の札は (席の順 − 1)×120ms＋j×50ms 遅れて 420ms で返るので、最後の札が返り終わってから
+    const lift = shown ? liftWait(`pk:${s.seed}:${s.handNo}`, o.fresh && root.isConnected, (s.n - 2) * 120 + 4 * 50 + 420 + 80) : 0;
+    const liftEls = [];
+    const markLift = (els, cards, p) => {
+      const use = handCards(cards, h.result.ev[p]);
+      if (!use.length) return; // 役なしはどの札も動かさない
+      els.forEach((e, j) => liftEls.push([e, use.includes(cards[j]) ? (h.result.got[p] > 0 ? ['pk-up', 'pk-won'] : ['pk-up']) : ['pk-dim']]));
+    };
 
     root.innerHTML = '';
     root.className = 'board pk';
@@ -570,6 +619,7 @@ export default {
           else Object.assign(e.dataset, { fly: `pk:${s.handNo}:${p}:${j}`, flyFrom: 'table', flyDeal: '' });
           row.append(e);
         });
+        if (open && h.result.ev[p]) markLift([...row.children], h.cards[p], p);
         if (!h.folded[p]) chip.append(row);
       }
       const tags = [];
@@ -600,6 +650,15 @@ export default {
       ? `<div class="pk-pot">チップなし</div><div class="pk-meta">第${s.handNo}回 / ${s.rules.hands}回・${phaseName}・交換したら役の強さで勝負</div>`
       : `<div class="pk-pot">場のチップ <b>${potTotal}</b></div>`
         + `<div class="pk-meta">第${s.handNo}回${limit}・${phaseName}・ブラインド ${h.small}/${h.big}</div>`;
+    // 同じ役どうしの決め手（上の whyText）。札が持ち上がるのと一緒に出す
+    const why = shown ? whyText(Object.values(h.result.ev)) : '';
+    if (why) {
+      const w = document.createElement('div');
+      w.className = 'pk-why' + (lift > 0 ? ' late' : '');
+      if (lift > 0) w.style.setProperty('--d', `${Math.round(lift)}ms`);
+      w.textContent = why;
+      table.append(w);
+    }
     root.append(table);
 
     const log = document.createElement('p');
@@ -652,6 +711,7 @@ export default {
         }
         hand.append(e);
       });
+      if (shown && !h.folded[me] && h.result.ev[me]) markLift([...hand.children], shownHand, me);
       fanHand(hand, myTurn && !h.folded[me]); // 手札を扇形に持つ（2026-11-10）
       if (!o.watching) dragSort(hand, (order) => { setOwnOrder(ownKey, order.map((k) => shownHand[k])); draw(); });
       root.append(hand);
@@ -688,6 +748,13 @@ export default {
         }
         root.append(hint, actions);
       }
+    }
+
+    // 役の札を持ち上げる（上の handCards）: 返り終わるまでは待ってから付ける（付けると translate と opacity が .3秒で動く）
+    if (liftEls.length) {
+      const on = () => { for (const [e, cls] of liftEls) e.classList.add(...cls); };
+      if (lift > 0) setTimeout(on, lift);
+      else on();
     }
 
     if (h.phase === 'end' && !s.over) {

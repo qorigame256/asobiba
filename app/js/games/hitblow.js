@@ -21,6 +21,7 @@
 //   上限があるときだけ局面に tries を持つ（なしでは今までと全く同じ局面）。
 
 import { mulberry32, shuffle } from './util.js';
+import { replaySteps, restartReplay, seen } from './party.js';
 
 const ALL_DIGITS = '0123456789'.split('');
 
@@ -42,6 +43,31 @@ export function score(g, ans) {
   let common = 0;
   for (let d = 0; d < 10; d++) common += Math.min(cg[d], ca[d]);
   return { hit, blow: common - hit };
+}
+
+// 答え合わせの色（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。extra-games.md）: 予想の数字ごとに h（ヒット）・b（ブロー）・x（外れ）。
+// 数は score と同じになる（ヒットを先に取り、残りは答えに残っている個数までをブローにする。同じ数字ありで 1111 と 1123 なら h h x x）
+export function marks(g, ans) {
+  const out = [...g].map((d, i) => (ans[i] === d ? 'h' : null));
+  const left = {};
+  [...ans].forEach((d, i) => { if (!out[i]) left[d] = (left[d] ?? 0) + 1; });
+  return out.map((m, i) => {
+    if (m) return m;
+    if (left[g[i]]) { left[g[i]]--; return 'b'; }
+    return 'x';
+  });
+}
+// 決着したあとの予想の数字（1桁ずつ色の箱。r = 何行目か。塗るのは render の replaySteps が上の行から順に）
+function guessCell(td, g, ans, r) {
+  const mk = marks(g, ans);
+  td.textContent = '';
+  [...g].forEach((d, i) => {
+    const e = document.createElement('span');
+    e.className = `hb-d ${mk[i]}`;
+    e.dataset.r = r;
+    e.textContent = d;
+    td.append(e);
+  });
 }
 
 const validGuess = (g, digits, dup) => typeof g === 'string' && g.length === digits && /^\d+$/.test(g) && (dup || new Set(g).size === digits);
@@ -98,6 +124,7 @@ function memoRow(s, draw) {
 }
 let keyHandler = null;
 let keyListening = false;
+let paintKey = null; // 答え合わせの色を塗り始めた決着（render の「答え合わせの色」）
 
 export default {
   id: 'hitblow',
@@ -312,6 +339,24 @@ export default {
       }
       root.append(others);
     }
+    // 答え合わせの色（上の marks）: 決着した瞬間に見ていた画面だけ、上の行から順に塗る（1行0.38秒・全部で2.4秒まで。party.js の replaySteps）。
+    // あとから開いた画面・動きを減らす設定では塗った形だけ。塗った決着は覚えておき、描き直しても塗り直さない（続きから）
+    if (done && !s.setting) {
+      const pk = `hb:${memoKey}:${s.round}:${s.log.length}`;
+      const live = root.isConnected;
+      const anim = live && o.fresh && paintKey !== pk;
+      if (live) paintKey = pk;
+      const rows = Math.max(0, ...(s.mode === 'turn' ? [s.log.length] : s.hist.map((h) => h.length)));
+      const paint = (k) => { for (const e of root.querySelectorAll('.hb-d[data-r]')) e.classList.toggle('on', Number(e.dataset.r) < k); }; // 下の色の見本（data-r なし）は塗り替えない
+      const first = root.querySelector('.hb-hist');
+      if (anim) restartReplay(pk);
+      if (first && rows && (anim || seen('replay:' + pk))) replaySteps(pk, first, rows, Math.min(2400, rows * 380), paint, 300);
+      else paint(rows);
+      const key = document.createElement('p');
+      key.className = 'hb-help hb-keys';
+      key.innerHTML = '<span class="hb-d h on">ヒット</span> <span class="hb-d b on">ブロー</span> <span class="hb-d x on">はずれ</span>';
+      root.append(key);
+    }
     if (me === null) return;
     if (!s.setting && !done) root.append(memoRow(s, draw)); // 推理のメモ（2026-11-11）
 
@@ -455,6 +500,7 @@ function logTable(s, nameOf, me) {
     if (h.hit === s.digits) tr.className = 'hit-all';
     else if (h.p === me) tr.className = 'mine';
     tr.innerHTML = `<td>${i + 1}</td><td class="hb-who"></td><td class="hb-g">${h.g}</td><td>${h.hit}</td><td>${h.blow}</td>`;
+    if (s.winners !== null) guessCell(tr.querySelector('.hb-g'), h.g, answerFor(s, h.p), i);
     const who = tr.querySelector('.hb-who');
     if (own(s)) { // だれの数を当てたか（長くなるので折り返してよい）
       who.textContent = `${nameOf(h.p)}→${nameOf(targetOf(s, h.p))}`;
@@ -489,6 +535,7 @@ function table(s, p, title, small = false) {
     const tr = document.createElement('tr');
     if (h.hit === s.digits) tr.className = 'hit-all';
     tr.innerHTML = `<td>${i + 1}</td><td class="hb-g">${h.g}</td><td>${h.hit}</td><td>${h.blow}</td>`;
+    if (s.winners !== null) guessCell(tr.querySelector('.hb-g'), h.g, answerFor(s, p), i);
     // 5桁の小さい表は、字の間を詰めて「ヒット」「ブロー」の見出しが2行に割れないようにする（スマホ幅で2列に並ぶため）
     if (small && s.digits >= 5) tr.querySelector('.hb-g').style.letterSpacing = '.04em';
     body.append(tr); // 1回目から下へ並べる

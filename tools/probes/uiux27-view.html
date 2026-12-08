@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- 2026-12-08 の UI・UX の27回目の動き（ダウトの相乗り・ヒット＆ブローの答え合わせ・風船・チキンレース・ポーカー・ブラックジャック）を、CPU で進めた局面で描かせて撮るためのページ（公開しない。使い方は uiux27-view.mjs の先頭） -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>uiux27 view</title>
+<base href="../../app/"><!-- 札の絵（img/cards/…）を app/ から読むため -->
+<link rel="stylesheet" href="css/style.css">
+<style>body { padding: 8px; } #title { font: 700 14px sans-serif; margin: 0 0 6px; } #status { margin: 0 0 8px; font-size: .9rem; }</style>
+</head>
+<body>
+<p id="title"></p>
+<div id="status"></div>
+<div id="board"></div>
+<script type="module" src="../tools/probes/uiux27-view.mjs"></script>
+</body>
+</html>

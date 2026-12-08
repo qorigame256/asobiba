@@ -1,0 +1,86 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "ヒット＆ブローの色分けで、ヒットした数字もブローの残りに数える",
+      "file": "app/js/games/hitblow.js",
+      "old": "[...ans].forEach((d, i) => { if (!out[i]) left[d] = (left[d] ?? 0) + 1; });",
+      "new": "[...ans].forEach((d, i) => { left[d] = (left[d] ?? 0) + 1; });",
+      "expect": ["答えにある個数より多い同じ数字ははずれ"]
+    },
+    {
+      "name": "ヒット＆ブローの色分けで、ブローの残りを減らさない",
+      "file": "app/js/games/hitblow.js",
+      "old": "if (left[g[i]]) { left[g[i]]--; return 'b'; }",
+      "new": "if (left[g[i]]) { return 'b'; }"
+    },
+    {
+      "name": "ポーカーのツーペアで上のペアだけ持ち上げる",
+      "file": "app/js/games/poker.js",
+      "old": "const want = ev[0] === 2 ? [ev[1], ev[2]] : [ev[1]];",
+      "new": "const want = [ev[1]];",
+      "expect": ["ツーペアは4枚"]
+    },
+    {
+      "name": "ポーカーの役の札にジョーカーを入れない",
+      "file": "app/js/games/poker.js",
+      "old": "cards.filter((c) => c === JOKER || want.includes(pr(c)))",
+      "new": "cards.filter((c) => want.includes(pr(c)))",
+      "expect": ["ジョーカーで作ったペアはジョーカーも"]
+    },
+    {
+      "name": "ポーカーの決め手をいちばん弱い手と比べる",
+      "file": "app/js/games/poker.js",
+      "old": "const b = list.find((x) => compareEval(x, a) < 0);",
+      "new": "const b = list.slice().reverse().find((x) => compareEval(x, a) < 0);",
+      "expect": ["降りた人を飛ばし、いちばん強い手と次の手を比べる"]
+    },
+    {
+      "name": "ポーカーの決め手を役が違っても出す",
+      "file": "app/js/games/poker.js",
+      "old": "if (!a || !b || a[0] !== b[0]) return '';",
+      "new": "if (!a || !b) return '';",
+      "expect": ["役が違えば出さない"]
+    },
+    {
+      "name": "ポーカーのフルハウスの決め手を3枚で言う",
+      "file": "app/js/games/poker.js",
+      "old": "pair(a[2], b[2], 'ペア')",
+      "new": "pair(a[2], b[2], '3枚')",
+      "expect": ["フルハウスの3枚が同じならペア"]
+    }
+  ]
+}

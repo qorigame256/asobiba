@@ -1537,6 +1537,17 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .pk-hand { display: flex; justify-content: center; gap: 6px; }
 .pk-hand .pcard { width: 58px; }
 .pk-hand .pcard.folded { opacity: .45; }
+/* 役の札を持ち上げる（2026-12-08 の UI・UX の27回目。poker.js の handCards）: 返す動き（transform）と別の translate で持ち上げる */
+.pk-mini .pcard { transition: translate .3s ease, opacity .3s ease, box-shadow .3s ease; }
+.pk-mini .pcard.pk-up { translate: 0 -3px; }
+.board .pk-hand .pcard.pk-up { translate: 0 calc(var(--fy, 0px) - 10px); }
+.board .pk-hand.fan-hand > * { transition: translate .3s ease, rotate .3s ease, opacity .3s ease, box-shadow .3s ease; }
+.pcard.pk-won { box-shadow: 0 0 0 2px var(--win), 0 2px 6px rgba(0, 0, 0, .3); }
+.pcard.pk-dim { opacity: .45; }
+.pk-why { display: inline-block; margin-top: 6px; padding: 2px 12px; border-radius: 999px; background: rgba(0, 0, 0, .35); color: #fff; font-size: .85rem; font-weight: 700; }
+.pk-why.late { animation: pk-why .3s ease-out var(--d, 0ms) both; }
+@keyframes pk-why { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .pk-mini .pcard, .board .pk-hand.fan-hand > * { transition: none; } .pk-why.late { animation: none; } }
 .pk.board .pcard.selected { transform: translateY(-10px); box-shadow: 0 0 0 3px var(--accent); opacity: .7; }
 .pk .cc-actions { gap: 8px; flex-wrap: wrap; }
 .pk-hint { text-align: center; color: var(--muted); font-size: .88rem; }
@@ -1699,6 +1710,15 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .hb-others { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .hb-hist.small { padding: 6px 8px; font-size: .85rem; }
 .hb-hist.small .hb-g { font-size: .95rem; letter-spacing: .15em; }
+/* 答え合わせの色（2026-12-08 の UI・UX の27回目。hitblow.js の marks）: 決着したら予想の数字を1桁ずつ塗る（.on が付いた行から） */
+.hb-d { display: inline-block; min-width: 1.15em; margin: 0 1px; letter-spacing: 0; text-align: center; border-radius: 4px; transition: background-color .25s, color .25s, opacity .25s; }
+.hb-hist.small .hb-d { min-width: 1em; margin: 0; }
+.hb-d.h.on { background: #2f8a4a; color: #fff; }
+.hb-d.b.on { background: #f3c74b; color: #2d2a26; }
+.hb-d.x.on { opacity: .4; }
+.hb-keys .hb-d { padding: 0 6px; font-weight: 700; }
+.hb-keys .hb-d.x { border: 1px solid var(--line); }
+@media (prefers-reduced-motion: reduce) { .hb-d { transition: none; } }
 .hb-slots { display: flex; justify-content: center; gap: 8px; }
 .hb-slot { width: 46px; height: 56px; border: 2px solid var(--line); border-radius: 10px; background: var(--field); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 800; }
 .hb-slot.cur { border-color: var(--accent); }
@@ -2549,6 +2569,16 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .bj-player.mine { background: rgba(255, 255, 255, .1); border-radius: 10px; padding: 8px 4px; }
 .bj-player.mine .pcard { width: 56px; }
 .bj-cards .pcard.pop { animation: pop .3s ease-out; }
+/* 親の札が返るたびに合計が進む（2026-12-08 の UI・UX の27回目。blackjack.js の revealAgo） */
+.bj-tot { display: inline-block; }
+.bj-tot.bj-over { color: #ffb3a8; }
+.bj-tot.bj-step { animation: bj-step .3s ease-out; }
+.bj-tot.bj-shake { animation: bj-shake .4s ease-in-out; }
+@keyframes bj-step { 40% { transform: scale(1.25); } }
+@keyframes bj-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.bj-res { display: inline-block; animation: bj-res .3s ease-out var(--d, 0ms) both; }
+@keyframes bj-res { from { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .bj-tot.bj-step, .bj-tot.bj-shake, .bj-res { animation: none; } }
 .bj-acts { flex-wrap: wrap; gap: 8px; }
 .bj-sub { margin-top: 6px; font-size: .85rem; }
 .bj-note { width: 100%; text-align: center; font-weight: 700; }
@@ -2927,6 +2957,18 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .db-stamp { font-size: 2.6rem; font-weight: 900; text-align: center; letter-spacing: .1em; margin: 4px 0; }
 .db-stamp.lie { color: #c0392b; }
 .db-stamp.true { color: #2f8a4a; }
+/* ダウトの相乗りの札の動き（2026-12-08 の UI・UX の27回目。doubt.js の joinFly の上） */
+.db-field { position: relative; }
+.db-ord { position: absolute; top: -8px; left: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: .8rem; font-weight: 800; line-height: 22px; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.db-trash { position: absolute; right: 8px; bottom: 6px; width: 44px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border: 2px dashed rgba(255, 255, 255, .4); border-radius: 8px; padding-bottom: 2px; }
+.db-trash .pcard { position: absolute; top: 4px; left: 8px; width: 24px; }
+.db-trash small { position: relative; font-size: .58rem; line-height: 1.1; color: #d7eadc; white-space: nowrap; }
+.pcard.db-flyc { position: fixed; z-index: 60; margin: 0; pointer-events: none; box-shadow: 0 6px 12px rgba(0, 0, 0, .3); }
+.db-late { animation: db-late .25s ease-out var(--d, 0ms) both; }
+@keyframes db-late { from { opacity: 0; transform: scale(.6); } }
+.db-trash .pcard.db-late { animation-name: db-late-card; }
+@keyframes db-late-card { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pcard.db-flyc { display: none; } .db-late { animation: none; } }
 /* 観戦の人の「みんなの手札を開く」（2026-11-19 の UI・UX の10回目。cards.js の peekBox・main.js の appendPeek） */
 .peek-hands { display: grid; gap: 6px; margin-top: 10px; padding: 8px 10px; background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--radius); }
 .peek-row { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; align-items: center; }
@@ -3544,6 +3586,12 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .fs-one { width: 84px; text-align: center; }
 .fs-name { font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fs-v { font-weight: 800; }
+/* みんなの風船が一斉にふくらみ直す（2026-12-08 の UI・UX の27回目。fusen.js の先頭）: ふくらむ間は割れる回数の一文と「あと◯回でパン」を隠し、名前の札の点は終わってから出す */
+.fs-going .fs-pop, .fs-going .fs-close { visibility: hidden; }
+.fs-close { display: block; width: max-content; margin: 2px auto 0; padding: 0 6px; border-radius: 999px; background: #c0392b; color: #fff; font-size: .7rem; font-weight: 800; }
+.fs-late { animation: fs-late .25s ease-out var(--d, 0ms) both; }
+@keyframes fs-late { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fs-late { animation: none; } }
 /* シルエットクイズ */
 .sk-pic { font-size: clamp(5.5rem, 34vw, 9rem); line-height: 1.15; margin: 6px 0; filter: brightness(0); user-select: none; -webkit-user-select: none; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
 .sk-pic.show { filter: none; animation: skShow .4s ease-out; }
@@ -4419,6 +4467,10 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ck-car { position: absolute; top: 5px; width: 48px; height: 26px; }
 .ck-car-svg { display: block; width: 100%; height: 100%; }
 .ck-car.braked .ck-car-svg { filter: drop-shadow(-4px 0 3px #ff3b30); }
+/* ブレーキの跡（2026-12-08 の UI・UX の27回目。chicken.js の lanes）: 2本のタイヤの線。押した所は薄く、車へ向かって濃く */
+.ck-skid { position: absolute; top: 9px; height: 18px; border-top: 3px solid rgba(25, 25, 25, .55); border-bottom: 3px solid rgba(25, 25, 25, .55); -webkit-mask: linear-gradient(90deg, transparent, #000 30%); mask: linear-gradient(90deg, transparent, #000 30%); pointer-events: none; }
+.ck-skid[hidden], .ck-slid[hidden] { display: none; }
+.ck-slid { position: absolute; bottom: 1px; transform: translateX(calc(-100% - 6px)); font-size: .66rem; font-weight: 800; color: #fff; white-space: nowrap; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); pointer-events: none; }
 .ck-edge { position: absolute; top: 0; bottom: 0; left: var(--cliff); width: 5px; background: #5a3d1e; }
 .board button.btn.ck-brake { display: block; width: min(100%, 420px); margin: 10px auto 0; padding: 18px; border-radius: 16px; background: #d9342b; color: #fff; font-size: 1.5rem; font-weight: 900; cursor: pointer; touch-action: manipulation; }
 

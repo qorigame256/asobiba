@@ -57,6 +57,70 @@ function farCard(s, p) {
   return s.hands[p].reduce((a, c) => (away(c) > away(a) ? c : a));
 }
 
+// 相乗りの札の動き（2026-12-08 の UI・UX の27回目。本人の答え「1.2.全員まとめて動く」。card-games.md）
+// Claude の判断:
+//   - 本当で2人以上が分けて引き取ったとき: 押した人の名前の札に、押すのが速かった順の ①②③（「＋◯枚」と同じく次のダウトの結果まで）。
+//     締め切りの局面が届いたら、場の札が引き取る人の席へ全員同時に飛ぶ（1人あたり3枚までの重なり）。「＋◯枚」は着いてから出る。
+//     自分の分は、手札へまん中から入る今の動き（main.js の flyPlay）のままで、ここでは飛ばさない。
+//   - うそで捨てたとき: 全員が捨て終えた局面が届いたら、捨てた人の席から伏せた札が全員同時に場の隅の「捨て札」へ飛ぶ。
+//     捨て札（相乗りがありで1枚でも捨てたとき・捨てる場面の間）は伏せた重なりと枚数だけで、数字は見せない（先頭の「捨てた札は表にしない」）。
+//   - どちらも、前に描いた局面からの移り変わり（受付 → 締め切り、捨てる場面 → 次）を見て始め、描き直されても始めた時刻からの続きで動く（ひたいカードの forceFly と同じ形）。
+//     読み込み直したとき・画面に付いていない入れ物に描くときは動かさない。動きを減らす設定では出さない。
+const JOIN_MS = 650;
+let joinFx = null; // { kind: 'deal' | 'toss', key, t0, who: [{ p, n }] }
+let joinEls = []; // 飛んでいる写し（描き直すたびに消して作り直す）
+let lastSeen = null; // 前に描いた局面 { seed, plays, phase }
+const joinKey = (s) => `${s.seed}:${s.plays}`;
+const joinLeft = (s) => (joinFx && joinFx.key === joinKey(s) ? JOIN_MS - (Date.now() - joinFx.t0) : 0); // 動き終わるまでの残り（ms）
+function noteJoin(s, o, me) {
+  const prev = lastSeen;
+  lastSeen = { seed: s.seed, plays: s.plays, phase: s.phase };
+  const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const r = s.reveal;
+  if (!o.fresh || quiet || !s.join || !prev || prev.seed !== s.seed || !r) return;
+  if (r.takes && r.joined.length > 1 && prev.phase === 'doubt' && prev.plays === s.plays - 1) {
+    const who = r.joined.filter((q) => q !== me && r.takes[q]).map((q) => ({ p: q, n: r.takes[q] }));
+    if (who.length) joinFx = { kind: 'deal', key: joinKey(s), t0: Date.now(), who };
+  } else if (r.tossed?.length && prev.phase === 'toss' && s.phase !== 'toss' && prev.plays === s.plays) {
+    joinFx = { kind: 'toss', key: joinKey(s), t0: Date.now(), who: r.tossed.map((q) => ({ p: q, n: 1 })) };
+  }
+}
+function joinFly(root) {
+  for (const e of joinEls) e.remove();
+  joinEls = [];
+  const fx = joinFx;
+  const ago = fx ? Date.now() - fx.t0 : Infinity;
+  if (ago >= JOIN_MS) return;
+  const spot = root.querySelector(fx.kind === 'toss' ? '.db-trash' : '.db-field');
+  const S = spot?.getBoundingClientRect();
+  if (!S?.width) return;
+  const W = 30;
+  const H = 42;
+  for (const { p, n } of fx.who) {
+    const R = root.querySelector(`.cc-opp[data-seat="${p}"]`)?.getBoundingClientRect();
+    if (!R?.width) continue;
+    const [a, b] = fx.kind === 'deal' ? [S, R] : [R, S];
+    const x0 = a.left + a.width / 2 - W / 2;
+    const y0 = a.top + a.height / 2 - H / 2;
+    const dx = b.left + b.width / 2 - W / 2 - x0;
+    const dy = b.top + b.height / 2 - H / 2 - y0;
+    for (let k = 0; k < Math.min(n, 3); k++) {
+      const c = backEl();
+      c.classList.add('db-flyc');
+      Object.assign(c.style, { left: `${x0 + k * 3}px`, top: `${y0 - k * 3}px`, width: `${W}px` });
+      document.body.append(c);
+      joinEls.push(c);
+      const end = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      const an = c.animate([
+        { transform: 'none', opacity: 1 },
+        { transform: `${end} scale(.85)`, opacity: 1, offset: 0.85 },
+        { transform: `${end} scale(.7)`, opacity: fx.kind === 'deal' ? 0 : 1 },
+      ], { duration: JOIN_MS, delay: -ago, fill: 'both', easing: 'cubic-bezier(.3, .7, .3, 1)' });
+      an.onfinish = () => c.remove();
+    }
+  }
+}
+
 export default {
   id: 'doubt',
   name: 'ダウト',
@@ -235,6 +299,12 @@ export default {
     const res = this.result(s);
     root.innerHTML = '';
     root.className = 'board db';
+    const live = root.isConnected; // 画面に付いていない入れ物に描くときは、相乗りの動きの覚えを触らない
+    if (live) noteJoin(s, o, me);
+    const left = joinLeft(s);
+    const late = (e, ms) => { if (ms > 0) { e.classList.add('db-late'); e.style.setProperty('--d', `${Math.round(ms)}ms`); } };
+    // 相乗りで分けて引き取った人（押すのが速かった順）。2人以上のときだけ ①②③ を付ける
+    const order = s.reveal?.takes && s.reveal.joined.length > 1 ? s.reveal.joined : [];
 
     const opps = document.createElement('div');
     opps.className = 'cc-opps';
@@ -242,6 +312,14 @@ export default {
     for (const p of seats) {
       const chip = document.createElement('div');
       chip.className = 'cc-opp' + (s.phase === 'play' && s.turn === p ? ' turn' : '') + (res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
+      chip.dataset.seat = p; // 相乗りの札が飛ぶ出どころと行き先（joinFly）
+      if (order.includes(p)) {
+        const k = document.createElement('span');
+        k.className = 'db-ord';
+        k.textContent = String.fromCharCode(0x2460 + order.indexOf(p)); // ①②③…
+        k.setAttribute('aria-label', `${order.indexOf(p) + 1}番目に速かった`);
+        chip.append(k);
+      }
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = nameP(p);
@@ -256,6 +334,7 @@ export default {
         const d = document.createElement('div');
         d.className = 'db-delta';
         d.textContent = `＋${gain}枚`;
+        if (joinFx?.kind === 'deal' && joinFx.who.some((x) => x.p === p)) late(d, left - JOIN_MS * 0.15); // 飛んできた札が着いてから
         chip.append(d);
       }
       // 相乗り: 当てて1枚捨てた人に「−1枚」（引き取った人の「＋◯枚」と同じく、次のダウトの結果まで）
@@ -315,7 +394,26 @@ export default {
       st.textContent = s.reveal.lie ? 'うそ！' : '本当！';
       field.append(st);
     }
+    // 相乗りの捨て札（伏せた重なりと枚数だけ）。捨てる場面の間は、この回に捨てた分をまだ数えない（全員が捨て終えたら、まとめて飛んでくる）
+    if (s.join && (s.trash.length || s.phase === 'toss')) {
+      const fresh = s.phase === 'toss' ? s.reveal.tossed.length : joinFx?.kind === 'toss' && left > 0 ? joinFx.who.length : 0;
+      const n = s.trash.length - (s.phase === 'toss' ? fresh : 0);
+      const box = document.createElement('div');
+      box.className = 'db-trash';
+      for (let k = 0; k < Math.min(n, 3); k++) {
+        const e = backEl();
+        e.style.transform = `translate(${k * 2}px, ${-k * 2}px) rotate(${(k - 1) * 8}deg)`;
+        if (s.phase !== 'toss' && k >= Math.min(n, 3) - fresh) late(e, left - JOIN_MS * 0.15); // まとめて飛んでくる札が着いてから
+        box.append(e);
+      }
+      const cap = document.createElement('small');
+      cap.innerHTML = `捨て札<br>${n}枚`; // n は数だけ
+      if (s.phase !== 'toss' && fresh) late(cap, left - JOIN_MS * 0.15);
+      box.append(cap);
+      field.append(box);
+    }
     root.append(field);
+    if (live && joinFx && left > 0) setTimeout(() => { if (field.isConnected) joinFly(root); }, 0); // 測るのは描き直しが済んでから
 
     const log = document.createElement('p');
     log.className = 'cc-log';

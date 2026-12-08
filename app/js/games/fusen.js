@@ -22,8 +22,18 @@
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS, replaySteps, restartReplay, seen } from './party.js';
 import { play } from '../sound.js';
+
+// みんなの風船が一斉にふくらみ直す（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。party-games.md）
+// Claude の判断: 見せる場面が始まった瞬間に見ていた画面だけ、全員の風船を0から同じ速さで（1回 FS_STEP ms・全部で FS_MAX ms まで）ふくらませ直す。
+//   止めた人はその回数で止まり、割れる回数まで押した人は同じ瞬間にパン。ふくらみ終わってから、割れる回数の一文と「あと◯回でパン」
+//   （割らずにいちばん多く押した人。並んだら全員）を出す。名前の札の点も、ふくらみ終わってから出す（先に見えると、だれが割れたかが先に分かるため）。
+//   描き直しても続きから（party.js の replaySteps）。あとから開いた画面・動きを減らす設定では最後の形だけ。見せる間（4.5秒）のうち最初の2秒ほどを使う。
+const FS_STEP = 105;
+const FS_MAX = 1600;
+const FS_WAIT = 300;
+let revealKey = null; // ふくらみ直しを始めた回（同じ回では始め直さない）
 
 export const ROUNDS = 5;
 export const MIN_POP = 3;
@@ -193,18 +203,27 @@ export default {
     if (ui.root === root && ui.same === same && ui.wrap && root.contains(ui.wrap)) return;
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const won = s.phase === 'end' ? leaders(s.scores) : [];
+    // ふくらみ直し（ファイルの先頭）: 見せる場面が始まった瞬間に見ていた画面だけ動かす。left = 動き終わるまでの残り（ms）
+    const rk = `fs:${s.seed}:${s.r}`;
+    const fsAnim = s.phase === 'shown' && root.isConnected && o.fresh && revealKey !== rk;
+    if (s.phase === 'shown' && root.isConnected) revealKey = rk;
+    if (fsAnim) restartReplay(rk);
+    const fsMs = s.phase === 'shown' ? Math.min(FS_MAX, FS_STEP * Math.max(1, ...s.stops.map((k) => Math.min(k ?? 0, s.pops[s.r])))) : 0;
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const left = s.phase === 'shown' && !quiet && (fsAnim || seen('replay:' + rk)) ? Math.max(0, FS_WAIT + fsMs - since('replay:' + rk)) : 0;
+    const late = (html) => (left > 0 && html ? `<span class="fs-late" style="--d:${Math.round(left)}ms">${html}</span>` : html);
     const extra = (p) => {
       if (s.phase !== 'shown' || !s.last) return '';
       const k = s.stops[p];
       if (k === null) return '<span class="pt-ng">―</span>';
       const bonus = s.last.bonus?.includes(p) ? ` <span class="pt-ok">🏅+${BONUS}</span>` : '';
-      return s.last.pts[p] ? `<span class="pt-ok">+${s.last.pts[p]}</span>${bonus}` : '<span class="pt-ng">💥 0</span>';
+      return late(s.last.pts[p] ? `<span class="pt-ok">+${s.last.pts[p]}</span>${bonus}` : '<span class="pt-ng">💥 0</span>');
     };
     root.innerHTML = '';
     root.className = 'board kj fs';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    wrap.append(scoreChips(o, s.scores, { won, extra, steady: true }));
+    wrap.append(scoreChips(o, s.scores, { won, extra, steady: true, gainDelay: left }));
     root.append(wrap);
     Object.assign(ui, { root, same, wrap });
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
@@ -217,7 +236,7 @@ export default {
       card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">押すたびに1点。割れたらその回は0点。風船はみんな同じ強さ・全${s.total}回${more}</div>`;
       return;
     }
-    if (s.phase === 'shown') { card.append(this.reveal(s, me, o)); return; }
+    if (s.phase === 'shown') { card.append(this.reveal(s, me, o, left > 0 ? rk : null, fsMs)); return; }
 
     const key = rKey(s);
     const pop = s.pops[s.r];
@@ -327,30 +346,57 @@ export default {
   },
 
   // 見せる場面: みんなの風船を並べる
-  reveal(s, me, o) {
+  // key があれば、みんなの風船を0からふくらませ直す（ファイルの先頭の「みんなの風船が一斉にふくらみ直す」。ms = 全部で何ミリ秒）
+  reveal(s, me, o, key = null, ms = 0) {
     const box = document.createElement('div');
     box.className = 'fs-reveal';
     const pop = s.pops[s.r];
+    const max = rangeOf(s)[1];
     const head = document.createElement('div');
     head.className = 'kj-sub fs-pop';
     head.textContent = `この回の風船は ${pop}回目で割れる風船でした（${pop - 1}点がいちばん上）`;
     box.append(head);
+    // 割らずにいちばん多く押した人（並んだら全員。0回の人は入れない）に「あと◯回でパン」
+    const safe = s.stops.filter((k) => k !== null && k > 0 && k < pop);
+    const top = safe.length ? Math.max(...safe) : null;
     const list = document.createElement('div');
     list.className = 'fs-all';
-    s.stops.forEach((k, p) => {
+    const items = s.stops.map((k, p) => {
       const item = document.createElement('div');
       item.className = 'fs-one';
-      item.innerHTML = balloonSvg(k ?? 0, SEAT_COLORS[p % SEAT_COLORS.length], { popped: k !== null && k >= pop, small: true, max: rangeOf(s)[1] });
+      const pic = document.createElement('div');
       const name = document.createElement('div');
       name.className = 'fs-name';
       name.textContent = p === me ? 'あなた' : o.names[p];
       const v = document.createElement('div');
       v.className = 'fs-v';
-      v.textContent = (k === null ? '決めなかった' : k >= pop ? '💥 0点' : `${k}点`) + (s.last?.bonus?.includes(p) ? ` 🏅+${BONUS}` : '');
-      item.append(name, v);
+      item.append(pic, name, v);
+      if (top !== null && k === top) {
+        const t = document.createElement('span');
+        t.className = 'fs-close';
+        t.textContent = `あと${pop - k}回でパン`;
+        item.append(t);
+      }
       list.append(item);
+      return { item, pic, v, k, p };
     });
     box.append(list);
+    const color = (p) => SEAT_COLORS[p % SEAT_COLORS.length];
+    const done = (x) => (x.k === null ? '決めなかった' : x.k >= pop ? '💥 0点' : `${x.k}点`) + (s.last?.bonus?.includes(x.p) ? ` 🏅+${BONUS}` : '');
+    // step 回目まで押したところ（step = n で最後の形）
+    const n = Math.max(1, ...s.stops.map((k) => Math.min(k ?? 0, pop)));
+    const paint = (step) => {
+      const end = step >= n;
+      for (const x of items) {
+        const kk = Math.min(x.k ?? 0, step);
+        const popped = x.k !== null && x.k >= pop && step >= pop;
+        x.pic.innerHTML = balloonSvg(kk, color(x.p), { popped, small: true, max });
+        x.v.textContent = end ? done(x) : popped ? '💥 0点' : `${kk}点`;
+      }
+      box.classList.toggle('fs-going', !end);
+    };
+    if (key) replaySteps(key, list, n, ms, paint, FS_WAIT);
+    else paint(n);
     return box;
   },
 
