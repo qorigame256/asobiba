@@ -380,7 +380,7 @@ function noteKick(rod, c, x) {
 }
 function kickMarks(g, k, s, now, sx, sy) {
   const kk = ui.kick;
-  if (!kk) return;
+  if (!kk || lessMotion()) return; // 動きを減らす設定（動き: ひかえめ も）では光と尾を出さない（room.md の演出の共通の決まり。2026-12-08 の Codex の点検）
   const age = now - kk.at;
   if (age < KICK_GLOW) {
     const fx = figsOf(kk.rod, seatC(holderOf(s.n, kk.rod)))[kk.fi];

@@ -152,6 +152,9 @@ function yieldRoom() {
   try { sessionStorage.removeItem(roomKey(S.code)); } catch { /* 無視 */ }
   setTimeout(() => net?.close(), 0);
   S = null;
+  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）
+  closeProfile(); // 名前を押すと出る小さな札も閉じる（退出させられたときは renderHome を通らず、札が残って「隠す」で止まった。同じ点検）
+  tabNote = ''; // 前の部屋の「● 始まりました」などをタブの名前に残さない（すぐあとの setTurnTitle(false) が書き直す。同じ点検）
   syncDrawPop(); // 遊びの抽選の小窓が出ていれば消す
   setTurnTitle(false);
   setUrlRoom(null);
@@ -2232,7 +2235,7 @@ function filterGames() {
 // 2 仲間を畳む: 仲間（CATEGORIES）の見出しを押すと、その仲間の札が畳まれる（もう一度押すと開く）。畳んだ見出しには中の絵を PEEK_N 個まで小さく並べる。
 //   どれを畳んだかは端末が覚える（FOLD_KEY）。検索・人数で絞っている間は畳んだ仲間も開いて見せ、見出しは押しても動かない。
 //   Claude の判断: 畳めるのは仲間だけ（今日の遊び・開けた遊び・さっき遊んだ・お気に入りは畳まない）。仲間へ飛ぶ札で飛んだ先が畳まれていたら開く（開いたと覚える）。
-//   ゆっくり開け閉めするのは見出しを押したときだけ（.folding。絞り込みで開け閉めするときにも動かすと、人数の札の「詰まって並び直す」が途中の高さを測ってしまう）。
+//   ゆっくり開け閉めするのは見出しか仲間へ飛ぶ札を押したときだけ（.folding。絞り込みで開け閉めするときにも動かすと、人数の札の「詰まって並び直す」が途中の高さを測ってしまう）。
 // 13 遊んだ数の帯: 仲間の見出しに「4/22」（この端末で遊んだゲームの数 / その仲間のゲームの数）と細い帯。遊んでホームへ戻ると、その札の点がはじけて消え、帯が1つ伸びる。
 //   ホームの一覧は戻っても描き直さないので、遊んだと記録されたゲームを freshPlayed にためておき、ホームが出ていて札・見出しが画面に入ったときに動かす（playFresh）。
 // 12 いまいる仲間: 一覧を送るのに合わせて、上に残る帯のすぐ下に来ている仲間の札（仲間へ飛ぶボタン）に色を付け、札の列もその札が見える所まで送る（spyCats）。
@@ -2282,7 +2285,8 @@ function playFresh() {
   const when = (node, fn) => { if (io) { fx.set(node, fn); io.observe(node); } else fn(); };
   const grown = new Map(); // 仲間の段 → 増えた数
   for (const id of ids) {
-    for (const t of el('game-list').querySelectorAll(`.tile[data-id="${CSS.escape(id)}"]`)) {
+    // 「もしかして」の札（#game-maybe）も同じ（検索の字は戻っても残るので、そこから遊んだ札に点が残っていた。2026-12-08 の Codex の点検）
+    for (const t of document.querySelectorAll(`#game-list .tile[data-id="${CSS.escape(id)}"], #game-maybe .tile[data-id="${CSS.escape(id)}"]`)) {
       const d = t.querySelector('.tile-new');
       if (!d) continue;
       const rest = [t.classList.contains('fav') ? 'お気に入り' : '', t.classList.contains('locked') ? '今日はお休み' : ''].filter(Boolean);
@@ -2801,7 +2805,7 @@ function renderRoomBar() {
       if (!edit) { edit = roomNamePanel(); chip.after(edit); }
       else if (document.activeElement !== edit.querySelector('input')) edit.querySelector('input').value = S.roomName ?? '';
     } else { edit?.remove(); bar.querySelector('.field-note')?.remove(); }
-  } else { edit?.remove(); chip?.remove(); nameOpen = false; }
+  } else { edit?.remove(); chip?.remove(); bar.querySelector('.field-note')?.remove(); nameOpen = false; } // 欄の下の一言も一緒に消す（2026-12-08 の Codex の点検）
   // ひとりの間は「招待する」がゆっくり光る（2026-12-06。UI・UX の24回目の10）: 部屋に自分しかいない間（待合室）だけ、まわりに輪が広がる。だれかが入ったら止まる
   el('btn-invite').classList.toggle('lonely', !playing && S.members.length === 1); // つながる前でも招待のリンクは送れるので、つながり具合は見ない
 
@@ -3769,6 +3773,13 @@ function openProfile(anchor, id) {
   const head = document.createElement('b');
   head.textContent = (id === S.myId ? 'あなた（' + nameOf(id) + '）' : nameOf(id)) + (id === S.members[0] ? ' 👑' : '');
   box.append(head);
+  // 隠した人は見出しがみんな「🙈 隠した人」になるので、元の名前を小さく添える（何人か隠したとき、だれの札か分かるように。前の「部屋の人」の一覧と同じ。2026-12-08 の Codex の点検）
+  if (id !== S.myId && S.hidden?.includes(id)) {
+    const real = document.createElement('small');
+    real.className = 'pf-real';
+    real.textContent = `${S.names?.[id] ? mask(S.names[id]) : 'ゲスト'}（隠しています）`;
+    box.append(real);
+  }
   for (const line of profileLines(id)) {
     const p = document.createElement('span');
     p.textContent = line;
@@ -5720,7 +5731,8 @@ function renderBoardLobby(game) {
   const tagOf = (v, key) => {
     const li = document.createElement('li');
     li.dataset.tag = key;
-    if (v === 'cpu') { li.className = 'cpu'; li.textContent = '🤖 CPU'; } else { li.dataset.m = v; li.textContent = nameOf(v) + (v === S.myId ? '（あなた）' : ''); }
+    // CPU の札は名前の札（profileTargets）でないので、部屋を作った人だけ Tab で選べるようにする（前の選ぶ欄ではキーで CPU を選べた。2026-12-08 の Codex の点検）
+    if (v === 'cpu') { li.className = 'cpu'; li.textContent = '🤖 CPU'; if (S.isHost) li.tabIndex = 0; } else { li.dataset.m = v; li.textContent = nameOf(v) + (v === S.myId ? '（あなた）' : ''); }
     return li;
   };
   const slots = document.createElement('div');
@@ -6356,7 +6368,8 @@ function appendMemberPanel() {
   if (S.mode !== 'online') return;
   const others = S.members.filter((id) => id !== S.myId);
   if (!others.length) return;
-  const shown = new Set([...el('board').querySelectorAll(PROFILE_SEL)].map((e) => e.dataset.m));
+  // 順番の帯は盤の外（#status）にあるので、そちらも見る（2026-12-08 の Codex の点検。前は帯に全員出ていても列を出していた）
+  const shown = new Set([el('board'), el('status')].flatMap((r) => [...r.querySelectorAll(PROFILE_SEL)]).map((e) => e.dataset.m));
   if (others.every((id) => shown.has(id))) return;
   const box = document.createElement('div');
   box.className = 'member-panel';
@@ -6464,6 +6477,9 @@ function onKicked(ban = true) {
   dropBack();
   stopLive(); // エアホッケー・紙相撲の時計と resize の登録を片付ける（2026-11-19 の Codex の点検）
   S = null;
+  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）
+  closeProfile(); // 名前を押すと出る小さな札も閉じる（退出させられたときは renderHome を通らず、札が残って「隠す」で止まった。同じ点検）
+  tabNote = ''; // 前の部屋の「● 始まりました」などをタブの名前に残さない（すぐあとの setTurnTitle(false) が書き直す。同じ点検）
   syncDrawPop(); // 遊びの抽選の小窓が出ていれば消す
   setTurnTitle(false);
   setUrlRoom(null);
@@ -7271,6 +7287,9 @@ function leave(ask = true) {
     setTimeout(() => net?.close(), 500);
   }
   S = null;
+  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）
+  closeProfile(); // 名前を押すと出る小さな札も閉じる（退出させられたときは renderHome を通らず、札が残って「隠す」で止まった。同じ点検）
+  tabNote = ''; // 前の部屋の「● 始まりました」などをタブの名前に残さない（すぐあとの setTurnTitle(false) が書き直す。同じ点検）
   syncDrawPop(); // 遊びの抽選の小窓が出ていれば消す
   setTurnTitle(false);
   setUrlRoom(null);
@@ -7294,7 +7313,10 @@ let backArmed = false; // 受け皿がいまの位置にあるか
 let backDropping = false; // 自分で受け皿を消している途中（その popstate は聞かない）
 let roomGuard = false; // 部屋（同じ画面の対局も）にいる間（armBack〜dropBack）
 const POP_TOP = 'body > .invite-pop:not(.closing), body > .profile-pop, body > .qr-full';
-const topPop = () => [...document.querySelectorAll(POP_TOP)].pop() ?? null;
+// いちばん上は重なり（style.css の z-index: .qr-full 90 ＞ .profile-pop 70 ＞ .invite-pop 50）の順で選び、同じ種類なら後から出たもの（2026-12-08 の Codex の点検。
+// 前は body の中の並びの最後を選び、招待の QR を大きく出している間にあとから出た抽選の小窓を、QR の裏なのに先に閉じていた）
+const topPop = () => document.querySelector('body > .qr-full') ?? document.querySelector('body > .profile-pop')
+  ?? [...document.querySelectorAll('body > .invite-pop:not(.closing)')].pop() ?? null;
 function syncGuard() {
   if (backDropping) return; // 消している途中に足すと、消す「戻る」が足した方を消すことがある（popstate のあとで見直す）
   const want = roomGuard || !!topPop();
@@ -8619,6 +8641,8 @@ function adoptState(msg) {
   S.full = false;
   S.lockWait = false;
   S.locked = msg.locked === true;
+  // ホストの state が届いた＝ホストが戻っている。hello を受け損ねたときもここで「部屋を作った人が出ました」の小窓を閉じる（2026-12-08 の Codex の点検。前は印だけ下ろして小窓が残った）
+  if (S.hostLeft) { const pop = document.querySelector('.host-left-pop:not(.closing)'); if (pop) { dropPop(pop); toast('部屋を作った人が戻りました'); } }
   S.hostLeft = false;
   S.members = msg.members.slice();
   S.names = { ...msg.names };
@@ -9313,10 +9337,12 @@ function setMarkFold(open) {
   el('mark-now').setAttribute('aria-expanded', String(open));
   el('mark-chev').textContent = open ? '閉じる ▴' : '変える ▾';
 }
+let markCloseTimer = 0; // 選んでから閉じるまでの予約（見出しを押したら取り消す。前は選んですぐ開き直すと、前の予約で閉じた。2026-12-08 の Codex の点検）
 function renderMarkPick(picked = false) {
   fillMarks(el('mark-pick'), () => {
     renderMarkPick(true);
-    setTimeout(() => {
+    clearTimeout(markCloseTimer);
+    markCloseTimer = setTimeout(() => {
       setMarkFold(false);
       if (document.activeElement === document.body) el('mark-now').focus({ preventScroll: true }); // 押した札は作り直して消えているので、畳んだ見出しへ
     }, lessMotion() ? 0 : MARK_CLOSE_MS);
@@ -9327,7 +9353,7 @@ function renderMarkPick(picked = false) {
   el('mark-now').setAttribute('aria-label', `あなたのマーク: ${m || 'なし'}（押すと変えられます）`);
   if (picked && !lessMotion()) { cur.classList.remove('hop'); void cur.offsetWidth; cur.classList.add('hop'); }
 }
-el('mark-now').onclick = () => setMarkFold(!el('mark-box').classList.contains('open'));
+el('mark-now').onclick = () => { clearTimeout(markCloseTimer); setMarkFold(!el('mark-box').classList.contains('open')); };
 renderMarkPick();
 el('join-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -9522,7 +9548,7 @@ onRecords((before, after) => {
   for (const [id, g] of Object.entries(after.games ?? {})) {
     if (!(g?.p > 0)) continue;
     if (!(before.games?.[id]?.p > 0) && GAMES[id]) { freshPlayed.add(id); continue; }
-    if (!freshPlayed.has(id)) for (const d of document.querySelectorAll(`#game-list .tile[data-id="${CSS.escape(id)}"] .tile-new`)) d.remove();
+    if (!freshPlayed.has(id)) for (const d of document.querySelectorAll(`:is(#game-list, #game-maybe) .tile[data-id="${CSS.escape(id)}"] .tile-new`)) d.remove();
   }
   playFresh(); // ホームが出ているときだけ動く（対局の画面にいる間は、ホームへ戻ったときに showScreen が呼ぶ）
 });

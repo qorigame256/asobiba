@@ -193,6 +193,8 @@ function forceFly(fx, root, me) {
       { transform: 'none', opacity: 1, offset: FX.out / FX.in },
       { transform: `translate(${(T.left - x0).toFixed(1)}px, ${(T.top - y0).toFixed(1)}px)`, opacity: 1 },
     ], { duration: FX.in, delay: -ago, fill: 'both', easing: 'ease-out' });
+    // 着いたら写しを消す（残すと、上に重なって本物の札が表に返るのを隠していた。2026-12-08 の Codex の点検）
+    setTimeout(() => c.remove(), Math.max(0, FX.in - ago));
   }
   // 本物の札は、着くまで隠す（着いたら表に返す。自分の札は裏のまま出す）
   const show = FX.in;

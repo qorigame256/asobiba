@@ -130,6 +130,8 @@ function bindKeys() {
   document.addEventListener('keydown', (e) => {
     if (!ui?.press || !ui.wrap.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    // 小窓（「あきらめますか？」の askSure など）が出ている間は盤に入れない（ブラウザの confirm は止めていた。2026-12-08 の Codex の点検）
+    if (document.querySelector('body > .invite-pop:not(.closing)')) return;
     if (ui.press(e.key)) e.preventDefault();
   });
 }

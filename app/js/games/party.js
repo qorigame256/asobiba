@@ -136,14 +136,18 @@ function tag(cls, text) {
 // どの札の組かは名前の並びと人数で見分ける（次の対局で点が0に戻ったときは、増えていないので出ない）。
 const GAIN_MS = 900;
 const COUNT_MS = 500;
-const gains = { key: '', vals: [], at: [], from: [] };
+const gains = { key: '', vals: [], at: [], from: [], down: [] };
 function noteGains(o, scores, delay = 0) {
   const key = (o.names || []).join('\u0001') + '#' + scores.length;
-  if (gains.key !== key) { Object.assign(gains, { key, vals: scores.slice(), at: [], from: [] }); return; }
+  if (gains.key !== key) { Object.assign(gains, { key, vals: scores.slice(), at: [], from: [], down: [] }); return; }
   const now = Date.now();
   scores.forEach((v, p) => {
     const was = gains.vals[p];
-    if (o.fresh && Number.isFinite(v) && Number.isFinite(was) && v > was) { gains.at[p] = now + delay; gains.from[p] = was; }
+    const fin = Number.isFinite(v) && Number.isFinite(was);
+    if (o.fresh && fin && v > was) { gains.at[p] = now + delay; gains.from[p] = was; gains.down[p] = false; }
+    // 遅らせて見せる結果（ブラックジャックの親の札が返り終わるまで など）で減ったときは、その時まで前の点のままにし、そのあと数え下げる
+    //（すぐ減らすと、結果を見せる前に負けが分かるため。「+」の字は出さない。showGain）
+    else if (o.fresh && fin && v < was && delay > 0) { gains.at[p] = now + delay; gains.from[p] = was; gains.down[p] = true; }
     else if (!(v >= was)) delete gains.at[p]; // 点が減った（同じ顔ぶれのもう一回で0に戻った など）ら、前の「+3」の続きを出さない（「+-5」になるため）
     gains.vals[p] = v;
   });
@@ -153,13 +157,15 @@ function showGain(chip, val, p, v) {
   const t = Date.now() - (gains.at[p] ?? -Infinity);
   if (t >= GAIN_MS || quiet()) return;
   const from = gains.from[p];
-  const plus = document.createElement('span');
-  plus.className = 'pt-plus';
-  plus.textContent = '+' + Math.round((v - from) * 10) / 10;
-  plus.style.animationDelay = `${-t}ms`; // 描き直したときは続きから（遅らせて出すときは t が負で、その分待つ）
-  chip.classList.add('gain');
-  chip.style.animationDelay = `${-t}ms`;
-  chip.append(plus);
+  if (!gains.down[p]) { // 減ったとき（noteGains の down）は「+」の字も札の光りも出さず、数え下げるだけ
+    const plus = document.createElement('span');
+    plus.className = 'pt-plus';
+    plus.textContent = '+' + Math.round((v - from) * 10) / 10;
+    plus.style.animationDelay = `${-t}ms`; // 描き直したときは続きから（遅らせて出すときは t が負で、その分待つ）
+    chip.classList.add('gain');
+    chip.style.animationDelay = `${-t}ms`;
+    chip.append(plus);
+  }
   // 「12」の字（後ろの <small>点</small> はそのまま）。札を受け取ったあとで .pt-score の中身を書き直すゲーム（価値観ならべの「クリア」など）があるので、字は毎回探し直す
   const put = (x) => { const n = [...val.childNodes].find((c) => c.nodeType === 3); if (n) n.nodeValue = String(x); };
   const whole = Number.isInteger(v) && Number.isInteger(from);

@@ -1,0 +1,64 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "ダウト: 出す手の w を見ない（前の番の出す手が通る）",
+      "file": "app/js/games/doubt.js",
+      "old": "      if (m.w !== undefined && m.w !== s.plays) return null; // 前の番の出す手（先頭の「手」）",
+      "new": "      if (false) return null;",
+      "expect": [
+        "前の番の出す手は、札が手札に戻っても弾く"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 決戦場ありでも CPU が決戦場を手に入れない（時間切れが補う）",
+      "file": "app/js/games/heitai.js",
+      "old": "{ t: 'pick', r: s.r, a: plan.a, ...(s.kessen ? { d: plan.d } : {}) }",
+      "new": "{ t: 'pick', r: s.r, a: plan.a }",
+      "expect": [
+        "兵: 決戦場ありでも CPU は自分で振り分けと決戦場を決める"
+      ]
+    },
+    {
+      "name": "多数決の陣地: CPU が石を動かす手を候補に入れない",
+      "file": "app/js/games/tasuu.js",
+      "old": "    const all = [...legalAll(s), ...shiftMoves(s)];",
+      "new": "    const all = [...legalAll(s)];",
+      "expect": [
+        "石を動かす: CPU どうしの4局のどこかで、CPU が石を動かす手を使う"
+      ]
+    }
+  ]
+}

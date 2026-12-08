@@ -20,7 +20,10 @@
 //     出番がいちばん遠い数字の札を捨てたことにする（CPU も同じ札を選ぶ。farCard）。捨てた札は表にしない（どの数字が何枚残っているかの読みに使えないように）。
 //   - 捨てて手札がなくなった人は上がり。2人以上なら押すのが速かった人。上がりと手数の上限は、捨て終えてから見る。
 //   - CPU は、ほかの人がもう押していれば乗りやすくする（押す見込みを 0.2 足す）。当たっても得があるので、ひとりでも少し押しやすくする（0.04 足す）。
-// 手: { p, t: 'play', cards: [札…], n: 言った数字（free のときだけ） } / { p, t: 'doubt', w: 何回目の出し札か, ms } / { p, t: 'pass', w } / { p: -1, t: 'close', w }（ホストの締め切り）
+// 手: { p, t: 'play', cards: [札…], n: 言った数字（free のときだけ）, w: 何回目の出し札か } / { p, t: 'doubt', w: 何回目の出し札か, ms } / { p, t: 'pass', w } / { p: -1, t: 'close', w }（ホストの締め切り）
+//   play の w は 2026-12-08 の Codex の点検で足した（w の無い前の手もそのまま通す）。相乗りでは、ゲストが捨て終えてそのまま出した手が、ホストの締め切り（tossEnd）と
+//   食い違った一覧の後ろに乗る。その一覧があとから遅れて（送り直しで）届くと、ホストの rebase が古い play を今の局面に当て直し、引き取って手札に戻った同じ札が
+//   本人の操作なしに出ていた（札で表す手は、札が手札に戻ると2回目も通ってしまう）。
 //   相乗り: { p, t: 'toss', w, c: 捨てる札 } / { p: -1, t: 'tossEnd', w }（ホストの締め切り。選ばなかった人の分を捨てる）
 // 全員が同時に動く（realtime）。同じ手が2回来ても、札はもう手札に無い・同じ回には1回しか押せないので2回目は弾かれる。
 // 答え合わせ（2026-11-19 の UI・UX の10回目。card-games.md）: 締め切りのたびに、出した札を局面の log に残す（{ p, cards, num, by: ダウトした人か null, lie }）。
@@ -34,6 +37,7 @@ import { since, timeBar } from './party.js';
 const MAX_PLAYS = 400;
 const WINDOWS = { 3: 3000, 4: 4000, 6: 6000 };
 const TOSS_MS = 10000; // 相乗り: 当てた人が捨てる札を選ぶ時間
+const JOIN_WAIT_MS = 2000; // 相乗り: 最初のダウトから締め切りまで（乗る人を待つ。帯も同じ長さ）
 
 const clone = (s) => ({
   ...s, hands: s.hands.map((h) => h.slice()), pile: s.pile.slice(), calls: { ...s.calls }, passed: s.passed.slice(),
@@ -199,7 +203,7 @@ export default {
     const decided = Object.keys(s.calls).length + s.passed.length;
     const move = { t: 'close', w: s.plays };
     if (decided >= others) return { key: `${s.plays}:all`, ms: 300, move };
-    if (Object.keys(s.calls).length) return { key: `${s.plays}:call`, ms: s.join ? 2000 : 1000, move };
+    if (Object.keys(s.calls).length) return { key: `${s.plays}:call`, ms: s.join ? JOIN_WAIT_MS : 1000, move };
     return { key: `${s.plays}:wait`, ms: s.limit, move };
   },
 
@@ -225,6 +229,7 @@ export default {
     }
     if (m.t === 'play') {
       if (s.phase !== 'play' || !Array.isArray(m.cards) || m.cards.length < 1 || m.cards.length > 4) return null;
+      if (m.w !== undefined && m.w !== s.plays) return null; // 前の番の出す手（先頭の「手」）
       if (new Set(m.cards).size !== m.cards.length || !m.cards.every((c) => s.hands[m.p].includes(c))) return null;
       // 言った数字。なしのときは n を付けない今までの手でよい（付けるなら決まった数字だけ）
       const num = s.free ? m.n : m.n === undefined ? numOf(s) : m.n;
@@ -280,7 +285,7 @@ export default {
       return s.free ? Math.min(d, 13 - d) : d;
     };
     const fake = hand.filter((c) => rankOf(c) !== num).sort((a, b) => wait(b) - wait(a));
-    const said = s.free ? { n: num } : {};
+    const said = { ...(s.free ? { n: num } : {}), w: s.plays };
     if (real.length) {
       const cards = real.slice(0, 4);
       if (cards.length < 4 && fake.length && Math.random() < 0.2) cards.push(fake[0]);
@@ -424,7 +429,10 @@ export default {
     // ダウトの受付
     if (s.phase === 'doubt') {
       const key = winKey(s);
-      root.append(timeBar(key, s.limit));
+      // 相乗り: だれかが押したら、帯を「乗る人を待つ2秒」（referee の call と同じ長さ）に替える。前は受付の帯のままで、帯に残りがあるのに締め切られた・
+      // 帯が空でもまだ乗れた（2026-12-08 の Codex の点検のあと本人が推奨を承認）。この端末に最初のダウトが届いた時から数える
+      const joinWait = s.join && Object.keys(s.calls).length > 0;
+      root.append(joinWait ? timeBar(`dtj:${s.seed}:${s.plays}`, JOIN_WAIT_MS) : timeBar(key, s.limit));
       if (o.canMove) {
         const row = document.createElement('div');
         row.className = 'cc-actions db-actions';
@@ -508,7 +516,7 @@ export default {
           const cards = [...picked];
           picked.clear();
           pick.num = 0;
-          o.onMove(s.free ? { t: 'play', cards, n: num } : { t: 'play', cards });
+          o.onMove(s.free ? { t: 'play', cards, n: num, w: s.plays } : { t: 'play', cards, w: s.plays });
         });
         go.disabled = !picked.size || !num;
         act.append(go);

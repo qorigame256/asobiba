@@ -4897,6 +4897,18 @@ for (let g = 0; g < 30; g++) {
   w = DB.apply(w, { p: -1, t: 'close', w: 0 });
   w = DB.apply(w, { p: 1, t: 'toss', w: 1, c: w.hands[1][0] });
   assert.equal(DB.result(w)?.winner, 1, '相乗り: 捨てて手札がなくなった人は上がり');
+  // 前の番の出す手（w の違う play）は、札が手札に戻ったあとでも弾く（2026-12-08 の Codex の点検。遅れて届いた古い一覧の play を、ホストの rebase が今の番に当て直していた）
+  {
+    let r = DB.init(3, 21, J);
+    const pm = { p: 0, t: 'play', cards: [r.hands[0].find((c) => rk(c) !== 1)], w: 0 };
+    r = DB.apply(DB.apply(DB.apply(DB.apply(r, pm), { p: 1, t: 'doubt', w: 0, ms: 300 }), { p: 2, t: 'pass', w: 0 }), { p: -1, t: 'close', w: 0 });
+    r = DB.apply(r, { p: -1, t: 'tossEnd', w: 1 });
+    while (!(r.phase === 'play' && r.turn === 0)) { const p = r.turn; r = DB.apply(DB.apply(r, { p, t: 'play', cards: [r.hands[p][0]], w: r.plays }), { p: -1, t: 'close', w: r.plays }); }
+    assert.ok(r.hands[0].includes(pm.cards[0]), '相乗り: うそを引き取って札が手札に戻る');
+    assert.equal(DB.apply(r, pm), null, '前の番の出す手は、札が手札に戻っても弾く');
+    assert.ok(DB.apply(r, { ...pm, w: r.plays }), '今の番の出す手は通る');
+    assert.ok(DB.apply(r, { p: 0, t: 'play', cards: pm.cards }), 'w の無い前の版の出す手も通る');
+  }
   // CPU は、ほかの人がもう押していれば乗りやすい
   {
     let c = DB.init(4, 15, J);
@@ -11760,6 +11772,9 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     const st = runCpus(G, n, n + 3, {}, 300, 5000);
     const res = G.result(st);
     assert.ok(res && st.log.length === 5, `兵: CPU どうしで5回やって終わる（${n}人）`);
+    // CPU が時間切れでなく自分で決めたか（late）も見る。runCpus は弾かれた手を黙って捨て、時間切れが振り分けを補うため（2026-12-08 の Codex の点検）。
+    // CPU の待ち（party.js の since）は鍵（heitai:種:回）ごとに最初に見た時刻を覚えるので、兵の runCpus どうしで種を重ねないこと（重ねると CPU の時計が負になり、毎回時間切れで決まる）
+    assert.ok(st.log.every((x) => x.late.every((l) => !l)), `兵: CPU は時間切れでなく自分で決める（${n}人）`);
     assert.deepEqual(res.winners, st.scores.map((v, p) => (v === Math.max(...st.scores) ? p : -1)).filter((p) => p >= 0), '兵: 合計点が一番多い人の勝ち');
     assert.ok(st.log.every((x) => x.picks.every(okAlloc)), '兵: 全部の回の配り方がちょうど100人');
   }
@@ -11790,6 +11805,7 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     for (const [n, rounds] of [[2, 3], [4, 5], [6, 7]]) {
       const st = runCpus(G, n, n + 11, { pool: true, rounds }, 300, 8000);
       assert.ok(G.result(st) && st.log.length === rounds, `兵: またいで使っても CPU どうしで最後まで（${n}人・${rounds}回）`);
+      assert.ok(st.log.every((x) => x.late.every((l) => !l)), `兵: またいで使っても CPU は自分で決める（${n}人）`);
       let left = Array(n).fill(POOL_PER * rounds);
       for (const x of st.log) {
         assert.ok(x.picks.every((a, q) => okSpend(a, left[q])), '兵: どの回もその時ののこりまで');
@@ -11816,8 +11832,9 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     c = G.apply(c, { p: -1, t: 'close' });
     assert.deepEqual(c.scores, [v0[1] + v1[0] + v0[0], v0[2] + v1[4] + v0[4]], '兵: 持ち越した点も取れる');
     assert.deepEqual(c.log[1].carry, [0, v1[1], v1[2], v1[3] + v0[3], 0], '兵: 持ち越しは重なる');
-    const st = runCpus(G, 4, 13, { carry: true, rounds: 3 }, 300, 8000);
+    const st = runCpus(G, 4, 41, { carry: true, rounds: 3 }, 300, 8000); // 種は上の runCpus と重ねない（13 は2人のまたいで使うと同じで、CPU が毎回時間切れだった）
     assert.ok(G.result(st) && st.log.length === 3, '兵: 持ち越しでも CPU どうしで最後まで');
+    assert.ok(st.log.every((x) => x.late.every((l) => !l)), '兵: 持ち越しでも CPU は自分で決める');
     assert.ok(st.log[2].carry.every((v) => v === 0), '兵: 最後の回の分は持ち越さない');
   }
   // 55回目の案（2026-12-07）: 決戦場（そこの兵は2倍に数える）
@@ -11843,8 +11860,10 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     k = G.apply(k, { p: -1, t: 'close' });
     const v1 = valuesOf(9, 1);
     assert.deepEqual(k.log[1].dbl, [lateDbl(v1), lateDbl(v1)], '兵: 決めなかった人の決戦場はいちばん点の高い戦場');
-    const st = runCpus(G, 3, 17, { kessen: true, pool: true, rounds: 3 }, 300, 8000);
+    const st = runCpus(G, 3, 43, { kessen: true, pool: true, rounds: 3 }, 300, 8000); // 種は上の runCpus と重ねない（17 は6人のまたいで使うと同じだった）
     assert.ok(G.result(st) && st.log.length === 3 && st.log.every((x) => x.dbl.every((d) => Number.isInteger(d) && d >= 0 && d < FIELDS)), '兵: 決戦場でも CPU どうしで最後まで（またいで使うと一緒）');
+    // 時間切れが決戦場を補っても上は通るので、CPU が自分で選んだか（時間切れの印 late が無いか）も見る（2026-12-08 の Codex の点検）
+    assert.ok(st.log.every((x) => x.late.every((l) => !l)), '兵: 決戦場ありでも CPU は自分で振り分けと決戦場を決める');
   }
   console.log('heitai OK');
 }
@@ -14595,15 +14614,20 @@ await heavy('多数決の陣地', 1.6, async () => {
   // 形勢: だれかが動かす手を残している間は数えない。使い切ったら数える
   assert.equal(TS.judge(m1), null, '石を動かす: 動かす手が残っている間は形勢を数えない');
   assert.equal(typeof TS.judge({ ...m2, shift: [{ f: 0, t: 2 }, { f: 1, t: 4 }] }), 'number', '石を動かす: みんな使い切ったら形勢を数える');
-  for (const [np, lv] of [[2, 'strong'], [3, 'normal'], [4, 'weak']]) {
-    let x = TS.init({ rules: { players: np, shift: true }, seed: 7 });
+  // CPU が動かす手を本当に使うか（2026-12-08 の Codex の点検。前は最後まで打てるかしか見ておらず、CPU が動かす手を選ばなくなっても通った）。
+  // 1局ごとに使う割合は 2人・strong 7割・3人・normal 8割・4人・weak 96%（100局ずつ数えた）なので、4局とも使わない見込みは 0.01% ほど
+  let shiftUsed = false;
+  for (const [np, lv, seed] of [[2, 'strong', 7], [3, 'normal', 7], [4, 'weak', 7], [4, 'weak', 11]]) {
+    let x = TS.init({ rules: { players: np, shift: true }, seed });
     for (let i = 0; !TS.result(x); i++) {
       const nx = TS.apply(x, TS.cpu(x, x.turn, { cpu: lv }));
       assert.ok(nx && i < 40, `石を動かす: CPU（${np}人・${lv}）どうしが最後まで`);
       x = nx;
     }
     assert.equal(x.moves, 25, '石を動かす: 石は全部で25個のまま');
+    if (x.shift.some((v) => v !== null)) shiftUsed = true;
   }
+  assert.ok(shiftUsed, '石を動かす: CPU どうしの4局のどこかで、CPU が石を動かす手を使う');
   console.log('tasuu shift OK');
 }
 

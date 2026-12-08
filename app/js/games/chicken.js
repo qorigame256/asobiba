@@ -242,7 +242,8 @@ export default {
       const tag = document.createElement('span');
       tag.className = 'ck-tag';
       // ブレーキの跡（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。action-games.md）: ブレーキを押した所から車の後ろまでタイヤの跡が伸び、結果でも残る。
-      // 結果では跡の始まりの左に「すべった ◯m」（その回の速さで決まる長さ。速い回ほど長い）。跡が左の名前の字とぶつからないよう、40m より手前で押した跡には字を出さない（Claude の判断）
+      // 結果では跡の始まりの左に「すべった ◯m」（その回の速さで決まる長さ。速い回ほど長い）。40m より手前で押した跡には字を出さない（Claude の判断。2026-12-08 の Codex の点検のあと、本人がこのままと決めた）。
+      // 跡を車1台ぶん後ろへずらしたので（下の place）、40m より先でも字が左下の「あと ◯m」とぶつかる車線では字を出さない（狭い画面で起きる。描いたあとで測る。下の shown の所）
       const skid = document.createElement('div');
       skid.className = 'ck-skid';
       skid.hidden = true;
@@ -277,14 +278,15 @@ export default {
         const hit = tb !== null && tb !== undefined && tb < x.T && (shown || t >= tb);
         const b = hit ? vOf(x) * tb : 0;
         const end = Math.min(pos, D);
+        // 跡は車の後ろの端がたどった所に引く（車1台ぶん＝48px 左へずらす。前の端の所に引くと、すべる長さが車より短い回は跡が全部車の下に隠れた。2026-12-08 の Codex の点検）
         l.skid.hidden = !hit || end <= b;
         if (!l.skid.hidden) {
-          l.skid.style.left = laneX(b);
+          l.skid.style.left = `calc(${laneX(b)} - 48px)`;
           l.skid.style.width = `calc((100% - 48px) * ${((end - b) / XMAX).toFixed(4)})`;
         }
         l.slid.hidden = !(shown && hit && b >= 40);
         if (!l.slid.hidden) {
-          l.slid.style.left = laneX(b);
+          l.slid.style.left = `calc(${laneX(b)} - 48px)`;
           l.slid.textContent = `すべった ${Math.round(slideOf(x))}m`;
         }
         if (shown) {
@@ -297,6 +299,13 @@ export default {
 
     if (shown) {
       place(0);
+      // 「すべった ◯m」が左下の「あと ◯m」とぶつかる車線では字を出さない（どこでぶつかるかは車線の幅で変わるので、描いたあとで測る）
+      requestAnimationFrame(() => {
+        for (const l of lanes) {
+          if (l.slid.hidden || !l.slid.isConnected) continue;
+          if (l.slid.getBoundingClientRect().left < l.tag.getBoundingClientRect().right + 6) l.slid.hidden = true;
+        }
+      });
       const r = me !== null ? s.last.res[me] : null;
       note.textContent = me === null ? '' : r.fell ? `💥 落ちてしまった…${s.last.pts[me] < 0 ? ` ${s.last.pts[me]}点` : ''}` :`あと ${r1(D - r.pos)}m で止まった${s.last.pts[me] ? `！ +${s.last.pts[me]}点` : ''}`;
       return;
