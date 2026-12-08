@@ -1,7 +1,7 @@
 // App Store Connect のアプリ内課金（10個）に添える「審査用のスクリーンショット」を撮る（画面に出さないブラウザ）。
 // 使い方:
-//   node tools/iap-shots.mjs [--price <値段の字>] [--out <フォルダ>] [--no-build]
-//     --price は買うボタンに出す値段（Apple が返す書き方。既定は「¥160」の仮の値段。値段を決めたら、その値段で撮り直す）。
+//   node tools/iap-shots.mjs [--out <フォルダ>] [--no-build]
+//     買うボタンに出す値段は下の PRICES（Apple が返す書き方）。値段の決定は .claude/rules/appstore.md の「値段」。値段を変えたら PRICES を直して撮り直す。
 //     先に tools/build-native.mjs で native/www を作り直す（--no-build で飛ばす）。
 // 書き出すもの: <out>/<商品の番号の後ろ>.png（removeads・skin.kin・allgames など10枚。既定の <out> は Git に入れない tools/out/iap-shots）。大きさは 1320 x 2868（6.9 インチの iPhone の縦。
 //   App Store Connect の「Screenshot specifications」が受け付ける大きさ。審査用の絵は「アプリが対応する画面写真の大きさのどれか」でよい）。
@@ -19,13 +19,12 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { ROOT, fail, startServer } from './play-common.mjs';
 
-const opt = { price: '¥160', out: path.join(ROOT, 'tools', 'out', 'iap-shots'), build: true };
+const opt = { out: path.join(ROOT, 'tools', 'out', 'iap-shots'), build: true };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   const need = () => argv[++i] ?? fail(`${a} の後ろに値が要ります`);
-  if (a === '--price') opt.price = need();
-  else if (a === '--out') opt.out = need();
+  if (a === '--out') opt.out = need();
   else if (a === '--no-build') opt.build = false;
   else fail(`知らないオプションです: ${a}`);
 }
@@ -45,15 +44,21 @@ if (!pw) fail(`playwright-core が見つかりません（探した場所: ${mod
 const PREFIX = 'io.github.qorigame256.asobiba.';
 const SKINS = ['kin', 'yuyake', 'hoshi', 'matcha', 'umi', 'mokume'];
 const UNLOCKS = ['allgames', 'pick5', 'allgamesnoads']; // ads.js の ALL_GAMES_ID・PICK5_ID・SET_ID の後ろ
+// 商品の番号の後ろ → 値段の字（2026-12-08 本人の決定。.claude/rules/appstore.md の「値段」と合わせる）
+const PRICES = { removeads: '¥980', allgames: '¥980', allgamesnoads: '¥1,760', pick5: '¥120', ...Object.fromEntries(SKINS.map((id) => [`skin.${id}`, '¥120'])) };
+const prices = Object.fromEntries(Object.entries(PRICES).map(([k, v]) => [PREFIX + k, v]));
 
-// ページより先に置く偽物。args は { price, owned: [商品の番号], skin }
-function fakeShell({ price, owned, skin }) {
+// ページより先に置く偽物。args は { prices: {商品の番号: 値段の字}, owned: [商品の番号], skin }
+function fakeShell({ prices, owned, skin }) {
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
   const m = (name, rtype = 'promise') => ({ name, rtype });
   window.Capacitor = {
     PluginHeaders: [{ name: 'NativePurchases', methods: [m('getProduct'), m('getPurchases'), m('purchaseProduct'), m('restorePurchases'), m('addListener', 'callback'), m('removeListener')] }],
     nativePromise: async (plugin, method, a) => {
-      if (method === 'getProduct') return { product: { identifier: a.productIdentifier, priceString: price } };
+      if (method === 'getProduct') {
+        if (!prices[a.productIdentifier]) throw new Error(`${a.productIdentifier} の値段が PRICES に無い`);
+        return { product: { identifier: a.productIdentifier, priceString: prices[a.productIdentifier] } };
+      }
       if (method === 'getPurchases') return { purchases: owned.map((id) => ({ productIdentifier: id })) };
       if (method === 'removeListener') return {};
       throw new Error(`${plugin}.${method} は偽物に無い`);
@@ -97,20 +102,25 @@ async function shot(name, args, act) {
 }
 
 let ok = true;
-ok = await shot('removeads', { price: opt.price, owned: [], skin: 'std' }, async (page) => {
+ok = await shot('removeads', { prices, owned: [], skin: 'std' }, async (page) => {
   await page.click('#btn-noads');
-  await page.waitForSelector(`.noads-buy:has-text("${opt.price}")`);
+  await page.waitForSelector(`.noads-buy:has-text("${PRICES.removeads}")`);
 }) && ok;
 for (const id of SKINS) {
-  ok = await shot(`skin.${id}`, { price: opt.price, owned: [PREFIX + 'skin.' + id], skin: id }, async (page) => {
+  ok = await shot(`skin.${id}`, { prices, owned: [PREFIX + 'skin.' + id], skin: id }, async (page) => {
     await page.click('#btn-skin');
-    await page.waitForSelector('.skin-box .skin-need:has-text("🛒")');
+    // 買ってある1色のほかの5色に値段が出るまで待つ
+    await page.waitForFunction((p) => [...document.querySelectorAll('.skin-box .skin-need')].filter((s) => s.textContent.includes(`🛒 ${p}`)).length === 5, PRICES[`skin.${id}`]);
   }) && ok;
 }
 for (const id of UNLOCKS) {
-  ok = await shot(id, { price: opt.price, owned: [], skin: 'std' }, async (page) => {
+  ok = await shot(id, { prices, owned: [], skin: 'std' }, async (page) => {
     await page.click('.unlock-bar button:has-text("遊びを開ける")');
-    await page.waitForFunction((price) => [...document.querySelectorAll('.unlock-pop .unlock-item button')].filter((b) => b.textContent.includes(price)).length === 3, opt.price);
+    // 3つの商品の札が、それぞれ自分の値段を出すまで待つ
+    await page.waitForFunction((want) => {
+      const items = [...document.querySelectorAll('.unlock-pop .unlock-item')];
+      return items.length === 3 && want.every(([name, p]) => items.some((it) => it.textContent.includes(name) && it.querySelector('button')?.textContent.includes(p)));
+    }, [['全部の遊び＋広告を消す', PRICES.allgamesnoads], ['券', PRICES.pick5], ['全部の遊び', PRICES.allgames]]);
   }) && ok;
 }
 await browser.close();
