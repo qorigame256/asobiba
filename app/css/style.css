@@ -1185,7 +1185,9 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .draw-line small { color: var(--muted); }
 /* 「始める」を画面の下に固定（2026-11-17。main.js の lobbyDock）: 待合室で、画面の下に留める。広告の帯（--ad-h）と iPhone の下の帯の上に出す */
 .dock { position: sticky; bottom: calc(var(--ad-h, 0px) + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; justify-content: center; gap: 12px;
-  margin: 14px -16px 0; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line); }
+  margin: 14px -16px -32px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line); }
+/* 下の -32px は main の下の余白（padding-bottom の 32px）を打ち消す（2026-12-08）。無いと、待合室をいちばん下まで動かしたとき段が 32px 持ち上がり、
+   段の高さ（--dock-h）から置くお知らせ（.toast）が段に重なった。main の余白を変えたら、ここも同じ数にする */
 .dock[hidden] { display: none; }
 .dock .btn { min-width: 9em; }
 .dock-ready { font-size: .9rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

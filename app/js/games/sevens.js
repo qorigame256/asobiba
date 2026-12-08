@@ -340,7 +340,7 @@ export default {
           b.style.cursor = 'default';
           b.textContent = 'パス（出せる札があるのでできない）';
         }
-        b.onclick = () => { (left > 0 ? Promise.resolve(true) : askSure('パスすると失格になり、手札を全部場に並べます。よろしいですか？')).then((ok) => { if (ok) o.onMove({ t: 'pass' }); }); };
+        b.onclick = () => { (left > 0 ? Promise.resolve(true) : askSure('パスしますか？（失格になり、手札を全部場に並べます）')).then((ok) => { if (ok) o.onMove({ t: 'pass' }); }); };
         act.append(b);
         root.append(act);
       }
