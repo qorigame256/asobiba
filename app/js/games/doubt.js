@@ -8,7 +8,20 @@
 //   同じ速さなら、出した人の次の席から近い人。決着しないまま手が 400回を超えたら、手札がいちばん少ない人の勝ち。
 // 詳細設定「前後どれでもよい」（free。2026-10-06 本人の決定）: 出す数字を、前の人が言った数字と同じ・1つ上・1つ下の3つから選べる（K の上は A、A の下は K）。
 //   最初の1回は A だけ。ダウトで札を引き取ったあとも、直前に言った数字から続ける（局面の last）。手の n が言った数字で、選べない数字なら反則。
+// 詳細設定「相乗り」（join。2026-12-08 の56回目の案。本人が選んだ。最初は なし）: 受付の間に「ダウト！」を押した人は全員ダウトに加わる。
+//   うそなら出した人が場の札を全部引き取り、押した人はそれぞれ手札を1枚捨てる。本当なら押した人みんなで場の札を分けて引き取る。
+//   （案を出したときは「当たっても押した人の得が無い」形で、本人に聞かれて穴に気づき、1枚捨てるのを足した形を本人が選んだ）
+// Claude の判断:
+//   - ありのときだけ局面に join: true と trash（捨てた札。どこからも見えない）を持つ（なしなら今までと同じ局面）。
+//   - 最初のダウトから締め切りまでは2秒（なしは1秒）。ほかの人が「ダウト！」の印を見て乗るかを決める間。全員が決めたらすぐ締め切るのは同じ。
+//   - 1人だけが押しても、うそなら1枚捨てる（相乗りのときの当てた得）。本当なら、その1人が全部引き取る（今までと同じ）。
+//   - 分けるのは、押すのが速かった人から1枚ずつ順に配る（割り切れない分は速かった人に多く行く）。だれが速かったかは今までどおり ms で比べる。
+//   - 捨てる札は当てた人がそれぞれ選ぶ（phase 'toss'。全員が同時に選ぶ）。TOSS_MS 選ばなかった人の分は、ホストの締め切り（tossEnd）で
+//     出番がいちばん遠い数字の札を捨てたことにする（CPU も同じ札を選ぶ。farCard）。捨てた札は表にしない（どの数字が何枚残っているかの読みに使えないように）。
+//   - 捨てて手札がなくなった人は上がり。2人以上なら押すのが速かった人。上がりと手数の上限は、捨て終えてから見る。
+//   - CPU は、ほかの人がもう押していれば乗りやすくする（押す見込みを 0.2 足す）。当たっても得があるので、ひとりでも少し押しやすくする（0.04 足す）。
 // 手: { p, t: 'play', cards: [札…], n: 言った数字（free のときだけ） } / { p, t: 'doubt', w: 何回目の出し札か, ms } / { p, t: 'pass', w } / { p: -1, t: 'close', w }（ホストの締め切り）
+//   相乗り: { p, t: 'toss', w, c: 捨てる札 } / { p: -1, t: 'tossEnd', w }（ホストの締め切り。選ばなかった人の分を捨てる）
 // 全員が同時に動く（realtime）。同じ手が2回来ても、札はもう手札に無い・同じ回には1回しか押せないので2回目は弾かれる。
 // 答え合わせ（2026-11-19 の UI・UX の10回目。card-games.md）: 締め切りのたびに、出した札を局面の log に残す（{ p, cards, num, by: ダウトした人か null, lie }）。
 //   決着したら結果の画面に、伏せて出された札を最初から全部開いて並べる。うそには朱の印（通ったうそは塗り、ダウトでばれたうそは枠だけ）、ダウトされた本当の札には緑の枠。
@@ -20,8 +33,12 @@ import { since, timeBar } from './party.js';
 
 const MAX_PLAYS = 400;
 const WINDOWS = { 3: 3000, 4: 4000, 6: 6000 };
+const TOSS_MS = 10000; // 相乗り: 当てた人が捨てる札を選ぶ時間
 
-const clone = (s) => ({ ...s, hands: s.hands.map((h) => h.slice()), pile: s.pile.slice(), calls: { ...s.calls }, passed: s.passed.slice() });
+const clone = (s) => ({
+  ...s, hands: s.hands.map((h) => h.slice()), pile: s.pile.slice(), calls: { ...s.calls }, passed: s.passed.slice(),
+  ...(s.join ? { trash: s.trash.slice(), tossers: s.tossers.slice() } : {}),
+});
 const numOf = (s) => (s.plays % 13) + 1; // 次に出す数字（前後どれでもよい、がなしのとき）
 // いま言える数字の一覧。なしなら1つ、ありなら「1つ下・同じ・1つ上」の3つ（最初の1回は A だけ）
 const choicesOf = (s) => {
@@ -30,6 +47,15 @@ const choicesOf = (s) => {
   return [((s.last + 11) % 13) + 1, s.last, (s.last % 13) + 1];
 };
 const winKey = (s) => `dt:${s.seed}:${s.plays}`;
+// 相乗り: 捨てる札を選ばなかった人の分と CPU が捨てる札。次に言える数字から出番がいちばん遠い数字の札（同じなら手札の前の方。どの端末でも同じ札）
+function farCard(s, p) {
+  const opts = choicesOf(s);
+  const away = (c) => Math.min(...opts.map((r) => {
+    const d = (rankOf(c) - r + 13) % 13;
+    return s.free ? Math.min(d, 13 - d) : d;
+  }));
+  return s.hands[p].reduce((a, c) => (away(c) > away(a) ? c : a));
+}
 
 export default {
   id: 'doubt',
@@ -44,6 +70,7 @@ export default {
   settings: [
     { key: 'window', label: 'ダウトの受付', desc: '札が出てから「ダウト！」を押せる秒数', def: 4, choices: [[3, '3秒'], [4, '4秒'], [6, '6秒']] },
     { key: 'free', label: '前後どれでもよい', desc: '出す数字を、前の人が言った数字と同じ・1つ上・1つ下から選べる（K の上は A。最初は A だけ）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'join', label: '相乗り', desc: '受付の間に「ダウト！」を押した人はみんなダウトに加わる。うそなら押した人が1枚ずつ札を捨て、本当なら押した人みんなで場の札を分けて引き取る', def: false, choices: [[false, 'なし'], [true, 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -53,6 +80,7 @@ export default {
     return {
       n, seed, hands, pile: [], turn: 0, plays: 0, phase: 'play', played: null, calls: {}, passed: [],
       reveal: null, log: [], winner: null, limit: WINDOWS[rules.window] ?? 4000, step: 0, free: rules.free === true, last: 0,
+      ...(rules.join === true ? { join: true, trash: [], tossers: [] } : {}), // 相乗り（なしなら今までと同じ局面）
     };
   },
 
@@ -60,11 +88,14 @@ export default {
   canAct(s, p) {
     if (s.phase === 'play') return p === s.turn;
     if (s.phase === 'doubt') return p >= 0 && p !== s.played.p && !(p in s.calls) && !s.passed.includes(p);
+    if (s.phase === 'toss') return s.tossers.includes(p);
     return false;
   },
   phaseText(s, me) {
+    if (s.phase === 'toss') return s.tossers.includes(me) ? '当たり！ 捨てる札を1枚えらぶ' : 'ダウトした人が札を1枚ずつ捨てています';
     if (s.phase !== 'doubt') return '';
-    return me === s.played.p ? 'ダウトされるか…' : 'うそだと思ったら「ダウト！」';
+    if (me === s.played.p) return 'ダウトされるか…';
+    return s.join && Object.keys(s.calls).length && !(me in s.calls) ? 'ダウトに相乗りする？' : 'うそだと思ったら「ダウト！」';
   },
   startSound: 'shuffle',
   // あなたの番までに起きたこと（2026-11-11。room.md「UI・UX の4回目」）: 順番の帯の札の下に出す短い言葉（出した札は言った数字で書く）
@@ -74,12 +105,13 @@ export default {
     if (m.t === 'play') return `「${rankLabel(b.played.num)}」を${b.played.cards.length}枚`;
     if (m.t === 'doubt') return 'ダウト！';
     if (m.t === 'pass') return 'パス';
+    if (m.t === 'toss') return '1枚捨てた';
     return null;
   },
   sound(a, b, m) {
     if (m.t === 'doubt') return 'call';
     if (m.t === 'close' && b.reveal?.by !== null) return b.reveal.lie ? 'correct' : 'wrong';
-    if (m.t === 'play') return 'card';
+    if (m.t === 'play' || m.t === 'toss') return 'card';
     return null;
   },
 
@@ -90,17 +122,20 @@ export default {
   // 札を表にしたあとは、見せるために少し長く待つ
   cpuDelay(s) {
     if (s.phase === 'doubt') return 900 + Math.floor(Math.random() * 1600);
+    if (s.phase === 'toss') return 1500 + Math.floor(Math.random() * 1000); // 表にした札と「うそ！」を見せてから捨てる
     return s.reveal && s.reveal.by !== null ? 3500 : 700; // 2026-10-26 本人の依頼で、引き取った枚数を長く見せるため 1.8秒から延ばした
   },
 
-  // 締め切りの合図。全員が決めたらすぐ、誰かがダウトしたら1秒後、それ以外は受付の秒数のあと
+  // 締め切りの合図。全員が決めたらすぐ、誰かがダウトしたら1秒後（相乗りは乗るかを決める間の2秒後）、それ以外は受付の秒数のあと
+  // 相乗りの捨てる札は、全員が選んだら apply がそのまま進めるので、ここは選ばなかった人の分だけ
   referee(s) {
+    if (s.phase === 'toss') return { key: `${s.plays}:toss`, ms: TOSS_MS, move: { t: 'tossEnd', w: s.plays } };
     if (s.phase !== 'doubt') return null;
     const others = s.n - 1;
     const decided = Object.keys(s.calls).length + s.passed.length;
     const move = { t: 'close', w: s.plays };
     if (decided >= others) return { key: `${s.plays}:all`, ms: 300, move };
-    if (Object.keys(s.calls).length) return { key: `${s.plays}:call`, ms: 1000, move };
+    if (Object.keys(s.calls).length) return { key: `${s.plays}:call`, ms: s.join ? 2000 : 1000, move };
     return { key: `${s.plays}:wait`, ms: s.limit, move };
   },
 
@@ -110,9 +145,20 @@ export default {
       if (m.p !== -1 || s0.phase !== 'doubt' || m.w !== s0.plays) return null;
       return close(s0);
     }
+    if (m.t === 'tossEnd') {
+      if (m.p !== -1 || s0.phase !== 'toss' || m.w !== s0.plays) return null;
+      let s = clone(s0);
+      s.step += 1;
+      for (const p of s0.tossers) s = toss(s, p, farCard(s, p));
+      return s;
+    }
     if (!this.canAct(s0, m.p)) return null;
     const s = clone(s0);
     s.step += 1;
+    if (m.t === 'toss') {
+      if (s.phase !== 'toss' || m.w !== s.plays || !s.hands[m.p].includes(m.c)) return null;
+      return toss(s, m.p, m.c);
+    }
     if (m.t === 'play') {
       if (s.phase !== 'play' || !Array.isArray(m.cards) || m.cards.length < 1 || m.cards.length > 4) return null;
       if (new Set(m.cards).size !== m.cards.length || !m.cards.every((c) => s.hands[m.p].includes(c))) return null;
@@ -139,6 +185,7 @@ export default {
   },
 
   cpu(s, p) {
+    if (s.phase === 'toss') return { t: 'toss', w: s.plays, c: farCard(s, p) };
     if (s.phase === 'doubt') {
       const pl = s.played;
       const have = s.hands[p].filter((c) => rankOf(c) === pl.num).length;
@@ -147,6 +194,8 @@ export default {
       if (have + pl.cards.length > 4) chance = 0.9; // 自分の手札と合わせて5枚以上になる＝うそ
       else if (left === 0) chance = 0.6; // これで上がられてしまう
       else if (have === 3) chance = 0.5;
+      // 相乗り: 当てれば1枚捨てられるので少し押しやすく、ほかの人がもう押していれば乗りやすく（先頭のコメント）
+      if (s.join && chance < 0.9) chance = Math.min(0.9, chance + 0.04 + (Object.keys(s.calls).length ? 0.2 : 0));
       if (Math.random() < chance) return { t: 'doubt', w: s.plays, ms: Math.round(since(winKey(s))) };
       return { t: 'pass', w: s.plays };
     }
@@ -202,14 +251,23 @@ export default {
       cnt.textContent = `${s.hands[p].length}枚`;
       chip.append(name, cnt);
       // ダウトで札を引き取った人に「＋◯枚」（2026-10-26 本人の依頼で、増えた枚数を次のダウトの結果まで出したままにする）
-      if (s.reveal && s.reveal.by !== null && s.reveal.taker === p) {
+      const gain = gainOf(s.reveal, p);
+      if (gain) {
         const d = document.createElement('div');
         d.className = 'db-delta';
-        d.textContent = `＋${s.reveal.got}枚`;
+        d.textContent = `＋${gain}枚`;
+        chip.append(d);
+      }
+      // 相乗り: 当てて1枚捨てた人に「−1枚」（引き取った人の「＋◯枚」と同じく、次のダウトの結果まで）
+      if (s.reveal?.tossed?.includes(p)) {
+        const d = document.createElement('div');
+        d.className = 'db-delta';
+        d.textContent = '−1枚';
         chip.append(d);
       }
       if (s.phase === 'doubt' && p in s.calls) chip.append(tag('last', 'ダウト！'));
       else if (s.phase === 'doubt' && s.passed.includes(p)) chip.append(tag('away', '通す'));
+      else if (s.phase === 'toss' && s.tossers.includes(p)) chip.append(tag('last', '捨てる札をえらび中'));
       if (o.away[p]) chip.append(tag('away', '応答なし'));
       else if (o.sub?.[p]) chip.append(tag('away', 'CPU が代わりに'));
       opps.append(chip);
@@ -279,11 +337,14 @@ export default {
         root.append(row);
       }
     }
+    // 相乗り: 当てた人が捨てる札を選ぶ間
+    if (s.phase === 'toss') root.append(timeBar(`dtt:${s.seed}:${s.plays}`, TOSS_MS));
 
     // 自分の手札
     if (me !== null) {
       const hand = s.hands[me];
       const can = o.canMove && s.phase === 'play';
+      const tossing = o.canMove && s.phase === 'toss' && s.tossers.includes(me);
       const opts = choicesOf(s);
       if (!can) { picked.clear(); pick.num = 0; }
       for (const c of [...picked]) if (!hand.includes(c)) picked.delete(c);
@@ -294,7 +355,7 @@ export default {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
       const guide = opts.length > 1 ? '・言う数字と、出す札を1〜4枚えらぶ' : `・「${rankLabel(opts[0])}」として出す札を1〜4枚えらぶ`;
-      head.innerHTML = `あなたの手札 <small>${hand.length}枚${can ? guide : ''}</small>`;
+      head.innerHTML = `あなたの手札 <small>${hand.length}枚${can ? guide : tossing ? '・当たり！ 捨てる札を1枚えらぶ' : ''}</small>`;
       // 前後どれでもよい: 言う数字のボタン（1つ下・同じ・1つ上）
       let say = null;
       if (can && opts.length > 1) {
@@ -319,10 +380,14 @@ export default {
       const ownKey = `db:${s.seed}:${me}`; // 手札を指でずらして並べ替える（2026-11-16。cards.js の dragSort）: 自分の画面だけ
       const shownHand = ownOrder(ownKey, hand.slice().sort((a, b) => rankOf(a) - rankOf(b)));
       for (const c of shownHand) {
-        const e = cardEl(c, can ? 'button' : 'div');
+        const e = cardEl(c, can || tossing ? 'button' : 'div');
         Object.assign(e.dataset, { fly: `c:${c}`, flyFrom: '@center', flyTurn: '', flyDeal: '' }); // 新しく来た札（場の札を引き取ったとき）はまん中から。対局の始めは配る（2026-11-06）
         if (lit.includes(rankOf(c)) && s.phase === 'play') e.classList.add('usable');
         if (picked.has(c)) e.classList.add('selected');
+        if (tossing) {
+          e.setAttribute('aria-label', `${cardLabel(c)}を捨てる`);
+          e.onclick = () => o.onMove({ t: 'toss', w: s.plays, c });
+        }
         if (can) {
           e.onclick = () => {
             if (picked.has(c)) picked.delete(c);
@@ -332,7 +397,7 @@ export default {
         }
         row.append(e);
       }
-      fanHand(row, !!can); // 手札を扇形に持つ（2026-11-10）
+      fanHand(row, !!(can || tossing)); // 手札を扇形に持つ（2026-11-10）。相乗りで捨てる札を選ぶ間も持ち上げる
       if (!o.watching) dragSort(row, (order) => { setOwnOrder(ownKey, order.map((i) => shownHand[i])); this.render(root, s, o); });
       root.append(head);
       if (say) root.append(say);
@@ -409,7 +474,25 @@ function close(s0) {
   const by = callers.length ? callers[0] : null;
   const lie = pl.cards.some((c) => rankOf(c) !== pl.num);
   let taker = null;
-  if (by !== null) {
+  if (by !== null && s.join) {
+    // 相乗り（先頭のコメント）: うそなら出した人が全部引き取り、押した人は捨てる札を選ぶ。本当なら押した人で速い順に1枚ずつ分ける
+    const got = s.pile.length;
+    const base = { by, p: pl.p, cards: pl.cards, num: pl.num, lie, got, joined: callers };
+    if (lie) {
+      taker = pl.p;
+      s.hands[taker].push(...s.pile);
+      s.reveal = { ...base, taker, tossed: [] };
+    } else {
+      const takes = {};
+      s.pile.forEach((c, k) => {
+        const q = callers[k % callers.length];
+        s.hands[q].push(c);
+        takes[q] = (takes[q] ?? 0) + 1;
+      });
+      s.reveal = { ...base, taker: callers.length === 1 ? by : null, takes };
+    }
+    s.pile = [];
+  } else if (by !== null) {
     taker = lie ? pl.p : by;
     s.hands[taker].push(...s.pile);
     s.reveal = { by, p: pl.p, cards: pl.cards, num: pl.num, lie, taker, got: s.pile.length };
@@ -417,10 +500,38 @@ function close(s0) {
   } else {
     s.reveal = { by: null, p: pl.p };
   }
-  if (s0.log) s.log = [...s0.log, { p: pl.p, cards: pl.cards, num: pl.num, by, lie }];
+  if (s0.log) s.log = [...s0.log, { p: pl.p, cards: pl.cards, num: pl.num, by, lie, ...(s.join && by !== null ? { joined: callers } : {}) }];
   s.plays += 1;
   s.calls = {};
   s.passed = [];
+  if (s.join && by !== null && lie) {
+    s.phase = 'toss';
+    s.tossers = callers.slice();
+    return s;
+  }
+  return settle(s);
+}
+
+// 相乗り: p が札 c を捨てる（s は写し。そのまま書き換える）。全員が捨てたら次へ
+function toss(s, p, c) {
+  s.hands[p] = s.hands[p].filter((x) => x !== c);
+  s.trash.push(c);
+  s.tossers = s.tossers.filter((q) => q !== p);
+  s.reveal = { ...s.reveal, tossed: [...s.reveal.tossed, p] };
+  if (s.tossers.length) return s;
+  // 捨てて手札がなくなった人は上がり（2人以上なら押すのが速かった人）
+  const out = s.reveal.joined.find((q) => !s.hands[q].length);
+  if (out !== undefined) {
+    s.phase = 'end';
+    s.winner = out;
+    return s;
+  }
+  return settle(s);
+}
+
+// 締め切りのあと（相乗りで捨て終えたあと）: 出した人が上がったか・手数の上限か・次の人の番か
+function settle(s) {
+  const pl = s.played;
   if (!s.hands[pl.p].length) {
     s.phase = 'end';
     s.winner = pl.p;
@@ -454,12 +565,26 @@ function tag(cls, text) {
   return t;
 }
 
+// 場の札を引き取った枚数（相乗りで分けたときは人ごと）
+function gainOf(r, p) {
+  if (!r || r.by === null) return 0;
+  if (r.takes) return r.takes[p] ?? 0;
+  return r.taker === p ? r.got : 0;
+}
+
 function logHtml(s, nameP) {
   const r = s.reveal;
   const b = (p) => `<b>${esc(nameP(p))}</b>`;
   if (!r) return 'Aから順番に、言った数字の札を伏せて出します（うそでもよい）';
   if (r.by === null) return `ダウトなし。${b(r.p)}の札は通りました`;
   const what = r.cards.map(cardLabel).join(' ');
+  // 相乗り: 押した人を全員出す
+  if (r.joined) {
+    const who = r.joined.map(b).join('・');
+    if (r.lie) return `${who}のダウト！ 中身は ${what}… <span class="pt-ng">うそ</span>でした。${b(r.taker)}が ${r.got}枚 引き取り、ダウトした人は1枚ずつ捨てます`;
+    if (r.joined.length === 1) return `${who}のダウト！ 中身は ${what}… <span class="pt-ok">本当</span>でした。${b(r.by)}が ${r.got}枚 引き取り`;
+    return `${who}のダウト！ 中身は ${what}… <span class="pt-ok">本当</span>でした。${r.joined.length}人で ${r.got}枚 を分けて引き取り`;
+  }
   if (r.lie) return `${b(r.by)}のダウト！ 中身は ${what}… <span class="pt-ng">うそ</span>でした。${b(r.taker)}が ${r.got}枚 引き取り`;
   return `${b(r.by)}のダウト！ 中身は ${what}… <span class="pt-ok">本当</span>でした。${b(r.taker)}が ${r.got}枚 引き取り`;
 }

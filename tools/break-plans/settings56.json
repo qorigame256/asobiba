@@ -1,0 +1,108 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "ダウトの相乗り: なしを選んだときも局面に join を持つ",
+      "file": "app/js/games/doubt.js",
+      "old": "...(rules.join === true ? { join: true, trash: [], tossers: [] } : {}),",
+      "new": "...(rules.join !== undefined ? { join: true, trash: [], tossers: [] } : {}),",
+      "expect": ["相乗り: なしのときは今までと同じ局面"]
+    },
+    {
+      "name": "ダウトの相乗り: 乗る人を待たずに1秒で締め切る",
+      "file": "app/js/games/doubt.js",
+      "old": "ms: s.join ? 2000 : 1000, move",
+      "new": "ms: 1000, move",
+      "expect": ["相乗り: 最初のダウトから2秒は乗る人を待つ"]
+    },
+    {
+      "name": "ダウトの相乗り: うそでも捨てる番にしない",
+      "file": "app/js/games/doubt.js",
+      "old": "if (s.join && by !== null && lie) {",
+      "new": "if (s.join && by !== null && !lie && lie) {",
+      "expect": ["相乗り: うそなら出した人が引き取り、押した人（速い順）が捨てる番"]
+    },
+    {
+      "name": "ダウトの相乗り: 押していない人も捨てられる",
+      "file": "app/js/games/doubt.js",
+      "old": "if (s.phase === 'toss') return s.tossers.includes(p);",
+      "new": "if (s.phase === 'toss') return p >= 0;",
+      "expect": ["相乗り: 捨てられるのは押した人だけ"]
+    },
+    {
+      "name": "ダウトの相乗り: 捨てた札が手札に残る",
+      "file": "app/js/games/doubt.js",
+      "old": "s.hands[p] = s.hands[p].filter((x) => x !== c);",
+      "new": "s.hands[p] = s.hands[p].filter((x) => x !== c || x === c);",
+      "expect": ["相乗り: 捨てた札は手札から消えて捨て札へ"]
+    },
+    {
+      "name": "ダウトの相乗り: 捨てる締め切りをだれでも送れる",
+      "file": "app/js/games/doubt.js",
+      "old": "if (m.p !== -1 || s0.phase !== 'toss' || m.w !== s0.plays) return null;",
+      "new": "if (s0.phase !== 'toss' || m.w !== s0.plays) return null;",
+      "expect": ["相乗り: 捨てる締め切りはホストだけ"]
+    },
+    {
+      "name": "ダウトの相乗り: 選ばなかった人は出番がいちばん近い札を捨てる",
+      "file": "app/js/games/doubt.js",
+      "old": "return s.hands[p].reduce((a, c) => (away(c) > away(a) ? c : a));",
+      "new": "return s.hands[p].reduce((a, c) => (away(c) < away(a) ? c : a));",
+      "expect": ["相乗り: 選ばなかった人は出番がいちばん遠い札を捨てる"]
+    },
+    {
+      "name": "ダウトの相乗り: 本当なら速い人が全部引き取る（分けない）",
+      "file": "app/js/games/doubt.js",
+      "old": "const q = callers[k % callers.length];",
+      "new": "const q = callers[0];",
+      "expect": ["相乗り: 本当なら押した人で分けて引き取る（速い人から1枚ずつ）"]
+    },
+    {
+      "name": "ダウトの相乗り: 捨てて手札がなくなっても上がらない",
+      "file": "app/js/games/doubt.js",
+      "old": "const out = s.reveal.joined.find((q) => !s.hands[q].length);",
+      "new": "const out = s.reveal.joined.find((q) => !s.hands[q].length && q < 0);",
+      "expect": ["相乗り: 捨てて手札がなくなった人は上がり"]
+    },
+    {
+      "name": "ダウトの相乗り: CPU がほかの人のダウトに乗りやすくならない",
+      "file": "app/js/games/doubt.js",
+      "old": "(Object.keys(s.calls).length ? 0.2 : 0)",
+      "new": "(Object.keys(s.calls).length ? 0 : 0)",
+      "expect": ["相乗り: CPU はほかの人が押していれば乗りやすい"]
+    }
+  ]
+}

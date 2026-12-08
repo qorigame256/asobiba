@@ -4784,6 +4784,107 @@ for (let g = 0; g < 30; g++) {
     }
   }
 }
+// 相乗り（join。2026-12-08 の56回目の案）: 押した人がみんなダウトに加わる。うそなら1枚ずつ捨て、本当なら分けて引き取る
+{
+  const J = { rules: { join: true } };
+  const lieOf = (st) => st.hands[st.turn].find((c) => rk(c) !== (st.plays % 13) + 1);
+  const total = (st) => st.hands.flat().length + st.pile.length + (st.trash?.length ?? 0);
+  // なしのときは今までと同じ局面（join・trash・tossers を持たない）
+  assert.deepEqual(DB.init(4, 11, { rules: { join: false } }), DB.init(4, 11, {}), '相乗り: なしのときは今までと同じ局面');
+  assert.equal('join' in DB.init(4, 11, {}), false, '相乗り: なしのときは局面に join を持たない');
+  // うそを2人で当てる: 出した人が全部引き取り、押した2人が1枚ずつ捨てる
+  let j = DB.init(4, 11, J);
+  j = DB.apply(j, { p: 0, t: 'play', cards: [lieOf(j)] });
+  assert.equal(DB.referee(j).ms, j.limit, '相乗り: 押す前は受付の秒数');
+  j = DB.apply(j, { p: 1, t: 'doubt', w: 0, ms: 900 });
+  assert.equal(DB.referee(j).ms, 2000, '相乗り: 最初のダウトから2秒は乗る人を待つ');
+  j = DB.apply(j, { p: 2, t: 'doubt', w: 0, ms: 400 });
+  const h0 = j.hands[0].length, h1 = j.hands[1].length, h2 = j.hands[2].length;
+  j = DB.apply(j, { p: -1, t: 'close', w: 0 });
+  assert.deepEqual([j.phase, j.tossers, j.reveal.joined, j.reveal.taker, j.reveal.lie], ['toss', [2, 1], [2, 1], 0, true], '相乗り: うそなら出した人が引き取り、押した人（速い順）が捨てる番');
+  assert.equal(j.hands[0].length, h0 + 1, '相乗り: うそなら出した人が場の札を引き取る');
+  assert.equal(DB.turn(j), null, '相乗り: 捨てる間は番が無い');
+  assert.deepEqual([0, 1, 2, 3].map((p) => DB.canAct(j, p)), [false, true, true, false], '相乗り: 捨てられるのは押した人だけ');
+  assert.equal(DB.apply(j, { p: 1, t: 'toss', w: 1, c: j.hands[2][0] }), null, '相乗り: 持っていない札は捨てられない');
+  assert.equal(DB.apply(j, { p: 1, t: 'toss', w: 0, c: j.hands[1][0] }), null, '相乗り: 前の回の捨てる手は弾く');
+  const c1 = j.hands[1][0];
+  j = DB.apply(j, { p: 1, t: 'toss', w: 1, c: c1 });
+  assert.equal(DB.apply(j, { p: 1, t: 'toss', w: 1, c: j.hands[1][0] }), null, '相乗り: 捨てるのは1人1枚（同じ手の2回目は反則）');
+  assert.deepEqual([j.phase, j.hands[1].length, j.hands[1].includes(c1), j.trash], ['toss', h1 - 1, false, [c1]], '相乗り: 捨てた札は手札から消えて捨て札へ');
+  assert.equal(DB.apply(j, { p: 2, t: 'play', cards: [j.hands[2][0]] }), null, '相乗り: 捨てる間は出せない');
+  j = DB.apply(j, { p: 2, t: 'toss', w: 1, c: j.hands[2][0] });
+  assert.deepEqual([j.phase, DB.turn(j), j.hands[2].length, j.reveal.tossed], ['play', 1, h2 - 1, [1, 2]], '相乗り: 全員捨てたら次の人の番');
+  assert.equal(total(j), 52, '相乗り: 捨て札を足すと札の数は52のまま');
+  // 選ばなかった人の分は、ホストの締め切りで出番がいちばん遠い札を捨てる
+  let k = DB.init(3, 12, J);
+  k = DB.apply(k, { p: 0, t: 'play', cards: [lieOf(k)] });
+  k = DB.apply(k, { p: 1, t: 'doubt', w: 0, ms: 500 });
+  k = DB.apply(DB.apply(k, { p: 2, t: 'pass', w: 0 }), { p: -1, t: 'close', w: 0 });
+  assert.deepEqual([k.phase, k.tossers], ['toss', [1]], '相乗り: 1人で当てても1枚捨てる');
+  assert.deepEqual([DB.referee(k).ms, DB.referee(k).move.t], [10000, 'tossEnd'], '相乗り: 捨てる札は10秒で締め切る');
+  assert.equal(DB.apply(k, { p: 1, t: 'tossEnd', w: 1 }), null, '相乗り: 捨てる締め切りはホストだけ');
+  assert.equal(DB.apply(k, { p: -1, t: 'tossEnd', w: 0 }), null, '相乗り: 前の回の締め切りは弾く');
+  const away = (c) => (rk(c) - 2 + 13) % 13; // 次は 2
+  const far = Math.max(...k.hands[1].map(away));
+  const ke = DB.apply(k, { p: -1, t: 'tossEnd', w: 1 });
+  assert.ok(ke.phase === 'play' && away(ke.trash[0]) === far && ke.hands[1].length === k.hands[1].length - 1, '相乗り: 選ばなかった人は出番がいちばん遠い札を捨てる');
+  assert.deepEqual(DB.cpu(k, 1), { t: 'toss', w: 1, c: ke.trash[0] }, '相乗り: CPU も同じ札を捨てる');
+  // 本当の札を2人でダウト: 速い人から1枚ずつ分けて引き取る（割り切れない分は速い人）
+  let t = DB.init(4, 13, J);
+  while (!num1(t).length) t = DB.apply(DB.apply(t, { p: t.turn, t: 'play', cards: [lie1(t)[0]] }), { p: -1, t: 'close', w: t.plays });
+  const tw = t.plays, tp = t.turn;
+  t = DB.apply(t, { p: tp, t: 'play', cards: num1(t) });
+  const [qa, qb] = [(tp + 1) % 4, (tp + 2) % 4];
+  const tn = t.pile.length, ha = t.hands[qa].length, hb = t.hands[qb].length;
+  t = DB.apply(t, { p: qa, t: 'doubt', w: tw, ms: 800 });
+  t = DB.apply(t, { p: qb, t: 'doubt', w: tw, ms: 300 });
+  t = DB.apply(t, { p: -1, t: 'close', w: tw });
+  assert.equal(t.reveal.lie, false);
+  assert.deepEqual([t.hands[qb].length - hb, t.hands[qa].length - ha], [Math.ceil(tn / 2), Math.floor(tn / 2)], '相乗り: 本当なら押した人で分けて引き取る（速い人から1枚ずつ）');
+  assert.deepEqual([t.reveal.takes[qb], t.reveal.takes[qa], t.phase, t.pile.length], [Math.ceil(tn / 2), Math.floor(tn / 2), 'play', 0], '相乗り: 分けた枚数を人ごとに残し、捨てる番は無い');
+  // 捨てて手札がなくなった人は上がり
+  let w = DB.init(3, 14, J);
+  w = { ...w, hands: [w.hands[0], [w.hands[1][0]], w.hands[2]] };
+  w = DB.apply(w, { p: 0, t: 'play', cards: [lieOf(w)] });
+  w = DB.apply(DB.apply(w, { p: 1, t: 'doubt', w: 0, ms: 300 }), { p: 2, t: 'pass', w: 0 });
+  w = DB.apply(w, { p: -1, t: 'close', w: 0 });
+  w = DB.apply(w, { p: 1, t: 'toss', w: 1, c: w.hands[1][0] });
+  assert.equal(DB.result(w)?.winner, 1, '相乗り: 捨てて手札がなくなった人は上がり');
+  // CPU は、ほかの人がもう押していれば乗りやすい
+  {
+    let c = DB.init(4, 15, J);
+    c = DB.apply(c, { p: 0, t: 'play', cards: [c.hands[0][0]] });
+    const mine = (p) => c.hands[p].filter((x) => rk(x) === c.played.num).length;
+    const p = [1, 2, 3].find((q) => mine(q) + 1 <= 4 && mine(q) !== 3);
+    const q = [1, 2, 3].find((x) => x !== p);
+    const rate = (st) => { let n = 0; for (let i = 0; i < 400; i++) if (DB.cpu(st, p).t === 'doubt') n++; return n; };
+    const alone = rate(c), joined = rate(DB.apply(c, { p: q, t: 'doubt', w: 0, ms: 300 }));
+    assert.ok(joined > alone + 40, '相乗り: CPU はほかの人が押していれば乗りやすい'); // 見込みは 0.10 → 0.30（400回で 40 → 120 回ほど）
+  }
+  // CPU どうしで最後まで（反則を出さない・必ず終わる・札の数）と、同じ手の一覧から同じ局面
+  for (let gg = 0; gg < quick(30, 8); gg++) {
+    let st = DB.init(3 + (gg % 6), 200 + gg, { rules: { join: true, free: gg % 2 === 1 } });
+    const mv = [];
+    let guard = 0;
+    while (!DB.result(st)) {
+      let moved = false;
+      for (let p = 0; p < st.n; p++) {
+        if (!DB.canAct(st, p)) continue;
+        const m = { p, ...DB.cpu(st, p) };
+        st = DB.apply(st, m);
+        assert.ok(st, 'ダウト（相乗り）の CPU が反則を出した');
+        mv.push(m);
+        moved = true;
+      }
+      if (!moved) { const m = { ...DB.referee(st).move, p: -1 }; st = DB.apply(st, m); mv.push(m); }
+      assert.ok(++guard < 5000, 'ダウト（相乗り）が終わらない');
+      assert.equal(total(st), 52, 'ダウト（相乗り）: 捨て札を足すと札の数は52のまま');
+    }
+    let b = DB.init(3 + (gg % 6), 200 + gg, { rules: { join: true, free: gg % 2 === 1 } });
+    for (const m of mv) b = DB.apply(b, m);
+    assert.deepEqual(b, st, 'ダウト（相乗り）: 同じ手の一覧から同じ局面');
+  }
+}
 
 // ---------- ヨット ----------
 const YT = GAMES.yacht;
