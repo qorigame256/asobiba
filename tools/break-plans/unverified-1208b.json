@@ -1,0 +1,38 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1208.mjs",
+    "tools/probes/unverified-1208.steps.mjs",
+    "tools/probes/unverified-1208b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2"
+  },
+  "test": ["node", "tools/probes/unverified-1208.mjs", "room-kick", "lobby-keys", "host-back", "hitai-force", "tsoccer-calm", "doubt-join"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 500,
+  "breaks": [
+    { "name": "人が2人の対局: 順番の帯（#status）の名前を見ずに「部屋の人」の列を出す（直す前の形）", "file": "app/js/main.js", "old": "const shown = new Set([el('board'), el('status')].flatMap((r) => [...r.querySelectorAll(PROFILE_SEL)]).map((e) => e.dataset.m));", "new": "const shown = new Set([...el('board').querySelectorAll(PROFILE_SEL)].map((e) => e.dataset.m));", "expect": ["room-kick"] },
+    { "name": "退出させられても名前の札を閉じない（直す前の形）", "file": "app/js/main.js", "old": "resize の登録を片付ける（2026-11-19 の Codex の点検）\n  S = null;\n  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）\n  closeProfile();", "new": "resize の登録を片付ける（2026-11-19 の Codex の点検）\n  S = null;\n  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）\n  void 0;", "expect": ["room-kick"] },
+    { "name": "退出させられてもタブの「● 始まりました」を消さない（直す前の形）", "file": "app/js/main.js", "old": "resize の登録を片付ける（2026-11-19 の Codex の点検）\n  S = null;\n  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）\n  closeProfile(); // 名前を押すと出る小さな札も閉じる（退出させられたときは renderHome を通らず、札が残って「隠す」で止まった。同じ点検）\n  tabNote = '';", "new": "resize の登録を片付ける（2026-11-19 の Codex の点検）\n  S = null;\n  nameOpen = false; // 部屋の名前の欄は、次の部屋では閉じたまま始める（2026-12-08 の Codex の点検）\n  closeProfile(); // 名前を押すと出る小さな札も閉じる（退出させられたときは renderHome を通らず、札が残って「隠す」で止まった。同じ点検）\n  tabNote = tabNote;", "expect": ["room-kick"] },
+    { "name": "席決め: CPU の札を Tab で選べない（直す前の形）", "file": "app/js/main.js", "old": "if (S.isHost) li.tabIndex = 0; }", "new": "if (false) li.tabIndex = 0; }", "expect": ["lobby-keys"] },
+    { "name": "「戻る」: いちばん上を body の中の並びの最後で選ぶ（直す前の形）", "file": "app/js/main.js", "old": "const topPop = () => document.querySelector('body > .qr-full') ?? document.querySelector('body > .profile-pop')\n  ?? [...document.querySelectorAll('body > .invite-pop:not(.closing)')].pop() ?? null;", "new": "const topPop = () => [...document.querySelectorAll(POP_TOP)].pop() ?? null;", "expect": ["lobby-keys"] },
+    { "name": "遊んだ点: 「もしかして」の札の点を消さない（直す前の形）", "file": "app/js/main.js", "old": "for (const t of document.querySelectorAll(`#game-list .tile[data-id=\"${CSS.escape(id)}\"], #game-maybe .tile[data-id=\"${CSS.escape(id)}\"]`)) {", "new": "for (const t of document.querySelectorAll(`#game-list .tile[data-id=\"${CSS.escape(id)}\"]`)) {", "expect": ["lobby-keys"] },
+    { "name": "部屋を作った人の state が届いても「部屋を作った人が出ました」を閉じない（直す前の形）", "file": "app/js/main.js", "old": "  if (S.hostLeft) { const pop = document.querySelector('.host-left-pop:not(.closing)'); if (pop) { dropPop(pop); toast('部屋を作った人が戻りました'); } }\n  S.hostLeft = false;\n  S.members = msg.members.slice();", "new": "  S.hostLeft = false;\n  S.members = msg.members.slice();", "expect": ["host-back"] },
+    { "name": "ひたいカード: 取り替えさせるの写しを着いても消さない（直す前の形）", "file": "app/js/games/hitai.js", "old": "setTimeout(() => c.remove(), Math.max(0, FX.in - ago));", "new": "void 0;", "expect": ["hitai-force"] },
+    { "name": "テーブルサッカー: 動きを減らす設定でもけったときの光と尾を描く（直す前の形）", "file": "app/js/games/tsoccer.js", "old": "if (!kk || lessMotion()) return;", "new": "if (!kk) return;", "expect": ["tsoccer-calm"] },
+    { "name": "ダウトの相乗り: だれかが押しても受付の帯のまま（直す前の形）", "file": "app/js/games/doubt.js", "old": "root.append(joinWait ? timeBar(`dtj:${s.seed}:${s.plays}`, JOIN_WAIT_MS) : timeBar(key, s.limit));", "new": "root.append(timeBar(key, s.limit));", "expect": ["doubt-join"] }
+  ]
+}
