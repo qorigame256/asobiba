@@ -3247,6 +3247,15 @@ function keepPlace(key, fn) {
   if (before !== undefined && after !== undefined && Math.abs(after - before) > 1) window.scrollBy(0, after - before);
 }
 
+// 決着のあとに描いた盤の見比べ（render の「決着のあとの描き直しでは…盤を作り直さない」）: { sig: boardSig の値, node: そのとき描いた盤の最初の子 }
+let boardKeep = null;
+// 盤の描き方を変えうるもの。opts の関数（onMove・peek・stream）は JSON に入らない。fresh・gaveNow は新しい手のときだけ立つので外す。
+// 色の組（data-skin）と html の class（字の大きさ・色に形・ひかえめ）・画面の大きさも入れる（canvas に色を写すゲーム・大きさを測って描くゲームがあるため）
+function boardSig(key, opts) {
+  const html = document.documentElement;
+  return JSON.stringify([key, S.moves.length, S.undo ?? 0, { ...opts, fresh: undefined, gaveNow: undefined }, html.dataset.skin ?? '', html.className, innerWidth, innerHeight]);
+}
+
 function render() {
   if (!S) return;
   // 続けて遊ぶ間は、その人の色と形を変えない（2026-11-13）: ゲームの描く所（util.js の col）へ、この対局の席の色を渡す
@@ -3510,10 +3519,18 @@ function renderPage() {
       stream: (d, important) => { if (S?.mode === 'online') send({ type: 'stream', gameId: S.gameId, round: S.round, d }, important ? 1 : 0); },
     });
   }
-  game.render(board, st, opts);
+  // 決着のあとの描き直しでは、盤に渡す中身が変わっていなければ盤を作り直さない（2026-12-09 本人の選択「全部のゲームで直す」。room.md の「壊しやすい所」）:
+  //   ゲストが決着の手を打つと、部屋を作った人が成績を数えて送る知らせ（countResult の sendState）が 0.3〜0.7秒あとに届き、その描き直しで
+  //   盤の決着の動き（灯りの陣取りの数え上げ・決め手の石が落ちる動き など）が途中で最後の形へ飛んでいた。状態の欄・下の段は今までどおり書き直す。
+  //   見比べるのは boardSig（手の数・待ったの回数・盤に渡す中身・色の組・画面の大きさ）と、盤の中身が前に描いたときのままか（ふりかえり・早送り・
+  //   ゲームの中の描き直しで替わっていないか。盤の最初の子で見る）
+  const sig = res && !game.live ? boardSig(key, opts) : null;
+  const keep = sig !== null && !fresh && !gaveNow && boardKeep?.sig === sig && !!board.firstElementChild && boardKeep.node === board.firstElementChild;
+  if (!keep) game.render(board, st, opts);
+  boardKeep = sig === null ? null : { sig, node: board.firstElementChild };
   appendPeek(game, st, board, opts);
   if (game.multi) delete board.dataset.seats; else board.dataset.seats = boardSeats(S.gameId, S.rules); // 色に形を添える（2026-11-11。3〜4人の盤だけ）
-  drawGhosts(game, st, board); // 2回押して置く・相手の迷い（2026-11-11）
+  if (!keep) drawGhosts(game, st, board); // 2回押して置く・相手の迷い（2026-11-11）
   // 2回押して置くの一言は、対局している間いつも同じ高さの行を置く（2026-12-09 本人の決定。前は1回目のあとだけ行が増えて盤が 24px 下へずれ、
   // 小さいマスの盤では同じ所の下が1つ上のマスに変わって、同じ所を2回押しても置かれなかった）。自分の番は「2回押して置きます」、1回目のあとは「同じ所をもう一度押すと置きます」（.on）。
   // ほかの人の番は同じ字の見えない行（.idle）を置く（番が来たときにも盤が動かないように。Claude の判断）
@@ -7470,7 +7487,8 @@ function askYesNo({ title, say = '', pic = '', yes, no = 'やめる', warn = fal
 }
 // 部屋を作った人が出たら、残った人に小窓で知らせる（2026-12-07 本人の選択。room.md「UI・UX の26回目」の5）: 部屋を作った人が自分で部屋を出た合図（bye）を受けたとき、
 // 「部屋を作った人が出ました」の小窓に、この部屋のまとめ（roomSummary。自分が1局も遊んでいなければ出さない）と「ホームへ」を出す。前は部屋の帯の小さな字が変わるだけで、
-// 対局中は帯が畳まれていて盤が止まった理由が分からなかった。部屋を作った人が入り直したら小窓は閉じる（onMessage の hello）。
+// 対局中は帯が畳まれていて盤が止まった理由が分からなかった。部屋を作った人が入り直したら小窓は閉じる（onMessage の hello。部屋の保存が残っている別のタブ
+// （出る前に複製したタブ など）から戻ったときだけ起きる。2026-12-09 に tools/probes/unverified-1209b.mjs の host-left で、保存を戻して入り直す形で確かめた）。
 // Claude の判断: 目立つボタンは「ホームへ」（残っても次の対局を始められないため）。外側・Esc は残る。通信が切れただけのとき（「ホストを待っています」の帯）は出さない
 function showHostLeft() {
   if (!S || S.isHost || S.mode !== 'online' || el('screen-play').hidden) return;
@@ -7479,7 +7497,9 @@ function showHostLeft() {
     ? `<div class="host-left-sum"><b>${esc(`${sum.where}で ${sum.mine}局・${sum.wins}勝`)}</b>${sum.icons.length ? `<span class="room-sum-row">${sum.icons.map((g) => `<span class="room-sum-ic" title="${esc(g.name)}">${g.icon}</span>`).join('')}</span>` : ''}${sum.best ? `<span class="room-sum-row">いちばん勝った人: ${esc(sum.best)}</span>` : ''}</div>`
     : '';
   const mark = roomMark();
-  askYesNo({ title: '部屋を作った人が出ました', say: '戻ってくるまで、次の対局は始められません', pic, yes: 'ホームへ', no: S.order && !S.lobbyView ? '盤を見る' : 'このまま待つ', yesFirst: true, cls: 'host-left-pop' })
+  // 一言と待合室のボタン（2026-12-09 本人の決定。前は「戻ってくるまで、次の対局は始められません」「このまま待つ」）: 自分で出た人は同じ部屋を開き直しても
+  // 部屋を作った人としては戻れない（leave が部屋の保存を消すので、ふつうの人として入ろうとして待つ）ため、待たせる書き方をやめた
+  askYesNo({ title: '部屋を作った人が出ました', say: 'この部屋では、次の対局はもう始められません', pic, yes: 'ホームへ', no: S.order && !S.lobbyView ? '盤を見る' : '閉じる', yesFirst: true, cls: 'host-left-pop' })
     .then((ok) => { if (ok && S === mark.s) leave(false); });
 }
 // 聞いている間に部屋や対局が替わっていないか（替わっていたら、答えが「する」でも何もしない）

@@ -1,7 +1,8 @@
 // docs/未確認のもの.md の「Claude がブラウザの画面でまだ見ていないもの」を 2026-12-09 に確かめた台本を、まとめて流して「OK  名前」「NG  名前」を出す。
 // 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1209.mjs [名前 …]   名前を書けばその分だけ。JOBS=<数> で同時に流す数（既定 2）。
 //   壊す確認（tools/break-plans/unverified-1209.json）もこれを流す。終了コード: 0＝全部 OK / 2＝NG がある。
-// 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1209a.mjs の先頭（UNV_CHECK で選ぶ）。
+// 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1209a.mjs の先頭（UNV_CHECK で選ぶ）。同じ日の2回目の分（host-left・calm-end・dark-note・akari-two・tasuu-shake）は
+// tools/probes/unverified-1209b.mjs の先頭（壊す確認は tools/break-plans/unverified-1209b.json）。
 // hook の確認は、app/ の写しを次のように書き換えて動かす（写しはこの台本が作って消す。本体は変えない）:
 //   net.js の受け取りの頭に「globalThis.__drop(msg, onMessage) が true を返した知らせは、ここでは渡さない」1行を足す
 //     （__drop が onMessage を持っておき、あとで渡せば「遅れて届く」・渡さなければ「届かない」を作れる。tools/probes/unverified-1208.mjs の hook の __drop に、渡す関数を足した形）。
@@ -15,7 +16,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = path.join(os.tmpdir(), 'unverified-1209', new Date().toISOString().replace(/[:.]/g, '-'));
 fs.mkdirSync(out, { recursive: true });
-const two = (game, more = [], hook = false) => ({ args: ['tools/play-two.mjs', game, '--script', 'tools/probes/unverified-1209a.mjs', ...more], hook });
+const two = (game, more = [], hook = false, script = 'tools/probes/unverified-1209a.mjs') => ({ args: ['tools/play-two.mjs', game, '--script', script, ...more], hook });
+const twoB = (game, more = []) => two(game, more, false, 'tools/probes/unverified-1209b.mjs'); // 12-09 の2回目（中身は unverified-1209b.mjs の先頭）
 const CHECKS = {
   // 12-03 午後と 12-04 の Codex の点検の直しのうち、届く時刻の重なりで起きるもの
   'yuki-late': { ...two('yuki', ['--cpus', '2', '--rule', 'lives=5', '--rule', 'time=120', '--timeout', '240'], true), env: { UNV_CHECK: 'yuki-late' } },
@@ -26,6 +28,12 @@ const CHECKS = {
   'utsuri-two': { ...two('utsuri', ['--no-start', '--timeout', '180']), env: { UNV_CHECK: 'utsuri-two' } },
   'sukumi-drag': { ...two('sukumi', ['--timeout', '120']), env: { UNV_CHECK: 'sukumi-drag' } },
   'tasuu-four': { ...two('tasuu', ['--rule', 'players=4', '--no-start', '--timeout', '300']), env: { UNV_CHECK: 'tasuu-four' } }, // 盤のゲームは空いた席に CPU が座る（ゲストが入ると1つゆずる）
+  // 12-09 の2回目: 部屋を作った人が出た・戻った／動き: ひかえめの対局と、決着のあとに盤を作り直さない／赤い一言の明るさの差／隠し灯り・マウスでのせる（夜）／一斉に置くの揺れ
+  'host-left': { ...twoB('tictactoe', ['--timeout', '240']), env: { UNV_CHECK: 'host-left' } },
+  'calm-end': { ...twoB('tictactoe', ['--timeout', '240']), env: { UNV_CHECK: 'calm-end' } },
+  'dark-note': { ...twoB('tictactoe', ['--no-start', '--timeout', '240']), env: { UNV_CHECK: 'dark-note' } },
+  'akari-two': { ...twoB('akari', ['--rule', 'hide=true', '--no-start', '--timeout', '280']), env: { UNV_CHECK: 'akari-two' } },
+  'tasuu-shake': { ...twoB('tasuu', ['--rule', 'together=true', '--timeout', '200']), env: { UNV_CHECK: 'tasuu-shake' } },
 };
 
 const want = process.argv.slice(2);

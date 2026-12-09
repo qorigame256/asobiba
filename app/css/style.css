@@ -1652,7 +1652,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 /* 入力のまちがいを、その欄で見せる（2026-12-08。main.js の fieldError）: 欄が赤く2回光り、すぐ下に一言。揺らさない。赤はどの色の組でも同じ */
 .field-bad, .name-ask input.field-bad, .lobby-roomname input.field-bad { border-color: #c0392b; background: color-mix(in srgb, #c0392b 10%, var(--field)); animation: field-bad .5s ease-out 2; }
 .code-boxes span.need { border-color: #c0392b; background: color-mix(in srgb, #c0392b 10%, var(--field)); animation: field-bad .5s ease-out 2; }
-.field-note { flex-basis: 100%; margin: 4px 0 0; font-size: .84rem; font-weight: 700; color: color-mix(in srgb, #e0503e 78%, var(--ink)); text-align: left; } /* 暗い色の組では明るめの赤になる */
+.field-note { flex-basis: 100%; margin: 4px 0 0; font-size: .84rem; font-weight: 700; color: color-mix(in srgb, #e0503e 70%, var(--ink)); text-align: left; } /* 暗い色の組では明るめの赤になる。70% は全部の色の組で地との明るさの差が 4.5 以上になる割合（2026-12-09 本人の決定。room.md「UI・UX の28回目」の1） */
 .field-bad:focus, .field-bad:focus-visible { outline-color: #c0392b; } /* 打っている間の枠も赤（黒い枠が赤い縁を隠すため） */
 @keyframes field-bad { 50% { box-shadow: 0 0 0 5px rgba(192, 57, 43, .25); } }
 @media (prefers-reduced-motion: reduce) { .field-bad, .code-boxes span.need { animation: none; } }
