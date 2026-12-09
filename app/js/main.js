@@ -949,7 +949,19 @@ function setReady(id, on) {
   if (on) ids.push(id);
   S.ready = { round: S.round, ids };
   saveRoom();
-  if (S.isHost && !was && allReady()) toast('✋ 全員の準備ができました！');
+  if (S.isHost && !was && allReady()) { toast('✋ 全員の準備ができました！'); play('allready'); }
+}
+// 待合室の音（2026-12-10 本人の選択。room.md「UI・UX の30回目」の3）: 待合室にいる間だけ、人が入った・出た（みんな）・遊ぶ人の準備OK が全員そろった（ホストだけ。setReady）・
+// 遊びの抽選で決まった（みんな。drawnToast）で短い音。対局中は鳴らさない。大きさは「効果音」の棒に従う（play が掛ける）。
+// Claude の判断: 入った・出たは部屋の人の並び（members）の前と後を比べる（ホストは acceptMember・bye・doKick、ゲストは adoptState のあと）。
+//   前も後も待合室のときだけ鳴らす（対局の間に出入りした分を、待合室へ戻ったときに鳴らさない）。自分が入った・出たときは鳴らさない。
+//   入った人と出た人が同時なら入り直し（replaceMember。同じ人が新しい id になる）なので鳴らさない。抽選の「ほかの遊び」で引き直したときも鳴らさない
+function lobbyChime(before, wasLobby = true) {
+  if (S?.mode !== 'online' || !wasLobby || S.order || !before.includes(S.myId) || !S.members.includes(S.myId)) return;
+  const came = S.members.some((id) => !before.includes(id));
+  const went = before.some((id) => !S.members.includes(id));
+  if (came && !went) play('join');
+  else if (went && !came) play('leave');
 }
 // 「始める」を画面の下に固定（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: 待合室で、ホストの「始める」・ゲストの「準備OK」を
 // 画面の下に留める（#dock は position: sticky。スマホでは「始める」が詳細設定の下、2画面ほど下にあった）。準備OK の人数も一緒に出す（待つ人がいるときだけ）。
@@ -1277,7 +1289,7 @@ function finishDraw() {
 }
 function drawnToast(g, tie) {
   if (g === DRAW_OTHER) toast(`🔄 「ほかの遊び」に決まったので、引き直しました${tie ? '（同じ票の中からくじ）' : ''}`);
-  else toast(`🎰 ${GAMES[g].name} に決まりました${tie ? '（同じ票の中からくじ）' : ''}`);
+  else { toast(`🎰 ${GAMES[g].name} に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); play('drawn'); } // 待合室の音（lobbyChime の上）
 }
 function onDrawn(msg) {
   if (S.isHost || !S.members.length || msg.from !== S.members[0]) return;
@@ -1386,6 +1398,71 @@ function syncDrawPop() {
     document.body.append(drawPopEl);
   } else drawPopEl.classList.add('steady'); // 2回目からは中身だけ替え、出てくる動きをしない
   drawPopEl.replaceChildren(box);
+}
+
+/* ---------- 画面をまたいでゲームの絵がつながる（2026-12-10 本人の選択。room.md「UI・UX の30回目」の7） ---------- */
+// ホームの札を押すと札の絵が小窓の絵の場所へ飛び（gameTile）、「部屋を作る」（名前の小窓のあと）で、つながるまでの画面の跳ねる絵か待合室の「いま選んでいるゲーム」の絵へ飛ぶ（openRoom）。
+// つながるまでの跳ねる絵が待合室の絵に替わるときも飛ぶ（render）。「← ホーム」で部屋を出たときは、待合室の絵がホームの札へ戻る（leave）。
+// Claude の判断: 飛ぶのは絵の写し（画面の上に重ねた .ic-fly）で、元の絵と行き先の絵は飛ぶ間だけ隠す（.ic-hide）。行き先は毎コマ探し直して測る
+//   （小窓が下から出てくる・画面がふわっと出る・待合室が描き直される間も、いまの場所へ着くように）。写しの字の大きさは行き先に合わせ、元の大きさから縮め・広げて飛ぶ。
+//   部屋を作るときは名前の小窓が間に入るので、小窓の絵の場所を覚えておき（iconTrail。ICON_TRAIL_MS より古いもの・ほかのゲームのものは使わない）、そこから飛ぶ。
+//   元か行き先が画面の外（ホームの札が下に隠れている など）のときは飛ばさない。動きを減らす設定（lessMotion。「👓 動き: ひかえめ」も）では飛ばさない（今までどおり切り替わるだけ）
+const FLY_MS = 520;
+const ICON_TRAIL_MS = 60000;
+let iconTrail = null; // { id: ゲームの id, from: iconFrom の答え, t: 覚えた時刻 }
+let icFly = null; // いま飛んでいる写し { el, raf, timer }
+function iconFrom(node) { // 元の絵の場所（画面の上の中心）と字の大きさ。見えない絵は null
+  const r = node?.getBoundingClientRect();
+  if (!r || !r.width || !r.height) return null;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, size: parseFloat(getComputedStyle(node).fontSize) || 32, node };
+}
+const onScreen = (x, y) => x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight;
+function endIconFly() {
+  if (!icFly) return;
+  cancelAnimationFrame(icFly.raf);
+  clearTimeout(icFly.timer);
+  icFly.el.remove();
+  for (const x of document.querySelectorAll('.ic-hide')) x.classList.remove('ic-hide');
+  icFly = null;
+}
+// from: iconFrom の答え。find: 行き先の絵を返す関数（描き直しで作り直されても探し直す）
+function flyIcon(from, find) {
+  const first = find();
+  const to = iconFrom(first);
+  if (!from || !to || lessMotion() || typeof requestAnimationFrame !== 'function' || !onScreen(from.x, from.y) || !onScreen(to.x, to.y)) return;
+  endIconFly();
+  const cs = getComputedStyle(first);
+  const ghost = document.createElement('span');
+  ghost.className = 'ic-fly';
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.textContent = first.textContent;
+  Object.assign(ghost.style, { fontSize: cs.fontSize, fontFamily: cs.fontFamily });
+  const s0 = from.size / to.size;
+  ghost.style.transform = `translate(${from.x}px, ${from.y}px) translate(-50%, -50%) scale(${s0})`; // 最初のコマが来る前も元の場所に
+  document.body.append(ghost);
+  if (from.node?.isConnected) from.node.classList.add('ic-hide');
+  const t0 = performance.now();
+  let last = to;
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / FLY_MS);
+    const e = 1 - (1 - p) ** 3; // 速く出て、ゆっくり着く
+    const node = find();
+    node?.classList.add('ic-hide');
+    last = iconFrom(node) ?? last;
+    const x = from.x + (last.x - from.x) * e;
+    const y = from.y + (last.y - from.y) * e - Math.sin(Math.PI * e) * 28; // 少し弧を描く
+    ghost.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${s0 + (1 - s0) * e})`;
+    if (p < 1) icFly.raf = requestAnimationFrame(step);
+    else endIconFly();
+  };
+  icFly = { el: ghost, raf: requestAnimationFrame(step), timer: setTimeout(endIconFly, FLY_MS + 800) }; // 画面が隠れて描き替えが止まったときも、写しを残さない
+}
+// 部屋を作る（openRoom）で、覚えておいた小窓の絵から、つながるまでの跳ねる絵か待合室の絵へ
+function flyFromTrail() {
+  const tr = iconTrail;
+  iconTrail = null;
+  if (!tr || tr.id !== S?.gameId || Date.now() - tr.t > ICON_TRAIL_MS) return;
+  flyIcon({ ...tr.from, node: null }, () => el('status').querySelector('.wait-hop .wh-ic') ?? el('board').querySelector('.lobby-game-icon'));
 }
 
 /* ---------- 待合室の「いま選んでいるゲーム」（2026-11-03 本人の依頼「選択中のゲームをもっとわかりやすく」） ---------- */
@@ -1520,15 +1597,37 @@ function changedRules(game) {
 function appendLobbyExtras(board, game) {
   board.append(meTools());
   // 部屋の名前の欄は部屋の帯（部屋コードの横）へ移し、その下にあった「✋ 準備OK …人」の行はやめた（2026-11-22 本人の依頼。人数は下に留めた「始める」の横に出ている）
-  const dp = drawPanel();
+  const dp = rightCol(drawPanel(), 0);
   const top = board.querySelector('.lobby-game');
   if (dp && S.draw && top) top.after(dp); // 抽選の間は、いまのゲームのすぐ下に大きく出す
   else if (dp) board.append(dp);
-  const v = votePanel();
+  const v = rightCol(votePanel(), 1);
   if (v) board.append(v);
-  const toggles = roomTogglesPanel(game); // 部屋のしかけ（2026-12-01 から1行の札の列）
+  const toggles = rightCol(roomTogglesPanel(game), 2); // 部屋のしかけ（2026-12-01 から1行の札の列）
   if (toggles) board.append(toggles);
 }
+// PC の広い画面では待合室を2列に（2026-12-10 本人の選択。room.md「UI・UX の30回目」の9）: 幅が LOBBY_WIDE 以上の画面だけ、左に「いま選んでいるゲーム」・席・名前、
+// 右に遊びの抽選・部屋のしかけ・詳細設定・成績・この部屋の対局。スマホ（狭い画面）と対局の画面は今のまま。
+// Claude の判断: 待合室を描き終えたあと（renderLobby・renderBoardLobby の最後）に、盤の子を左右の入れ物（.lobby-cols の .lobby-l・.lobby-r）へ移す。描く順は狭い画面と同じまま。
+//   右へ行く物は描くときに rightCol(物, 順) で印を付け、右の列の中は本人が挙げた順（抽選・投票 → 部屋のしかけ → 詳細設定 → 成績 → この部屋の対局）に並べる。
+//   抽選の間は右の列のいちばん上に出る（狭い画面では今までどおり、いまのゲームのすぐ下）。印の無い物（名前を変える・自分の成績・観戦に回す・先手のくじ・人数の行）は席と名前の仲間で左。
+//   札の滑る動き（slideFaces・slideSeats）は次の描画の時に位置を測るので、移したあとの位置で動く。画面の幅が境をまたいだら描き直す。広げる幅は style.css の .lobby-cols の上
+const LOBBY_WIDE = '(min-width: 980px)';
+function rightCol(node, rank) { if (node) node.dataset.col = String(rank); return node; }
+function lobbyCols(board) {
+  if (typeof matchMedia !== 'function' || !matchMedia(LOBBY_WIDE).matches) return;
+  const l = document.createElement('div');
+  l.className = 'lobby-l';
+  const r = document.createElement('div');
+  r.className = 'lobby-r';
+  for (const k of [...board.children]) (k.dataset.col ? r : l).append(k);
+  r.append(...[...r.children].sort((a, b) => Number(a.dataset.col) - Number(b.dataset.col)));
+  const cols = document.createElement('div');
+  cols.className = 'lobby-cols';
+  cols.append(l, r);
+  board.append(cols);
+}
+if (typeof matchMedia === 'function') matchMedia(LOBBY_WIDE).addEventListener?.('change', () => { if (S && inLobby()) render(); });
 
 /* ---------- 待合室でじゃんけん（2026-10-08。24回目の案）は 2026-11-16 本人の依頼「待機室のじゃんけんを廃止」でやめた（room.md）。古い版の端末が送る rps は受け取っても何もしない ---------- */
 
@@ -2529,7 +2628,11 @@ function gameTile(id, fav, onPick) {
     t.append(Object.assign(document.createElement('span'), { className: 'tile-lock', textContent: '🔒' }));
   }
   if (fav || fresh || locked) t.setAttribute('aria-label', `${g.name}（${[fav ? 'お気に入り' : '', fresh ? 'まだ遊んでいません' : '', locked ? '今日はお休み' : ''].filter(Boolean).join('・')}）`);
-  t.onclick = onPick ?? (() => openGameSheet(id));
+  t.onclick = onPick ?? (() => {
+    const from = iconFrom(t.querySelector('.tile-ic')); // 札の絵が小窓の絵へ飛ぶ（flyIcon）
+    openGameSheet(id);
+    flyIcon(from, () => document.querySelector('.sheet-pop:not(.closing) .sheet-ic'));
+  });
   // ホームの札が動く（2026-11-10 本人の選択。room.md「演出・アニメーションの3回目」）: 触る（PC は上にのせる）と、中の絵が仲間ごとに違う動きをする（動きは style.css の .tile[data-cat]）
   t.dataset.cat = categoryOf(id) ?? '';
   const wiggle = () => { const ic = t.firstElementChild; ic.classList.remove('ic-move'); void ic.offsetWidth; ic.classList.add('ic-move'); };
@@ -2578,6 +2681,8 @@ function openGameSheet(id, { room = false } = {}) {
   };
   // 押したら小窓を閉じてから始める（部屋を作るは名前を聞く小窓に替わる）
   const go = (fn) => () => { closeInvite(); fn(); };
+  // 部屋を作るときは、小窓の絵の場所を覚えてから閉じる（名前の小窓のあと、待合室の絵へ飛ぶ。flyFromTrail）
+  const goRoom = () => { const from = iconFrom(box.querySelector('.sheet-ic')); iconTrail = from && { id, from: { ...from, node: null }, t: Date.now() }; closeInvite(); createRoom(id); };
   if (g.ready) {
     const star = document.createElement('button');
     star.type = 'button';
@@ -2613,9 +2718,9 @@ function openGameSheet(id, { room = false } = {}) {
       // onlineOnly = オンラインだけのゲーム（紙相撲。2026-11-05 本人の決定）。CPU 戦・同じ画面のボタンを出さない
       if (!g.onlineOnly) actions.append(makeButton('CPU と対戦', go(() => startLive(id, 'cpu'))));
       if (!g.onlineOnly && navigator.maxTouchPoints > 0) actions.append(makeButton('この画面で2人で', go(() => startLive(id, 'two')), 'secondary'));
-      actions.append(makeButton('部屋を作る（試作）', go(() => createRoom(id)), g.onlineOnly ? undefined : 'secondary'));
+      actions.append(makeButton('部屋を作る（試作）', goRoom, g.onlineOnly ? undefined : 'secondary'));
     } else {
-      actions.append(makeButton('部屋を作る', go(() => createRoom(id))));
+      actions.append(makeButton('部屋を作る', goRoom));
       if (!g.multi && !g.noLocal) actions.append(makeButton('この画面で2人で', go(() => startLocal(id)), 'secondary')); // noLocal = 隠す情報があるゲーム（海戦ゲーム）
     }
     box.append(actions);
@@ -3337,6 +3442,7 @@ function render() {
   setSeatColors(S.mode === 'online' && GAMES[S.gameId]?.keepColor && S.colors?.length === S.order?.length ? S.colors : null);
   const flyBefore = flySnap(); // 札や駒がすっと動く（2026-11-06）: 描き直す前の場所（描き直しの途中では測らない）
   const cleanFrom = cleanSnap(); // 片付けの動き（2026-11-10）: 決着した盤から次の対局へ進むなら、いまの石や駒の写しと場所
+  const hopFrom = iconFrom(el('status').querySelector('.wait-hop .wh-ic')); // つながるまでの跳ねる絵（画面をまたいでゲームの絵がつながる。flyIcon）
   const body = document.body;
   body.style.minHeight = document.documentElement.scrollHeight + 'px';
   // 横に送れる名前の札（party.js の scoreChips の steady）は作り直されるので、送った位置を描き直しの前に覚えて後で戻す（並んでいる順で対応させる）
@@ -3356,6 +3462,7 @@ function render() {
   }
   // 画面の切り替え（2026-11-06）: 待合室と対局が入れ替わったとき・次の対局が始まったときに、状態の欄・盤・下の段をふわっと出す
   if (!S) return;
+  if (hopFrom && !el('status').querySelector('.wait-hop')) flyIcon(hopFrom, () => el('board').querySelector('.lobby-game-icon')); // 跳ねる絵が待合室の絵に収まる
   const view = S.mode === 'online' && (!S.order || (S.lobbyView && !S.isHost)) ? 'lobby' : 'game:' + timerKey();
   if (S.viewKey && S.viewKey !== view) enterFx([el('status'), el('board'), el('controls')], FADE_KF);
   if (cleanFrom && cleanFrom.next === view) cleanPlay(cleanFrom);
@@ -5797,12 +5904,13 @@ function renderLobby(game) {
   if (cu) board.prepend(cu);
   slideFaces(board); // 観戦に回る人の札が滑る（2026-12-02）
   if (S.isHost && S.members.length > 1) board.append(benchPanel(game));
-  const tally = tallyLine();
+  const tally = rightCol(tallyLine(), 4);
   if (tally) board.append(tally);
-  const hist = historyLine();
+  const hist = rightCol(historyLine(), 5);
   if (hist) board.append(hist);
   appendLobbyExtras(board, game);
-  if (game.settings) board.append(rulesPanel(game));
+  if (game.settings) board.append(rightCol(rulesPanel(game), 3));
+  lobbyCols(board); // PC の広い画面では2列に（appendLobbyExtras の下）
 
   if (!S.isHost) { lobbyDock(readyButton()); if (S.freePick && !S.order) controls.append(gameSelect()); return; } // だれでもゲームを変えられる部屋（roomTogglesPanel）
   const start = makeButton('始める', () => (readyDone(game) ? startRound() : render()));
@@ -5901,12 +6009,13 @@ function renderBoardLobby(game) {
   const cu = catchUpBand(); // 見ていない間に起きたことを1行で（2026-12-02）
   if (cu) board.prepend(cu);
   if (S.isHost && !game.live) board.append(lotButton(game, pick));
-  const tally = tallyLine();
+  const tally = rightCol(tallyLine(), 4);
   if (tally) board.append(tally);
-  const hist = historyLine();
+  const hist = rightCol(historyLine(), 5);
   if (hist) board.append(hist);
   appendLobbyExtras(board, game);
-  if (game.settings) board.append(rulesPanel(game));
+  if (game.settings) board.append(rightCol(rulesPanel(game), 3));
+  lobbyCols(board); // PC の広い画面では2列に（appendLobbyExtras の下）
   if (!S.isHost) { lobbyDock(readyButton()); if (S.freePick && !S.order) controls.append(gameSelect()); return; } // だれでもゲームを変えられる部屋（roomTogglesPanel）
   const start = makeButton('始める', () => (readyDone(game) ? startRound() : render()));
   start.disabled = !readyDone(game);
@@ -5914,7 +6023,7 @@ function renderBoardLobby(game) {
   const people = pick.filter((v) => v !== 'cpu');
   if (game.live && ((pick.includes('cpu') && !cpuPickable(game)) || new Set(people).size !== people.length)) { // CPU を選べないときは人がそろうまで始められない
     start.disabled = true;
-    board.insertAdjacentHTML('beforeend', '<p class="lobby-total">友だちが部屋に入ると始められます</p>');
+    (board.querySelector('.lobby-l') ?? board).insertAdjacentHTML('beforeend', '<p class="lobby-total">友だちが部屋に入ると始められます</p>'); // 2列のときは左の列（lobbyCols）
   }
   lobbyDock(start);
   controls.append(gameSelect(), rouletteButton());
@@ -6546,7 +6655,9 @@ function doKick(id, ban) {
     S.banned = [...(S.banned ?? []), id];
     if (S.devs?.[id]) S.bannedDevs = [...(S.bannedDevs ?? []), S.devs[id]];
   }
+  const before = S.members.slice();
   S.members = S.members.filter((m) => m !== id);
+  lobbyChime(before);
   send({ type: 'kick', to: id, ban });
   saveRoom();
   sendState();
@@ -7328,6 +7439,7 @@ function openRoom(gameId) {
   saveRoom();
   setUrlRoom(S.code);
   enterPlay();
+  flyFromTrail(); // ゲームの小窓の絵から待合室の絵へ（画面をまたいでゲームの絵がつながる）
   openNet();
 }
 
@@ -7387,6 +7499,8 @@ function leave(ask = true) {
   stopLive();
   closeInvite();
   dropBack();
+  // 待合室の絵がホームの札へ戻る（画面をまたいでゲームの絵がつながる。flyIcon）。札は お気に入りの段とゲームの仲間の段の、画面に見えている方へ
+  const back = S?.mode === 'online' && inLobby() ? { id: S.gameId, from: iconFrom(el('board').querySelector('.lobby-game-icon')) } : null;
   const sum = roomSummary(); // 部屋を出たらその部屋のまとめの札（2026-12-02。UI・UX の19回目の節）
   if (S?.mode === 'online') {
     send({ type: 'bye' });
@@ -7403,6 +7517,10 @@ function leave(ask = true) {
   setUrlRoom(null);
   showScreen('home');
   if (sum) showRoomSummary(sum);
+  if (back?.from) {
+    const tileIc = () => [...el('game-list').querySelectorAll(`.tile[data-id="${back.id}"] .tile-ic`)].find((x) => { const r = x.getBoundingClientRect(); return r.height && r.top >= 0 && r.bottom <= innerHeight; });
+    flyIcon({ ...back.from, node: null }, tileIc);
+  }
 }
 
 /* ---------- うっかり閉じない確認（2026-10-08。22回目の案。Claude が出した15の案から本人が推奨どおり選んだ） ---------- */
@@ -8721,7 +8839,9 @@ function onMessage(msg) {
       break;
     case 'bye':
       if (S.isHost && S.members.includes(msg.from)) {
+        const before = S.members.slice();
         S.members = S.members.filter((id) => id !== msg.from);
+        lobbyChime(before);
         saveRoom();
         sendState();
       } else if (!S.isHost && msg.from === S.members[0]) {
@@ -8750,9 +8870,11 @@ function acceptMember(msg) {
   } else if (S.members.includes(msg.from)) {
     if (name && S.names[msg.from] !== name) S.names[msg.from] = name;
   } else if (S.members.length < MAX_MEMBERS) {
+    const before = S.members.slice();
     S.members.push(msg.from);
     S.names[msg.from] = name || 'プレイヤー' + (Object.keys(S.names).length + 1);
     if (!S.order) tabNotice(`${mask(S.names[msg.from])}が入りました`); // 待合室で待つ間、ほかのタブを見ていても気づけるように（2026-12-08。setTurnTitle の下）
+    lobbyChime(before);
   } else {
     send({ type: 'full', to: msg.from });
     return;
@@ -8784,6 +8906,7 @@ function adoptState(msg) {
   // ホストの state が届いた＝ホストが戻っている。hello を受け損ねたときもここで「部屋を作った人が出ました」の小窓を閉じる（2026-12-08 の Codex の点検。前は印だけ下ろして小窓が残った）
   if (S.hostLeft) { const pop = document.querySelector('.host-left-pop:not(.closing)'); if (pop) { dropPop(pop); toast('部屋を作った人が戻りました'); } }
   S.hostLeft = false;
+  const membersBefore = S.members.slice(), wasLobby = !S.order; // 待合室の音（lobbyChime）
   S.members = msg.members.slice();
   S.names = { ...msg.names };
   const oldRules = nextRulesOf(); // 結果の画面でホストがルールを変えたかを見るため（againRuleNote）
@@ -8855,6 +8978,7 @@ function adoptState(msg) {
     S.moves = msg.moves.slice();
     S.undo = mu;
   }
+  lobbyChime(membersBefore, wasLobby);
   saveRoom();
 }
 

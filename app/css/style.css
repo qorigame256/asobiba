@@ -1134,6 +1134,20 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 /* このゲームがはじめて（2026-12-03。main.js の isNewTo）。若葉の緑は字も地も直に書く（どの色の組でも同じ見た目） */
 .face-new { margin-left: 6px; font-size: .72rem; font-weight: 700; color: #1e6b37; background: #dff3e5; border: 1px solid #9fd4ae; border-radius: 999px; padding: 0 7px; white-space: nowrap; }
 .lobby-total { font-weight: 700; text-align: center; margin-top: 8px; }
+/* 画面をまたいでゲームの絵がつながる（2026-12-10。main.js の flyIcon）: 飛ぶ絵の写しは小窓（.qr-full の 90）より上。元と行き先の絵は飛ぶ間だけ隠す */
+.ic-fly { position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none; line-height: 1; white-space: nowrap; will-change: transform; }
+.ic-hide { visibility: hidden !important; }
+/* PC の広い画面では待合室を2列に（2026-12-10。main.js の lobbyCols。境の幅は main.js の LOBBY_WIDE と同じにする）: 待合室の間だけ画面の幅の上限を広げ、
+   左に「いま選んでいるゲーム」・席・名前、右に抽選・部屋のしかけ・詳細設定・成績・この部屋の対局。上の段・部屋の帯も同じ幅に広げて端をそろえる */
+@media (min-width: 980px) {
+  main:has(> #screen-play:not([hidden]) > #board.lobby > .lobby-cols) { max-width: 1120px; }
+  #board.lobby:has(> .lobby-cols) { width: 100%; } /* ゲームごとの盤の幅（--board の 460px・[data-game] .board の 680px）より強く */
+  .lobby-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .lobby-r { border-left: 1px solid var(--line); padding-left: 24px; min-height: 100%; }
+  .lobby-r > :first-child { margin-top: 0; }
+  .lobby-r > .lobby-rules:first-child { border-top: 0; padding-top: 0; }
+  .lobby-r > .draw-box { margin-top: 0; }
+}
 .lobby-vote { margin: 8px 0 0; font-size: .9rem; } /* 次のゲームの投票 */
 /* 待合室の「いま選んでいるゲーム」（2026-11-03）。ゲームが替わったら2秒光る */
 .lobby-game { margin: -2px 0 12px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--soft, #fff6ef); }

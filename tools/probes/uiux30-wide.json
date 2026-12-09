@@ -1,0 +1,22 @@
+[
+  {"eval": "(() => { window.__p = []; const o = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.__p.push(+this.buffer.duration.toFixed(2)); return o.apply(this, a); }; return 'ok'; })()", "as": "arm"},
+  {"wait": 800},
+  {"shot": "wide"},
+  {"eval": "(() => { const b = document.getElementById('board'); const c = (sel) => [...(b.querySelector(sel)?.children ?? [])].map((x) => x.className + (x.dataset.col ? '#' + x.dataset.col : '')); return { cols: !!b.querySelector('.lobby-cols'), l: c('.lobby-l'), r: c('.lobby-r'), main: getComputedStyle(document.querySelector('main')).maxWidth, bar: document.getElementById('room-bar').getBoundingClientRect().width, boardW: b.getBoundingClientRect().width }; })()", "as": "wide"},
+  {"click": "button:has-text(\"遊びの抽選\")"},
+  {"wait": 700},
+  {"shot": "drawing"},
+  {"eval": "[...document.querySelector('.lobby-r')?.children ?? []].map((x) => x.className)", "as": "drawingR"},
+  {"click": ".draw-box .vote-tile >> nth=0"},
+  {"wait": 1200},
+  {"eval": "window.__p", "as": "played"},
+  {"eval": "document.getElementById('toast').textContent", "as": "toast"},
+  {"size": "390x844"},
+  {"wait": 600},
+  {"eval": "(() => { const b = document.getElementById('board'); return { cols: !!b.querySelector('.lobby-cols'), kids: [...b.children].map((x) => x.className) }; })()", "as": "narrow"},
+  {"shot": "narrow"},
+  {"size": "1280x900"},
+  {"wait": 600},
+  {"eval": "!!document.querySelector('#board .lobby-cols')", "as": "wideAgain"},
+  {"shot": "wide-full", "full": true}
+]

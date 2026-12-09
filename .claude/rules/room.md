@@ -449,6 +449,8 @@ paths:
 - 決着したときに出す一言（自己ベスト・CPU 図鑑・色の解放）は `lateToast` で出す（すぐ出すと、決着のあいさつの一言に上書きされて見えない）。
 - 下に留めた段（`style.css` の `.dock`。sticky）の `margin-bottom: -32px` は、`main` の下の余白（padding-bottom の 32px）を打ち消すためのもの（2026-12-08）。**外さない。`main` の余白を変えたら同じ数にする。**
   外すと、待合室をいちばん下まで動かしたとき段が 32px 持ち上がり、段の高さ（`--dock-h`）から置くお知らせ（`.toast`）が段に重なる。確かめは `tools/probes/asks-check.mjs` の `ASK=toasts`。
+- PC の広い画面の2列の待合室（2026-12-10。`main.js` の `lobbyCols`）は、待合室を描き終えたあとで盤の子を左右の列へ移す。**待合室に欄を足すときは、右の列に置く物を `rightCol(物, 順)` で印を付けてから盤へ足す**（印が無いと左の列へ行く）。
+  **`lobbyCols` より後で盤へ足す物は `board.querySelector('.lobby-l') ?? board` へ足す**（盤へ直に足すと2列の外の下に出る）。境の幅（`LOBBY_WIDE`）は `style.css` の `@media (min-width: 980px)` と同じにする。
 - 光る・降る動き（準備OK の「始める」・紙吹雪）は、動きを減らす設定（`prefers-reduced-motion`）の端末では出さない。
 - MIT の道具や一覧を足したら `LICENSES`（お問い合わせ・通報・ライセンスの小窓）にも足す。作者の表示が要る素材（CC BY 4.0 の OtoLogic の効果音など）を別の作者から足したときも同じ。
   OtoLogic の音を全部ほかの音に替えたら、`LICENSES` の OtoLogic の行を消す。

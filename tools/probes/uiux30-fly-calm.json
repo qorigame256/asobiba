@@ -1,0 +1,13 @@
+[
+  {"eval": "(() => { const v = JSON.parse(localStorage.getItem('bg-view') || '{}'); localStorage.setItem('bg-view', JSON.stringify({ ...v, calm: true })); setTimeout(() => location.reload(), 50); return 'ok'; })()", "as": "calm"},
+  {"wait": 3500},
+  {"eval": "(() => { window.__n = 0; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('ic-fly')) window.__n++; }).observe(document.body, { childList: true }); return matchMedia('(prefers-reduced-motion: reduce)').matches; })()", "as": "reduced"},
+  {"waitFor": "#btn-leave"},
+  {"click": "#btn-leave"},
+  {"wait": 300},
+  {"click": ".invite-pop:not(.closing) button:has-text(\"出る\")"},
+  {"wait": 800},
+  {"click": "#game-list .tile[data-id=reversi] >> nth=0"},
+  {"wait": 800},
+  {"eval": "({ flights: window.__n, sheet: !!document.querySelector('.sheet-pop .sheet-ic'), hidden: document.querySelectorAll('.ic-hide').length })", "as": "result"}
+]

@@ -23,6 +23,9 @@
 //   ★call interface-sounds / maximize_006          ★win interface-sounds / confirmation_004   ★lose digital-audio / phaserDown1
 //   ★draw_game music-jingles / jingles_PIZZI08
 // 勝ち・負け・正解・番が来た・ゴールは、2026-10-03 にも本人が試聴ページで聞いて選んでいた。
+// 待合室の音（2026-12-10。main.js の lobbyChime。本人が試聴ページで選ぶまでは、Claude のおすすめを仮に置いている）:
+//   仮 join music-jingles / jingles_SAX04（上がる2音）   仮 leave music-jingles / jingles_SAX05（下がる2音。join より 4dB 小さく）
+//   仮 allready 効果音ラボ / オーブントースター・チーン（0.9秒に切った）   仮 drawn 効果音ラボ / 宝箱を開ける
 // 音当ての o_do〜o_si（2026-11-20）は Claude がプログラムで作った音（tools/make-notes.mjs）。NAMES に入れず、wantSounds で音当てを開いたときだけ取る。
 // 和了は効果音でなく声で「ロン！」「ツモ！」と言う（SAY）。リーチも声で「リーチ！」（2026-10-04 本人の決定。前は鐘の音 impact-sounds / impactBell_heavy_000）。
 // 将棋の王手も声で「王手！」と言う（2026-10-07 詳細設定「王手の知らせ」。ありのときだけ）。
@@ -38,7 +41,8 @@
 import { VOICE_IDS } from './voice-list.js';
 
 const NAMES = ['place', 'card', 'draw', 'shuffle', 'chip', 'pop', 'punch', 'stone', 'turn', 'correct', 'wrong', 'question', 'hit',
-  'win', 'lose', 'draw_game', 'call', 'smack', 'wall', 'goal', 'flip', 'drop', 'dice', 'boom', 'stab', 'line', 'tile', 'pins'];
+  'win', 'lose', 'draw_game', 'call', 'smack', 'wall', 'goal', 'flip', 'drop', 'dice', 'boom', 'stab', 'line', 'tile', 'pins',
+  'join', 'leave', 'allready', 'drawn'];
 // 声で出す音（名前 → 言う言葉）
 export const SAY = { ron: 'ロン！', tsumo: 'ツモ！', riichi: 'リーチ！', oute: '王手！' }; // oute は将棋の「王手の知らせ」
 export const isVoice = (name) => name in SAY;

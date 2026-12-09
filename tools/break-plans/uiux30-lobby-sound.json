@@ -1,0 +1,19 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app"],
+  "cwd": "root",
+  "build": ["node", "--check", "{copy}/app/js/main.js"],
+  "test": ["node", "tools/play-two.mjs", "daifugo", "--guests", "0", "--no-start", "--app", "{copy}/app", "--script", "tools/probes/uiux30-lobby-sound.mjs"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 300,
+  "breaks": [
+    { "name": "入ったの音を鳴らさない", "file": "app/js/main.js", "old": "if (came && !went) play('join');", "new": "if (came && !went) play('');", "expect": ["join1", "join2"] },
+    { "name": "出たの音を鳴らさない", "file": "app/js/main.js", "old": "else if (went && !came) play('leave');", "new": "else if (went && !came) play('');", "expect": ["leave2"] },
+    { "name": "入った本人にも鳴らす", "file": "app/js/main.js", "old": "|| S.order || !before.includes(S.myId) ||", "new": "|| S.order ||", "expect": ["join1"] },
+    { "name": "対局中も鳴らす", "file": "app/js/main.js", "old": "if (S?.mode !== 'online' || !wasLobby || S.order || ", "new": "if (S?.mode !== 'online' || ", "expect": ["inGame"] },
+    { "name": "決まったの音を鳴らさない", "file": "app/js/main.js", "old": "に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); play('drawn'); }", "new": "に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); play(''); }", "expect": ["drawn"] },
+    { "name": "そろったの音を鳴らさない", "file": "app/js/main.js", "old": "toast('✋ 全員の準備ができました！'); play('allready');", "new": "toast('✋ 全員の準備ができました！');", "expect": ["ready"] }
+  ]
+}

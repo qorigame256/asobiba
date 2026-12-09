@@ -10,6 +10,7 @@
 //               （pop と wall は -26、shuffle と dice は -21 にした。よく鳴る・長いため）
 //   normal -18  合図・当たり: question call hit punch smack boom stab pins
 //   big    -13  結果と知らせ: turn correct wrong win lose draw_game goal
+//   待合室の音（2026-12-10。main.js の lobbyChime）: join -18・leave -22（入ったより小さく）・allready -16・drawn -15。最長は join・leave 0.7秒、allready 0.9秒、drawn 1.1秒
 // sound.js は全部の音に同じ倍率（MASTER）を掛けるだけなので、音を足すときもこの道具でそろえてから置く。
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
