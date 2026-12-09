@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { GAMES, seatPoints } from '../../app/js/games/index.js';
 import {
-  W, H, R, TICK, MAXV, CD, DELAY, AHEAD, SHRINK0, SHRINK1, HORIZON,
-  startPos, deskAt, clone, run, advTarget, nowTick, clockSrc, aliveCount, toVel, cpuAim,
+  W, H, R, TICK, MAXV, CD, DELAY, AHEAD, SHRINK0, SHRINK1, HORIZON, LAP_FULL, LAP_END,
+  startPos, deskAt, deskLap, clone, run, advTarget, nowTick, clockSrc, aliveCount, toVel, cpuAim,
 } from '../../app/js/games/keshigomu.js';
 
 const G = GAMES.keshigomu;
@@ -195,7 +195,7 @@ function cpuGame(n, seed, rules = {}) {
   let now = 0;
   const keep = clockSrc.now;
   clockSrc.now = () => now;
-  const stat = { rounds: [], flicks: 0, rejected: 0, selfOut: 0 };
+  const stat = { rounds: [], flicks: 0, rejected: 0, selfOut: 0, laps: 0, deskEnds: 0 };
   try {
     let s = G.init(n, seed, { rules });
     const due = Array(n).fill(null);
@@ -211,7 +211,10 @@ function cpuGame(n, seed, rules = {}) {
           const t = G.apply(s, { ...r2.move, p: -1 });
           assert.ok(t, '消しゴム落とし: 進行役の手は通る');
           s = t;
-          if (before === 'play' && s.phase === 'show') stat.rounds.push(s.t);
+          if (before === 'play' && s.phase === 'show') {
+            stat.rounds.push(s.t);
+            if (s.turn) { stat.laps += s.lap; if (s.lap >= LAP_END) stat.deskEnds += 1; }
+          }
         }
         ref = null;
       }
@@ -261,6 +264,127 @@ function cpuGame(n, seed, rules = {}) {
     const v = cpuAim(s, p, 0);
     assert.ok(v && v.every(Number.isInteger) && v[0] ** 2 + v[1] ** 2 <= MAXV ** 2, '消しゴム落とし: CPU のねらいは上限の中の整数');
   }
+}
+
+// 順番にはじく（2026-12-09 の57回目の案。鍵 turn）
+{
+  const T = { turn: 'on' };
+  assert.equal('turn' in G.init(3, 1), false, '消しゴム落とし: 順番なしでは局面の形が前と同じ');
+  assert.equal(JSON.stringify(G.init(3, 1, { rules: { turn: 'off' } })), JSON.stringify(G.init(3, 1)), '消しゴム落とし: 順番なしの局面は設定を書かないときと同じ');
+  const s0 = started(3, 5, T);
+  assert.deepEqual([s0.cur, s0.st0, s0.lap, s0.roll, s0.shot], [0, 0, 0, false, 0], '消しゴム落とし（順番）: 1回戦は席0 から');
+  assert.equal(G.turn(s0), 0, '消しゴム落とし（順番）: 狙っている人が番');
+  assert.equal(G.turn(started(3, 5)), null, '消しゴム落とし: 同時のときは番が無い');
+  assert.deepEqual([0, 1, 2].map((p) => G.canAct(s0, p)), [true, false, false], '消しゴム落とし（順番）: はじけるのは番の人だけ');
+  assert.equal(flick(s0, 1, 0, 10, 0), null, '消しゴム落とし（順番）: 番でない人の手は弾く');
+  assert.equal(adv(s0, 10), null, '消しゴム落とし（順番）: 狙っている間は時計が進まない');
+  assert.equal(G.referee(s0).move.t, 'skip', '消しゴム落とし（順番）: 狙っている間の進行役は「飛ばす」');
+  assert.equal(G.referee(s0).ms, 15000, '消しゴム落とし（順番）: 狙う時間は15秒');
+  const a = flick(s0, 0, 999, 0, -20);
+  assert.ok(a && a.roll && a.shot === 1 && a.e[0].vy === -20 && a.t === s0.t && a.pend.length === 0, '消しゴム落とし（順番）: はじいたらすぐ動き出す（k は見ない）');
+  assert.equal(G.turn(a), null, '消しゴム落とし（順番）: 転がっている間は番が無い');
+  assert.equal(flick(a, 0, 0, 10, 0), null, '消しゴム落とし（順番）: 転がっている間ははじけない');
+  assert.equal(G.apply(a, { p: -1, t: 'skip', k: a.k }), null, '消しゴム落とし（順番）: 転がっている間は飛ばせない');
+  const to = advTarget(a);
+  assert.ok(to > a.t && to < a.t + HORIZON, '消しゴム落とし（順番）: ホストは全部止まる目盛りまで進める');
+  const b = adv(a, to);
+  assert.ok(b.e.every((e) => e.vx === 0 && e.vy === 0) && !b.roll, '消しゴム落とし（順番）: 止まったら転がり終わり');
+  assert.deepEqual([b.cur, b.lap, b.t], [1, 0, to], '消しゴム落とし（順番）: 止まった目盛りで次の人へ');
+  assert.equal(adv(a, to - 1).roll, true, '消しゴム落とし（順番）: 止まる1つ前はまだ転がっている');
+  assert.equal(G.sound(a, b, null, 1), 'turn', '消しゴム落とし（順番）: 自分の番が来たら音');
+  assert.equal(G.sound(a, b, null, 2), null, '消しゴム落とし（順番）: ほかの人の番では鳴らさない');
+  // 飛ばす: その番の k と同じときだけ
+  assert.equal(G.apply(b, { p: -1, t: 'skip', k: b.k - 1 }), null, '消しゴム落とし（順番）: 古い番の飛ばしは弾く');
+  const c = G.apply(b, { p: -1, t: 'skip', k: b.k });
+  assert.deepEqual([c.cur, c.lap, c.t], [2, 0, b.t], '消しゴム落とし（順番）: 飛ばすと次の人へ（時計はそのまま）');
+  const d = G.apply(c, { p: -1, t: 'skip', k: c.k });
+  assert.deepEqual([d.cur, d.lap], [0, 1], '消しゴム落とし（順番）: 回の最初の人へ戻ったら周が進む');
+}
+{
+  const T = { turn: 'on' };
+  const skip = (x) => G.apply(x, { p: -1, t: 'skip', k: x.k });
+  const settle = (x) => { while (x.phase === 'play' && x.roll) x = adv(x, advTarget(x)); return x; };
+  // だれもはじかなくても、周が進んで机が狭くなり、回が終わる（3人の始めの並びは 5周目に全員が同時に落ちる）
+  let s = started(3, 5, T);
+  while (s.phase === 'play') s = skip(s);
+  assert.equal(s.phase, 'show', '消しゴム落とし（順番）: だれもはじかなくても、机が狭くなって回が終わる');
+  assert.equal(s.lap, 4, '消しゴム落とし（順番）: 3人の始めの並びは5周目（半分の机）で落ちる');
+  assert.ok(s.e.every((e) => !e.alive) && s.place.every((v) => v === 1), '消しゴム落とし（順番）: 同時に落ちたら同じ順位');
+  // 机のまん中近くにいても、8周目に入ると机がなくなって全員落ちる
+  {
+    let w = started(2, 5, T);
+    w.e[0].x = W / 2; w.e[0].y = H / 2; w.e[1].x = W / 2; w.e[1].y = H / 2 + 2 * R + 10;
+    while (w.phase === 'play') w = skip(w);
+    assert.deepEqual([w.lap, w.place], [LAP_END, [1, 1]], '消しゴム落とし（順番）: 8周目に入るときに机がなくなる');
+  }
+  // 2回戦は席1 から
+  s = go(G.apply(s, { p: -1, t: 'next', rd: 0 }));
+  assert.deepEqual([s.rd, s.cur, s.st0, s.lap, s.roll, s.shot], [1, 1, 1, 0, false, 0], '消しゴム落とし（順番）: 2回戦は席1 から・周と数は戻る');
+  // 机は周で狭くなる
+  assert.deepEqual([deskLap(0), deskLap(1)], [[W / 2, H / 2], [W / 2, H / 2]], '消しゴム落とし（順番）: はじめの2周は広いまま');
+  assert.deepEqual(deskLap(4), [W / 4, H / 4], '消しゴム落とし（順番）: 5周目で半分');
+  assert.deepEqual(deskLap(LAP_END), [0, 0], '消しゴム落とし（順番）: 8周目でなくなる');
+  // 落ちた人は番を飛ばす（席1 を机の外へはじいて落とす）
+  let u = started(3, 5, T);
+  u = skip(u); // 席1 の番（左上）。左へいっぱいにはじくと自分が落ちる
+  u = settle(flick(u, 1, 0, -MAXV, 0));
+  assert.ok(!u.e[1].alive && !u.roll && u.phase === 'play', '消しゴム落とし（順番）: 自分ではじいて落ちることもある');
+  assert.equal(u.cur, 2, '消しゴム落とし（順番）: 次の人へ');
+  u = skip(u);
+  assert.deepEqual([u.cur, u.lap], [0, 1], '消しゴム落とし（順番）: 回の最初の人で周が進む');
+  u = skip(u);
+  assert.equal(u.cur, 2, '消しゴム落とし（順番）: 落ちた人の番は飛ばす');
+  // 回の最初の人が落ちていても、その席をまたいだら周が進む（3人で席0 を落とし、席1・2 だけで回す）
+  let x = started(3, 5, T);
+  x = settle(flick(x, 0, 0, 0, MAXV)); // 席0（下）が下へ落ちる
+  assert.ok(!x.e[0].alive && x.cur === 1, '消しゴム落とし（順番）: 席0 が落ちて席1 の番');
+  x = skip(skip(x));
+  assert.deepEqual([x.cur, x.lap], [1, 1], '消しゴム落とし（順番）: 落ちた最初の人の席をまたいでも周が進む');
+  // 周が進んで机が狭くなったら、ふちより外の消しゴムが落ちる（2人は上下にいて、半分の机になる5周目に入るとき2人とも落ちる）
+  let v = started(2, 5, T);
+  for (let i = 0; i < 2 * 4 - 1; i++) v = skip(v);
+  assert.deepEqual([v.phase, v.lap, v.e.every((e) => e.alive)], ['play', 3, true], '消しゴム落とし（順番）: 4周目（2/3 の机）ではまだ残る');
+  v = skip(v);
+  assert.deepEqual([v.phase, v.lap, v.place], ['show', 4, [1, 1]], '消しゴム落とし（順番）: 番が替わって5周目に入った瞬間に落ちる');
+}
+// 順番: 画面の時計は、はじいた局面を初めて見たときから数え直す
+{
+  let now = 1000;
+  const keep = clockSrc.now;
+  clockSrc.now = () => now;
+  try {
+    const s = started(2, 21, { turn: 'on' });
+    assert.equal(nowTick(s), 0, '消しゴム落とし（順番）: 狙っている間は局面の時計');
+    now += 5000;
+    assert.equal(nowTick(s), 0, '消しゴム落とし（順番）: 狙っている間は時計が進まない');
+    const a = flick(s, 0, 0, 0, -20);
+    assert.equal(nowTick(a), 0, '消しゴム落とし（順番）: はじいた局面を見たときから数える');
+    now += 10 * TICK;
+    assert.equal(nowTick(a), 10, '消しゴム落とし（順番）: 転がっている間は進む');
+    const b = adv(a, advTarget(a));
+    now += 3000;
+    assert.equal(nowTick(b), b.t, '消しゴム落とし（順番）: 止まったらまた止まる');
+    const c = flick(b, 1, 0, 0, 20);
+    assert.equal(nowTick(c), c.t, '消しゴム落とし（順番）: 次のはじきも、見たときから数え直す');
+  } finally { clockSrc.now = keep; }
+}
+// 順番: CPU どうしの対局
+{
+  const games = QUICK ? 4 : 15;
+  let laps = 0;
+  let rounds = 0;
+  let deskEnds = 0;
+  for (let g = 0; g < games; g++) {
+    const n = 2 + (g % 5);
+    const { s, stat } = cpuGame(n, 300 + g, { turn: 'on' });
+    assert.equal(s.phase, 'end', '消しゴム落とし（順番）: CPU どうしで最後まで進む');
+    assert.equal(stat.rejected, 0, '消しゴム落とし（順番）: CPU の手はいつも通る');
+    rounds += stat.rounds.length;
+    deskEnds += stat.deskEnds;
+    laps += stat.laps;
+  }
+  if (STATS) console.log(`順番にはじく: 回 ${rounds}・机がなくなって終わった回 ${deskEnds}・終わったときの周の平均 ${(laps / rounds + 1).toFixed(1)}`);
+  assert.ok(deskEnds < rounds / 2, '消しゴム落とし（順番）: CPU どうしでも、たいていは机がなくなる前に決まる');
 }
 
 console.log('keshigomu-logic OK');

@@ -3479,6 +3479,9 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .board button.nt-cell { aspect-ratio: 1; border-radius: 10px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: clamp(1.1rem, 5.5vw, 1.6rem); font-weight: 800; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .board button.nt-cell:disabled { cursor: default; }
 .board button.nt-cell.done { background: var(--line); color: var(--muted); opacity: .45; }
+/* 取り合い（2026-12-09）: 取られた数はその人の席の色。自分の分は少し濃く */
+.board button.nt-cell.taken { background: color-mix(in srgb, var(--c) 32%, var(--field)); border-color: var(--c); color: var(--muted); }
+.board button.nt-cell.taken.mine { background: color-mix(in srgb, var(--c) 55%, var(--field)); color: var(--ink); }
 .nt-grid.lock { filter: grayscale(1); opacity: .6; }
 .nt-grid.shake { animation: ntShake .3s; }
 @keyframes ntShake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
@@ -3715,6 +3718,15 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .nq-mark.near { box-shadow: 0 0 0 2px #2f8a4a; }
 .nq-mark.me .nq-name { font-weight: 800; }
 .nq-rv { flex: 1 1 12em; font-size: .85rem; overflow-wrap: anywhere; }
+/* 順番に答える（2026-12-09）: 答える順の札・同じ数の知らせ */
+.nq-big.dup { color: #c0392b; text-decoration: line-through; text-decoration-thickness: .06em; }
+.nq-dup { min-height: 1.3em; color: #c0392b; font-weight: 700; }
+.nq-order { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 4px 0 8px; }
+.nq-oi { display: flex; flex-direction: column; align-items: center; min-width: 5.5em; max-width: 9em; padding: 3px 10px; border-radius: 10px; border: 2px solid var(--c); background: var(--field); line-height: 1.2; opacity: .75; }
+.nq-oi span { font-size: .72rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nq-oi b { font-size: 1rem; min-height: 1.2em; font-variant-numeric: tabular-nums; }
+.nq-oi.now { opacity: 1; box-shadow: 0 0 0 3px var(--c); }
+.nq-oi.me span { font-weight: 800; }
 /* 漢字たし算（kanjiplus.js）。4つの札はまんなかの漢字の mn-choice を使う */
 .kp-eq { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 8px; }
 .kp-c { min-width: clamp(3rem, 15vw, 4rem); padding: 4px 2px; display: flex; flex-direction: column; align-items: center; border: 2px solid var(--line); border-radius: 12px; background: var(--field); }

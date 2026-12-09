@@ -11,6 +11,13 @@
 //   - 目盛りは、正解と全員の答えのいちばん小さい数からいちばん大きい数まで（同じなら正解の前後）。名前の札は重ならないよう段を分ける。
 //   - CPU は4〜14秒で答える。年の問題は正解から最大140年ずれ、12以下の答えは最大3ずれ、ほかは正解の半分〜2倍くらいを、上から2桁の切りのよい数にする。
 //   - 詳細設定「問題の数」（2026-11-06 の36回目の案。鍵は rounds）: 10問（最初）・15問・20問。おまかせでは抽選しない（main.js の KEEP_KEYS の rounds）。
+//   - 詳細設定「順番に答える」（2026-12-09 の57回目の案。本人が選んだ。鍵は seq。なし（最初）・あり）: 1人ずつ順番に答え、前の人の答えが見える。同じ数は言えない。
+//     答える順は1問ごとに1つずつ回す（第1問は席0 から）。分かれ目は Claude の判断:
+//     - 1人の持ち時間は 15秒（SEQ_LIMIT）。過ぎたらその人は答えなかったことにして次の人へ（ホストの手 'pass'）。全員の番が済んだら 1.5秒で締め切る。
+//     - 点は今までと同じ数え方。同じ近さの人どうしは、先に答えた人（答えた順）を上にする（答えが見えるので、あとの人が速さで並ばないように）。
+//     - ありのときだけ局面に seq・turnN（その問題で済んだ番の数）を持ち、答えに i（何番目の番か）を足す。いまの番の人は (q + turnN) % n。
+//     - 答えの ms は、その人の番が自分の画面に出てから答えるまで。目盛りは正解が分かるので、答えている間は答えた順の札だけ並べる。
+//     - CPU は番が来てから 1.5〜4秒で答える。3割ほどは、前の人の答えのうち自分の見当にいちばん近いものの「すぐ上・すぐ下」に割り込む（見当の向きへ1つだけずらす）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end（フラッシュ暗算と同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 何問目（0 から）, v: 答え, ms: 問題が出てから答えるまで }
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
@@ -30,8 +37,15 @@ const MAXLEN = 7;
 const PTS = [3, 2, 1];
 export const EXACT_BONUS = 2;
 
+export const SEQ_LIMIT = 15000; // 順番に答える: 1人の持ち時間
+
 const qKey = (s, q = s.q) => `nearpin:${s.seed}:${q}`;
+const tKey = (s) => `${qKey(s)}:t${s.turnN}`; // 順番に答える: その番が画面に出てからの時間
 const clone = (s) => ({ ...s, scores: s.scores.slice(), ans: s.ans.slice() });
+// 順番に答える: いま答える人（答えている間だけ。全員の番が済んだら null）
+export const seqCur = (s) => (s.seq && s.phase === 'open' && s.turnN < s.n ? (s.q + s.turnN) % s.n : null);
+// 点を数えるときの答え（順番では、同じ近さを答えた順で並べる）
+const ranked = (s) => (s.seq ? s.ans.map((a) => a && { v: a.v, ms: a.i }) : s.ans);
 const fmt = (v) => Number(v).toLocaleString('ja-JP');
 const unitOf = (i) => NEARPIN[i][2];
 const withUnit = (v, i) => fmt(v) + (unitOf(i) ? ' ' + unitOf(i) : '');
@@ -72,6 +86,19 @@ function cpuGuess(i) {
   return Math.min(v, 10 ** MAXLEN - 1);
 }
 
+// 順番に答える: CPU の答え。見当 g のまま答えるか、3割ほどは前の人の答えのすぐ上・すぐ下に割り込む。言われた数は避ける
+export function cpuSeqGuess(i, ans) {
+  const said = ans.filter(Boolean).map((a) => a.v);
+  let v = cpuGuess(i);
+  if (said.length && Math.random() < 0.3) {
+    const near = said.reduce((x, y) => (Math.abs(y - v) < Math.abs(x - v) ? y : x));
+    v = near + (v >= near ? 1 : -1);
+  }
+  v = Math.max(0, Math.min(v, 10 ** MAXLEN - 1));
+  for (let d = 0; said.includes(v); d++) v = Math.max(0, v + (d % 2 ? -d : d)); // 言われた数ならとなりへ
+  return v;
+}
+
 export default {
   id: 'nearpin',
   name: 'ニアピンクイズ',
@@ -84,21 +111,27 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'rounds', label: '問題の数', desc: '1回の対局で出る問題の数', def: 10, choices: ROUND_CHOICES },
+    { key: 'seq', label: '順番に答える', desc: 'ありなら、1人ずつ順番に答え、前の人の答えが見える。同じ数は言えない。答える順は1問ごとに回る（1人15秒）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const qs = shuffle([...NEARPIN.keys()], mulberry32(seed)).slice(0, roundsOf(rules));
-    return { n, seed, qs, q: -1, phase: 'ready', ans: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0 };
+    const s = { n, seed, qs, q: -1, phase: 'ready', ans: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0 };
+    if (rules.seq === 'on') Object.assign(s, { seq: true, turnN: 0 }); // なしでは局面の形を前と同じにする
+    return s;
   },
 
-  turn() { return null; },
-  canAct(s) { return s.phase === 'open'; },
+  turn(s) { return seqCur(s); }, // 順番に答える の答える番だけ（いっせいのときはいつも null）
+  turnHead(s) { return `第${s.q + 1}問 / ${s.qs.length}`; },
+  canAct(s, p) { return s.phase === 'open' && (!s.seq || seqCur(s) === p); },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.scores), scores: s.scores } : null; },
   sound(a, b, m, me) {
     if (m.p === -1) {
       if (m.t === 'next') return b.phase === 'end' ? null : 'question';
+      if (m.t === 'pass') return me >= 0 && seqCur(b) === me ? 'turn' : null;
       return me >= 0 && b.last?.pts[me] > 0 ? 'correct' : null;
     }
+    if (b.seq) return me >= 0 && seqCur(b) === me ? 'turn' : 'pop'; // 順番では、ほかの人の答えも見えるので鳴らす。次が自分なら番の音
     return m.p === me ? 'pop' : null; // ほかの人が答えた音は鳴らさない
   },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
@@ -109,6 +142,11 @@ export default {
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
+    if (s.phase === 'open' && s.seq) {
+      // 順番に答える: 持ち時間が過ぎたら次の人へ。全員の番が済んだら締め切る
+      if (s.turnN >= s.n) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
+      return { key: `seq${s.q}:${s.turnN}`, ms: SEQ_LIMIT + GRACE_MS, move: { t: 'pass', q: s.q, i: s.turnN } };
+    }
     if (s.phase === 'open') {
       if (s.ans.every((a) => a !== null)) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
       return { key: 'open' + s.q, ms: LIMIT + GRACE_MS, move: { t: 'close' } };
@@ -127,6 +165,14 @@ export default {
         s.q += 1;
         s.phase = 'open';
         s.ans = Array(s.n).fill(null);
+        if (s.seq) s.turnN = 0;
+        return s;
+      }
+      if (m.t === 'pass' && s0.seq && s0.phase === 'open' && m.q === s0.q && m.i === s0.turnN && s0.turnN < s0.n) {
+        // 順番に答える: 持ち時間が過ぎた人は答えなかったことにして次の人へ
+        const s = clone(s0);
+        s.step += 1;
+        s.turnN += 1;
         return s;
       }
       if (m.t === 'close' && s0.phase === 'open') {
@@ -134,9 +180,9 @@ export default {
         s.step += 1;
         s.phase = 'shown';
         const right = NEARPIN[s.qs[s.q]][1];
-        const pts = nearPoints(s.ans, right);
+        const pts = nearPoints(ranked(s), right);
         pts.forEach((v, p) => { s.scores[p] += v; });
-        const near = closestOf(s.ans, right);
+        const near = closestOf(ranked(s), right);
         s.last = { pts, near };
         s.log = [...s0.log, { ans: s.ans.slice(), pts, near }];
         return s;
@@ -145,16 +191,31 @@ export default {
     }
     if (m.t !== 'ans' || s0.phase !== 'open' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.ans[m.p] !== null) return null;
     if (!Number.isInteger(m.v) || m.v < 0 || m.v >= 10 ** MAXLEN) return null;
-    if (typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > LIMIT + 300) return null;
+    if (typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > (s0.seq ? SEQ_LIMIT : LIMIT) + 300) return null;
+    if (s0.seq && (seqCur(s0) !== m.p || s0.ans.some((a) => a && a.v === m.v))) return null; // 順番に答える: 番の人だけ・言われた数は言えない
     const s = clone(s0);
     s.step += 1;
     s.ans[m.p] = { v: m.v, ms: Math.round(m.ms) };
+    if (s.seq) { s.ans[m.p].i = s.turnN; s.turnN += 1; }
     return s;
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
   cpu(s, p) {
     if (s.phase !== 'open' || s.ans[p] !== null) return null;
+    if (s.seq) {
+      // 順番に答える: 番が来てから 1.5〜4秒
+      if (seqCur(s) !== p) return null;
+      const key = tKey(s) + ':' + p;
+      let plan = cpuPlan.get(key);
+      if (!plan) {
+        plan = { at: 1500 + Math.random() * 2500, v: cpuSeqGuess(s.qs[s.q], s.ans) };
+        cpuPlan.set(key, plan);
+        if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
+      }
+      const t = since(tKey(s));
+      return t >= plan.at && t < SEQ_LIMIT ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
+    }
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
     if (!plan) {
@@ -207,27 +268,40 @@ export default {
       return;
     }
     since(key);
+    // 順番に答える: 時間はその番が画面に出てから数え、持ち時間は1人15秒
+    const seq = !!s.seq;
+    const cur = seqCur(s);
+    const tkey = seq ? tKey(s) : key;
+    const lim = seq ? SEQ_LIMIT : LIMIT;
+    since(tkey);
+    const said = seq ? s.ans.filter(Boolean).map((a) => a.v) : [];
     const mine = me !== null ? s.ans[me] : null;
     const tk = key + ':' + me;
     const big = document.createElement('div');
     big.className = 'nq-big';
     card.append(big);
-    card.append(timeBar(key, LIMIT, { secs: true }));
+    if (!seq || cur !== null) card.append(timeBar(tkey, lim, { secs: true }));
+    const dupNote = document.createElement('div');
+    dupNote.className = 'kj-sub nq-dup';
+    if (seq) { card.append(dupNote); wrap.append(this.order(s, me, o)); }
     const pad = document.createElement('div');
     pad.className = 'az-pad';
-    const canNow = () => me !== null && o.canMove && mine === null && since(key) < LIMIT;
+    const canNow = () => me !== null && o.canMove && mine === null && (!seq || cur === me) && since(tkey) < lim;
     const show = () => {
       const v = mine ? String(mine.v) : typed.get(tk) || '';
+      const dup = !mine && v !== '' && said.includes(Number(v)); // 順番に答える: もう言われた数
       big.innerHTML = v ? `${esc(fmt(v))}<small>${esc(unitOf(i))}</small>` : `？<small>${esc(unitOf(i))}</small>`;
       big.classList.toggle('ask', !v);
-      pad.querySelectorAll('button').forEach((b) => { b.disabled = !canNow(); });
+      big.classList.toggle('dup', dup);
+      dupNote.textContent = dup ? 'その数はもう言われています' : '';
+      pad.querySelectorAll('button').forEach((b) => { b.disabled = !canNow() || (dup && b.classList.contains('ok')); });
     };
     const send = () => {
       const t = typed.get(tk);
-      if (!canNow() || !t || pad.dataset.sent) return;
+      if (!canNow() || !t || pad.dataset.sent || said.includes(Number(t))) return;
       pad.dataset.sent = '1';
       pad.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      o.onMove({ t: 'ans', q: s.q, v: Number(t), ms: Math.round(since(key)) });
+      o.onMove({ t: 'ans', q: s.q, v: Number(t), ms: Math.round(since(tkey)) });
     };
     const press = (k) => {
       if (!canNow() || pad.dataset.sent) return;
@@ -273,6 +347,9 @@ export default {
     msg.className = 'cc-log';
     if (me === null) msg.textContent = '観戦中';
     else if (mine) msg.textContent = `✔ 答えました（${secText(mine.ms)}）。ほかの人を待っています`;
+    else if (seq && cur === null) msg.textContent = 'みんなの番が終わりました';
+    else if (seq && cur !== me) msg.textContent = `${o.names[cur] ?? ''}が答えています…`;
+    else if (seq) msg.textContent = '前の人の答えを見て、数字を打って「答える」（同じ数は言えません）';
     else msg.textContent = '数字を打って「答える」（答えられるのは1回だけ）';
     wrap.append(msg);
     if (canNow()) {
@@ -280,8 +357,28 @@ export default {
         if (!pad.isConnected || pad.dataset.sent) return;
         pad.querySelectorAll('button').forEach((b) => { b.disabled = true; });
         msg.textContent = '時間切れ！';
-      }, Math.max(0, LIMIT - since(key)));
+      }, Math.max(0, lim - since(tkey)));
     }
+  },
+
+  // 順番に答える: 答える順の札（答えた人は答えの数、いまの番は「考え中」、時間切れは「―」）
+  order(s, me, o) {
+    const box = document.createElement('div');
+    box.className = 'nq-order';
+    for (let k = 0; k < s.n; k++) {
+      const p = (s.q + k) % s.n;
+      const a = s.ans[p];
+      const it = document.createElement('div');
+      it.className = 'nq-oi' + (k === s.turnN ? ' now' : '') + (p === me ? ' me' : '');
+      it.style.setProperty('--c', SEAT_COLORS[p % SEAT_COLORS.length]);
+      const name = document.createElement('span');
+      name.textContent = `${k + 1}. ${p === me ? 'あなた' : o.names[p] ?? ''}`;
+      const val = document.createElement('b');
+      val.textContent = a ? fmt(a.v) : k === s.turnN ? '考え中…' : k < s.turnN ? '―' : '';
+      it.append(name, val);
+      box.append(it);
+    }
+    return box;
   },
 
   // 数の目盛り: 正解と全員の答えを並べる

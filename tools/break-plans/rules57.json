@@ -1,0 +1,55 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/rules57-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./tools/probes/keshigomu-logic.mjs'); await import('./tools/probes/rules57-logic.mjs');"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    { "name": "消しゴム: 番でない人もはじける", "file": "app/js/games/keshigomu.js", "old": "(!s.turn || aimNow(s) === p)", "new": "(!s.turn || true)", "expect": ["消しゴム落とし（順番）: はじけるのは番の人だけ"] },
+    { "name": "消しゴム: 番でない人の手を受け付ける", "file": "app/js/games/keshigomu.js", "old": "if (s0.roll || p !== s0.cur) return null;", "new": "if (s0.roll) return null;", "expect": ["消しゴム落とし（順番）: 番でない人の手は弾く"] },
+    { "name": "消しゴム: 画面の時計をはじくたびに数え直さない", "file": "app/js/games/keshigomu.js", "old": "${s.turn ? ':' + s.shot : ''}", "new": "${''}", "expect": ["消しゴム落とし（順番）: 次のはじきも、見たときから数え直す"] },
+    { "name": "消しゴム: 周が進まない", "file": "app/js/games/keshigomu.js", "old": "if (q === s.st0) { s.lap += 1; break; }", "new": "if (q === s.st0) { break; }", "expect": ["消しゴム落とし（順番）: 回の最初の人へ戻ったら周が進む"] },
+    { "name": "消しゴム: 落ちた最初の人の席では周が進まない", "file": "app/js/games/keshigomu.js", "old": "if (q === s.st0) {", "new": "if (q === s.st0 && s.e[q].alive) {", "expect": ["消しゴム落とし（順番）: 落ちた最初の人の席をまたいでも周が進む"] },
+    { "name": "消しゴム: 広いままの周を3周にする", "file": "app/js/games/keshigomu.js", "old": "export const LAP_FULL = 2;", "new": "export const LAP_FULL = 3;", "expect": ["消しゴム落とし（順番）: 3人の始めの並びは5周目（半分の机）で落ちる"] },
+    { "name": "消しゴム: 横の動きだけで止まったと見る", "file": "app/js/games/keshigomu.js", "old": "(e.vx === 0 && e.vy === 0)", "new": "(e.vx === 0)", "expect": ["消しゴム落とし（順番）: 止まったら転がり終わり"] },
+    { "name": "消しゴム: 古い番の飛ばしも通す", "file": "app/js/games/keshigomu.js", "old": "m.k !== s0.k", "new": "false", "expect": ["消しゴム落とし（順番）: 古い番の飛ばしは弾く"] },
+    { "name": "消しゴム: 狙っている間も時計を進める", "file": "app/js/games/keshigomu.js", "old": "if (s0.turn && !s0.roll) return null; // 順番にはじく: 狙っている間は時計が止まっている", "new": "if (false) return null;", "expect": ["消しゴム落とし（順番）: 狙っている間は時計が進まない"] },
+    { "name": "消しゴム: 8周目でも机がなくならない", "file": "app/js/games/keshigomu.js", "old": "s.turn ? s.lap >= LAP_END", "new": "s.turn ? false", "expect": ["消しゴム落とし（順番）: 8周目に入るときに机がなくなる"] },
+    { "name": "消しゴム: 回の最初の人をずらさない", "file": "app/js/games/keshigomu.js", "old": "s.cur = s.rd % s.n;", "new": "s.cur = 0;", "expect": ["消しゴム落とし（順番）: 2回戦は席1 から・周と数は戻る"] },
+    { "name": "ニアピン: 答える順を回さない", "file": "app/js/games/nearpin.js", "old": "(s.q + s.turnN) % s.n", "new": "(s.turnN) % s.n", "expect": ["ニアピン（順番）: 第2問は席1 から"] },
+    { "name": "ニアピン: 言われた数も言える", "file": "app/js/games/nearpin.js", "old": "s0.ans.some((a) => a && a.v === m.v)", "new": "false", "expect": ["ニアピン（順番）: 言われた数は言えない"] },
+    { "name": "ニアピン: 同じ近さを速さで並べる", "file": "app/js/games/nearpin.js", "old": "s.ans.map((a) => a && { v: a.v, ms: a.i })", "new": "s.ans", "expect": ["ニアピン（順番）: 同じ近さなら先に答えた人が上（速さで並べない）"] },
+    { "name": "ニアピン: CPU が言われた数を避けない", "file": "app/js/games/nearpin.js", "old": "for (let d = 0; said.includes(v); d++)", "new": "for (let d = 0; false; d++)", "expect": ["ニアピン（順番）: CPU は言われた数を言わない"] },
+    { "name": "ニアピン: 済んだ番の飛ばしも通す", "file": "app/js/games/nearpin.js", "old": "m.i === s0.turnN", "new": "true", "expect": ["ニアピン（順番）: 済んだ番の飛ばしは弾く"] },
+    { "name": "ニアピン: 番でない人も答えられる", "file": "app/js/games/nearpin.js", "old": "(!s.seq || seqCur(s) === p)", "new": "(true)", "expect": ["ニアピン（順番）: 答えられるのは番の人だけ"] },
+    { "name": "数字タッチ: 遅い手のものにする", "file": "app/js/games/numtouch.js", "old": "b[1] < a[1] ||", "new": "b[1] > a[1] ||", "expect": ["数字タッチ（取り合い）: あとから届いても速い手のもの"] },
+    { "name": "数字タッチ: 次より先の数も押せる", "file": "app/js/games/numtouch.js", "old": "m.v > s0.tk.length || m.v > nextOf(s0) || s0.tk", "new": "m.v > s0.tk.length || s0.tk", "expect": ["数字タッチ（取り合い）: 次より先の数は押せない"] },
+    { "name": "数字タッチ: 同じ人が同じ数を2回押せる", "file": "app/js/games/numtouch.js", "old": "s0.tk[m.v - 1].some(([p]) => p === m.p)) return null;", "new": "false) return null;", "expect": ["数字タッチ（取り合い）: 同じ手が2回届いたら2回目は弾く"] },
+    { "name": "数字タッチ: 前の回の手も送り直す", "file": "app/js/games/numtouch.js", "old": "x.q === s.q &&", "new": "", "expect": ["数字タッチ（取り合い）: 前の回の手は送り直さない"] },
+    { "name": "数字タッチ: 取った数でなく1点にする", "file": "app/js/games/numtouch.js", "old": "const pts = countsOf(s);", "new": "const pts = countsOf(s).map((v) => (v > 0 ? 1 : 0));", "expect": ["数字タッチ（取り合い）: 取った数がそのまま点"] },
+    { "name": "数字タッチ: 同じ速さなら席の番号の大きい人", "file": "app/js/games/numtouch.js", "old": "b[0] < a[0]", "new": "b[0] > a[0]", "expect": ["数字タッチ（取り合い）: 同じ速さなら席の番号の小さい人"] },
+    { "name": "数字タッチ: ms を盤が出てからの時間として弾く", "file": "app/js/games/numtouch.js", "old": "!(m.ms >= 100)", "new": "!(m.ms >= m.v * 100)", "expect": ["数字タッチ（取り合い）: ms はその数がつぎになってから数える"] },
+    { "name": "数字タッチ: CPU の ms を盤が出てからの時間にする", "file": "app/js/games/numtouch.js", "old": "ms: Math.max(100, Math.round(plan.at - plan.seen))", "new": "ms: Math.max(v * 100, Math.round(t))", "expect": ["数字タッチ（取り合い）: CPU の ms は見てから押すまで"] },
+    { "name": "数字タッチ: 全部取られても制限時間まで待つ", "file": "app/js/games/numtouch.js", "old": "if (nextOf(s) > s.tk.length)", "new": "if (false)", "expect": ["数字タッチ（取り合い）: 全部取られたら1.5秒で締め切る"] }
+  ]
+}

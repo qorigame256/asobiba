@@ -29,6 +29,17 @@
 //   - 動きの計算（tick）は足す・引く・掛ける・割ると平方根だけ。Math.sin などを入れないこと（端末によって最後の桁が違い、消しゴムの行き先が割れる）。
 //     始めの並び（startPos）だけは三角関数を使うが、整数に丸めている。
 //   - 自分のはじきが局面に入っていなければ、0.5秒ごとに同じ手を送り直す（ゲストの手はホストの一覧とすれ違って消えることがある。流しそうめんと同じ）。
+// 詳細設定「順番にはじく」（2026-12-09 の57回目の案。本人が選んだ。鍵は turn。なし（最初）・あり）: 本物の消しゴム落としと同じく、1人ずつ順番に1回はじき、
+//   全部の消しゴムが止まってから次の人。分かれ目は Claude の判断:
+//   - 回の最初にはじく人は回ごとに1つずつずらす（1回戦は席0）。番は席の順に回り、落ちた人は飛ばす。
+//   - 狙う時間は 15秒（AIM_MS）。過ぎたらその番は飛ばす（ホストの進行役の手 'skip'）。自分の消しゴムのまわりの金色の輪が減っていく。
+//   - 机は時間でなく周回で狭くなる: はじめの2周は広いまま、3周目から1周ごとに 1/6 ずつ狭くなり、8周目に入るときになくなる（deskLap）。
+//     周は「回の最初にはじいた人の席を番がまたいだら1つ進む」（その人が落ちていても数える）。狭くなるのは番が替わる瞬間。
+//   - ありのときだけ局面に turn・cur（いまの番）・st0（回の最初の人）・lap（何周目。0から）・roll（転がっている間）・shot（その回のはじいた数）を持つ（なしでは局面が前と全く同じ）。
+//   - はじく手は今までと同じ形 { t: 'f', n, k, x, y }。順番ではすぐ効かせる（時計は止まっているので、ほかの画面へ届くまで待たなくてよい）。k は見ない。
+//     時計は転がっている間だけ 'adv' で進み、全部止まったら（落ちた消しゴムは数えない）その目盛りで番を回す。
+//     画面の時計は、はじいた局面を初めて見たときから数え直す（nowTick の鍵に shot を入れる。入れないと、狙っている間に進んだ時計のぶん一瞬で転がり終わる）。
+//   - CPU は自分の番が来てから 0.9〜1.8秒で、止まった机をねらってはじく（ねらいとぶれ方は同時のときと同じ）。
 
 import { play } from '../sound.js';
 import { mulberry32 } from './util.js';
@@ -68,6 +79,10 @@ const FULL_PULL = 420; // いっぱいに引いた長さ（机の目盛りで）
 const MIN_PULL = 25;
 const FALL_TICKS = 30; // 落ちていく動きの長さ
 const OUT = 1e9; // 落ちていない人の「落ちた時刻」
+export const AIM_MS = 15000; // 順番にはじく: 狙う時間
+export const LAP_FULL = 2; // 順番にはじく: この周まで机は広いまま
+export const LAP_END = 7; // 順番にはじく: この周に入ると机がなくなる
+export const turnOf = (rules) => rules?.turn === 'on';
 
 /* ---------- 動き（全員の端末と自動確認が使う。画面に依存しない） ---------- */
 
@@ -85,6 +100,46 @@ export function deskAt(t) {
   if (t >= SHRINK1) return [0, 0];
   const f = (SHRINK1 - t) / (SHRINK1 - SHRINK0);
   return [(W / 2) * f, (H / 2) * f];
+}
+
+// 順番にはじく: 周 lap の机の半分の幅と高さ
+export function deskLap(lap) {
+  if (lap < LAP_FULL) return [W / 2, H / 2];
+  if (lap >= LAP_END) return [0, 0];
+  const f = (LAP_END - lap) / (LAP_END - LAP_FULL + 1);
+  return [(W / 2) * f, (H / 2) * f];
+}
+export const deskOf = (s) => (s.turn ? deskLap(s.lap) : deskAt(s.t));
+const gone = (s) => (s.turn ? s.lap >= LAP_END : s.t >= SHRINK1); // 机がなくなった
+
+// 机のふちより外の消しゴムを落とす
+function dropOut(s, ev) {
+  const [hx, hy] = deskOf(s);
+  const all = gone(s);
+  for (let p = 0; p < s.n; p++) {
+    const e = s.e[p];
+    if (e.alive && (all || Math.abs(e.x - CX) > hx || Math.abs(e.y - CY) > hy)) {
+      e.alive = false;
+      e.out = s.t;
+      ev?.('fall', p);
+    }
+  }
+}
+
+// 順番にはじく: 番を次の人へ回す（回の最初の人の席をまたいだら周が進み、机が狭くなる）
+function endTurn(s, ev) {
+  s.roll = false;
+  let q = s.cur;
+  for (let i = 0; i < s.n; i++) {
+    q = (q + 1) % s.n;
+    if (q === s.st0) { s.lap += 1; break; }
+    if (s.e[q].alive) break;
+  }
+  dropOut(s, ev);
+  for (let i = 0; i < s.n; i++) {
+    s.cur = (s.cur + 1) % s.n;
+    if (s.e[s.cur].alive) break;
+  }
 }
 
 export function clone(s) {
@@ -143,15 +198,9 @@ function tick(s, ev) {
     }
   }
   s.t += 1;
-  const [hx, hy] = deskAt(s.t);
-  for (let p = 0; p < s.n; p++) {
-    const e = s.e[p];
-    if (e.alive && (s.t >= SHRINK1 || Math.abs(e.x - CX) > hx || Math.abs(e.y - CY) > hy)) {
-      e.alive = false;
-      e.out = s.t;
-      ev?.('fall', p);
-    }
-  }
+  dropOut(s, ev);
+  // 順番にはじく: 全部止まったら番を回す
+  if (s.turn && s.roll && s.e.every((e) => !e.alive || (e.vx === 0 && e.vy === 0))) endTurn(s, ev);
 }
 
 // 回の終わり: 残った順に点（自分より先に落ちた人の数）
@@ -165,7 +214,7 @@ function endRound(s) {
 
 // 時計を T まで進める（s を書き換えて返す）。決着したらそこで止める
 export function run(s, T, ev) {
-  while (s.phase === 'play' && s.t < T) {
+  while (s.phase === 'play' && s.t < T && (!s.turn || s.roll)) {
     tick(s, ev);
     if (aliveCount(s) <= 1) endRound(s);
   }
@@ -178,7 +227,7 @@ export function advTarget(s) {
   if (advMemo.has(s)) return advMemo.get(s);
   const lim = s.t + HORIZON;
   const w = run(clone(s), lim);
-  const T = w.phase === 'show' ? w.t : lim;
+  const T = w.phase === 'show' || (w.turn && !w.roll) ? w.t : lim; // 順番にはじく: 全部止まった目盛り
   advMemo.set(s, T);
   return T;
 }
@@ -187,9 +236,9 @@ export function advTarget(s) {
 export const clockSrc = { now: () => performance.now() };
 const clock = { id: null, base: 0 };
 export function nowTick(s) {
-  if (s.phase !== 'play') return s.t;
+  if (s.phase !== 'play' || (s.turn && !s.roll)) return s.t; // 順番にはじく: 狙っている間は時計が止まっている
   const now = clockSrc.now();
-  const id = `${s.seed}:${s.n}:${s.rd}`;
+  const id = `${s.seed}:${s.n}:${s.rd}${s.turn ? ':' + s.shot : ''}`;
   if (clock.id !== id) { clock.id = id; clock.base = now - s.t * TICK; }
   const t = Math.floor((now - clock.base) / TICK);
   if (t < s.t) { clock.base = now - s.t * TICK; return s.t; }
@@ -212,7 +261,7 @@ export function cpuAim(s, p, T) {
   if (w.phase !== 'play' || !w.e[p].alive) return null;
   const rnd = rngOf(s, p, 2);
   const me = w.e[p];
-  const [hx, hy] = deskAt(w.t + 50);
+  const [hx, hy] = w.turn ? deskLap(w.lap + 1) : deskAt(w.t + 50); // 順番にはじく: 次の周の机で見る
   const room = (e) => Math.min(hx - Math.abs(e.x - CX), hy - Math.abs(e.y - CY));
   const speedFor = (d) => Math.sqrt(2 * DEC * Math.max(0, d)) * 1.15;
   let ang;
@@ -284,6 +333,9 @@ function syncSim() {
   ui.sim = { base: s, st };
 }
 
+// 順番にはじく: いま狙っている人（転がっている間・順番でないときは null）
+const aimNow = (st) => (st.turn && st.phase === 'play' && !st.roll ? st.cur : null);
+
 // 画面に出す局面と、落ちていく動きに使う時計
 function viewOf(now) {
   const s = ui.cur.s;
@@ -332,17 +384,17 @@ function drawDesk(g, k) {
   g.strokeRect(x0, y0, W * k, H * k);
 }
 
-function drawEraser(g, k, x, y, r, col, { alpha = 1, sc = 1, mine = false, ring = null, deny = false } = {}) {
+function drawEraser(g, k, x, y, r, col, { alpha = 1, sc = 1, mine = false, ring = null, gold = false, deny = false } = {}) {
   g.save();
   g.globalAlpha = alpha;
   g.translate((x + M) * k, (y + M) * k);
   if (ring !== null) {
-    // はじけるまでの輪
+    // はじけるまでの輪（順番にはじくでは、狙う残り時間の金色の輪）
     g.lineWidth = Math.max(2, 7 * k);
     g.strokeStyle = deny ? 'rgba(220,50,40,.9)' : 'rgba(255,255,255,.35)';
     g.beginPath(); g.arc(0, 0, (R + 16) * k, 0, Math.PI * 2); g.stroke();
     if (!deny) {
-      g.strokeStyle = ring >= 1 ? 'rgba(255,214,80,.95)' : 'rgba(255,255,255,.95)';
+      g.strokeStyle = gold || ring >= 1 ? 'rgba(255,214,80,.95)' : 'rgba(255,255,255,.95)';
       g.beginPath(); g.arc(0, 0, (R + 16) * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ring)); g.stroke();
     }
   }
@@ -413,7 +465,12 @@ function draw(now) {
   g.fillRect(0, 0, VW * k, VH * k);
   drawDesk(g, k);
   // 狭くなった所
-  const [hx, hy] = deskAt(st.phase === 'ready' ? 0 : st.t);
+  const [hx, hy] = st.phase === 'ready' ? deskAt(0) : deskOf(st);
+  // 順番にはじく: 周が進んで机が狭くなった瞬間（画面で進めた局面で見る）
+  if (st.turn && st.phase === 'play') {
+    const lk = `${st.rd}:${st.lap}`;
+    if (ui.lapKey !== lk) { if (ui.lapKey && st.lap >= LAP_FULL) ui.shrinkAt = now; ui.lapKey = lk; }
+  }
   if (hx < W / 2) {
     g.save();
     g.beginPath();
@@ -446,21 +503,38 @@ function draw(now) {
   for (let p = 0; p < st.n; p++) {
     const e = st.e[p];
     if (e.alive || e.out < 0) continue;
-    const age = t - e.out;
+    let age = t - e.out;
+    if (st.turn) {
+      // 順番にはじく: 全部止まると時計も止まるので、落ちていく動きだけは本物の時間で進める（止めると次の人がはじくまでふちに残る）
+      const fk = `${st.rd}:${p}`;
+      if (!ui.fallAt.has(fk)) ui.fallAt.set(fk, now - Math.max(0, age) * TICK);
+      age = (now - ui.fallAt.get(fk)) / TICK;
+    }
     if (age > FALL_TICKS || age < 0) continue;
     const u = age / FALL_TICKS;
     drawEraser(g, k, e.x + e.vx * age * 0.5, e.y + e.vy * age * 0.5, e.r + u * 1.5, COLORS[p % COLORS.length], { alpha: 1 - u, sc: 1 - u * 0.55 });
   }
   const order = [...Array(st.n).keys()].filter((p) => p !== me).concat(me !== null ? [me] : []);
   const T = s.phase === 'play' ? nowTick(s) : 0;
+  const aim = aimNow(st); // 順番にはじく: いま狙っている人（転がっている間は null）
+  if (aim !== null) {
+    const ak = `${st.rd}:${st.shot}:${st.cur}:${st.lap}`; // 飛ばしが1周しても周が進むので、同じ鍵にならない
+    if (ui.aimKey !== ak) { ui.aimKey = ak; ui.aimAt = now; }
+  }
   for (const p of order) {
     const e = st.e[p];
     if (!e.alive) continue;
     const [x, y] = posOf(p);
     const mine = p === me;
+    const deny = mine && now - ui.deny < 260;
     let ring = null;
-    if (mine && s.phase === 'play') ring = (T - s.e[p].lk) / CD;
-    drawEraser(g, k, x, y, e.r, COLORS[p % COLORS.length], { mine, ring, deny: mine && now - ui.deny < 260 });
+    let gold = false;
+    if (s.turn) {
+      // 狙っている人のまわりに、残りの時間の金色の輪
+      if (p === aim) { ring = Math.max(0, 1 - (now - ui.aimAt) / AIM_MS); gold = true; }
+      else if (deny) ring = 0;
+    } else if (mine && s.phase === 'play') ring = (T - s.e[p].lk) / CD;
+    drawEraser(g, k, x, y, e.r, COLORS[p % COLORS.length], { mine, ring, gold, deny });
   }
   // 名前
   g.font = `bold ${Math.round(30 * k)}px ${FONT}`;
@@ -481,7 +555,7 @@ function draw(now) {
   const pv = me !== null && s.phase === 'play' && st.e[me]?.alive ? pullVec() : null;
   if (pv) {
     const [x, y] = posOf(me);
-    const ready = T >= s.e[me].lk + CD;
+    const ready = s.turn ? aim === me : T >= s.e[me].lk + CD;
     const len = 70 + pv.str * 280;
     const ux = pv.vx / (MAXV * pv.str);
     const uy = pv.vy / (MAXV * pv.str);
@@ -505,6 +579,9 @@ function draw(now) {
   if (s.phase === 'ready') {
     bigText(g, k, `${s.rd + 1}回戦`, H / 2 - 60, { size: 130 });
     bigText(g, k, s.rounds > 1 ? `（全${s.rounds}回）` : '1回勝負', H / 2 + 60, { size: 56 });
+  } else if (s.phase === 'play' && s.turn) {
+    if (now - ui.shrinkAt < 1600) bigText(g, k, '机がせまくなる！', 120, { size: 74, fill: '#ff8a7a' });
+    else if (aim !== null && aim === me && now - ui.aimAt < 1200) bigText(g, k, 'あなたの番！', 120, { size: 96, fill: '#ffe066' });
   } else if (s.phase === 'play') {
     if (st.t < 45) bigText(g, k, 'はじけ！', H / 2, { size: 140, fill: '#ffe066' });
     else if (st.t >= SHRINK0 && st.t < SHRINK0 + 90) bigText(g, k, '机がせまくなる！', 120, { size: 74, fill: '#ff8a7a' });
@@ -547,6 +624,18 @@ function frame(now) {
   draw(now);
   chipExtras(now);
   resend(now);
+  // 順番にはじく: 自分の画面では止まって番が来たのに、ホストの「止まった」がまだ届いていない間にはじいた分は、届いてから送る（3秒まで）
+  if (ui.want) {
+    if (now - ui.want.at > 3000) ui.want = null;
+    else if (game.canAct(ui.cur.s, ui.me)) { const w = ui.want; ui.want = null; sendFlick(w.x, w.y); }
+  }
+}
+
+function sendFlick(x, y) {
+  const s = ui.cur.s;
+  const mv = { t: 'f', n: s.e[ui.me].f, k: s.turn ? s.t : nowTick(s), x, y };
+  ui.sent = { ...mv, at: performance.now(), tries: 0, rd: s.rd, seed: s.seed };
+  ui.cur.o.onMove(mv);
 }
 
 function loop() {
@@ -565,6 +654,15 @@ function fire() {
   const me = ui.me;
   const pv = pullVec();
   if (me === null || !pv || s.phase !== 'play' || !ui.sim?.st.e[me].alive || !s.e[me].alive) return;
+  if (s.turn) {
+    if (aimNow(ui.sim.st) !== me) { ui.deny = performance.now(); return; }
+    const [x, y] = toVel(pv.vx, pv.vy);
+    if (!x && !y) return;
+    play('flip');
+    if (game.canAct(s, me)) sendFlick(x, y);
+    else ui.want = { x, y, at: performance.now() };
+    return;
+  }
   const T = nowTick(s);
   if (T < s.e[me].lk + CD) { ui.deny = performance.now(); return; }
   const [x, y] = toVel(pv.vx, pv.vy);
@@ -577,8 +675,9 @@ function fire() {
 
 function noteText(s, me) {
   if (me === null) return '観戦中';
+  if (s.phase === 'play' && !s.e[me].alive) return 'この回は落ちました。次の回を待っています'; // 案内より先に（順番にはじくは1周目が長く、その間に落ちることがある）
+  if (s.turn && s.rd === 0 && (s.phase === 'ready' || (s.phase === 'play' && s.lap === 0))) return '1人ずつ順番です。自分の番に、どこでも引っぱって離すと金色の消しゴムがはじけます';
   if (s.rd === 0 && (s.phase === 'ready' || (s.phase === 'play' && s.t < 400))) return 'どこでも引っぱって離すと、金色の消しゴムがはじけます';
-  if (s.phase === 'play' && !s.e[me].alive) return 'この回は落ちました。次の回を待っています';
   return '';
 }
 
@@ -594,14 +693,18 @@ const game = {
   maxPlayers: 6,
   settings: [
     { key: 'rounds', label: '何回戦', desc: '回ごとに、机に残った順で点（あとまで残るほど多い）。合計で勝負', def: ROUNDS, choices: ROUND_CHOICES },
+    { key: 'turn', label: '順番にはじく', desc: 'ありなら、1人ずつ順番に1回はじき、全部止まってから次の人（狙う時間は15秒）。机は時間でなく、3周目から1周ごとに狭くなる', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
-    return { n, seed, rounds: roundsOf(rules), rd: 0, phase: 'ready', t: 0, k: 0, e: startPos(n, 0), pend: [], pts: Array(n).fill(0), gain: Array(n).fill(0), place: null };
+    const s = { n, seed, rounds: roundsOf(rules), rd: 0, phase: 'ready', t: 0, k: 0, e: startPos(n, 0), pend: [], pts: Array(n).fill(0), gain: Array(n).fill(0), place: null };
+    if (turnOf(rules)) Object.assign(s, { turn: true, cur: 0, st0: 0, lap: 0, roll: false, shot: 0 }); // なしでは局面の形を前と同じにする
+    return s;
   },
 
-  turn() { return null; },
-  canAct(s, p) { return s.phase === 'play' && !!s.e[p]?.alive; },
+  turn(s) { return aimNow(s); }, // 順番にはじく の狙う番だけ（同時のときはいつも null）
+  turnHead(s) { return `${s.rounds > 1 ? `${s.rd + 1}回戦 / ${s.rounds}` : '1回勝負'}・${s.lap + 1}周目`; },
+  canAct(s, p) { return s.phase === 'play' && !!s.e[p]?.alive && (!s.turn || aimNow(s) === p); },
   result(s) {
     if (s.phase !== 'end') return null;
     const best = Math.max(...s.pts);
@@ -610,6 +713,7 @@ const game = {
   },
   sound(a, b, m, me) {
     if (b.phase === 'show' && a.phase === 'play') return me >= 0 && b.place?.[me] === 1 ? 'goal' : null;
+    if (me >= 0 && aimNow(b) === me && aimNow(a) !== me) return 'turn'; // 順番にはじく: 自分の番が来た（同時のときは aimNow がいつも null）
     return null; // はじいた・ぶつかった・落ちたは画面の計算で鳴らす（onEvent）
   },
   resultText(res, me, pn) {
@@ -630,6 +734,7 @@ const game = {
     if (s.phase === 'ready') return { key: 'r' + s.rd, ms: READY_MS, move: { t: 'go', rd: s.rd } };
     if (s.phase === 'show') return { key: 'n' + s.rd, ms: NEXT_MS, move: { t: 'next', rd: s.rd } };
     if (s.phase !== 'play') return null;
+    if (s.turn && !s.roll) return { key: 'w' + s.k, ms: AIM_MS, move: { t: 'skip', k: s.k } }; // 順番にはじく: 狙う時間が過ぎたら飛ばす
     const to = advTarget(s);
     return { key: 'a' + s.k, ms: Math.max(0, (to - nowTick(s)) * TICK), move: { t: 'adv', to } };
   },
@@ -643,6 +748,7 @@ const game = {
         s.phase = 'play';
         s.t = 0;
         s.k += 1;
+        if (s.turn) { s.cur = s.rd % s.n; s.st0 = s.cur; } // 回の最初にはじく人は回ごとに1つずらす
         return s;
       }
       if (m.t === 'next') {
@@ -657,11 +763,22 @@ const game = {
         s.pend = [];
         s.gain = Array(s.n).fill(0);
         s.place = null;
+        if (s.turn) { s.lap = 0; s.roll = false; s.shot = 0; }
         return s;
       }
       if (m.t === 'adv') {
         if (s0.phase !== 'play' || !Number.isInteger(m.to) || m.to <= s0.t || m.to > s0.t + HORIZON) return null;
+        if (s0.turn && !s0.roll) return null; // 順番にはじく: 狙っている間は時計が止まっている
         const s = run(clone(s0), m.to);
+        s.k += 1;
+        return s;
+      }
+      if (m.t === 'skip') {
+        // 順番にはじく: 狙う時間が過ぎた番を飛ばす（その番の局面の k と同じときだけ）
+        if (!s0.turn || s0.phase !== 'play' || s0.roll || m.k !== s0.k) return null;
+        const s = clone(s0);
+        endTurn(s);
+        if (aliveCount(s) <= 1) endRound(s);
         s.k += 1;
         return s;
       }
@@ -673,6 +790,18 @@ const game = {
     const e = s0.e[p];
     if (!e.alive || m.n !== e.f) return null;
     if (![m.k, m.x, m.y].every(Number.isInteger) || (m.x === 0 && m.y === 0) || m.x * m.x + m.y * m.y > MAXV * MAXV) return null;
+    if (s0.turn) {
+      // 順番にはじく: 狙っている番の人だけ。止まっている机で、すぐ動き出す
+      if (s0.roll || p !== s0.cur) return null;
+      const s = clone(s0);
+      s.e[p].f += 1;
+      s.e[p].vx = m.x;
+      s.e[p].vy = m.y;
+      s.roll = true;
+      s.shot += 1;
+      s.k += 1;
+      return s;
+    }
     if (m.k < e.lk + CD) return null;
     const s = clone(s0);
     s.e[p].f += 1;
@@ -687,6 +816,7 @@ const game = {
     const e = s.e[p];
     if (s.phase !== 'play' || !e?.alive) return 400;
     const rnd = rngOf(s, p, 1);
+    if (s.turn) return game.canAct(s, p) ? 900 + Math.floor(rnd() * 900) : 400; // 順番にはじく: 番が来てから 0.9〜1.8秒
     const due = e.f === 0 ? 35 + Math.floor(rnd() * 70) : e.lk + CD + 10 + Math.floor(rnd() * 90);
     return clamp((due - nowTick(s)) * TICK, 60, 5000);
   },
@@ -694,6 +824,11 @@ const game = {
     if (s.phase !== 'play') return null;
     const e = s.e[p];
     if (!e?.alive) return null;
+    if (s.turn) {
+      if (!game.canAct(s, p)) return null;
+      const v = cpuAim(s, p, s.t);
+      return v ? { t: 'f', n: e.f, k: s.t, x: v[0], y: v[1] } : null;
+    }
     const T = nowTick(s);
     if (T < e.lk + CD) return null;
     const v = cpuAim(s, p, T);
@@ -732,7 +867,7 @@ const game = {
     const prev = ui?.key === key ? ui : null;
     ui = {
       key, canvas, ctx: canvas.getContext('2d'), wrap, chips, note, me, cur: { s, o }, sim: null, off: {}, drag: null,
-      sent: prev?.sent ?? null, deny: 0, fx: [], fell: prev?.fell ?? new Set(), lastHit: 0, last: performance.now(), stateAt: performance.now(), scale: 300,
+      sent: prev?.sent ?? null, deny: 0, fx: [], fell: prev?.fell ?? new Set(), fallAt: prev?.fallAt ?? new Map(), lastHit: 0, last: performance.now(), stateAt: performance.now(), scale: 300,
     };
     const fit = () => { if (canvas.isConnected) ui.scale = fitCanvas(canvas, ui.ctx, VH / VW, { maxW: 420, below: 44 }); };
     fit();
