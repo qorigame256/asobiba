@@ -1,0 +1,765 @@
+// 消しゴム落とし。1つの机の上に全員の消しゴム。順番を待たず全員同時に、引っぱって離してはじき、ほかの消しゴムを机から落とす。
+// 2026-12-09 本人の決定（Claude が出した「学校の休み時間の遊び × 全員同時にわいわい」の3案から本人が選んだ。分かれ目は4つとも Claude の推奨を本人が承認）:
+//   - はじき方は、机のどこでも引っぱって離す（引っぱった反対へ飛ぶ。自分の消しゴムに矢印が出て、引いた長さが強さ）。はじいたら少しためる。
+//   - 時間がたつと机がだんだん狭くなり、ふちより外の消しゴムは落ちる（逃げ回るだけで勝てないように）。
+//   - 人数は2〜6人。足りない席は CPU（弱め）。
+//   - 3回戦で、毎回残った順に点を付け、合計で勝負。
+// Claude の判断:
+//   - 名前は「消しゴム落とし」、仲間はアクション、決まりは action-games.md。オンラインのみ（待合室から）。
+//   - 机は横 1000 × 縦 1300。消しゴムの当たりは半径 46 の円（見た目は 104 × 78 の角の丸い四角。ぶつかると少し回る）。
+//     消しゴムのまん中が机のふちより外に出たら落ちる。机は 20秒から狭くなり始め、60秒でなくなる（残っている人は全員そこで落ちて同じ順位）。
+//   - 時計は 0.02秒（TICK）ずつ進める。はじいた速さは 1目盛りに最大 46（いっぱいに引くと約 0.84秒で 880 進む＝机の横幅の9割）。こすれで1目盛りごとに 0.8 減り、さらに 1.5% 落ちる。
+//     最大を 46 にしたのは、2つがまっすぐ向かい合って飛んでも1目盛りで近づくのが 92（＝当たりの直径）までで、すり抜けないため。
+//     ぶつかると、向かい合う向きの速さを分け合う（はね返り 0.75。まっすぐ当てると、当てた方はほぼ止まり、当てられた方が 9割に近い速さで飛ぶ）。
+//   - はじいてから次にはじけるまで 1.5秒（CD）。自分の消しゴムのまわりの輪がたまる。
+//   - 点は、回ごとに「自分より先に落ちた人の数」（6人なら最後まで残った人が5点、最初に落ちた人が0点。同時に落ちたら同じ点）。
+//     詳細設定「何回戦」（鍵は rounds）: 1回・3回（最初）・5回。長さなので、おまかせでは抽選しない（main.js の KEEP_KEYS の rounds。紙相撲と同じ鍵）。
+//   - 回の始めは 2.6秒数え、回の終わりは 3.2秒見せる。始めの並びは回ごとに1つずつずらす。
+//   - CPU（弱め）: 1.7〜3.5秒おきにはじく。机のふちに近ければ 85% でまん中へ戻り、そうでなければ「ふちに近く・自分に近い」相手をねらう。
+//     ねらいは ±18° ぶれ、15% は大きく外す。強さも 8割〜1.1倍にぶれるので、外して自分が落ちることもある。
+// 通信の作り（テーブルサッカーと同じく、全員の端末が同じ計算をする。紙相撲のようにホストが動きを配る形にしない）:
+//   - 手は「はじいた」{ p, t: 'f', n: 何回目か, k: はじいた人の画面の時計, x, y: 速さ（整数） } だけ。apply は動きを進めず、
+//     k ＋ DELAY（0.2秒後）に効く「はじき」を局面の pend に積むだけ（届くまでの間にほかの人の画面へ届き、ほかの画面で消しゴムが飛ばないように）。
+//     はじいた時刻はその人の画面の時計で決める（通信の遅れで、はじいた人が不利にならないように。ホストの時計で決め直さないこと）。
+//     n が今の回数と同じで、前のはじきの k から CD たっているときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
+//   - 局面の動きは、ホストが時間を計って足す手（p = -1）の 'adv'（時計を to まで進める）でだけ進む。ホストは、決着する時刻か、それが2秒より先なら2秒先まで進める。
+//     ほかに 'go'（回の始め）・'next'（次の回へ）。
+//   - 画面は、届いた局面から自分の時計（nowTick）まで同じ計算で進めて描く（ui.sim）。新しい局面が届いて位置が変わったら、0.1秒ほどかけてなめらかに寄せる（ui.off）。
+//     時計は回ごとに、その回が始まった局面をこの端末で初めて見たときから数え、届いた局面の時計より遅れていたら追いつかせる（戻しはしない）。
+//   - 動きの計算（tick）は足す・引く・掛ける・割ると平方根だけ。Math.sin などを入れないこと（端末によって最後の桁が違い、消しゴムの行き先が割れる）。
+//     始めの並び（startPos）だけは三角関数を使うが、整数に丸めている。
+//   - 自分のはじきが局面に入っていなければ、0.5秒ごとに同じ手を送り直す（ゲストの手はホストの一覧とすれ違って消えることがある。流しそうめんと同じ）。
+
+import { play } from '../sound.js';
+import { mulberry32 } from './util.js';
+import { fitCanvas, clamp } from './action.js';
+import { scoreChips } from './party.js';
+
+export const W = 1000;
+export const H = 1300;
+const CX = W / 2;
+const CY = H / 2;
+const M = 60; // 机のまわりの床（落ちていく消しゴムを描く）
+const VW = W + 2 * M;
+const VH = H + 2 * M;
+export const R = 46; // 消しゴムの当たりの半径
+const EW = 104; // 見た目の幅
+const EH = 78;
+export const TICK = 20; // 時計の1目盛り（ミリ秒）
+export const MAXV = 46; // はじいた速さの上限（1目盛りあたり）
+export const DEC = 0.8;
+const DAMP = 0.985;
+const BOUNCE = 0.75;
+const SPIN = 0.0025;
+const SPIN_KEEP = 0.92;
+export const CD = 75; // はじいてから次にはじけるまで（目盛り）
+export const DELAY = 10; // はじいてから効くまで（目盛り）
+export const AHEAD = 150; // 局面の時計より先の k は、ここまでに詰める
+export const SHRINK0 = 1000; // 机が狭くなり始める（20秒）
+export const SHRINK1 = 3000; // 机がなくなる（60秒）
+export const HORIZON = 100; // ホストが一度に進める長さ（2秒）
+const READY_MS = 2600;
+const NEXT_MS = 3200;
+export const ROUNDS = 3;
+const ROUND_CHOICES = [[3, '3回戦'], [1, '1回勝負'], [5, '5回戦']];
+export const roundsOf = (rules) => (ROUND_CHOICES.some(([v]) => v === Number(rules?.rounds)) ? Number(rules.rounds) : ROUNDS);
+const COLORS = ['#e0553a', '#2f6fb3', '#2e9a52', '#d9a20c', '#8e5bc8', '#e0679a'];
+const FULL_PULL = 420; // いっぱいに引いた長さ（机の目盛りで）
+const MIN_PULL = 25;
+const FALL_TICKS = 30; // 落ちていく動きの長さ
+const OUT = 1e9; // 落ちていない人の「落ちた時刻」
+
+/* ---------- 動き（全員の端末と自動確認が使う。画面に依存しない） ---------- */
+
+// 始めの並び。n 人を机のまん中のまわりに等しい間をあけて並べる。回ごとに1つずつずらす
+export function startPos(n, rd = 0) {
+  return Array.from({ length: n }, (_, p) => {
+    const a = Math.PI / 2 + (2 * Math.PI * ((p + rd) % n)) / n; // ずらす前の席0 は下
+    return { x: Math.round(CX + Math.cos(a) * 300), y: Math.round(CY + Math.sin(a) * 380), vx: 0, vy: 0, r: (((p * 7) % 5) - 2) / 20, w: 0, alive: true, out: -1, f: 0, lk: -100000 };
+  });
+}
+
+// 時計 t の机の半分の幅と高さ
+export function deskAt(t) {
+  if (t <= SHRINK0) return [W / 2, H / 2];
+  if (t >= SHRINK1) return [0, 0];
+  const f = (SHRINK1 - t) / (SHRINK1 - SHRINK0);
+  return [(W / 2) * f, (H / 2) * f];
+}
+
+export function clone(s) {
+  return { ...s, e: s.e.map((e) => ({ ...e })), pend: s.pend.map((q) => ({ ...q })), pts: s.pts.slice(), gain: s.gain.slice(), place: s.place ? s.place.slice() : null };
+}
+export const aliveCount = (s) => s.e.reduce((c, e) => c + (e.alive ? 1 : 0), 0);
+
+// 1目盛り進める（s を書き換える）。ev(種類, …) は画面の音と光に使う（局面の計算では渡さない）
+function tick(s, ev) {
+  if (s.pend.length) {
+    const keep = [];
+    for (const q of s.pend) {
+      if (q.at > s.t) { keep.push(q); continue; }
+      const e = s.e[q.p];
+      if (e.alive) { e.vx = q.x; e.vy = q.y; ev?.('flick', q.p); }
+    }
+    s.pend = keep;
+  }
+  for (const e of s.e) {
+    if (!e.alive) continue;
+    if (e.vx !== 0 || e.vy !== 0) {
+      e.x += e.vx;
+      e.y += e.vy;
+      const sp = Math.sqrt(e.vx * e.vx + e.vy * e.vy);
+      if (sp <= DEC) { e.vx = 0; e.vy = 0; } else { const f = ((sp - DEC) / sp) * DAMP; e.vx *= f; e.vy *= f; }
+    }
+    if (e.w !== 0) { e.r += e.w; e.w = Math.abs(e.w) < 0.0005 ? 0 : e.w * SPIN_KEEP; }
+  }
+  const D2 = 4 * R * R;
+  for (let i = 0; i < s.n; i++) {
+    const a = s.e[i];
+    if (!a.alive) continue;
+    for (let j = i + 1; j < s.n; j++) {
+      const b = s.e[j];
+      if (!b.alive) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= D2) continue;
+      const d = Math.sqrt(d2);
+      const nx = d > 0 ? dx / d : 1;
+      const ny = d > 0 ? dy / d : 0;
+      const push = (2 * R - d) / 2;
+      a.x -= nx * push; a.y -= ny * push;
+      b.x += nx * push; b.y += ny * push;
+      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+      if (vn < 0) {
+        const jn = (-(1 + BOUNCE) * vn) / 2;
+        a.vx -= jn * nx; a.vy -= jn * ny;
+        b.vx += jn * nx; b.vy += jn * ny;
+        const vt = (b.vx - a.vx) * -ny + (b.vy - a.vy) * nx;
+        a.w -= vt * SPIN;
+        b.w -= vt * SPIN;
+        ev?.('hit', (a.x + b.x) / 2, (a.y + b.y) / 2, -vn);
+      }
+    }
+  }
+  s.t += 1;
+  const [hx, hy] = deskAt(s.t);
+  for (let p = 0; p < s.n; p++) {
+    const e = s.e[p];
+    if (e.alive && (s.t >= SHRINK1 || Math.abs(e.x - CX) > hx || Math.abs(e.y - CY) > hy)) {
+      e.alive = false;
+      e.out = s.t;
+      ev?.('fall', p);
+    }
+  }
+}
+
+// 回の終わり: 残った順に点（自分より先に落ちた人の数）
+function endRound(s) {
+  const at = s.e.map((e) => (e.alive ? OUT : e.out));
+  s.gain = at.map((v) => at.filter((u) => u < v).length);
+  s.place = at.map((v) => 1 + at.filter((u) => u > v).length);
+  s.pts = s.pts.map((v, p) => v + s.gain[p]);
+  s.phase = 'show';
+}
+
+// 時計を T まで進める（s を書き換えて返す）。決着したらそこで止める
+export function run(s, T, ev) {
+  while (s.phase === 'play' && s.t < T) {
+    tick(s, ev);
+    if (aliveCount(s) <= 1) endRound(s);
+  }
+  return s;
+}
+
+// ホストが次に時計を進める先: 2秒先までに決着すればその時刻、しなければ2秒先
+const advMemo = new WeakMap();
+export function advTarget(s) {
+  if (advMemo.has(s)) return advMemo.get(s);
+  const lim = s.t + HORIZON;
+  const w = run(clone(s), lim);
+  const T = w.phase === 'show' ? w.t : lim;
+  advMemo.set(s, T);
+  return T;
+}
+
+// この端末の時計（回ごと）。その回の始まりの局面を初めて見たときから数え、届いた局面より遅れていたら追いつかせる
+export const clockSrc = { now: () => performance.now() };
+const clock = { id: null, base: 0 };
+export function nowTick(s) {
+  if (s.phase !== 'play') return s.t;
+  const now = clockSrc.now();
+  const id = `${s.seed}:${s.n}:${s.rd}`;
+  if (clock.id !== id) { clock.id = id; clock.base = now - s.t * TICK; }
+  const t = Math.floor((now - clock.base) / TICK);
+  if (t < s.t) { clock.base = now - s.t * TICK; return s.t; }
+  return t;
+}
+
+const rngOf = (s, p, salt) => mulberry32((Math.imul(s.seed | 0, 2654435761) ^ Math.imul(p + 1, 40503) ^ Math.imul(s.e[p].f + 7, 9973) ^ Math.imul(s.rd + 3, 5381) ^ Math.imul(salt + 11, 97531)) >>> 0);
+
+// 速さ (vx, vy) を上限の中の整数にする
+export function toVel(vx, vy) {
+  let x = Math.round(vx);
+  let y = Math.round(vy);
+  while (x * x + y * y > MAXV * MAXV) { x -= Math.sign(x); y -= Math.sign(y); }
+  return [x, y];
+}
+
+// CPU のねらい（ホストだけが動かすので三角関数を使ってよい）。T はホストの画面の時計
+export function cpuAim(s, p, T) {
+  const w = run(clone(s), T);
+  if (w.phase !== 'play' || !w.e[p].alive) return null;
+  const rnd = rngOf(s, p, 2);
+  const me = w.e[p];
+  const [hx, hy] = deskAt(w.t + 50);
+  const room = (e) => Math.min(hx - Math.abs(e.x - CX), hy - Math.abs(e.y - CY));
+  const speedFor = (d) => Math.sqrt(2 * DEC * Math.max(0, d)) * 1.15;
+  let ang;
+  let sp;
+  if (room(me) < 170 && rnd() < 0.85) {
+    const tx = CX + (rnd() - 0.5) * 240;
+    const ty = CY + (rnd() - 0.5) * 240;
+    ang = Math.atan2(ty - me.y, tx - me.x);
+    sp = speedFor(Math.hypot(tx - me.x, ty - me.y) * 0.8);
+  } else {
+    let best = -1;
+    let bestV = -Infinity;
+    w.e.forEach((o, q) => {
+      if (q === p || !o.alive) return;
+      const v = -room(o) - Math.hypot(o.x - me.x, o.y - me.y) * 0.4 + rnd() * 250;
+      if (v > bestV) { bestV = v; best = q; }
+    });
+    if (best < 0) return null;
+    const o = w.e[best];
+    ang = Math.atan2(o.y - me.y, o.x - me.x);
+    sp = speedFor(Math.hypot(o.x - me.x, o.y - me.y) + 300);
+  }
+  ang += (rnd() < 0.15 ? 1.2 : 0.32) * (rnd() * 2 - 1);
+  sp = Math.min(MAXV, sp) * (0.8 + rnd() * 0.3);
+  const v = toVel(Math.cos(ang) * sp, Math.sin(ang) * sp);
+  return v[0] || v[1] ? v : null;
+}
+
+/* ---------- 画面 ---------- */
+
+let ui = null;
+// 確認の台本（tools/probes/）が、いま画面に出している消しゴムの位置を読む。ゲームでは使わない
+export const peekUi = () => (ui ? { t: ui.sim?.st.t ?? ui.cur.s.t, phase: ui.cur.s.phase, me: ui.me, e: (ui.sim?.st ?? ui.cur.s).e.map((e, p) => ({ x: Math.round(e.x + (ui.off[p]?.x ?? 0)), y: Math.round(e.y + (ui.off[p]?.y ?? 0)), alive: e.alive })), sent: ui.sent ? { n: ui.sent.n, tries: ui.sent.tries } : null, offMax: Math.max(0, ...Object.values(ui.off).map((o) => Math.hypot(o.x, o.y))) } : null);
+
+const FONT = '"Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+
+function onEvent(kind, a, b, c) {
+  if (!ui) return;
+  const now = performance.now();
+  if (kind === 'hit') {
+    if (c < 4) return;
+    ui.fx.push({ x: a, y: b, at: now, v: c });
+    if (now - ui.lastHit > 70) { ui.lastHit = now; play('place'); }
+  } else if (kind === 'fall') {
+    const key = `${ui.cur.s.rd}:${a}`;
+    if (!ui.fell.has(key)) { ui.fell.add(key); play('punch'); }
+  }
+}
+
+// 届いた局面から、この端末の時計まで進めた局面（画面に出す）
+function syncSim() {
+  const s = ui.cur.s;
+  if (s.phase !== 'play') { ui.sim = null; return; }
+  const T = nowTick(s);
+  if (ui.sim && ui.sim.base === s) { run(ui.sim.st, T, onEvent); return; }
+  let old = null;
+  if (ui.sim && ui.sim.st.rd === s.rd && ui.sim.st.seed === s.seed) { run(ui.sim.st, T, onEvent); old = ui.sim.st; }
+  const st = run(clone(s), T);
+  for (let p = 0; p < s.n; p++) {
+    const a = old?.e[p];
+    const b = st.e[p];
+    const o0 = ui.off[p] ?? { x: 0, y: 0 };
+    if (a && a.alive && b.alive) {
+      const dx = a.x + o0.x - b.x;
+      const dy = a.y + o0.y - b.y;
+      ui.off[p] = dx * dx + dy * dy > 500 * 500 ? { x: 0, y: 0 } : { x: dx, y: dy };
+    } else ui.off[p] = { x: 0, y: 0 };
+  }
+  ui.sim = { base: s, st };
+}
+
+// 画面に出す局面と、落ちていく動きに使う時計
+function viewOf(now) {
+  const s = ui.cur.s;
+  if (s.phase === 'play' && ui.sim) return { st: ui.sim.st, t: ui.sim.st.t };
+  return { st: s, t: s.t + (s.phase === 'show' ? Math.floor((now - ui.stateAt) / TICK) : 0) };
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+function drawDesk(g, k) {
+  const x0 = M * k;
+  const y0 = M * k;
+  g.fillStyle = '#c99556';
+  g.fillRect(x0, y0, W * k, H * k);
+  // 木目
+  g.strokeStyle = 'rgba(120,72,30,.22)';
+  g.lineWidth = Math.max(1, 3 * k);
+  for (let i = 0; i < 9; i++) {
+    const yy = y0 + (H * (i + 0.5) * k) / 9;
+    g.beginPath();
+    g.moveTo(x0, yy);
+    g.bezierCurveTo(x0 + W * 0.3 * k, yy + (i % 2 ? 18 : -14) * k, x0 + W * 0.6 * k, yy + (i % 3 ? -16 : 20) * k, x0 + W * k, yy + (i % 2 ? -6 : 8) * k);
+    g.stroke();
+  }
+  // 鉛筆のらくがき（星）
+  g.strokeStyle = 'rgba(60,60,70,.18)';
+  g.lineWidth = Math.max(1, 4 * k);
+  g.beginPath();
+  for (let i = 0; i <= 5; i++) {
+    const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5;
+    const px = x0 + (W - 150) * k + Math.cos(a) * 55 * k;
+    const py = y0 + 140 * k + Math.sin(a) * 55 * k;
+    if (i) g.lineTo(px, py); else g.moveTo(px, py);
+  }
+  g.stroke();
+  g.strokeStyle = '#7a4e22';
+  g.lineWidth = Math.max(2, 6 * k);
+  g.strokeRect(x0, y0, W * k, H * k);
+}
+
+function drawEraser(g, k, x, y, r, col, { alpha = 1, sc = 1, mine = false, ring = null, deny = false } = {}) {
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate((x + M) * k, (y + M) * k);
+  if (ring !== null) {
+    // はじけるまでの輪
+    g.lineWidth = Math.max(2, 7 * k);
+    g.strokeStyle = deny ? 'rgba(220,50,40,.9)' : 'rgba(255,255,255,.35)';
+    g.beginPath(); g.arc(0, 0, (R + 16) * k, 0, Math.PI * 2); g.stroke();
+    if (!deny) {
+      g.strokeStyle = ring >= 1 ? 'rgba(255,214,80,.95)' : 'rgba(255,255,255,.95)';
+      g.beginPath(); g.arc(0, 0, (R + 16) * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ring)); g.stroke();
+    }
+  }
+  g.rotate(r);
+  g.scale(sc, sc);
+  const w = EW * k;
+  const h = EH * k;
+  g.fillStyle = 'rgba(0,0,0,.28)';
+  roundRect(g, -w / 2 + 5 * k, -h / 2 + 7 * k, w, h, 13 * k);
+  g.fill();
+  g.fillStyle = '#f7f4ec';
+  roundRect(g, -w / 2, -h / 2, w, h, 13 * k);
+  g.fill();
+  g.strokeStyle = '#cdc5b1';
+  g.lineWidth = Math.max(1, 2 * k);
+  g.stroke();
+  // 紙のカバー
+  g.fillStyle = col;
+  g.fillRect(-w * 0.2, -h / 2, w * 0.6, h);
+  g.fillStyle = 'rgba(255,255,255,.85)';
+  g.fillRect(-w * 0.2, -h * 0.1, w * 0.6, h * 0.2);
+  g.fillStyle = 'rgba(0,0,0,.18)';
+  g.fillRect(-w * 0.2, -h / 2, Math.max(1, 2 * k), h);
+  if (mine) {
+    g.strokeStyle = '#ffd34d';
+    g.lineWidth = Math.max(2, 6 * k);
+    roundRect(g, -w / 2 - 4 * k, -h / 2 - 4 * k, w + 8 * k, h + 8 * k, 16 * k);
+    g.stroke();
+  }
+  g.restore();
+}
+
+function bigText(g, k, text, y, { size = 110, fill = '#fff', edge = 'rgba(60,30,10,.85)' } = {}) {
+  g.font = `bold ${Math.round(size * k)}px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = Math.max(3, 12 * k);
+  g.strokeStyle = edge;
+  g.fillStyle = fill;
+  g.strokeText(text, (VW / 2) * k, (y + M) * k);
+  g.fillText(text, (VW / 2) * k, (y + M) * k);
+}
+
+// いま引っぱっている向きと強さ（机の目盛りの速さ）。引いていなければ null
+function pullVec() {
+  const d = ui.drag;
+  if (!d) return null;
+  const rect = ui.canvas.getBoundingClientRect();
+  const f = VW / (rect.width || 1);
+  const dx = (d.x - d.x0) * f;
+  const dy = (d.y - d.y0) * f;
+  const len = Math.hypot(dx, dy);
+  if (len < MIN_PULL) return null;
+  const str = Math.min(1, len / FULL_PULL);
+  return { vx: (-dx / len) * MAXV * str, vy: (-dy / len) * MAXV * str, str };
+}
+
+function draw(now) {
+  const g = ui.ctx;
+  const k = ui.scale / VW;
+  const s = ui.cur.s;
+  const { st, t } = viewOf(now);
+  const dt = Math.min(100, now - ui.last);
+  ui.last = now;
+  const fade = Math.exp(-dt / 110);
+  for (const o of Object.values(ui.off)) { o.x *= fade; o.y *= fade; }
+  g.fillStyle = '#3a332d';
+  g.fillRect(0, 0, VW * k, VH * k);
+  drawDesk(g, k);
+  // 狭くなった所
+  const [hx, hy] = deskAt(st.phase === 'ready' ? 0 : st.t);
+  if (hx < W / 2) {
+    g.save();
+    g.beginPath();
+    g.rect(M * k, M * k, W * k, H * k);
+    g.rect((CX - hx + M) * k, (CY - hy + M) * k, 2 * hx * k, 2 * hy * k);
+    g.fillStyle = 'rgba(30,18,10,.62)';
+    g.fill('evenodd');
+    g.clip('evenodd');
+    g.strokeStyle = 'rgba(255,120,90,.25)';
+    g.lineWidth = Math.max(1, 6 * k);
+    for (let i = -VH; i < VW; i += 70) { g.beginPath(); g.moveTo(i * k, 0); g.lineTo((i + VH) * k, VH * k); g.stroke(); }
+    g.restore();
+    g.setLineDash([14 * k, 10 * k]);
+    g.strokeStyle = '#ff4a3a';
+    g.lineWidth = Math.max(2, 6 * k);
+    g.strokeRect((CX - hx + M) * k, (CY - hy + M) * k, 2 * hx * k, 2 * hy * k);
+    g.setLineDash([]);
+  }
+  // ぶつかった所の光
+  ui.fx = ui.fx.filter((f) => now - f.at < 220);
+  for (const f of ui.fx) {
+    const u = (now - f.at) / 220;
+    g.strokeStyle = `rgba(255,240,170,${(1 - u) * 0.9})`;
+    g.lineWidth = Math.max(1, 5 * k);
+    g.beginPath(); g.arc((f.x + M) * k, (f.y + M) * k, (20 + Math.min(40, f.v * 2) * u) * k, 0, Math.PI * 2); g.stroke();
+  }
+  // 消しゴム: 落ちていくもの → 机の上のもの（自分を最後）
+  const me = ui.me;
+  const posOf = (p) => [st.e[p].x + (ui.off[p]?.x ?? 0), st.e[p].y + (ui.off[p]?.y ?? 0)];
+  for (let p = 0; p < st.n; p++) {
+    const e = st.e[p];
+    if (e.alive || e.out < 0) continue;
+    const age = t - e.out;
+    if (age > FALL_TICKS || age < 0) continue;
+    const u = age / FALL_TICKS;
+    drawEraser(g, k, e.x + e.vx * age * 0.5, e.y + e.vy * age * 0.5, e.r + u * 1.5, COLORS[p % COLORS.length], { alpha: 1 - u, sc: 1 - u * 0.55 });
+  }
+  const order = [...Array(st.n).keys()].filter((p) => p !== me).concat(me !== null ? [me] : []);
+  const T = s.phase === 'play' ? nowTick(s) : 0;
+  for (const p of order) {
+    const e = st.e[p];
+    if (!e.alive) continue;
+    const [x, y] = posOf(p);
+    const mine = p === me;
+    let ring = null;
+    if (mine && s.phase === 'play') ring = (T - s.e[p].lk) / CD;
+    drawEraser(g, k, x, y, e.r, COLORS[p % COLORS.length], { mine, ring, deny: mine && now - ui.deny < 260 });
+  }
+  // 名前
+  g.font = `bold ${Math.round(30 * k)}px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'top';
+  for (const p of order) {
+    const e = st.e[p];
+    if (!e.alive) continue;
+    const [x, y] = posOf(p);
+    const name = p === me ? 'あなた' : [...String(ui.cur.o.names?.[p] ?? '')].slice(0, 6).join(''); // 絵文字を途中で割らない
+    g.lineWidth = Math.max(2, 6 * k);
+    g.strokeStyle = 'rgba(40,25,10,.8)';
+    g.fillStyle = p === me ? '#ffd34d' : '#fff';
+    g.strokeText(name, (x + M) * k, (y + M + EH / 2 + 18) * k);
+    g.fillText(name, (x + M) * k, (y + M + EH / 2 + 18) * k);
+  }
+  // 引っぱっている矢印
+  const pv = me !== null && s.phase === 'play' && st.e[me]?.alive ? pullVec() : null;
+  if (pv) {
+    const [x, y] = posOf(me);
+    const ready = T >= s.e[me].lk + CD;
+    const len = 70 + pv.str * 280;
+    const ux = pv.vx / (MAXV * pv.str);
+    const uy = pv.vy / (MAXV * pv.str);
+    const ax = x + ux * len;
+    const ay = y + uy * len;
+    g.strokeStyle = ready ? COLORS[me % COLORS.length] : 'rgba(200,200,200,.8)';
+    g.fillStyle = g.strokeStyle;
+    g.lineWidth = Math.max(3, (8 + pv.str * 10) * k);
+    if (!ready) g.setLineDash([12 * k, 10 * k]);
+    g.beginPath(); g.moveTo((x + ux * (R + 10) + M) * k, (y + uy * (R + 10) + M) * k); g.lineTo((ax + M) * k, (ay + M) * k); g.stroke();
+    g.setLineDash([]);
+    const hw = 26;
+    g.beginPath();
+    g.moveTo((ax + ux * hw * 1.4 + M) * k, (ay + uy * hw * 1.4 + M) * k);
+    g.lineTo((ax - uy * hw + M) * k, (ay + ux * hw + M) * k);
+    g.lineTo((ax + uy * hw + M) * k, (ay - ux * hw + M) * k);
+    g.closePath();
+    g.fill();
+  }
+  // 字
+  if (s.phase === 'ready') {
+    bigText(g, k, `${s.rd + 1}回戦`, H / 2 - 60, { size: 130 });
+    bigText(g, k, s.rounds > 1 ? `（全${s.rounds}回）` : '1回勝負', H / 2 + 60, { size: 56 });
+  } else if (s.phase === 'play') {
+    if (st.t < 45) bigText(g, k, 'はじけ！', H / 2, { size: 140, fill: '#ffe066' });
+    else if (st.t >= SHRINK0 && st.t < SHRINK0 + 90) bigText(g, k, '机がせまくなる！', 120, { size: 74, fill: '#ff8a7a' });
+  } else if (s.phase === 'show' && s.place) {
+    const top = s.place.map((v, p) => (v === 1 ? p : -1)).filter((p) => p >= 0);
+    const who = top.length > 1 ? '' : top[0] === me ? 'あなた' : String(ui.cur.o.names?.[top[0]] ?? '');
+    // 残った消しゴム（机のまん中あたり）に重ねないよう、机の上の方に出す
+    bigText(g, k, top.length > 1 ? '同時に落ちた！' : `${who}が残った！`, 200, { size: [...who].length > 6 ? 70 : 96, fill: top.includes(me) ? '#ffe066' : '#fff' });
+  }
+  g.textBaseline = 'alphabetic';
+}
+
+// 札の下の行（机の上・落ちた・順位）。描き替えごとに、変わったときだけ書き換える
+function chipExtras(now) {
+  const s = ui.cur.s;
+  const { st } = viewOf(now);
+  const kids = ui.chips.children;
+  for (let p = 0; p < s.n; p++) {
+    const x = kids[p]?.querySelector('.pt-extra');
+    if (!x) continue;
+    const text = s.phase === 'show' && s.place ? `${s.place[p]}位` :s.phase === 'play' && !st.e[p].alive ? '💥落ちた' : '';
+    if (x.textContent !== text) x.textContent = text;
+  }
+}
+
+function resend(now) {
+  const sent = ui.sent;
+  if (!sent || ui.me === null) return;
+  const s = ui.cur.s;
+  if (s.phase !== 'play' || s.rd !== sent.rd || s.seed !== sent.seed || s.e[ui.me].f > sent.n) { ui.sent = null; return; }
+  if (now - sent.at >= 500 && sent.tries < 5) {
+    sent.at = now;
+    sent.tries += 1;
+    ui.cur.o.onMove({ t: 'f', n: sent.n, k: sent.k, x: sent.x, y: sent.y });
+  }
+}
+
+function frame(now) {
+  syncSim();
+  draw(now);
+  chipExtras(now);
+  resend(now);
+}
+
+function loop() {
+  const me = ui;
+  const step = (now) => {
+    if (ui !== me || !me.canvas.isConnected) return;
+    frame(now);
+    if (ui.cur.s.phase !== 'end') requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function fire() {
+  const s = ui.cur.s;
+  const o = ui.cur.o;
+  const me = ui.me;
+  const pv = pullVec();
+  if (me === null || !pv || s.phase !== 'play' || !ui.sim?.st.e[me].alive || !s.e[me].alive) return;
+  const T = nowTick(s);
+  if (T < s.e[me].lk + CD) { ui.deny = performance.now(); return; }
+  const [x, y] = toVel(pv.vx, pv.vy);
+  if (!x && !y) return;
+  const mv = { t: 'f', n: s.e[me].f, k: T, x, y };
+  ui.sent = { ...mv, at: performance.now(), tries: 0, rd: s.rd, seed: s.seed };
+  play('flip');
+  o.onMove(mv);
+}
+
+function noteText(s, me) {
+  if (me === null) return '観戦中';
+  if (s.rd === 0 && (s.phase === 'ready' || (s.phase === 'play' && s.t < 400))) return 'どこでも引っぱって離すと、金色の消しゴムがはじけます';
+  if (s.phase === 'play' && !s.e[me].alive) return 'この回は落ちました。次の回を待っています';
+  return '';
+}
+
+const game = {
+  id: 'keshigomu',
+  name: '消しゴム落とし',
+  icon: '🏫',
+  desc: '机の上の消しゴムを指ではじいて、ほかの人の消しゴムを落とす。全員同時に',
+  ready: true,
+  multi: true,
+  realtime: true,
+  minPlayers: 2,
+  maxPlayers: 6,
+  settings: [
+    { key: 'rounds', label: '何回戦', desc: '回ごとに、机に残った順で点（あとまで残るほど多い）。合計で勝負', def: ROUNDS, choices: ROUND_CHOICES },
+  ],
+
+  init(n, seed, { rules = {} } = {}) {
+    return { n, seed, rounds: roundsOf(rules), rd: 0, phase: 'ready', t: 0, k: 0, e: startPos(n, 0), pend: [], pts: Array(n).fill(0), gain: Array(n).fill(0), place: null };
+  },
+
+  turn() { return null; },
+  canAct(s, p) { return s.phase === 'play' && !!s.e[p]?.alive; },
+  result(s) {
+    if (s.phase !== 'end') return null;
+    const best = Math.max(...s.pts);
+    const ranking = s.pts.map((_, p) => p).sort((a, b) => s.pts[b] - s.pts[a] || a - b);
+    return { winners: ranking.filter((p) => s.pts[p] === best), ranking, pts: s.pts.slice() };
+  },
+  sound(a, b, m, me) {
+    if (b.phase === 'show' && a.phase === 'play') return me >= 0 && b.place?.[me] === 1 ? 'goal' : null;
+    return null; // はじいた・ぶつかった・落ちたは画面の計算で鳴らす（onEvent）
+  },
+  resultText(res, me, pn) {
+    const w = res.winners;
+    const pt = res.pts[w[0]];
+    if (w.length === 1) return w[0] === me ? `あなたの勝ち！🎉（${pt}点）` : `${pn(w[0])}の勝ち！（${pt}点）`;
+    return `${w.includes(me) ? 'あなたと' + w.filter((p) => p !== me).map(pn).join('・') : w.map(pn).join('・')}が${pt}点で並んで勝ち！`;
+  },
+  phaseText(s) {
+    const head = s.rounds > 1 ? `${s.rd + 1}回戦 / ${s.rounds}` : '1回勝負';
+    if (s.phase === 'ready') return `${head}　まもなく始まります…`;
+    if (s.phase === 'play') return `${head}　のこり${aliveCount(s)}人`;
+    if (s.phase === 'show') return `${head}　おわり`;
+    return head;
+  },
+
+  referee(s) {
+    if (s.phase === 'ready') return { key: 'r' + s.rd, ms: READY_MS, move: { t: 'go', rd: s.rd } };
+    if (s.phase === 'show') return { key: 'n' + s.rd, ms: NEXT_MS, move: { t: 'next', rd: s.rd } };
+    if (s.phase !== 'play') return null;
+    const to = advTarget(s);
+    return { key: 'a' + s.k, ms: Math.max(0, (to - nowTick(s)) * TICK), move: { t: 'adv', to } };
+  },
+
+  apply(s0, m) {
+    if (!m || typeof m !== 'object') return null;
+    if (m.p === -1) {
+      if (m.t === 'go') {
+        if (s0.phase !== 'ready' || m.rd !== s0.rd) return null;
+        const s = clone(s0);
+        s.phase = 'play';
+        s.t = 0;
+        s.k += 1;
+        return s;
+      }
+      if (m.t === 'next') {
+        if (s0.phase !== 'show' || m.rd !== s0.rd) return null;
+        const s = clone(s0);
+        s.k += 1;
+        if (s.rd + 1 >= s.rounds) { s.phase = 'end'; return s; }
+        s.rd += 1;
+        s.phase = 'ready';
+        s.t = 0;
+        s.e = startPos(s.n, s.rd);
+        s.pend = [];
+        s.gain = Array(s.n).fill(0);
+        s.place = null;
+        return s;
+      }
+      if (m.t === 'adv') {
+        if (s0.phase !== 'play' || !Number.isInteger(m.to) || m.to <= s0.t || m.to > s0.t + HORIZON) return null;
+        const s = run(clone(s0), m.to);
+        s.k += 1;
+        return s;
+      }
+      return null;
+    }
+    if (m.t !== 'f' || s0.phase !== 'play') return null;
+    const p = m.p;
+    if (!Number.isInteger(p) || p < 0 || p >= s0.n) return null;
+    const e = s0.e[p];
+    if (!e.alive || m.n !== e.f) return null;
+    if (![m.k, m.x, m.y].every(Number.isInteger) || (m.x === 0 && m.y === 0) || m.x * m.x + m.y * m.y > MAXV * MAXV) return null;
+    if (m.k < e.lk + CD) return null;
+    const s = clone(s0);
+    s.e[p].f += 1;
+    s.e[p].lk = m.k;
+    s.pend.push({ p, at: Math.max(s0.t, Math.min(m.k, s0.t + AHEAD) + DELAY), x: m.x, y: m.y });
+    s.pend.sort((a, b) => a.at - b.at || a.p - b.p);
+    s.k += 1;
+    return s;
+  },
+
+  cpuDelay(s, p) {
+    const e = s.e[p];
+    if (s.phase !== 'play' || !e?.alive) return 400;
+    const rnd = rngOf(s, p, 1);
+    const due = e.f === 0 ? 35 + Math.floor(rnd() * 70) : e.lk + CD + 10 + Math.floor(rnd() * 90);
+    return clamp((due - nowTick(s)) * TICK, 60, 5000);
+  },
+  cpu(s, p) {
+    if (s.phase !== 'play') return null;
+    const e = s.e[p];
+    if (!e?.alive) return null;
+    const T = nowTick(s);
+    if (T < e.lk + CD) return null;
+    const v = cpuAim(s, p, T);
+    return v ? { t: 'f', n: e.f, k: T, x: v[0], y: v[1] } : null;
+  },
+
+  render(root, s, o) {
+    const me = o.me >= 0 && !o.watching ? o.me : null;
+    const won = s.phase === 'end' ? game.result(s).winners : s.phase === 'show' && s.place ? s.place.map((v, p) => (v === 1 ? p : -1)).filter((p) => p >= 0) : [];
+    const chips = scoreChips(o, s.pts, { won, steady: true, extra: () => '' });
+    const key = `${s.seed}:${s.n}:${me}:${o.me}`;
+    nowTick(s); // 回の始まりを見た時刻から時計を数える（描き替えが止まっていても）
+    if (ui?.key === key && root.contains(ui.canvas)) {
+      const prev = ui.cur.s;
+      ui.cur = { s, o };
+      if (prev.phase !== s.phase || prev.rd !== s.rd) ui.stateAt = performance.now();
+      if (s.phase === 'show' && prev.phase !== 'show') s.e.forEach((e, p) => { if (!e.alive) ui.fell.add(`${s.rd}:${p}`); });
+      chips.scrollLeft = ui.chips.scrollLeft;
+      ui.chips.replaceWith(chips);
+      ui.chips = chips;
+      ui.note.textContent = noteText(s, me);
+      if (s.phase === 'end') frame(performance.now());
+      return;
+    }
+    root.innerHTML = '';
+    root.className = 'board ac ksg';
+    const wrap = document.createElement('div');
+    wrap.className = 'ac-field';
+    const canvas = document.createElement('canvas');
+    canvas.className = 'ac-canvas';
+    const note = document.createElement('p');
+    note.className = 'ac-note';
+    note.textContent = noteText(s, me);
+    wrap.append(canvas);
+    root.append(chips, wrap, note);
+    const prev = ui?.key === key ? ui : null;
+    ui = {
+      key, canvas, ctx: canvas.getContext('2d'), wrap, chips, note, me, cur: { s, o }, sim: null, off: {}, drag: null,
+      sent: prev?.sent ?? null, deny: 0, fx: [], fell: prev?.fell ?? new Set(), lastHit: 0, last: performance.now(), stateAt: performance.now(), scale: 300,
+    };
+    const fit = () => { if (canvas.isConnected) ui.scale = fitCanvas(canvas, ui.ctx, VH / VW, { maxW: 420, below: 44 }); };
+    fit();
+    const onResize = () => { if (!canvas.isConnected) { window.removeEventListener('resize', onResize); return; } fit(); if (ui.cur.s.phase === 'end') frame(performance.now()); };
+    window.addEventListener('resize', onResize);
+    const own = ui;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (own.me === null) return;
+      e.preventDefault();
+      own.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+      try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れている */ }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!own.drag || own.drag.id !== e.pointerId) return;
+      own.drag.x = e.clientX;
+      own.drag.y = e.clientY;
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      if (!own.drag || own.drag.id !== e.pointerId) return;
+      own.drag.x = e.clientX;
+      own.drag.y = e.clientY;
+      if (ui === own) fire();
+      own.drag = null;
+    });
+    canvas.addEventListener('pointercancel', (e) => { if (own.drag?.id === e.pointerId) own.drag = null; });
+    if (s.phase === 'end') frame(performance.now());
+    else loop();
+  },
+};
+export default game;

@@ -16017,6 +16017,8 @@ await import('./probes/uiux14-logic.mjs');
 await import('./probes/uiux24-logic.mjs');
 // 2026-12-07 に足したテーブルサッカー（玉の進み方・けった／通り抜けた・手の受け付け・点と決着・CPU の弱さ・玉の時計）。中身は tools/probes/tsoccer-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/tsoccer-logic.mjs');
+// 2026-12-09 に足した消しゴム落とし（始めの並び・手の受け付け・はじきが効く時刻・ぶつかる・落ちる・机が狭くなる・点と決着・同じ手から同じ局面・CPU どうし）。中身は tools/probes/keshigomu-logic.mjs
+await import('./probes/keshigomu-logic.mjs');
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）
 else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');

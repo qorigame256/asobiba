@@ -1,0 +1,104 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/keshigomu-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/keshigomu-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "はじきがすぐ効く（DELAY を足さない）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "Math.min(m.k, s0.t + AHEAD) + DELAY), x: m.x",
+      "new": "Math.min(m.k, s0.t + AHEAD)), x: m.x",
+      "expect": ["消しゴム落とし: はじきは DELAY 後に効く"]
+    },
+    {
+      "name": "ためる時間を見ない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (m.k < e.lk + CD) return null;",
+      "new": "if (m.k < e.lk) return null;",
+      "expect": ["消しゴム落とし: ためる間ははじけない"]
+    },
+    {
+      "name": "何回目かを見ない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (!e.alive || m.n !== e.f) return null;",
+      "new": "if (!e.alive) return null;",
+      "expect": ["消しゴム落とし: 何回目かが違う手は弾く"]
+    },
+    {
+      "name": "遅れて届いた手を過去に効かせる",
+      "file": "app/js/games/keshigomu.js",
+      "old": "at: Math.max(s0.t, Math.min(",
+      "new": "at: Math.max(0, Math.min(",
+      "expect": ["消しゴム落とし: 遅れて届いた手はいまの時計で効く"]
+    },
+    {
+      "name": "点に自分を数える",
+      "file": "app/js/games/keshigomu.js",
+      "old": "s.gain = at.map((v) => at.filter((u) => u < v).length);",
+      "new": "s.gain = at.map((v) => at.filter((u) => u <= v).length);",
+      "expect": ["消しゴム落とし: 残った人が1点"]
+    },
+    {
+      "name": "机が狭くならない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (t <= SHRINK0) return [W / 2, H / 2];",
+      "new": "if (t < SHRINK1) return [W / 2, H / 2];",
+      "expect": ["消しゴム落とし: 40秒で半分"]
+    },
+    {
+      "name": "時計が届いた局面に追いつかない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (t < s.t) { clock.base",
+      "new": "if (false) { clock.base",
+      "expect": ["消しゴム落とし: 遅れていたら届いた局面に追いつく"]
+    },
+    {
+      "name": "はじきの積みを前の局面と分け合う",
+      "file": "app/js/games/keshigomu.js",
+      "old": "pend: s.pend.map((q) => ({ ...q })),",
+      "new": "pend: s.pend,",
+      "expect": ["消しゴム落とし: 少し遅れた手は残りの分だけ待つ"]
+    },
+    {
+      "name": "ぶつかってもはね返さない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (vn < 0) {",
+      "new": "if (vn < -1e9) {",
+      "expect": ["消しゴム落とし: 当てた方は手前で止まる"]
+    },
+    {
+      "name": "1人残っても回を終えない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (aliveCount(s) <= 1) endRound(s);",
+      "new": "if (aliveCount(s) < 1) endRound(s);",
+      "expect": ["消しゴム落とし: 机から落ちたら1人残って回が終わる"]
+    },
+    {
+      "name": "速さを上限に詰めない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "while (x * x + y * y > MAXV * MAXV)",
+      "new": "while (false && x * x + y * y > MAXV * MAXV)",
+      "expect": ["消しゴム落とし: 速さは上限の中の整数"]
+    }
+  ]
+}
