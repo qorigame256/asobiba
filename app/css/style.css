@@ -235,6 +235,10 @@ p { margin: 0; }
 .sheet-head h3 { margin: 0; flex: 1; min-width: 0; font-size: 1.2rem; }
 .sheet-ic { font-size: 2.3rem; line-height: 1; flex: none; }
 .sheet-desc { color: var(--muted); font-size: .92rem; }
+/* ホームのゲームの小窓に自分の記録（2026-12-10。UI・UX の30回目の8。main.js の sheetRecord）。自己ベストの札は薄い金（どの色の組でも同じ見た目なので字の色も直に書く） */
+.sheet-rec { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 -4px; }
+.sheet-rec span { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.sheet-rec .sr-best { background: #fff6dc; border-color: #f0d98c; color: #5a4210; }
 /* 「ゲームを変える」の小窓（main.js の openGamePicker）: ホームと同じ検索の欄・仲間へ飛ぶボタン・札。上の帯は小窓の中を送っても上に残る */
 .picker-pop > .game-picker { max-width: 640px; text-align: left; padding-top: 0; }
 .picker-find { position: sticky; top: calc(-16px - env(safe-area-inset-top)); z-index: 2; display: grid; gap: 8px; margin: 0 -16px; padding: 12px 16px 8px; background: var(--panel); border-radius: var(--radius) var(--radius) 0 0; }
@@ -509,7 +513,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
    そこで収まらない長い文だけ overflow-wrap: anywhere で字の間で切る（どちらも iPhone の Safari が対応している）。
    句読点の少ない長い文では行の長さがそろわなくなるので、文の決まった所には付けない（待合室のゲームの説明 .lobby-game-head p に付けたら「…なくす。／革命・／8切りなど…」と「革命・」だけの行ができた。
    待合室の説明は、言葉の区切りに <wbr> を入れる util.js の phraseHtml と下の .phrase で直した） */
-.status, .cc-log, .zukan-box > .invite-note { word-break: keep-all; overflow-wrap: anywhere; }
+.status, .cc-log, .zukan-box .invite-note { word-break: keep-all; overflow-wrap: anywhere; }
 .status-main { font-size: 1.25rem; font-weight: 700; }
 .status-main.small { font-size: 1rem; font-weight: 400; }
 /* 最後の問題・最後の回（2026-11-18。main.js の finalMark）: 字を朱色にして下線を引く。初めて出たときだけ少しふくらむ */
@@ -1138,6 +1142,16 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .lobby-game-head small { display: block; color: var(--muted); font-size: .78rem; }
 .lobby-game-name { display: block; font-size: 1.45rem; line-height: 1.25; }
 .lobby-game-head p { margin: 2px 0 0; color: var(--muted); font-size: .88rem; line-height: 1.45; text-wrap: balance; } /* 「べる」だけが次の行に残らないように（2026-11-17 見た目の点検） */
+/* 説明の文を畳む（2026-12-10。UI・UX の30回目の10）。「？」は詳細設定の .rule-q と同じ見た目。開け閉めは .rule-desc と同じ grid の0fr→1fr */
+.lg-name { display: flex; align-items: center; gap: 8px; }
+.lg-name .lobby-game-name { min-width: 0; }
+.board .lg-q { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: none; color: var(--muted); font: 800 .74rem/1 system-ui, sans-serif; cursor: pointer; position: relative; }
+.board .lg-q::after { content: ""; position: absolute; inset: -11px; } /* 押せる広さは 44px（.board button が枠と地を消すので .board を付けて強くする） */
+.board .lg-q[aria-expanded="true"] { background: var(--chip); border-color: var(--chip); color: var(--chip-ink); }
+.lg-desc { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.3, .8, .3, 1); }
+.lg-desc > div { overflow: hidden; min-height: 0; }
+.lg-desc.open { grid-template-rows: 1fr; }
+@media (prefers-reduced-motion: reduce) { .lg-desc { transition: none; } }
 /* util.js の phraseHtml で <wbr> を入れた文: 字の間では折らず、<wbr> と句読点・空白でだけ折る（2026-11-23 本人の選択「E」）。収まらない長い言葉だけ字の間で切る */
 .phrase { word-break: keep-all; overflow-wrap: anywhere; }
 .lobby-game .hf { margin: 10px 0 0; }
@@ -2659,6 +2673,16 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 @media (prefers-reduced-motion: reduce) { .invite-pop, .invite-pop > *, .sheet-pop > .game-sheet { animation: none; } }
 .invite-box { background: var(--panel); border-radius: var(--radius); padding: 18px 16px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
 .invite-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 10px; }
+/* 小窓の見出しの「？」（2026-12-10。main.js の titleNote）。「？」は詳細設定の .rule-q と同じ見た目、開け閉めは .rule-desc と同じ grid の0fr→1fr */
+.tq-title { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.tq { flex: none; position: relative; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: none; color: var(--muted); font: 800 .74rem/1 system-ui, sans-serif; cursor: pointer; }
+.tq::after { content: ""; position: absolute; inset: -11px; } /* 押せる広さは 44px */
+.tq[aria-expanded="true"] { background: var(--chip); border-color: var(--chip); color: var(--chip-ink); }
+.tq-note { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.3, .8, .3, 1); margin-top: -6px; }
+.tq-note > div { overflow: hidden; min-height: 0; }
+.tq-note.open { grid-template-rows: 1fr; }
+.tq-note .invite-note { margin: 0 0 10px; padding: 6px 10px; border-radius: 10px; background: var(--chip); color: var(--chip-ink); font-size: .82rem; line-height: 1.5; text-align: left; }
+@media (prefers-reduced-motion: reduce) { .tq-note { transition: none; } }
 .invite-qr { width: 220px; height: 220px; margin: 0 auto; display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 8px; }
 .invite-qr svg { width: 100%; height: 100%; display: block; }
 /* 招待の QR コードを押すと画面いっぱいに（2026-12-03。main.js の invite）。QR は読み取りやすいよう、どの色の組でも白地に黒 */
@@ -2835,7 +2859,15 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .rank-val b.rank-new { animation: rank-pop .4s ease-out; }
 @keyframes rank-pop { 40% { transform: scale(1.18); color: var(--accent); } }
 @media (prefers-reduced-motion: reduce) { .rank-val b.rank-new { animation: none; } }
-.rank-none { color: var(--muted); }
+/* 記録の無いゲームを札の列に（2026-12-10。UI・UX の30回目の6）。見出しの「？」は左に寄せる */
+.rank-head.tq-title { justify-content: flex-start; }
+.rank-box .tq-note .invite-note { margin-top: 0; }
+.rank-none-box { text-align: left; margin: 2px 0 8px; }
+.rank-none-box small { display: block; color: var(--muted); font-size: .78rem; margin-bottom: 6px; }
+.rank-none-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rank-none-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: .86rem; font-weight: 700; }
+button.rank-none-chip { cursor: pointer; }
+button.rank-none-chip:active { transform: scale(.95); }
 .rank-pick select { width: 100%; font: inherit; font-size: .88rem; padding: 6px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); }
 .rank-scope { display: flex; gap: 6px; margin: 8px 0; }
 .rank-scope .btn { flex: 1; }
@@ -2863,6 +2895,19 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .zk-back b { font-size: .86rem; word-break: keep-all; }
 .zk-games { font-size: 1.05rem; letter-spacing: 1px; line-height: 1.3; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .zk-in { transition: none; } }
+/* まだの札の影の絵と、集めた数の帯・色「ロボ」の見本（2026-12-10。UI・UX の30回目の5） */
+.zukan-card:not(.got) { justify-content: flex-start; min-height: 92px; }
+.zukan-card .zk-sil { font-size: 2.1rem; line-height: 1.5; filter: brightness(0) invert(.55); opacity: .22; } /* 灰色1色の影（明るい組・暗い組のどちらの地でも見える） */
+.zk-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.zk-bar { flex: 1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.zk-bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.zk-prog b { white-space: nowrap; }
+.zk-robo { display: flex; align-items: center; gap: 4px; flex: none; }
+.zk-robo .skin-mini { width: 48px; height: 32px; padding: 4px 5px; gap: 2px; }
+.zk-robo .skin-mini .sm-c { height: 8px; font-size: 0; }
+.zk-robo .skin-mini .sm-t { height: 3px; }
+.zk-robo .skin-mini .sm-b { height: 5px; }
+.zk-robo small { font-size: .72rem; color: var(--muted); }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
 .skin-btn { font: inherit; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); cursor: pointer; }
 .skin-btn.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }

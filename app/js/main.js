@@ -1357,8 +1357,23 @@ function lobbyGameCard(game) {
   const ago = Date.now() - (S.lobbyGameAt ?? 0);
   if (ago < 2000) { box.classList.add('changed'); box.style.animationDelay = `-${ago}ms`; }
   const descHtml = phraseHtml(game.desc ?? ''); // 言葉のまとまりの切れ目でだけ折り返す（util.js の phraseHtml。言葉に区切れない端末では null で今までどおり）
+  const desc = descHtml === null ? `<p>${esc(game.desc ?? '')}</p>` : `<p class="phrase">${descHtml}</p>`;
+  // 説明の文を畳む（2026-12-10 本人の選択。room.md「UI・UX の30回目」の10）: 名前の横の「？」を押したときだけ開く。遊び方の図は今までどおり。
+  // Claude の判断: 開いているかは部屋にいる間だけ覚え（S.lobbyDescOpen にゲームの id）、ゲームが替わると閉じる。図の無いゲームは畳まない。
+  // 押したときは描き直さず、その場で開け閉めする（待合室の描き直しで図のめくりが頭に戻らないように）
+  const fold = !!(game.desc && game.howtoFigs?.length);
+  const open = !fold || S.lobbyDescOpen === game.id;
   box.innerHTML = `<div class="lobby-game-head"><span class="lobby-game-icon" aria-hidden="true">${game.icon ?? ''}</span>`
-    + `<div><small>いま選んでいるゲーム</small><b class="lobby-game-name">${esc(game.name)}</b>${descHtml === null ? `<p>${esc(game.desc ?? '')}</p>` : `<p class="phrase">${descHtml}</p>`}</div></div>`;
+    + `<div><small>いま選んでいるゲーム</small><div class="lg-name"><b class="lobby-game-name">${esc(game.name)}</b>`
+    + (fold ? `<button type="button" class="lg-q" aria-expanded="${open}" aria-label="${esc(game.name)}の説明">?</button>` : '') + '</div>'
+    + (fold ? `<div class="lg-desc${open ? ' open' : ''}"><div>${desc}</div></div>` : desc) + '</div></div>';
+  const q = box.querySelector('.lg-q');
+  if (q) q.onclick = () => {
+    S.lobbyDescOpen = S.lobbyDescOpen === game.id ? null : game.id;
+    const on = S.lobbyDescOpen === game.id;
+    q.setAttribute('aria-expanded', String(on));
+    box.querySelector('.lg-desc').classList.toggle('open', on);
+  };
   if (game.howtoFigs?.length) box.append(lobbyFigs(game.howtoFigs));
   return box;
 }
@@ -2477,6 +2492,18 @@ function gameTile(id, fav, onPick) {
 
 // 札を押すと下から出る小窓: 絵・名前・お気に入りの ☆・説明・人数と、前の札にあったボタン（部屋を作る など）。閉じ方は名前を聞く小窓と同じ（closeInvite）
 // room = 部屋の中から開いた（閉じた遊びを開けたあと「この遊びにする」で pickRoomGame へ。日替わりの遊び）
+// ホームのゲームの小窓に自分の記録（2026-12-10 本人の選択。room.md「UI・UX の30回目」の8）: 名前の下に遊んだ数・勝った数・自己ベストを札で1行。
+// 数はランキングの「ゲームごとの成績」と同じ records.js の games（p＝遊んだ・w＝勝った）、自己ベストは best のうちそのゲームのいちばん良い数（詳細設定をまたぐ）。
+// Claude の判断: 遊んだことの無いゲームでは何も出さない。勝ちが0でも「🏆 0勝」は出す（まだ勝てていないと分かるように）。部屋の中から開く小窓には出さない
+function sheetRecord(id) {
+  const rec = readRecords();
+  const g = rec.games?.[id];
+  if (!g?.p) return '';
+  const fmt = GAMES[id].record?.fmt;
+  const bests = fmt ? Object.keys(rec.best).filter((k) => k.split('|')[0] === id).map((k) => rec.best[k].v) : [];
+  const best = bests.length ? `<span class="sr-best">ベスト ${esc(fmt(Math.max(...bests)))}</span>` : '';
+  return `<div class="sheet-rec"><span>${g.p}局</span><span>🏆 ${g.w}勝</span>${best}</div>`;
+}
 function openGameSheet(id, { room = false } = {}) {
   const g = GAMES[id];
   closeInvite();
@@ -2487,7 +2514,7 @@ function openGameSheet(id, { room = false } = {}) {
   pop.setAttribute('aria-label', g.name);
   const box = document.createElement('div');
   box.className = 'invite-box game-sheet';
-  box.innerHTML = `<div class="sheet-head"><span class="sheet-ic" aria-hidden="true">${g.icon}</span><h3>${g.name}</h3></div><p class="sheet-desc">${g.desc}</p>`;
+  box.innerHTML = `<div class="sheet-head"><span class="sheet-ic" aria-hidden="true">${g.icon}</span><h3>${g.name}</h3></div>${room ? '' : sheetRecord(id)}<p class="sheet-desc">${g.desc}</p>`;
   // ホームのゲームの小窓で遊び方の図がめくれる（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 待合室と同じ図を、小窓を開いた時刻から1枚目でめくる
   if (g.howtoFigs?.length) {
     const figs = lobbyFigs(g.howtoFigs);
@@ -7815,12 +7842,14 @@ function openRanking() {
   const seenBest = readJson(RANK_SEEN_KEY) ?? {};
   const rolls = [];
   const rows = [];
+  const home = !el('screen-home').hidden;
+  const none = []; // 記録の無いゲーム（2026-12-10 本人の選択。room.md「UI・UX の30回目」の6）: 「まだ記録がありません」を並べず、札の列にまとめる
   for (const id of GAME_ORDER) {
     const game = GAMES[id];
     if (!game?.record) continue;
     const keys = Object.keys(rec.best).filter((k) => k.split('|')[0] === id).sort((a, b) => rec.best[b].v - rec.best[a].v);
-    const items = keys.length
-      ? keys.map((k) => {
+    if (!keys.length) { none.push(id); continue; }
+    const items = keys.map((k) => {
         const b = rec.best[k];
         const up = Number.isInteger(b.pv) && b.v > b.pv;
         const from = up && seenBest[k] !== b.v ? (Number.isInteger(seenBest[k]) && seenBest[k] < b.v ? seenBest[k] : b.pv) : null; // 前に開いたあとで更新した数字だけ回す
@@ -7828,8 +7857,7 @@ function openRanking() {
         const prev = up ? `<span class="rank-prev">前 ${esc(game.record.fmt(b.pv))}${b.pd ? `（${Number(b.pd.slice(5, 7))}/${Number(b.pd.slice(8, 10))}）` : ''}</span>` : '';
         if (from !== null) rolls.push({ k, from, to: b.v, fmt: game.record.fmt });
         return `<li><span class="rank-rule">${esc(rulesText(game, k))}</span><span class="rank-val"><b data-rank-k="${esc(k)}">${esc(game.record.fmt(from ?? b.v))}</b>${gain}${prev}</span></li>`;
-      }).join('')
-      : '<li class="rank-none">まだ記録がありません</li>';
+      }).join('');
     rows.push(`<div class="rank-game"><div class="rank-game-name">${game.icon ?? ''} ${esc(game.name)}（${esc(game.record.label)}）</div><ul>${items}</ul></div>`);
   }
   // ゲームごとの成績（27回目の案）: 遊んだ数の多い順。数は records.js が整えた整数だけ
@@ -7843,13 +7871,17 @@ function openRanking() {
     <div class="rank-sum"><div><span>遊んだ対局</span><b>${rec.played}局</b></div><div><span>人がいた対局の勝ち</span><b>${rec.hwins}勝</b></div></div>
     ${dayGrid(rec.days ?? {})}
     ${perHtml}
-    <div class="rank-head">自己ベスト（この端末の記録・詳細設定ごと）</div>
+    ${titleNote('自己ベスト', 'この端末の記録で、詳細設定ごとに分けて残します。オンラインの対局で、自分が打った分だけ記録します。同じ画面の対局は「遊んだ対局」にだけ数えます。', 'rank-head')}
     ${rows.join('')}
-    <p class="invite-note">オンラインの対局で、自分が打った分だけ記録します。同じ画面の対局は「遊んだ対局」にだけ数えます。</p>
+    ${none.length ? `<div class="rank-none-box"><small>まだ記録のないゲーム</small><div class="rank-none-chips">${none.map((id) => `<${home ? 'button type="button"' : 'span'} class="rank-none-chip" data-id="${id}">${GAMES[id].icon ?? ''} ${esc(GAMES[id].name)}</${home ? 'button' : 'span'}>`).join('')}</div></div>` : ''}
     <div class="rank-gc"></div>
     <div class="invite-actions"></div>
   </div>`;
   const box = pop.querySelector('.rank-box');
+  bindTitleNote(box);
+  // 記録の無いゲームの札を押すと、そのゲームのホームの小窓を開く（openGameSheet がランキングを閉じる）。
+  // Claude の判断: 押せるのはホームから開いたときだけ。待合室の「🏆 自分の成績」から開いたときは札を見せるだけ（部屋の中から別の部屋を作らないように）
+  for (const b of box.querySelectorAll('button.rank-none-chip')) b.onclick = () => openGameSheet(b.dataset.id);
   box.querySelector('.invite-actions').append(makeButton('閉じる', closeInvite, 'secondary'));
   if (canRank()) drawBoards(box.querySelector('.rank-gc'));
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
@@ -7876,8 +7908,25 @@ const RANK_SEEN_KEY = 'bg-rank-seen';
 const RANK_ROLL_WAIT_MS = 350; // 小窓が開いてから数字が回り始めるまで
 const RANK_ROLL_MS = 900;
 
+/* ---------- 小窓の見出しの「？」（2026-12-10 本人の選択。room.md「UI・UX の30回目」の5・6） ---------- */
+// 小窓のいちばん下にあった説明の文を、見出しの横の「？」に畳む。押すと見出しのすぐ下に開き、もう一度で閉じる（開け閉めは詳細設定の説明と同じ形）。
+// titleNote は見出しと畳んだ文の HTML（文は esc 済みか決まった字だけを渡す。cls は見出しの見た目）、bindTitleNote は小窓を作ったあとに押したときの動きを付ける
+const titleNote = (titleHtml, noteHtml, cls = 'invite-title') => `<div class="${cls} tq-title">${titleHtml}<button type="button" class="tq" aria-expanded="false" aria-label="説明を開く">?</button></div>`
+  + `<div class="tq-note"><div><p class="invite-note">${noteHtml}</p></div></div>`;
+function bindTitleNote(box) {
+  const q = box.querySelector('.tq');
+  const note = box.querySelector('.tq-note');
+  if (!q || !note) return;
+  q.onclick = () => {
+    const on = q.getAttribute('aria-expanded') !== 'true';
+    q.setAttribute('aria-expanded', String(on));
+    q.setAttribute('aria-label', on ? '説明を閉じる' : '説明を開く');
+    note.classList.toggle('open', on);
+  };
+}
+
 /* ---------- CPU 図鑑（2026-10-22 本人の決定。記録は records.js の cpus） ---------- */
-// ホームの「📖 図鑑」で開く小窓（ボタンの名前はスマホ幅で2行に割れないよう短くした）。16体を CPU_NAMES の順に並べ、倒した CPU は名前と倒した回数（強さ「つよい」で倒したら ⭐）、まだの CPU は「？？？」。
+// ホームの「📖 図鑑」で開く小窓（ボタンの名前はスマホ幅で2行に割れないよう短くした）。16体を CPU_NAMES の順に並べ、倒した CPU は名前と倒した回数（強さ「つよい」で倒したら ⭐）、まだの CPU は番号と影の絵（2026-12-10 から。前は「？？？」）。
 function openZukan() {
   closeInvite();
   markNew('zukan', false);
@@ -7891,7 +7940,8 @@ function openZukan() {
   const cards = CPU_NAMES.map((n, i) => {
     const c = cpus[n];
     const no = String(i + 1).padStart(2, '0');
-    if (!c) return `<li class="zukan-card"><span class="zukan-no">No.${no}</span><span class="zukan-face">❔</span><b>？？？</b><span class="zukan-n">まだ</span></li>`;
+    // まだの札は番号と薄い影の 🤖 だけ（2026-12-10 本人の選択。room.md「UI・UX の30回目」の5。前は「❔ ？？？ まだ」）
+    if (!c) return `<li class="zukan-card" aria-label="No.${no} まだ"><span class="zukan-no">No.${no}</span><span class="zukan-face zk-sil" aria-hidden="true">🤖</span></li>`;
     // CPU 図鑑の札を押すと裏返る（2026-12-03 本人の選択。room.md「UI・UX の21回目」）: 裏に倒したゲームの絵（新しい順）とはじめて倒した日（records.js の g・d）。
     // それより前に倒した分は記録が無いので「—」。Claude の判断: もう一度押すと表に戻る。動きを減らす設定の端末では回さずに入れ替える
     const icons = (c.g ?? []).filter((g) => GAMES[g]).map((g) => `<span title="${esc(GAMES[g].name)}">${GAMES[g].icon}</span>`).join('');
@@ -7900,13 +7950,19 @@ function openZukan() {
       <span class="zk-face"><span class="zukan-no">No.${no}</span><span class="zukan-face">🤖</span><b>${esc(n)}${c.hard ? ' ⭐' : ''}</b><span class="zukan-n">${c.n}回 倒した</span></span>
       <span class="zk-back"><b>${esc(n)}</b><span class="zk-games">${icons || '—'}</span><span class="zukan-n">はじめて ${day}</span></span></button></li>`;
   }).join('');
+  // 見出しの下に集めた数の帯と、そろうと使える色「ロボ」の小さな見本（2026-12-10。30回目の5）。説明の文は見出しの「？」へ畳む（titleNote）。
+  // Claude の判断: ロボの見本は色の小窓と同じ skinMini。そろったら帯の横に 🎉
+  const all = CPU_NAMES.length;
+  const robo = SKINS.find((s) => s.id === 'robo');
+  const done = got >= all;
   pop.innerHTML = `<div class="invite-box zukan-box">
-    <div class="invite-title">📖 CPU 図鑑（${got}/${CPU_NAMES.length}）</div>
+    ${titleNote('📖 CPU 図鑑', `オンラインの対局で、あなたが勝った対局にいた CPU が載ります。⭐ は強さ「つよい」で倒した CPU。${done ? '🎉 ぜんぶそろいました！ 色「ロボ」が使えます（ホームの「🎨 色」）' : `${all}体そろえると、色「ロボ」が使えるようになります。`}`)}
+    <div class="zk-prog"><span class="zk-bar" role="img" aria-label="${got}/${all}体"><i style="width:${Math.round((got / all) * 100)}%"></i></span><b>${done ? '🎉 ' : ''}${got}/${all}</b>${robo ? `<span class="zk-robo">${skinMini(robo)}<small>ロボ</small></span>` : ''}</div>
     <ul class="zukan-list">${cards}</ul>
-    <p class="invite-note">オンラインの対局で、あなたが勝った対局にいた CPU が載ります。⭐ は強さ「つよい」で倒した CPU。${got >= CPU_NAMES.length ? '🎉 ぜんぶそろいました！ 色「ロボ」が使えます（ホームの「🎨 色」）' : `${CPU_NAMES.length}体そろえると、色「ロボ」が使えるようになります。`}</p>
     <div class="invite-actions"></div>
   </div>`;
   const box = pop.querySelector('.zukan-box');
+  bindTitleNote(box);
   box.querySelector('.invite-actions').append(makeButton('閉じる', closeInvite, 'secondary'));
   for (const b of box.querySelectorAll('.zk-in')) b.onclick = () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
