@@ -3,10 +3,12 @@
 //   壊す確認（tools/break-plans/unverified-1209.json）もこれを流す。終了コード: 0＝全部 OK / 2＝NG がある。
 // 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1209a.mjs の先頭（UNV_CHECK で選ぶ）。同じ日の2回目の分（host-left・calm-end・dark-note・akari-two・tasuu-shake）は
 // tools/probes/unverified-1209b.mjs の先頭（壊す確認は tools/break-plans/unverified-1209b.json）。3回目の分（ek-<ゲーム>・jinro-dawn）は tools/probes/unverified-1209c.mjs の先頭。
+// 4回目の分（np-watch・np-clue・nudge-three・hockey-ep・sumo-flag・hane-flag・iraira-finger・oto-leave）は tools/probes/unverified-1209d.mjs の先頭（壊す確認は tools/break-plans/unverified-1209d.json）。
 // hook の確認は、app/ の写しを次のように書き換えて動かす（写しはこの台本が作って消す。本体は変えない）:
 //   net.js の受け取りの頭に「globalThis.__drop(msg, onMessage) が true を返した知らせは、ここでは渡さない」1行を足す
 //     （__drop が onMessage を持っておき、あとで渡せば「遅れて届く」・渡さなければ「届かない」を作れる。tools/probes/unverified-1208.mjs の hook の __drop に、渡す関数を足した形）。
 //   yuki.js・danmaku.js の最後に、モジュールの中の画面の覚え（ui）を返す globalThis.__yukiUi・__danmakuUi を足す（見るだけ。ゲームの動きは変えない）。
+//   hockey.js の onlineRestart の前に、通信の覚え（net）と「もう一回」を出す globalThis.__hk を足す（見るのと、部屋を作った人の画面で「もう一回」を呼ぶだけ）。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +20,7 @@ const out = path.join(os.tmpdir(), 'unverified-1209', new Date().toISOString().r
 fs.mkdirSync(out, { recursive: true });
 const two = (game, more = [], hook = false, script = 'tools/probes/unverified-1209a.mjs') => ({ args: ['tools/play-two.mjs', game, '--script', script, ...more], hook });
 const twoB = (game, more = []) => two(game, more, false, 'tools/probes/unverified-1209b.mjs'); // 12-09 の2回目（中身は unverified-1209b.mjs の先頭）
+const twoD = (game, more = [], hook = false) => two(game, more, hook, 'tools/probes/unverified-1209d.mjs'); // 12-09 の4回目（中身は unverified-1209d.mjs の先頭）
 const CHECKS = {
   // 12-03 午後と 12-04 の Codex の点検の直しのうち、届く時刻の重なりで起きるもの
   'yuki-late': { ...two('yuki', ['--cpus', '2', '--rule', 'lives=5', '--rule', 'time=120', '--timeout', '240'], true), env: { UNV_CHECK: 'yuki-late' } },
@@ -46,6 +49,15 @@ const CHECKS = {
   'slide-late': { ...two('slide', ['--rule', 'size=3', '--timeout', '120'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'slide-late' } },
   'review-flip': { ...two('mancala', ['--timeout', '200'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'review-flip' } },
   'ousama-maru': { ...two('ousama', ['--guests', '0', '--cpus', '2', '--no-start', '--timeout', '400'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'ousama-maru' } },
+  // 12-09 の4回目（中身は unverified-1209d.mjs の先頭）: 2026-11-24 の Codex の点検（c514775..fd4aaa7）の直しの残り
+  'np-watch': { ...twoD('nanpure', ['--rule', 'size=6', '--rule', 'clue=false', '--guests', '2', '--timeout', '240'], true), env: { UNV_CHECK: 'np-watch' } },
+  'np-clue': { ...twoD('nanpure', ['--rule', 'size=6', '--rule', 'clue=true', '--guests', '0', '--cpus', '1', '--timeout', '150']), env: { UNV_CHECK: 'np-clue' } },
+  'nudge-three': { ...twoD('nanpure', ['--guests', '2', '--no-start', '--timeout', '120']), env: { UNV_CHECK: 'nudge-three' } },
+  'hockey-ep': { ...twoD('hockey', ['--timeout', '150'], true), env: { UNV_CHECK: 'hockey-ep' } },
+  'sumo-flag': { ...twoD('sumo', ['--guests', '0', '--no-start', '--timeout', '120']), env: { UNV_CHECK: 'name-flag', UNV_NAME: 'sumo' } },
+  'hane-flag': { ...twoD('hane', ['--guests', '0', '--no-start', '--timeout', '120']), env: { UNV_CHECK: 'name-flag', UNV_NAME: 'hane' } },
+  'iraira-finger': { ...twoD('iraira', ['--guests', '0', '--cpus', '1', '--timeout', '120']), env: { UNV_CHECK: 'iraira-finger' } },
+  'oto-leave': { ...twoD('oto', ['--guests', '0', '--cpus', '1', '--no-start', '--timeout', '150']), env: { UNV_CHECK: 'oto-leave' } },
 };
 
 const want = process.argv.slice(2);
@@ -70,6 +82,9 @@ if (names.some((n) => CHECKS[n].hook)) {
     const end = '    loop(ui);\n  },\n};\n';
     patch(f, end, end + `globalThis.${name} = () => ui;\n`);
   }
+  // hockey.js: 盤を作るたびに、通信の覚え（net）と「もう一回」を globalThis.__hk に出す（12-09 の4回目の hockey-ep）
+  const restart = '  function onlineRestart() {';
+  patch(path.join(hookApp, 'js', 'games', 'hockey.js'), restart, '  globalThis.__hk = { net, restart: () => onlineRestart() };\n' + restart);
 }
 const run = (name) => new Promise((done) => {
   const dir = path.join(out, name);

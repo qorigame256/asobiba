@@ -1,0 +1,40 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1209.mjs",
+    "tools/probes/unverified-1209a.mjs",
+    "tools/probes/unverified-1209b.mjs",
+    "tools/probes/unverified-1209c.mjs",
+    "tools/probes/unverified-1209d.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4"
+  },
+  "test": ["node", "tools/probes/unverified-1209.mjs", "np-watch", "np-clue", "nudge-three", "hockey-ep", "sumo-flag", "hane-flag", "iraira-finger", "oto-leave"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    { "name": "ナンプレで、作り直さない描き直しのときに見ている人の盤を描き直さない（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "{ ui.s = s; ui.refresh(); ui.paintBoard?.(watch.p); return; }", "new": "{ ui.s = s; ui.refresh(); return; }", "expect": ["np-watch"] },
+    { "name": "ナンプレで、見ている人が解いたかを盤を作ったときの局面で見る（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "if (cur.s.solved[vp] !== null)", "new": "if (s.solved[vp] !== null)", "expect": ["np-watch"] },
+    { "name": "ナンプレで、全部埋まったまま直すたびにすぐ送る（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "sendProgress(filled === blanks && !wasFull);", "new": "sendProgress(filled === blanks);", "expect": ["np-watch"] },
+    { "name": "ナンプレで、正しい数字を入れてもヒントの時計を戻さない（0.5秒ごとの数え直しだけ。11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "if (v && v !== was && v === q.answer[loc.sel])", "new": "if (false)", "expect": ["np-clue"] },
+    { "name": "作り直した「せかす」に10秒のタイマーを付けない（11-24 の直しを外す）", "file": "app/js/main.js", "old": "if (b.disabled) setTimeout(() => { if (b.isConnected) b.disabled = false; }, NUDGE_MS - (Date.now() - nudgeAt));", "new": "if (false) setTimeout(() => { if (b.isConnected) b.disabled = false; }, NUDGE_MS - (Date.now() - nudgeAt));", "expect": ["nudge-three"] },
+    { "name": "エアホッケーで、マレットの位置を試合の番号を合わせる前に受け取る（11-24 の直しを外す）", "file": "app/js/games/hockey.js", "old": "      if (d.ep > net.ep) onlineReset(d.ep);\n      if (d.ep !== net.ep) return;\n      // マレットの位置は試合の番号を合わせてから受け取る（前の試合の位置で動かさない・始め直しで受け取った位置を消さない。2026-11-24 の Codex の点検）\n      if (Array.isArray(d.m)) for (const e of d.m) if (Array.isArray(e) && by.includes(e[0]) && !dv.includes(e[0])) towardMallet(e[0], e[1], e[2], now);\n", "new": "      if (Array.isArray(d.m)) for (const e of d.m) if (Array.isArray(e) && by.includes(e[0]) && !dv.includes(e[0])) towardMallet(e[0], e[1], e[2], now);\n      if (d.ep > net.ep) onlineReset(d.ep);\n      if (d.ep !== net.ep) return;\n", "expect": ["hockey-ep"] },
+    { "name": "名札の字を見た目の1字でなく字（コードポイント）ごとに数える（11-24 の glyphs を外す）", "file": "app/js/games/util.js", "old": "  return graphemeSeg ? [...graphemeSeg.segment(String(str))].map((x) => x.segment) : [...String(str)];", "new": "  return [...String(str)];", "expect": ["sumo-flag", "hane-flag"] },
+    { "name": "イライラ棒で、つかんでいない指の動きでも玉を動かす（11-24 の直しを外す）", "file": "app/js/games/iraira.js", "old": "if (!loc.grab || loc.sent || e.pointerId !== loc.pid) return;", "new": "if (!loc.grab || loc.sent) return;", "expect": ["iraira-finger"] },
+    { "name": "イライラ棒で、つかんでいない指を離してもつかみを切る（11-24 の直しを外す）", "file": "app/js/games/iraira.js", "old": "const stop = (e) => { if (loc.grab && e.pointerId === loc.pid)", "new": "const stop = (e) => { if (loc.grab)", "expect": ["iraira-finger"] },
+    { "name": "音当てで、盤が外れたあとも予約した音を鳴らす（11-24 の直しを外す）", "file": "app/js/games/oto.js", "old": "if (live.wrap?.isConnected && live.key === qkey) play(ALL_FILES[note], vol);", "new": "play(ALL_FILES[note], vol);", "expect": ["oto-leave"] }
+  ]
+}
