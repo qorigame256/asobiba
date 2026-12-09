@@ -124,6 +124,7 @@ try {
     await page.goto(app.base);
     await page.waitForSelector('#game-list .tile');
     const link = copied.split('\n').find((l) => l.includes('room=')) ?? '';
+    await page.click('#btn-join-open'); // 2026-12-10 から部屋コードの欄は「🔑 コードで入る」に畳んである（部屋を作れる端末）
     await page.fill('#join-code', link); // 貼ったのと同じく input が起き、main.js の codeFrom が room= の後ろを取り出す
     let asked = true;
     try { await page.waitForSelector('#ask-name', { timeout: 8000 }); } catch { asked = false; }

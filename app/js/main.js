@@ -588,7 +588,50 @@ document.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clie
 document.addEventListener('pointerup', pressEnd, true);
 document.addEventListener('pointercancel', pressEnd, true);
 document.addEventListener('click', (e) => { if (Date.now() < pressSwallow) { pressSwallow = 0; e.preventDefault(); e.stopPropagation(); } }, true);
-document.addEventListener('contextmenu', (e) => { if (press) e.preventDefault(); }, true); // 長押しで出るブラウザのメニューを止める
+document.addEventListener('contextmenu', (e) => { if (press || peek) e.preventDefault(); }, true); // 長押しで出るブラウザのメニューを止める
+
+/* ---------- ゲームの札を長押しすると遊び方の図をのぞける（2026-12-10 本人の選択。room.md「UI・UX の30回目」の2） ---------- */
+// ゲームを変える小窓・遊びの抽選・遊びたいゲーム（投票）の札（data-peek にゲームの id）を押したままにすると、札の上に遊び方の図（lobbyFigs）がめくれて出る。
+// 離すと消え、そのときの押しは捨てる（切り替わらない・選ばない）。すぐ離せば今までどおり。
+// Claude の判断: 長さは牌・札の長押しと同じ PRESS_MS。待合室は票や残り秒数で何度も描き直すので、札の要素でなく押した札の場所とゲームの id を覚え、
+//   指の動き・離すは document で見る（牌・札の長押しと同じ形）。10px より動いたら（小窓を指で送っている）やめる。図は1枚目からめくる
+let peek = null; // { timer, x, y, id, rect, box }
+function peekEnd() {
+  if (!peek) return;
+  clearTimeout(peek.timer);
+  peek.box?.remove();
+  if (peek.box) pressSwallow = Date.now() + 400;
+  peek = null;
+}
+function peekShow() {
+  if (!peek) return;
+  const g = GAMES[peek.id];
+  const box = document.createElement('div');
+  box.className = 'peek-pop';
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = `<div class="peek-name"><span aria-hidden="true">${g.icon ?? ''}</span> ${esc(g.name)}</div>`;
+  const figs = lobbyFigs(g.howtoFigs);
+  if (figs.classList.contains('hf-flip')) { figs.dataset.t0 = String(Date.now()); flipSync(figs, true); }
+  box.append(figs);
+  document.body.append(box);
+  const w = box.offsetWidth, h = box.offsetHeight, r = peek.rect;
+  let top = r.top - h - 10; // 指と札が隠れないよう札の上に（上が足りなければ下に）
+  if (top < 8) top = Math.min(r.bottom + 10, window.innerHeight - h - 8);
+  box.style.left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8) + 'px';
+  box.style.top = Math.max(8, top) + 'px';
+  peek.box = box;
+}
+document.addEventListener('pointerdown', (e) => {
+  peekEnd();
+  if (!e.isPrimary || e.button > 0) return;
+  const src = e.target.closest?.('[data-peek]');
+  const id = src?.dataset.peek;
+  if (!GAMES[id]?.howtoFigs?.length) return;
+  peek = { x: e.clientX, y: e.clientY, id, rect: src.getBoundingClientRect(), box: null, timer: setTimeout(peekShow, PRESS_MS) };
+}, true);
+document.addEventListener('pointermove', (e) => { if (peek && Math.hypot(e.clientX - peek.x, e.clientY - peek.y) > 10) peekEnd(); }, true);
+document.addEventListener('pointerup', peekEnd, true);
+document.addEventListener('pointercancel', peekEnd, true);
 
 /* ---------- 部屋の成績表（2026-10-06 本人の決定）: この部屋で決着した対局の数と、だれが何回勝ったか（ゲームをまたいで） ---------- */
 // Claude の判断: 人だけを出す（CPU は出さない）。引き分けはだれも勝ちにしない。同点の1位・チームの勝ちは全員を数える。
@@ -1055,6 +1098,7 @@ function voteTile(g, count = 0) {
   const t = document.createElement('button');
   t.type = 'button';
   t.className = 'vote-tile' + (S.votes?.[S.myId] === g && !S.isHost ? ' mine' : '');
+  t.dataset.peek = g; // 長押しで遊び方の図（2026-12-10。UI・UX の30回目の2）
   t.innerHTML = `<span class="vote-icon" aria-hidden="true">${GAMES[g].icon ?? ''}</span><span class="vote-name">${esc(GAMES[g].name)}</span>${count ? `<span class="vote-count">${count}票</span>` : ''}`;
   if (count) t.append(voterMarks('vote', g, Object.entries(S.votes ?? {}).filter(([id, v]) => v === g && id !== S.members[0] && S.members.includes(id)).map(([id]) => id)));
   else for (const k of voterSeen.keys()) if (k.startsWith('vote:') && k.endsWith(':' + g)) voterSeen.delete(k); // 0票になった札の覚えも忘れる（最後の1票を取り消して入れ直すと印が落ちてこなかった。2026-12-01 の Codex の点検）
@@ -1294,6 +1338,7 @@ function drawPanel() {
     if (n) t.insertAdjacentHTML('beforeend', `<span class="vote-count">${n}票</span>`);
     if (n) t.append(voterMarks(`draw${d.n}`, c, Object.keys(votes).filter((id) => votes[id] === c)));
     t.onclick = () => chooseDraw(c);
+    if (c !== DRAW_OTHER) t.dataset.peek = c; // 長押しで遊び方の図（2026-12-10。UI・UX の30回目の2）
     list.append(t);
   }
   const need = drawNeed();
@@ -2388,9 +2433,12 @@ function renderHome() {
   el('game-find').hidden = !owner;
   el('game-search').oninput = filterGames;
   renderPeople();
-  el('home-lead').textContent = owner
-    ? '部屋を作って、友だちに招待リンクを送れば対戦できます。'
-    : '招待された部屋コードを入れて参加してください。部屋を作れるのは、このサイトの持ち主だけです。';
+  // ホームの頭を短く（2026-12-10 本人の選択。room.md「UI・UX の30回目」の1）: 部屋を作れる端末では説明の2行を出さず、部屋コードの欄は「🔑 コードで入る」に畳む。
+  // Claude の判断: 部屋を作れない端末（ウェブ版で持ち主の印が無い）は部屋コードで入るしかないので、今までどおり一言を出し、欄も開いたままにして「🔑」は出さない
+  el('home-lead').textContent = owner ? '' : '招待された部屋コードを入れて参加してください。部屋を作れるのは、このサイトの持ち主だけです。';
+  el('home-lead').hidden = owner;
+  el('btn-join-open').hidden = !owner;
+  setJoinFold(!owner || el('join-fold').classList.contains('open'));
   el('game-list-title').hidden = !owner;
   renderOwnerBox(owner);
   const list = el('game-list');
@@ -6621,6 +6669,7 @@ function openGamePicker() {
   // 小窓の札（いまのゲームの枠・投票の数・「あと◯人」の印つき）。下の「もしかして」の札も同じ形
   const pickerTile = (id) => {
     const t = gameTile(id, favs.includes(id), () => pick(id));
+    t.dataset.peek = id; // 長押しで遊び方の図（2026-12-10。UI・UX の30回目の2）
     const g = GAMES[id];
     const notes = [];
     if (id === S.gameId) { t.classList.add('current'); t.setAttribute('aria-current', 'true'); notes.push('いまのゲーム'); }
@@ -9379,11 +9428,12 @@ function showToolDots() {
   for (const [kind, id] of Object.entries(TOOL_BTNS)) {
     const b = el(id);
     const dot = b.querySelector('.tool-dot:not(.off)');
+    // 道具のボタンは 2026-12-10 から絵だけの丸（UI・UX の30回目の1）なので、読み上げの名前は data-label から作る
     if (now[kind] && !dot) {
-      b.setAttribute('aria-label', `${b.textContent}（新しいものがあります）`);
+      b.setAttribute('aria-label', `${b.dataset.label}（新しいものがあります）`);
       b.append(Object.assign(document.createElement('i'), { className: 'tool-dot' }));
     } else if (!now[kind] && dot) {
-      b.removeAttribute('aria-label');
+      b.setAttribute('aria-label', b.dataset.label);
       dot.classList.add('off');
       setTimeout(() => dot.remove(), 260);
     }
@@ -9429,11 +9479,18 @@ function fillMarks(box, onPick) {
     box.append(b);
   }
 }
+// 2026-12-10 から、マークはタイトルの右の丸（#mark-now）で、押すとタイトルの下に一覧が開く（UI・UX の30回目の1。前は「あなたのマーク 変える ▾」の1行の欄）
 function setMarkFold(open) {
   el('mark-box').classList.toggle('open', open);
   el('mark-now').setAttribute('aria-expanded', String(open));
-  el('mark-chev').textContent = open ? '閉じる ▴' : '変える ▾';
 }
+// 部屋コードの欄を「🔑 コードで入る」に畳む（2026-12-10 本人の選択。UI・UX の30回目の1）。開くと5つの箱に入る（キーボードが出る）
+function setJoinFold(open, focus = false) {
+  el('join-fold').classList.toggle('open', open);
+  el('btn-join-open').setAttribute('aria-expanded', String(open));
+  if (open && focus) el('join-code').focus({ preventScroll: true });
+}
+el('btn-join-open').onclick = () => setJoinFold(!el('join-fold').classList.contains('open'), true);
 let markCloseTimer = 0; // 選んでから閉じるまでの予約（見出しを押したら取り消す。前は選んですぐ開き直すと、前の予約で閉じた。2026-12-08 の Codex の点検）
 function renderMarkPick(picked = false) {
   fillMarks(el('mark-pick'), () => {

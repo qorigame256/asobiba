@@ -85,6 +85,7 @@ async function makeRoom(page, isApp, gameId, name) {
 }
 // 部屋コードの欄に打って入る（5文字そろうと少し待って入り、名前の小窓が出る）
 async function enter(page, code, name) {
+  await page.evaluate(() => { const b = document.getElementById('btn-join-open'); if (b && !b.hidden && !document.getElementById('join-fold').classList.contains('open')) b.click(); }); // 2026-12-10 から欄は畳んである
   await page.fill('#join-code', code);
   await page.waitForSelector('#ask-name');
   await page.fill('#ask-name', name);

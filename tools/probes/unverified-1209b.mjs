@@ -304,6 +304,8 @@ async function darkNote(ctx) {
   await host.click('.leave-pop button:has-text("出る")', { timeout: 5000 });
   await waitFor(host, () => !document.getElementById('screen-home').hidden, null, 5000);
   await sleep(800);
+  await host.click('#btn-join-open'); // 2026-12-10 から部屋コードの欄は「🔑 コードで入る」に畳んである
+  await sleep(400);
   await host.click('#join-code');
   await host.keyboard.type('AB');
   await host.keyboard.press('Enter');

@@ -95,6 +95,8 @@ async function startFromLobby({ host, readyAll, sleep }) {
 
 // ホームで部屋コードを打って入り直す（同じ画面のまま。ctx.join は別の入れ物を開くので使わない）
 async function rejoinByCode(p, code) {
+  await p.evaluate(() => { const b = document.getElementById('btn-join-open'); if (b && !b.hidden && !document.getElementById('join-fold').classList.contains('open')) b.click(); }); // 2026-12-10 から欄は畳んである
+  await p.waitForTimeout(400);
   await p.click('#join-code');
   await p.keyboard.type(code);
   await p.waitForSelector('#ask-name', { timeout: 8000 });

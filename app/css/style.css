@@ -2828,8 +2828,17 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .board button.tb-choice:disabled { opacity: .4; cursor: default; }
 
 /* ---------- ランキング・色を選ぶ（2026-10-22。main.js の openRanking・openSkins） ---------- */
-.home-tools { display: flex; gap: 8px; margin-top: 12px; }
-.home-tools .btn { flex: 1; }
+/* ホームの頭を短く（2026-12-10。UI・UX の30回目の1）: 「🔑 コードで入る」と、絵だけの丸い道具のボタン4つを1行に。前は字のボタン4つを2つずつ2段 */
+.home-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+.tool-ics { display: flex; gap: 8px; } /* 丸い4つは1つのまとまり。狭い画面・字の大きさ「大きい」で1行に入らないときは、まとまりごと次の行へ回る（ばらけて2つずつにならないように） */
+.home-tools .join-open { flex: 1 1 auto; min-height: 44px; white-space: nowrap; }
+.home-tools .tool-ic { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 1.25rem; line-height: 1; display: grid; place-items: center; }
+.home-tools .tool-ic .tool-dot { top: -2px; right: -2px; }
+.home-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-top h1 { min-width: 0; }
+.home-header #home-lead { margin: 4px 0 0; }
+.mark-fold .fold-panel, .join-fold .join-form { margin-top: 10px; }
+.mark-fold .fold-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 12px 12px; }
 .rank-box, .skin-box { max-width: 420px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; text-align: left; }
 .rank-box .invite-title, .skin-box .invite-title { text-align: center; }
 .rank-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -4081,7 +4090,7 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 
 /* 字の大きさ「大きい」（2026-11-11。main.js の setView・html の .big-text）: 状態の欄・ボタンの段・部屋の帯・遊び方・小窓・知らせ・ホームの一覧を zoom でひと回り大きくする。
    盤そのもの（マスの大きさが決まっている）と上の段（ゲームの名前がスマホで縦に折れる）は大きくしない。zoom は幅を詰めて折り返すので、横にはみ出さない */
-.big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .home-tools, .home-find, .game-list, .home-foot) { zoom: 1.15; }
+.big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .home-tools, .home-find, .game-list, .home-foot) { zoom: 1.15; }
 .big-text .home-find { margin-inline: calc(-16px / 1.15); padding-inline: calc(16px / 1.15); } /* zoom で左右の -16px も 1.15 倍になり、main の余白（16px）より 2.4px はみ出して、ページが横に動いていた（2026-12-06） */
 
 /* 見やすさの小窓（2026-11-11。main.js の openView） */
@@ -4113,8 +4122,7 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .jr-memo.m-s { border-style: solid; border-color: #d08a00; background: #fff2d6; color: #8a5a00; }
 .jr-memo.m-b { border-style: solid; border-color: #333; background: #333; color: #fff; }
 .ks-cell.memo::after { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; color: #c0392b; font-weight: 800; font-size: clamp(10px, 3vw, 16px); pointer-events: none; opacity: .8; }
-/* ホームの道具のボタンが4つになったので（2026-11-11 の 👓 見やすさ）、狭い画面では2つずつ2段に並べる（1つのボタンの字が2行に折れないように） */
-@media (max-width: 560px) { .home-tools { flex-wrap: wrap; } .home-tools .btn { flex: 1 1 calc(50% - 4px); } }
+/* ホームの道具のボタン: 2026-11-11 から狭い画面では2つずつ2段に並べていたが、2026-12-10 から絵だけの丸になり1行に収まるので分けない（UI・UX の30回目の1） */
 
 /* かたち描き（katachi.js）。描く場は白い紙（どのスキンでも同じ色）。指でなぞってもページが動かないよう touch-action: none */
 .board.kt { width: min(100%, 560px); }
@@ -4349,6 +4357,12 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes press-big { from { transform: scale(.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .press-big { animation: none; } }
 .mj-tile, .pcard { -webkit-touch-callout: none; }
+/* ゲームの札を長押しすると遊び方の図（2026-12-10。UI・UX の30回目の2。main.js の peekShow）。小窓（.invite-pop の 50）より上、お知らせ（80）より下 */
+.peek-pop { position: fixed; z-index: 75; width: min(300px, calc(100vw - 16px)); padding: 10px 10px 8px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .28); pointer-events: none; transform-origin: 50% 100%; animation: press-big .16s ease-out; }
+.peek-name { font-weight: 800; font-size: .92rem; text-align: center; margin-bottom: 6px; }
+.peek-pop .hf { margin: 0; }
+[data-peek] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+@media (prefers-reduced-motion: reduce) { .peek-pop { animation: none; } }
 /* 手札を指でずらして並べ替える（2026-11-16 の UI・UX の7回目。cards.js の dragSort） */
 .drag-sort > * { touch-action: pan-y; }
 .drag-sort > .sorting { z-index: 5; transition: none !important; box-shadow: 0 0 0 3px var(--accent), 0 10px 18px rgba(0, 0, 0, .35); cursor: grabbing; }
@@ -5321,13 +5335,12 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .open > .fold-body { grid-template-rows: 1fr; }
 .open > .fold-body > div { visibility: visible; transition-delay: 0s; }
 /* マークの欄を畳む（ホーム）と、名前を聞く小窓のマークの列 */
-.mark-now { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; border: 0; background: none; color: var(--ink); padding: 0; cursor: pointer; text-align: left; }
-.mark-now:focus-visible { outline: 3px solid var(--win); outline-offset: 4px; border-radius: 10px; }
-.mark-now .mk { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font-size: 1.25rem; border: 1.5px solid var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; border-radius: 10px; background: var(--field); }
+.mark-now { flex: none; display: flex; align-items: center; font: inherit; border: 0; background: none; color: var(--ink); padding: 0; cursor: pointer; border-radius: 50%; } /* 2026-12-10 からタイトルの右の丸（UI・UX の30回目の1） */
+.mark-now:focus-visible { outline: 3px solid var(--win); outline-offset: 4px; }
+.mark-now .mk { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 1.3rem; border: 1.5px solid var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; border-radius: 50%; background: var(--field); }
+.mark-now[aria-expanded="true"] .mk { background: color-mix(in srgb, var(--accent) 14%, var(--field)); }
 .mark-now .mk.hop { animation: u24-hop .4s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes u24-hop { from { transform: scale(.4); } }
-.mark-now .ml { flex: 1; font-weight: 700; font-size: .95rem; }
-.mark-now .chev { color: var(--muted); font-size: .85rem; font-weight: 700; }
 .mark-fold .mark-pick { margin-top: 12px; }
 .mark-fold .mark-btn:focus-visible, .mark-row .mark-btn:focus-visible { outline: 3px solid var(--win); outline-offset: -3px; } /* 畳む入れ物・横に送る列は外へはみ出す枠を切るので、内側に出す */
 .mark-row { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; padding-bottom: 4px; scrollbar-width: none; touch-action: pan-x; }

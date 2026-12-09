@@ -23,6 +23,8 @@ const steps = [
   { goto: base },
   { waitFor: '#game-list .tile' },
   { wait: 1700 }, // その日はじめての開いたときのタイトルが終わるまで
+  { click: '#btn-join-open' }, // 2026-12-10 から部屋コードの欄は「🔑 コードで入る」に畳んである
+  { wait: 400 },
   { fill: '#join-code', value: 'K7M' },
   { click: '#join-form button[type=submit]' },
   { wait: 250 },
