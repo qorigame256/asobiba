@@ -1,9 +1,11 @@
 // docs/未確認のもの.md の「Claude がブラウザの画面でまだ見ていないもの」を 2026-12-09 に確かめた台本を、まとめて流して「OK  名前」「NG  名前」を出す。
 // 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1209.mjs [名前 …]   名前を書けばその分だけ。JOBS=<数> で同時に流す数（既定 2）。
 //   壊す確認（tools/break-plans/unverified-1209.json）もこれを流す。終了コード: 0＝全部 OK / 2＝NG がある。
+//   UNV_ONLY=<名前,…> で、書いた名前（無ければ全部）のうちその中のものだけ流す（壊す確認の --only と組にして、壊し方に関係する確認だけ流すとき）。
 // 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1209a.mjs の先頭（UNV_CHECK で選ぶ）。同じ日の2回目の分（host-left・calm-end・dark-note・akari-two・tasuu-shake）は
 // tools/probes/unverified-1209b.mjs の先頭（壊す確認は tools/break-plans/unverified-1209b.json）。3回目の分（ek-<ゲーム>・jinro-dawn）は tools/probes/unverified-1209c.mjs の先頭。
 // 4回目の分（np-watch・np-clue・nudge-three・hockey-ep・sumo-flag・hane-flag・iraira-finger・oto-leave）は tools/probes/unverified-1209d.mjs の先頭（壊す確認は tools/break-plans/unverified-1209d.json）。
+// 5回目の分（look-left・look-hid・ffw-leave・ffw-kick・baba-clash・sugo-calm・tenbin-retry・tenbin-share・nazo-drip・tataite-wait・suretsu-type・mizu-race）は tools/probes/unverified-1209e.mjs の先頭（壊す確認は tools/break-plans/unverified-1209e.json）。
 // hook の確認は、app/ の写しを次のように書き換えて動かす（写しはこの台本が作って消す。本体は変えない）:
 //   net.js の受け取りの頭に「globalThis.__drop(msg, onMessage) が true を返した知らせは、ここでは渡さない」1行を足す
 //     （__drop が onMessage を持っておき、あとで渡せば「遅れて届く」・渡さなければ「届かない」を作れる。tools/probes/unverified-1208.mjs の hook の __drop に、渡す関数を足した形）。
@@ -21,6 +23,7 @@ fs.mkdirSync(out, { recursive: true });
 const two = (game, more = [], hook = false, script = 'tools/probes/unverified-1209a.mjs') => ({ args: ['tools/play-two.mjs', game, '--script', script, ...more], hook });
 const twoB = (game, more = []) => two(game, more, false, 'tools/probes/unverified-1209b.mjs'); // 12-09 の2回目（中身は unverified-1209b.mjs の先頭）
 const twoD = (game, more = [], hook = false) => two(game, more, hook, 'tools/probes/unverified-1209d.mjs'); // 12-09 の4回目（中身は unverified-1209d.mjs の先頭）
+const twoE = (game, more = [], hook = false) => two(game, more, hook, 'tools/probes/unverified-1209e.mjs'); // 12-09 の5回目（中身は unverified-1209e.mjs の先頭）
 const CHECKS = {
   // 12-03 午後と 12-04 の Codex の点検の直しのうち、届く時刻の重なりで起きるもの
   'yuki-late': { ...two('yuki', ['--cpus', '2', '--rule', 'lives=5', '--rule', 'time=120', '--timeout', '240'], true), env: { UNV_CHECK: 'yuki-late' } },
@@ -58,11 +61,26 @@ const CHECKS = {
   'hane-flag': { ...twoD('hane', ['--guests', '0', '--no-start', '--timeout', '120']), env: { UNV_CHECK: 'name-flag', UNV_NAME: 'hane' } },
   'iraira-finger': { ...twoD('iraira', ['--guests', '0', '--cpus', '1', '--timeout', '120']), env: { UNV_CHECK: 'iraira-finger' } },
   'oto-leave': { ...twoD('oto', ['--guests', '0', '--cpus', '1', '--no-start', '--timeout', '150']), env: { UNV_CHECK: 'oto-leave' } },
+  // 12-09 の5回目（中身は unverified-1209e.mjs の先頭）: 11-16・11-17 の Codex の点検の直しと、11-16 の42回目の案（てんびん当てのみんなで1台）
+  'look-left': { ...twoE('reversi', ['--no-start', '--timeout', '150']), env: { UNV_CHECK: 'look-left' } },
+  'look-hid': { ...twoE('tictactoe', ['--timeout', '150'], true), env: { UNV_CHECK: 'look-hid' } },
+  'ffw-leave': { ...twoE('reversi', ['--guests', '0', '--no-start', '--timeout', '150']), env: { UNV_CHECK: 'ffw-leave' } },
+  'ffw-kick': { ...twoE('reversi', ['--guests', '0', '--no-start', '--timeout', '150']), env: { UNV_CHECK: 'ffw-kick' } },
+  'baba-clash': { ...twoE('babanuki', ['--cpus', '1', '--no-start', '--timeout', '180'], true), env: { UNV_CHECK: 'baba-clash' } },
+  'sugo-calm': { ...twoE('sugoroku', ['--cpus', '2', '--no-start', '--timeout', '150']), env: { UNV_CHECK: 'sugo-calm' } },
+  'tenbin-retry': { ...twoE('tenbin', ['--rule', 'retry=true', '--cpus', '1', '--timeout', '180']), env: { UNV_CHECK: 'tenbin-retry' } },
+  'tenbin-share': { ...twoE('tenbin', ['--rule', 'mode=share', '--timeout', '200'], true), env: { UNV_CHECK: 'tenbin-share' } },
+  'nazo-drip': { ...twoE('nazo', ['--rule', 'drip=true', '--timeout', '120']), env: { UNV_CHECK: 'nazo-drip' } },
+  'tataite-wait': { ...twoE('tataite', ['--rule', 'rounds=5', '--rule', 'wait=true', '--timeout', '120']), env: { UNV_CHECK: 'tataite-wait' } },
+  'suretsu-type': { ...twoE('suretsu', ['--rule', 'type=true', '--rule', 'where=true', '--timeout', '180']), env: { UNV_CHECK: 'suretsu-type' } },
+  'mizu-race': { ...twoE('mizu', ['--rule', 'rounds=3', '--rule', 'race=true', '--timeout', '120']), env: { UNV_CHECK: 'mizu-race' } },
 };
 
 const want = process.argv.slice(2);
 for (const n of want) if (!CHECKS[n]) { console.error(`知らない名前です: ${n}（${Object.keys(CHECKS).join(' ')}）`); process.exit(1); }
-const names = want.length ? want : Object.keys(CHECKS);
+// UNV_ONLY=<名前,名前…> があれば、その中にある名前だけ流す（壊す確認で、計画の test に全部の名前を並べたまま、壊し方の組ごとに関係する確認だけ流すため）
+const only = process.env.UNV_ONLY ? process.env.UNV_ONLY.split(',') : null;
+const names = (want.length ? want : Object.keys(CHECKS)).filter((n) => !only || only.includes(n));
 
 // 受け取りを遅らせられる写し（hook の確認があるときだけ作る）
 let hookApp = null;

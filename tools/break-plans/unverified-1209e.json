@@ -1,0 +1,44 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1209.mjs",
+    "tools/probes/unverified-1209a.mjs",
+    "tools/probes/unverified-1209b.mjs",
+    "tools/probes/unverified-1209c.mjs",
+    "tools/probes/unverified-1209d.mjs",
+    "tools/probes/unverified-1209e.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4"
+  },
+  "test": ["node", "tools/probes/unverified-1209.mjs", "look-left", "look-hid", "ffw-leave", "ffw-kick", "baba-clash", "sugo-calm", "tenbin-retry", "tenbin-share", "nazo-drip", "tataite-wait", "suretsu-type", "mizu-race"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    { "name": "よそ見中の印を、部屋を出た人（members にいない人）にも付ける（11-17 の直しを外す）", "file": "app/js/main.js", "old": "!isCpu(id) && (S?.members ?? []).includes(id) && alive(id)", "new": "!isCpu(id) && alive(id)", "expect": ["look-left"] },
+    { "name": "つながったときのあいさつに「裏にいるか」を載せない（11-17 の直しを外す）", "file": "app/js/main.js", "old": "pw: S.isHost ? undefined : S.pw || undefined, hid: isHidden(),", "new": "pw: S.isHost ? undefined : S.pw || undefined,", "expect": ["look-hid"] },
+    { "name": "🔰 の切り替えのあいさつに「裏にいるか」を載せない（11-17 の直しを外す）", "file": "app/js/main.js", "old": "beg: on, mark: myMark(), dev: myDev(), hid: isHidden(),", "new": "beg: on, mark: myMark(), dev: myDev(),", "expect": ["look-hid"] },
+    { "name": "早送りの時計が部屋の無いことに気づいても、早送りを捨てない（11-16 の直しを外す）", "file": "app/js/main.js", "old": "if (ffw !== f || !S) { clearInterval(f.timer); if (ffw === f) ffw = null; return; }", "new": "if (ffw !== f || !S) { clearInterval(f.timer); return; }", "expect": ["ffw-kick"] },
+    { "name": "部屋を出るとき、早送りの時計は止めるが早送りを捨てない（11-16 の leave の ffwStop を外した形）", "file": "app/js/main.js", "old": "  ffwStop(false);\n  stopLive();\n  closeInvite();\n  dropBack();", "new": "  if (ffw) clearInterval(ffw.timer);\n  stopLive();\n  closeInvite();\n  dropBack();", "expect": ["ffw-leave"] },
+    { "name": "番でなくても送れる手（anytime）のゲームで、ぶつかった手を足し直さない（11-16 の直しを外す）", "file": "app/js/main.js", "old": "GAMES[S.gameId].realtime || GAMES[S.gameId].anytime || ", "new": "GAMES[S.gameId].realtime || ", "expect": ["baba-clash"] },
+    { "name": "すごろくの CPU の待ちを、ホストの端末が動きを減らす設定なら演出のぶん足さない（11-16 の直しを外す）", "file": "app/js/games/sugoroku.js", "old": "cpuDelay(s) { return (s.phase === 'swap' ? 1200 : 900) + (planOf(s.last)?.total ?? 0); },", "new": "cpuDelay(s) { return (s.phase === 'swap' ? 1200 : 900) + (reduced() ? 0 : planOf(s.last)?.total ?? 0); },", "expect": ["sugo-calm"] },
+    { "name": "てんびん当ての代わりの CPU が、外した玉を除いて選び直さない（11-16 の直しを外す）", "file": "app/js/games/tenbin.js", "old": "if (b2 === undefined || b2 === miss) {", "new": "if (false) {", "expect": ["tenbin-retry"] },
+    { "name": "てんびん当てのみんなで1台で、古い番（tn）・番でない人の手を弾かない", "file": "app/js/games/tenbin.js", "old": "if (m.p !== s0.turnP || m.tn !== s0.tn || shareOver(s0)) return null;", "new": "if (shareOver(s0)) return null;", "expect": ["tenbin-share"] },
+    { "name": "なぞなぞ早押しの1文字ずつで、問題文をいっぺんに出す", "file": "app/js/games/nazo.js", "old": "if (!shown && s.rules.drip) {", "new": "if (false) {", "expect": ["nazo-drip"] },
+    { "name": "たたいての「ばらばら」で、手を伏せない", "file": "app/js/games/tataite.js", "old": "const hidden = s.phase === 'act' && since(actKey(s)) < wait;", "new": "const hidden = false;", "expect": ["tataite-wait"] },
+    { "name": "数のきまり当ての数を打つで、PC のキーボードを受けない", "file": "app/js/games/suretsu.js", "old": "if (!keyHandler || e.ctrlKey || e.metaKey || e.altKey) return;", "new": "return;", "expect": ["suretsu-type"] },
+    { "name": "水はかりの早さでも手数を足す", "file": "app/js/games/mizu.js", "old": "s.solved[m.p] = (s0.rules.race ? 0 : m.ops.length * MOVE_W)", "new": "s.solved[m.p] = (m.ops.length * MOVE_W)", "expect": ["mizu-race"] }
+  ]
+}
