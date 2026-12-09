@@ -11,7 +11,8 @@
 //   → 人ごとに、測った間の「送ろうとした数・送った数（1秒あたりと、直近1秒の最多）・見張りが捨てた数（qos ごと）・種類ごとの1秒あたり・ほかの人から届いた数（種類ごと）・
 //   描き替えの回数」を出す。種類の名前は、live はゲームの中の種類（live:s など）、stream は中身の鍵（雪合戦の stream:a,t など）まで付ける。
 // 操作（人の端末ごと。NO_INPUT でなければ）: エアホッケー・弾幕回避はマウスを自分の側で回し続ける（弾幕回避は押したまま）/ 紙相撲は TAP_HZ でトン /
-//   雪合戦は 0.35秒ごとに盤の上の側と下の側を交互に押す（歩く・投げる）/ ミニゴルフは盤のまんなかから向きをばらばらに引いて離す（打てるたびに打つ）。ほかのゲームは操作しない。
+//   雪合戦は 0.35秒ごとに盤の上の側と下の側を交互に押す（歩く・投げる）/ ミニゴルフは盤のまんなかから向きをばらばらに引いて離す（打てるたびに打つ）/
+//   消しゴム落としは自分の番に押したまま3秒ゆらしてから離す（順番にはじくの狙いの矢印）。ほかのゲームは操作しない。
 // 見方: 「直近1秒の最多」が 8 以下なら見張りは1通も捨てない（9通目の qos 0 から捨てる）。捨てた数が 0 でなければ、そのゲームの送る間隔を見直す。
 // 終了コード: play-two.mjs と同じ（0＝測れた）。
 
@@ -56,6 +57,22 @@ async function drive(game, page, stopAt, tapHz) {
     const cy = box.y + box.height * 0.8;
     let a = 0;
     while (Date.now() < stopAt) { a += 0.2; await page.mouse.move(cx + Math.sin(a) * box.width * 0.4, cy); await sleep(33); }
+  } else if (game === 'keshigomu') {
+    // 順番にはじく（--rule turn=on）: 自分の番が来たら、押したまま 3秒ゆらし続けてから離す（狙っている矢印の送り（keshigomu.js の sendAim）を起こす。2026-12-09）。
+    // 同時のときは矢印を送らないので、同じ操作で「はじく手だけ」になる
+    const cy = box.y + box.height / 2;
+    await page.evaluate(async () => { window.__ksgRate = await import(new URL('js/games/keshigomu.js', location.href).href); });
+    while (Date.now() < stopAt) {
+      const p = await page.evaluate(() => window.__ksgRate.peekUi());
+      if (!p || p.me === null || (p.aimP !== p.me && p.aimP !== undefined) || p.phase !== 'play') { await sleep(100); continue; }
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      const until = Math.min(stopAt, Date.now() + 3000);
+      let a = 0;
+      while (Date.now() < until) { a += 0.3; await page.mouse.move(cx - 60 - Math.cos(a) * 40, cy + 50 + Math.sin(a) * 40); await sleep(33); }
+      await page.mouse.up();
+      await sleep(300);
+    }
   } else if (game === 'yuki') {
     let i = 0;
     while (Date.now() < stopAt) {

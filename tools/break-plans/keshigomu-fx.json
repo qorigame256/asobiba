@@ -1,0 +1,41 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/keshigomu-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/keshigomu-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "ぶつけた人とぶつけられた人を取り違える",
+      "file": "app/js/games/keshigomu.js",
+      "old": "-vn, ai >= bj ? i : j, ai >= bj ? j : i, s.t);",
+      "new": "-vn, ai >= bj ? j : i, ai >= bj ? i : j, s.t);",
+      "expect": ["消しゴム落とし: 席0 から当てたら、ぶつけた人は席0"]
+    },
+    {
+      "name": "知らせを受け取るときだけ局面を触る",
+      "file": "app/js/games/keshigomu.js",
+      "old": "const ai = ev ? a.vx * nx + a.vy * ny : 0;",
+      "new": "const ai = ev ? a.vx * nx + a.vy * ny : 0; if (ev) a.vy *= 0.9;",
+      "expect": ["消しゴム落とし: ぶつかった知らせを受けても局面は変わらない"]
+    }
+  ]
+}

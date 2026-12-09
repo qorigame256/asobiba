@@ -100,6 +100,14 @@ assert.deepEqual([G.minPlayers, G.maxPlayers], [2, 6], '消しゴム落とし: 2
   assert.ok(a.e[0].alive && a.e[0].y > startPos(2)[1].y, '消しゴム落とし: 当てた方は手前で止まる');
   const d = Math.hypot(a.e[0].x - a.e[1].x, a.e[0].y - a.e[1].y);
   assert.ok(d >= 2 * R - 1e-6, '消しゴム落とし: 重ならない');
+  // 画面の「◯◯が落とした！」用: ぶつかった知らせに、ぶつけた人とぶつけられた人が付く（どちらから当てても）。知らせを受けても局面は同じ
+  for (const [p, vy] of [[0, -MAXV], [1, MAXV]]) {
+    const hits = [];
+    const f = flick(s, p, 0, 0, vy);
+    const withEv = run(clone(f), 80, (kind, x, y, v, by, victim) => { if (kind === 'hit') hits.push([by, victim]); });
+    assert.deepEqual(hits[0], [p, 1 - p], `消しゴム落とし: 席${p} から当てたら、ぶつけた人は席${p}`);
+    assert.deepEqual(withEv, run(clone(f), 80), '消しゴム落とし: ぶつかった知らせを受けても局面は変わらない');
+  }
 }
 
 // 机が狭くなる
