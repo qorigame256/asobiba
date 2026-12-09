@@ -226,6 +226,9 @@ export default {
     }
     if (!can) {
       const mine = s.picks[me];
+      // 観戦の人が「👀 見る画面」で、まだ選んでいない人の画面を選んだとき（o.watching。その人の席が me に入り、canMove は無い）は、選んだ内容が無いので何も足さない
+      // （2026-12-09 に人2人の部屋で見つけた。前は mine が無くて例外になり、下の段（見る画面・部屋のメニュー）ごと消えていた）
+      if (!mine) return;
       const p = document.createElement('p');
       p.className = 'cc-log';
       p.textContent = `親指 ${mine.up}本${mine.call !== undefined ? `・「${mine.call}」` : ''}で決めました。ほかの人を待っています…`;

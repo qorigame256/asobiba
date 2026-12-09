@@ -1,0 +1,37 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1209.mjs",
+    "tools/probes/unverified-1209a.mjs",
+    "tools/probes/unverified-1209b.mjs",
+    "tools/probes/unverified-1209c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3"
+  },
+  "test": ["node", "tools/probes/unverified-1209.mjs", "slide-late", "ousama-maru", "yubisuma-watch", "review-flip", "ek-babanuki", "ek-daifugo-rev", "jinro-dawn"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    { "name": "一筆で丸の送る時計が、盤から外れても止まらない（12-08 の Codex の点検の直しを外す）", "file": "app/js/games/ousama.js", "old": "const flush = () => { if (!c.isConnected) { clearInterval(timer); return; } if (!pts", "new": "const flush = () => { if (!pts", "expect": ["ousama-maru"] },
+    { "name": "決着のあとも盤を作り直す（12-09 の boardKeep を外す）", "file": "app/js/main.js", "old": "  if (!keep) game.render(board, st, opts);", "new": "  game.render(board, st, opts);", "expect": ["ek-babanuki"] },
+    { "name": "決着の手を描かない（盤が決着の前のまま残る）", "file": "app/js/main.js", "old": "  if (!keep) game.render(board, st, opts);", "new": "  if (!keep && !res) game.render(board, st, opts);", "expect": ["ek-babanuki"] },
+    { "name": "人狼の夜の色がゆっくり替わらない（.board.jr の transition を外す）", "file": "app/css/style.css", "old": "border-radius: 14px; transition: background-color 1.2s ease, color 1.2s ease; }", "new": "border-radius: 14px; }", "expect": ["jinro-dawn"] },
+    { "name": "革命のあいだも卓の色を変えない", "file": "app/js/games/daifugo.js", "old": "field.className = 'df-field' + (s.rev ? ' rev' : '');", "new": "field.className = 'df-field';", "expect": ["ek-daifugo-rev"] },
+    { "name": "決着のあとの見比べで、盤の中身が前に描いたときのままかを見ない（ふりかえりの盤が残る）", "file": "app/js/main.js", "old": "boardKeep?.sig === sig && !!board.firstElementChild && boardKeep.node === board.firstElementChild;", "new": "boardKeep?.sig === sig && !!board.firstElementChild;", "expect": ["review-flip"] },
+    { "name": "指スマで、まだ選んでいない人の画面を見ても選んだ内容を読む（12-09 の直しを外す）", "file": "app/js/games/yubisuma.js", "old": "      if (!mine) return;\n", "new": "", "expect": ["yubisuma-watch"] },
+    { "name": "15パズルで制限時間を過ぎても札を動かす（11-24 の Codex の点検の直しを外す）", "file": "app/js/games/slide.js", "old": "if (!playing || loc.sent || i < 0 || since(key) >= limit) return false;", "new": "if (!playing || loc.sent || i < 0) return false;", "expect": ["slide-late"] }
+  ]
+}

@@ -2,7 +2,7 @@
 // 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1209.mjs [名前 …]   名前を書けばその分だけ。JOBS=<数> で同時に流す数（既定 2）。
 //   壊す確認（tools/break-plans/unverified-1209.json）もこれを流す。終了コード: 0＝全部 OK / 2＝NG がある。
 // 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1209a.mjs の先頭（UNV_CHECK で選ぶ）。同じ日の2回目の分（host-left・calm-end・dark-note・akari-two・tasuu-shake）は
-// tools/probes/unverified-1209b.mjs の先頭（壊す確認は tools/break-plans/unverified-1209b.json）。
+// tools/probes/unverified-1209b.mjs の先頭（壊す確認は tools/break-plans/unverified-1209b.json）。3回目の分（ek-<ゲーム>・jinro-dawn）は tools/probes/unverified-1209c.mjs の先頭。
 // hook の確認は、app/ の写しを次のように書き換えて動かす（写しはこの台本が作って消す。本体は変えない）:
 //   net.js の受け取りの頭に「globalThis.__drop(msg, onMessage) が true を返した知らせは、ここでは渡さない」1行を足す
 //     （__drop が onMessage を持っておき、あとで渡せば「遅れて届く」・渡さなければ「届かない」を作れる。tools/probes/unverified-1208.mjs の hook の __drop に、渡す関数を足した形）。
@@ -34,6 +34,18 @@ const CHECKS = {
   'dark-note': { ...twoB('tictactoe', ['--no-start', '--timeout', '240']), env: { UNV_CHECK: 'dark-note' } },
   'akari-two': { ...twoB('akari', ['--rule', 'hide=true', '--no-start', '--timeout', '280']), env: { UNV_CHECK: 'akari-two' } },
   'tasuu-shake': { ...twoB('tasuu', ['--rule', 'together=true', '--timeout', '200']), env: { UNV_CHECK: 'tasuu-shake' } },
+  // 12-09 の3回目（中身は unverified-1209c.mjs の先頭）: 人2人が「👀 次は見るだけ」で CPU だけに打たせ、決着のあとに盤が古いまま残らないか（ek-<ゲーム>）／人狼の朝
+  ...Object.fromEntries([
+    ['babanuki', 3], ['daifugo', 4, ['--rule', 'stairRev=true']], ['doubt', 3], ['sevens', 3], ['colors', 3], ['memory', 2, ['--rule', 'size=24']], ['hitai', 2, ['--rule', 'rounds=5']],
+    ['yacht', 2], ['seri', 3], ['bingo', 3, ['--rule', 'voice=false']], ['kaburi', 3, ['--rule', 'rounds=5']], ['sugoroku', 3], ['kachikan', 2], ['ousama', 3],
+    ['nearpin', 2], ['numtouch', 2, ['--rule', 'size=4']], ['kanji', 2], ['tamebeam', 2], ['hanabi', 2], ['tenbin', 2, ['--rule', 'rounds=3']],
+  ].map(([id, cpus, more = []]) => ['ek-' + id, { ...two(id, ['--cpus', String(cpus), '--no-start', '--timeout', '600', ...more], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'end-keep' } }])),
+  'ek-daifugo-rev': { ...two('daifugo', ['--cpus', '4', '--no-start', '--timeout', '600'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'end-keep', UNV_REV: '1' } },
+  'jinro-dawn': { ...two('jinro', ['--cpus', '4', '--no-start', '--timeout', '300'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'jinro-dawn' } },
+  'yubisuma-watch': { ...two('yubisuma', ['--cpus', '2', '--no-start', '--timeout', '150'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'yubisuma-watch' } },
+  'slide-late': { ...two('slide', ['--rule', 'size=3', '--timeout', '120'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'slide-late' } },
+  'review-flip': { ...two('mancala', ['--timeout', '200'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'review-flip' } },
+  'ousama-maru': { ...two('ousama', ['--guests', '0', '--cpus', '2', '--no-start', '--timeout', '400'], false, 'tools/probes/unverified-1209c.mjs'), env: { UNV_CHECK: 'ousama-maru' } },
 };
 
 const want = process.argv.slice(2);
