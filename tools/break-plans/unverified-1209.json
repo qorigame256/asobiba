@@ -1,0 +1,30 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1209.mjs",
+    "tools/probes/unverified-1209a.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3"
+  },
+  "test": ["node", "tools/probes/unverified-1209.mjs", "yuki-late", "yuki-batch", "danmaku-slide"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "雪合戦: もう当たった雪玉が遅れて届いても出す（12-03 の直しを外す）", "file": "app/js/games/yuki.js", "old": "        if (s.used?.includes(e[1])) continue; // もうだれかに当たった雪玉が遅れて届いても出さない", "new": "        if (false) continue; // もうだれかに当たった雪玉が遅れて届いても出さない", "expect": ["yuki-late"] },
+    { "name": "雪合戦: まとめて届いた当たりは最後の雪玉だけ消す（12-04 の直しを外す）", "file": "app/js/games/yuki.js", "old": "      if (s.used?.length) ui.balls = ui.balls.filter((x) => !s.used.includes(x.id));", "new": "      if (false) ui.balls = ui.balls.filter((x) => !s.used.includes(x.id));", "expect": ["yuki-batch"] },
+    { "name": "弾幕回避: 滑る間に終わっても大砲を滑った先に置く（12-04 の直しの前の順）", "file": "app/js/games/danmaku.js", "old": "  if (shotWait() !== 0) return; // 滑る間に終わった（撃っていないので、大砲は最後に撃った所へ戻る。2026-12-04 の Codex の点検）\n  ui.gunAt.set(ui.me, a.to); // 大砲は撃った所にとどまる", "new": "  ui.gunAt.set(ui.me, a.to); // 大砲は撃った所にとどまる\n  if (shotWait() !== 0) return; // 滑る間に終わった", "expect": ["danmaku-slide"] }
+  ]
+}

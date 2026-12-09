@@ -1,0 +1,76 @@
+// docs/未確認のもの.md の「Claude がブラウザの画面でまだ見ていないもの」を 2026-12-09 に確かめた台本を、まとめて流して「OK  名前」「NG  名前」を出す。
+// 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1209.mjs [名前 …]   名前を書けばその分だけ。JOBS=<数> で同時に流す数（既定 2）。
+//   壊す確認（tools/break-plans/unverified-1209.json）もこれを流す。終了コード: 0＝全部 OK / 2＝NG がある。
+// 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1209a.mjs の先頭（UNV_CHECK で選ぶ）。
+// hook の確認は、app/ の写しを次のように書き換えて動かす（写しはこの台本が作って消す。本体は変えない）:
+//   net.js の受け取りの頭に「globalThis.__drop(msg, onMessage) が true を返した知らせは、ここでは渡さない」1行を足す
+//     （__drop が onMessage を持っておき、あとで渡せば「遅れて届く」・渡さなければ「届かない」を作れる。tools/probes/unverified-1208.mjs の hook の __drop に、渡す関数を足した形）。
+//   yuki.js・danmaku.js の最後に、モジュールの中の画面の覚え（ui）を返す globalThis.__yukiUi・__danmakuUi を足す（見るだけ。ゲームの動きは変えない）。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const out = path.join(os.tmpdir(), 'unverified-1209', new Date().toISOString().replace(/[:.]/g, '-'));
+fs.mkdirSync(out, { recursive: true });
+const two = (game, more = [], hook = false) => ({ args: ['tools/play-two.mjs', game, '--script', 'tools/probes/unverified-1209a.mjs', ...more], hook });
+const CHECKS = {
+  // 12-03 午後と 12-04 の Codex の点検の直しのうち、届く時刻の重なりで起きるもの
+  'yuki-late': { ...two('yuki', ['--cpus', '2', '--rule', 'lives=5', '--rule', 'time=120', '--timeout', '240'], true), env: { UNV_CHECK: 'yuki-late' } },
+  'yuki-batch': { ...two('yuki', ['--cpus', '2', '--rule', 'lives=5', '--rule', 'time=120', '--timeout', '240'], true), env: { UNV_CHECK: 'yuki-batch' } },
+  'danmaku-slide': { ...two('danmaku', ['--cpus', '2', '--rule', 'turret=on', '--rule', 'time=60', '--rule', 'lives=3', '--rule', 'level=easy', '--timeout', '200'], true), env: { UNV_CHECK: 'danmaku-slide' } },
+  // 2026-11-27 に足した盤のゲームを、人が2人の部屋で（相手の迷い・つまんで動かす・盤の向き・暗い色の組・決着まで）
+  'omosa-two': { ...two('omosa', ['--no-start', '--timeout', '180']), env: { UNV_CHECK: 'omosa-two' } },
+  'utsuri-two': { ...two('utsuri', ['--no-start', '--timeout', '180']), env: { UNV_CHECK: 'utsuri-two' } },
+  'sukumi-drag': { ...two('sukumi', ['--timeout', '120']), env: { UNV_CHECK: 'sukumi-drag' } },
+  'tasuu-four': { ...two('tasuu', ['--rule', 'players=4', '--no-start', '--timeout', '300']), env: { UNV_CHECK: 'tasuu-four' } }, // 盤のゲームは空いた席に CPU が座る（ゲストが入ると1つゆずる）
+};
+
+const want = process.argv.slice(2);
+for (const n of want) if (!CHECKS[n]) { console.error(`知らない名前です: ${n}（${Object.keys(CHECKS).join(' ')}）`); process.exit(1); }
+const names = want.length ? want : Object.keys(CHECKS);
+
+// 受け取りを遅らせられる写し（hook の確認があるときだけ作る）
+let hookApp = null;
+const patch = (file, from, to) => {
+  const src = fs.readFileSync(file, 'utf8');
+  const hits = src.split(from).length - 1;
+  if (hits !== 1) { console.error(`${path.basename(file)} の「${from.slice(0, 40)}…」が ${hits} 件（1件のはず）。元のファイルが変わったら、この台本を合わせる`); process.exit(2); }
+  fs.writeFileSync(file, src.replace(from, to));
+};
+if (names.some((n) => CHECKS[n].hook)) {
+  hookApp = path.join(out, 'app-hook');
+  fs.cpSync(path.join(ROOT, 'app'), hookApp, { recursive: true });
+  const from = 'if (msg.from === myId) { onSelf?.(msg); return; }';
+  patch(path.join(hookApp, 'js', 'net.js'), from, 'if (msg.from !== myId && globalThis.__drop?.(msg, onMessage)) return; ' + from);
+  for (const [file, name] of [['yuki.js', '__yukiUi'], ['danmaku.js', '__danmakuUi']]) {
+    const f = path.join(hookApp, 'js', 'games', file);
+    const end = '    loop(ui);\n  },\n};\n';
+    patch(f, end, end + `globalThis.${name} = () => ui;\n`);
+  }
+}
+const run = (name) => new Promise((done) => {
+  const dir = path.join(out, name);
+  const c = CHECKS[name];
+  const args = [...c.args, ...(c.hook ? ['--app', hookApp] : []), '--out', dir];
+  const p = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...(c.env ?? {}) } });
+  let log = '';
+  p.stdout.on('data', (d) => { log += d; });
+  p.stderr.on('data', (d) => { log += d; });
+  p.on('exit', (code) => {
+    fs.writeFileSync(path.join(out, name + '.log'), log);
+    console.log(`${code === 0 ? 'OK' : 'NG'}  ${name}`);
+    done(code === 0);
+  });
+});
+const jobs = Math.max(1, Number(process.env.JOBS) || 2);
+const queue = [...names];
+const results = [];
+await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { while (queue.length) results.push(await run(queue.shift())); }));
+if (hookApp) fs.rmSync(hookApp, { recursive: true, force: true });
+console.log(`記録: ${out}`);
+const bad = results.filter((v) => !v).length;
+console.log(bad ? `NG ${bad} / ${results.length}` : `ALL OK ${results.length}`);
+process.exit(bad ? 2 : 0);

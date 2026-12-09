@@ -1,0 +1,35 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1209.mjs",
+    "tools/probes/unverified-1209a.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4"
+  },
+  "test": ["node", "tools/probes/unverified-1209.mjs", "omosa-two", "utsuri-two", "sukumi-drag", "tasuu-four"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "つまんだ駒の写し: position を強く決めない（12-09 の直しを外す）", "file": "app/css/style.css", "old": "body > .grab-ghost { position: fixed; }", "new": "body > .grab-ghost { }", "expect": ["utsuri-two", "sukumi-drag"] },
+    { "name": "決め手のスロー: 寄せる先の大きさを見た目の幅で測る（12-09 の直しを外す）", "file": "app/js/main.js", "old": "  const w = target?.offsetWidth || r?.width || 0;", "new": "  const w = r?.width || 0;", "expect": ["utsuri-two"] },
+    { "name": "重さの手番: 相手の迷い（つまんだ駒）を時計に出さない", "file": "app/js/games/omosa.js", "old": "    const sel = ui.from ?? peekF;", "new": "    const sel = ui.from;", "expect": ["omosa-two"] },
+    { "name": "重さの手番: 盤の向き（⇅）を見ない", "file": "app/js/games/omosa.js", "old": "const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0;", "new": "const bottom = o.me === 1 ? 1 : 0;", "expect": ["omosa-two"] },
+    { "name": "重さの手番: 王を取ったマスを赤くしない", "file": "app/js/games/omosa.js", "old": "      if (s.won?.king === i) cell.classList.add('om-king');", "new": "      if (false) cell.classList.add('om-king');", "expect": ["omosa-two"] },
+    { "name": "色うつり四目: 色が変わる駒を回さない", "file": "app/js/games/utsuri.js", "old": "          if (o.fresh && s.last.was !== v) disc.classList.add('dye');", "new": "          if (false) disc.classList.add('dye');", "expect": ["utsuri-two"] },
+    { "name": "色うつり四目: 選んだ駒を相手に知らせない", "file": "app/js/games/utsuri.js", "old": "    o.peek?.({ f: ui.from, d: null, a: null }); // 相手の迷いが見える: いまの選びを知らせる", "new": "    o.peek?.({ f: null, d: null, a: null }); // 相手の迷いが見える: いまの選びを知らせる", "expect": ["utsuri-two"] },
+    { "name": "多数決の陣地: 相手の迷いをいつも使わない", "file": "app/js/games/tasuu.js", "old": "  noPeek(rules) { return rules?.together === true; },", "new": "  noPeek(rules) { return true; },", "expect": ["tasuu-four"] }
+  ]
+}

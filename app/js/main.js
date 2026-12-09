@@ -4963,11 +4963,14 @@ function slowFinish(board) {
   slowSkip();
   const target = board.querySelector('[data-last]');
   const r = target?.getBoundingClientRect();
-  if (!r?.width) return 0;
+  // 大きさは動きの変形を除いた幅（offsetWidth。SVG の物には無いので見た目の幅）で測る。色うつり四目の色が変わる駒は rotateY(90deg) から回り始めるので、
+  // 描いた直後の見た目の幅が 0 になり、色が変わる駒で決めたときスローが出なかった（2026-12-09 に画面に出さないブラウザで見つけた）。真ん中の位置は回しても変わらない
+  const w = target?.offsetWidth || r?.width || 0;
+  if (!r || !w) return 0;
   const dim = document.createElement('div');
   dim.className = 'slow-dim';
   dim.setAttribute('aria-hidden', 'true');
-  dim.style.setProperty('--r', Math.max(34, r.width * 1.2 * SLOW_ZOOM).toFixed(0) + 'px');
+  dim.style.setProperty('--r', Math.max(34, w * 1.2 * SLOW_ZOOM).toFixed(0) + 'px');
   const shell = board.closest('main');
   // 決め手の場所は、石が落ちる動きを付ける前に盤の中の位置として測っておく（動きの途中で測ると、浮いている分だけ真ん中がずれた）
   const br0 = board.getBoundingClientRect();

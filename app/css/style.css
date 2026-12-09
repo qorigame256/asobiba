@@ -61,7 +61,7 @@
   --bg-img: radial-gradient(circle at 20% 30%, #fff8 1px, transparent 2px) 0 0 / 53px 47px, radial-gradient(circle at 70% 60%, #fff6 1px, transparent 2px) 0 0 / 71px 61px, linear-gradient(#141a3a, #2a2457);
   color-scheme: dark;
 }
-/* 暗い色の組だけ: 黒い石の人の名前（#111）が地に沈まないよう白いふちを付ける・玉入れの赤チームの字を明るく */
+/* 暗い色の組だけ: 黒い石の人の名前（#111）が地に沈まないよう白いふちを付ける・玉入れの赤チームの字（重さの手番の2番手の名前なども）を明るく */
 :root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) :is([data-game="gomoku"], [data-game="reversi"]) .pl.p0 { text-shadow: 0 0 1px #fff, 0 0 3px #fff; }
 :root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) { --red-ink: #ff8a7a; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg-img, none); pointer-events: none; }
@@ -3840,6 +3840,9 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
    離せる所（data-drop）の上に来たらその所を濃く光らせる。写しは body に置くので、駒の形（.sg-piece）だけで描けるようにしてある */
 .grab { touch-action: none; }
 .grab-ghost { position: fixed; z-index: 60; margin: 0; pointer-events: none; scale: 1.3; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, .35)); }
+/* 写しの元の駒の形（色うつり四目の .ut-disc・三すくみの駒の .sk-piece）は、このファイルのもっと後ろで position: relative を決めていて、
+   上の position: fixed に勝っていた（写しが body の下に並び、指の所でなく画面の下の外に出た。2026-12-09 に画面に出さないブラウザで見つけた）。position だけ強く決める */
+body > .grab-ghost { position: fixed; }
 .grab-ghost.flip { rotate: 180deg; transform: none; }
 .grab-ghost.sg-piece:is(.p0, .p1) { clip-path: none; border-radius: 14%; padding: 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; } /* 3×4（動物の駒）の写し（.sg34 の外に置くため） */
 .grab-ghost.sg-piece.p0 { background: linear-gradient(#e9f7d8, #bfe3a0); }
@@ -4755,7 +4758,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .om-row.turn { opacity: 1; }
 .om-row.turn .om-name { font-weight: 700; }
 .om-name { font-size: .85rem; white-space: nowrap; }
-.om-row.p1 .om-name { color: #c62d1f; }
+.om-row.p1 .om-name { color: var(--red-ink, #c62d1f); } /* 暗い色の組では明るい赤（地の紺に沈んでいた。2026-12-09） */
 .om-track { position: relative; height: 26px; border-radius: 6px;
   background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--span) - 1px), rgba(107, 74, 31, .35) calc(100% / var(--span) - 1px) calc(100% / var(--span))), #f6ead0; } /* 地は木の盤と同じ明るい色をどの色の組でも直に書く（駒と点線の字が暗い色のため） */
 .om-tok { position: absolute; top: 2px; bottom: 2px; left: calc(100% / var(--span) * var(--x)); width: calc(100% / var(--span)); box-sizing: border-box; display: grid; place-items: center;
