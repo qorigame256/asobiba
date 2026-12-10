@@ -50,7 +50,8 @@ export default async function ({ host, guests, shot, sleep }) {
     out.lotAnimGuestAfter = await g1.evaluate(() => document.querySelector('.seat-slots')?.textContent);
   }
   // 抽選: ホストが始めて、1人目が1つ選ぶ
-  await host.click('text=🎰 遊びの抽選');
+  await host.click('.lg-acts .lg-draw'); // 2026-12-10 から「🎰 抽選」の「👥 みんなで選ぶ」（UI・UX の32回目の5）
+  await host.click('.draw-menu button:has-text("みんなで選ぶ")');
   await sleep(1500);
   await g1.evaluate(() => document.querySelector('.draw-tiles .vote-tile')?.click());
   await sleep(1500);

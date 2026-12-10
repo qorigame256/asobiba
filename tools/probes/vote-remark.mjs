@@ -59,7 +59,8 @@ export default async function ({ host, guests, shot, sleep }) {
   await shot(host, 'revote-host');
 
   // 抽選の札
-  await host.click('text=🎰 遊びの抽選');
+  await host.click('.lg-acts .lg-draw'); // 2026-12-10 から「🎰 抽選」の「👥 みんなで選ぶ」（UI・UX の32回目の5）
+  await host.click('.draw-menu button:has-text("みんなで選ぶ")');
   await g.waitForSelector('.draw-tiles .vote-tile');
   await sleep(800);
   const [DA, DB] = await g.evaluate(() => [...document.querySelectorAll('.draw-tiles .vote-tile .vote-name')].slice(0, 2).map((e) => e.textContent));

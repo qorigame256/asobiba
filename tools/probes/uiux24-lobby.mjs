@@ -19,7 +19,7 @@ export default async function ({ host, join, shot, sleep }) {
   checks['寸法: 部屋の帯の高さ px'] = await q(host, () => Math.round(document.getElementById('room-bar').getBoundingClientRect().height));
   checks['寸法: 状態の欄の高さ px'] = await q(host, () => Math.round(document.getElementById('status').getBoundingClientRect().height));
   checks['寸法: 人の一覧の上端 px'] = await top(host, '#board .lobby-list');
-  checks['寸法: 抽選の欄の高さ px'] = await q(host, () => { const e = document.querySelector('.draw-start'); return e ? Math.round(e.getBoundingClientRect().height) : null; });
+  checks['寸法: 抽選の欄の高さ px'] = await q(host, () => { const e = document.querySelector('.lg-acts'); return e ? Math.round(e.getBoundingClientRect().height) : null; });
   if (!before) {
     ok('10 ひとりの間は招待するに輪', await q(host, () => document.getElementById('btn-invite').classList.contains('lonely')));
     ok('10 状態の欄の説明の2行が無い', !(await q(host, () => document.querySelector('#status .status-sub')?.textContent ?? '')).includes('招待する'));
@@ -33,12 +33,13 @@ export default async function ({ host, join, shot, sleep }) {
     await host.keyboard.press('Enter');
     await sleep(600);
     ok('11 Enter で決めると閉じて帯に名前', await q(host, () => !document.querySelector('#room-bar .lobby-roomname') && document.getElementById('room-name').textContent === '🏷 金曜の部屋' && !document.getElementById('room-name').hidden && document.querySelector('.nm-chip')?.textContent === '🏷 変える'));
-    ok('11 抽選の説明は閉じている', await q(host, () => document.querySelector('.draw-start small')?.hidden === true));
-    await host.click('.draw-q');
+    // 抽選の説明は 2026-12-10 から「🎰 抽選」の小さな札の下（UI・UX の32回目の5。前は「？」で開いた）
+    ok('11 抽選の説明は閉じている', await q(host, () => !document.querySelector('.draw-menu-note')));
+    await host.click('.lg-acts .lg-draw');
     await sleep(300);
     await shot(host, '3-named-q');
-    ok('11 ？で抽選の説明が開く', await q(host, () => document.querySelector('.draw-start small')?.hidden === false));
-    await host.click('.draw-q');
+    ok('11 抽選を押すと説明が出る', await q(host, () => !!document.querySelector('.draw-menu-note')));
+    await host.click('.lg-acts .lg-draw');
   }
   await join('はなこ');
   await sleep(700);

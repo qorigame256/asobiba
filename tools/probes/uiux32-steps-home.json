@@ -1,0 +1,20 @@
+[
+  { "wait": 800 },
+  { "eval": "(() => { localStorage.setItem('bg-name', 'かくにん'); localStorage.setItem('bg-mark', '🦊'); localStorage.setItem('bg-records', JSON.stringify({ games: { daifugo: { p: 4, w: 2 }, reversi: { p: 2, w: 1 } }, recent: ['daifugo', 'reversi', 'tictactoe'] })); localStorage.setItem('bg-len', JSON.stringify({ last: 'x', g: { daifugo: [250, 300, 190], tictactoe: [40] } })); sessionStorage.clear(); location.href = location.origin + location.pathname; return true; })()", "as": "setup" },
+  { "wait": 1800 },
+  { "click": ".game-cat[data-cat=recent] .tile[data-id=daifugo]" },
+  { "wait": 900 },
+  { "shot": "owner-sheet" },
+  { "eval": "(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; }; return { me: document.querySelector('.sheet-me')?.textContent, rec: document.querySelector('.sheet-rec')?.textContent, meBox: r('.sheet-me'), make: r('.sheet-pop .card-actions .btn') }; })()", "as": "owner" },
+  { "click": ".sheet-pop .card-actions button:has-text(\"部屋を作る\")" },
+  { "wait": 1500 },
+  { "eval": "({ ask: !!document.querySelector('#ask-name'), lobby: !document.getElementById('screen-play').hidden })", "as": "made" },
+  { "eval": "(() => { localStorage.removeItem('bg-owner'); sessionStorage.clear(); location.href = location.origin + location.pathname; return true; })()", "as": "drop" },
+  { "wait": 1800 },
+  { "shot": "guest-home" },
+  { "eval": "({ lead: document.getElementById('home-lead').textContent, tiles: [...document.querySelectorAll('#game-list .tile')].map((t) => t.dataset.id), head: document.querySelector('#game-list .cat-h')?.textContent })", "as": "guest" },
+  { "click": "#game-list .tile[data-id=daifugo]" },
+  { "wait": 900 },
+  { "shot": "guest-sheet" },
+  { "eval": "({ text: document.querySelector('.sheet-pop')?.innerText, buttons: [...document.querySelectorAll('.sheet-pop button')].map((b) => b.textContent) })", "as": "gsheet" }
+]

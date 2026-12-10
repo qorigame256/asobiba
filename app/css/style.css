@@ -239,6 +239,16 @@ p { margin: 0; }
 .sheet-rec { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 -4px; }
 .sheet-rec span { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); font-size: .8rem; font-weight: 700; white-space: nowrap; }
 .sheet-rec .sr-best { background: #fff6dc; border-color: #f0d98c; color: #5a4210; }
+/* 「⏱ 1局 約◯分」（2026-12-10。main.js の lenText）: ホームのゲームの小窓・ゲームを変える小窓の札・遊びの抽選の札 */
+.sheet-rec .sr-len { color: var(--muted); }
+.tile-len, .vote-len { font-size: .66rem; font-weight: 700; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+/* 部屋を作るとき、名前が決まっていれば名前の小窓を出さない（2026-12-10。main.js の openGameSheet）: 「部屋を作る」の上の名前の札。押すと名前の小窓 */
+.sheet-me { display: flex; align-items: center; gap: 8px; width: 100%; margin: 12px 0 8px; padding: 6px 12px; font: inherit; font-weight: 700; color: var(--ink); background: var(--field); border: 1.5px solid var(--line); border-radius: 999px; cursor: pointer; text-align: left; }
+.sheet-me .sm-mark { font-size: 1.2rem; line-height: 1; }
+.sheet-me .sm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-me .sm-edit { font-size: .9rem; opacity: .7; }
+/* 持ち主でない端末の小窓（2026-12-10。main.js の openGameSheet の guest）: 部屋を作るの代わりの一言 */
+.sheet-host-only { margin-top: 12px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 999px; text-align: center; color: var(--muted); font-weight: 700; font-size: .9rem; }
 /* 「ゲームを変える」の小窓（main.js の openGamePicker）: ホームと同じ検索の欄・仲間へ飛ぶボタン・札。上の帯は小窓の中を送っても上に残る */
 .picker-pop > .game-picker { max-width: 640px; text-align: left; padding-top: 0; }
 .picker-find { position: sticky; top: calc(-16px - env(safe-area-inset-top)); z-index: 2; display: grid; gap: 8px; margin: 0 -16px; padding: 12px 16px 8px; background: var(--panel); border-radius: var(--radius) var(--radius) 0 0; }
@@ -317,12 +327,16 @@ p { margin: 0; }
   #screen-play.land-board > #board { grid-column: 1; grid-row: 1 / -1; margin: 0; width: var(--board); box-sizing: border-box; } /* 広いマルバツ・スーパーマルバツ・点と線は自分の幅（min(92vw, 460px) など）を持つので、ここで上書きする */
   #screen-play.land-board > :not(#board) { grid-column: 2; min-width: 0; }
   #screen-play.land-board > #controls { margin-top: 10px; }
+  #screen-play.land-board > #dock { position: static; margin: 10px 0 0; padding: 0; background: none; backdrop-filter: none; border: 0; } /* 結果の画面の「✅ もう一回」の段（2026-12-10）: 横向きでは右の列の下の段の下にそのまま並べる */
 }
 /* 題名はいつもボタンの段の下に1行で出す（2026-11-17 本人の選択。room.md「本人が決めたこと」。同じ段に並べるとスマホ幅で6文字ほどしか入らず、長い名前が2〜3行に割れた） */
 .play-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .play-top h2 { order: 1; flex: 1 0 100%; margin: 0; min-width: 0; padding: 0 8px; font-size: clamp(1.1rem, 5.2vw, 1.35rem); line-height: 1.3; }
 .play-top #btn-leave { margin-right: auto; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
 .play-top .howto-btn { white-space: nowrap; }
+/* 待合室の頭を短く（2026-12-10。main.js の render の .in-lobby）: 上の題名を出さず、状態の欄は知らせがあるときだけ */
+#screen-play.in-lobby #play-title { display: none; }
+#screen-play.in-lobby > #status:empty { display: none; }
 .play-top .sound-btn { font-size: 1.2rem; line-height: 1; padding-left: 4px; padding-right: 4px; }
 .play-top .beginner-btn:not(.on) { filter: grayscale(1); opacity: .45; } /* 初心者マーク（押すと付く） */
 
@@ -444,7 +458,12 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 }
 .board .cb-slot.danger, .board .c4-cell.danger { border-radius: 50%; }
 .board .cb-col.has-danger { box-shadow: inset 0 0 0 2px #d23a2e; }
-.gave-note { font-size: .88rem; font-weight: 700; color: var(--muted); margin-top: 2px; } /* 参りました（2026-11-12） */
+/* 結果の画面の札の列（2026-12-10。main.js の resultChips）: 参りました・対局の時間、この部屋の成績（名前と勝ち数）。自分の札は朱 */
+.res-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 6px; }
+.res-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border: 1.5px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: .82rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.res-chip b { color: var(--ink); }
+.res-chip.head { border-color: transparent; background: none; padding: 2px 2px; }
+.res-chip.me { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 /* 結果に名場面（2026-11-12。main.js の appendScenes）: 判子のあとに1行ずつ出す。描き直しでは動かさない（.still） */
 .scenes { display: grid; gap: 4px; width: min(100%, 380px); margin: 8px auto 0; text-align: left; }
 .scene { display: flex; gap: 8px; align-items: baseline; background: var(--hi, #fff6dc); border-radius: 10px; padding: 5px 10px; font-size: .86rem; animation: scene-in .45s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.9s + var(--hold, 0ms) + var(--i, 0) * .25s); }
@@ -1095,6 +1114,10 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .lobby-list li { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-weight: 700; }
 .lobby-list li small { color: var(--muted); font-weight: 400; }
 .lobby-list li.cpu { color: var(--muted); border-style: dashed; }
+/* 自分の札は朱の枠・部屋を作った人の札に 🔑（2026-12-10。main.js の decorateFaces）。枠は box-shadow（準備OK の緑・点線は border が持つ） */
+.lobby-list li.face-self, .lobby-faces li.face-self { box-shadow: 0 0 0 2px var(--accent); }
+.face-key { margin-left: 5px; font-size: .9em; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* チーム戦の組を待合室のうちに見せる（2026-12-04。main.js の teamColumns）: 1つの一覧のまま、札を data-team の列へ置く（準備OK などの飾りはそのまま効く）。
    チームの色は各ゲームの赤・白・青。白は地に溶けるので灰で縁取る */
 .lobby-list.team-cols { grid-template-columns: repeat(var(--teams, 2), minmax(0, 1fr)); grid-auto-flow: row dense; column-gap: 8px; align-items: start; }
@@ -1194,8 +1217,15 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .vote-count { position: absolute; top: -6px; right: -4px; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 7px; font-size: .75rem; font-weight: 700; }
 .vote-pick summary { font-weight: 700; }
 /* 遊びの抽選（2026-11-04） */
-.draw-start { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
-.draw-start small { color: var(--muted); font-size: .78rem; flex: 1 1 200px; }
+/* ゲームを決めるボタンを、いまのゲームの札の中へ（2026-12-10。main.js の lobbyPickRow・openDrawMenu） */
+.lg-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+.lg-acts .btn { flex: 1 1 0; min-width: 0; max-width: 14em; padding: 9px 10px; font-size: .92rem; white-space: nowrap; }
+.draw-menu { min-width: 220px; }
+.draw-menu .pf-acts { margin-top: 0; padding-top: 0; border-top: 0; }
+.draw-menu .pf-acts button { font-size: .85rem; color: var(--ink); }
+.draw-menu .pf-acts button small { font-size: .7rem; font-weight: 500; color: var(--muted); }
+.draw-menu .pf-acts button:disabled { opacity: .45; cursor: default; }
+.draw-menu-note { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: .7rem; line-height: 1.45; color: var(--muted); }
 .draw-box { margin-top: 10px; padding: 10px; border: 2px solid var(--accent); border-radius: 12px; background: var(--soft, #fff1e8); }
 .draw-head { margin: 0; font-weight: 700; }
 /* 抽選の小窓（2026-11-22。main.js の syncDrawPop）: 待合室の欄と同じ中身を、真ん中の箱に出す。描き直しで中身を替えるとき（.steady）は出てくる動きをしない */
@@ -3032,13 +3062,25 @@ button.rank-none-chip:active { transform: scale(.95); }
 /* 結果の画面でルールを変えてもう一回（2026-11-13。main.js の againRulesBox）: OK の欄の下に、よく変える設定を3つまで。ゲストは変えられない（選ぶ欄を押せない）。変わった行は一瞬光る */
 .again-rules { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; align-items: center; margin: 0 auto 10px; padding: 6px 10px; max-width: 34rem; border: 1px dashed var(--line); border-radius: 12px; font-size: .85rem; }
 .again-rules-head { width: 100%; color: var(--muted); font-size: .78rem; }
-.again-rules label { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 8px; }
+.again-rules .again-rule { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 8px; }
 .again-rules select { font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
 .again-rules select:disabled { opacity: .8; }
-.again-rules label.flash { animation: again-flash 1.4s ease-out; }
+/* 2〜4択は待合室の詳細設定と同じ札の列（2026-12-10。main.js の againRulesBox）。結果の画面の下の段は .board の外なので、ここで同じ形を付ける */
+.again-rules .again-rule.seg { flex-wrap: wrap; justify-content: center; }
+.again-rules .rule-seg { justify-content: center; }
+.again-rules .rule-opt { font: inherit; font-size: .82rem; padding: 3px 10px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.again-rules .rule-opt.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.again-rules .rule-opt:disabled { cursor: default; }
+.again-rules .rule-opt:disabled:not(.on) { opacity: .55; }
+.again-rules .again-rule.flash { animation: again-flash 1.4s ease-out; }
 @keyframes again-flash { 0%, 55% { background: color-mix(in srgb, var(--win) 55%, transparent); } 100% { background: transparent; } }
-@media (prefers-reduced-motion: reduce) { .again-rules label.flash { animation: none; outline: 2px solid var(--win); } }
+@media (prefers-reduced-motion: reduce) { .again-rules .again-rule.flash { animation: none; outline: 2px solid var(--win); } }
 .again-wait { color: var(--muted); }
+/* 結果の画面の「✅ もう一回」「🏠 待合室へ」を下の段に（2026-12-10。main.js の appendAgain）。OK のあとは「みんなを待っています」と細い帯 */
+.dock.again-dock { gap: 8px; }
+.dock.again-dock .btn { min-width: 0; padding-left: 14px; padding-right: 14px; white-space: nowrap; }
+.dock.again-dock .btn.again-ok { flex: 0 0 auto; min-width: 8.5em; }
+.dock.again-dock .again-acts { flex: 1 1 auto; gap: 6px; }
 /* 「もう一回」の名前の札と残り時間の帯（2026-12-01。main.js の appendAgain）。--again-at = 見てからの経過（描き直しても続きから減る） */
 .again-line { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
 .again-head { font-weight: 700; }
@@ -5542,7 +5584,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
   .lv-seat, .lv-seat span, .lv-mini, .lv-pause, .pv-tag, .pv-grid b, .pv-dots span, .pv-lens, .pv-finger, .pv-bar, .pv-bar em { transition: none; }
   .in-cnt b.roll, .in-who.new, .pv-grid i.tap { animation: none; }
 }
-/* ---------- UI・UX の24回目（2026-12-06）の待合室の分（main.js の seatDots・renderRoomBar の nm-chip と lonely・drawPanel の draw-q） ---------- */
+/* ---------- UI・UX の24回目（2026-12-06）の待合室の分（main.js の seatDots・renderRoomBar の nm-chip と lonely。drawPanel の draw-q は 2026-12-10 にやめた） ---------- */
 /* あと何人入れるかを席の点で */
 .seat-dots { display: flex; align-items: center; gap: 6px 10px; margin: 2px 0 2px; }
 .seat-row { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
@@ -5577,9 +5619,6 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .lobby-list li.away, .lobby-faces li.away { opacity: .55; }
 .face-away { margin-left: 6px; }
 @keyframes u24-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); } }
-/* 抽選の説明は「？」で開く */
-.draw-q { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--field); color: var(--muted); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; }
-.draw-q[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) {
   .seat.fx, .seat-left b.fx, #btn-invite.lonely, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }
 }

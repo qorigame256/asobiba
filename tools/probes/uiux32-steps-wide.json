@@ -1,0 +1,10 @@
+[
+  { "wait": 1500 },
+  { "eval": "localStorage.setItem('bg-len', JSON.stringify({ last: 'x', g: { daifugo: [250, 300, 190], tictactoe: [40], reversi: [500] } })) || true", "as": "len" },
+  { "shot": "wide-lobby" },
+  { "eval": "(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; }; return { cols: !!document.querySelector('.lobby-cols'), card: r('.lobby-l .lobby-game'), acts: r('.lobby-l .lg-acts') }; })()", "as": "wide" },
+  { "click": ".lg-acts button:has-text(\"ゲームを変える\")" },
+  { "wait": 700 },
+  { "shot": "picker" },
+  { "eval": "[...document.querySelectorAll('.picker-pop .tile-len')].slice(0, 6).map((x) => x.closest('.tile').dataset.id + ':' + x.textContent)", "as": "lens" }
+]

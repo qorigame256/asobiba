@@ -1,0 +1,14 @@
+[
+  { "wait": 2800 },
+  { "click": "#controls button:has-text(\"参りました\")" },
+  { "wait": 500 },
+  { "click": ".invite-pop button:has-text(\"参りました\")" },
+  { "wait": 3500 },
+  { "shot": "result" },
+  { "shot": "result-full", "full": true },
+  { "eval": "(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; }; return { ok: r('#dock .again-ok'), lobby: r('#dock .btn.secondary'), dock: r('#dock'), chips: [...document.querySelectorAll('.res-chip')].map((c) => c.textContent), rules: [...document.querySelectorAll('.again-rule')].map((x) => x.textContent) }; })()", "as": "m" },
+  { "click": ".again-rules .rule-opt:not(.on)" },
+  { "wait": 600 },
+  { "shot": "result-rule" },
+  { "eval": "[...document.querySelectorAll('.again-rule')].map((x) => x.querySelector('.on')?.textContent ?? x.querySelector('select')?.selectedOptions[0]?.textContent)", "as": "after" }
+]

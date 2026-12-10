@@ -56,7 +56,7 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     if (stay) ok(`${name}: 「${first}」では何も起きない`, await stay());
   };
   const status = (p) => q(p, () => document.getElementById('status').textContent);
-  const inLobby = async (p) => (await status(p)).includes('待合室');
+  const inLobby = (p) => q(p, () => document.getElementById('screen-play').classList.contains('in-lobby')); // 2026-12-10 から状態の欄に「待合室」の行は無い（UI・UX の32回目の4）
   // どのページかにその部品が出るまで待ち、出たページを返す
   const whoHas = async (sel, ms = 20000) => {
     const t0 = Date.now();
@@ -124,7 +124,7 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     await readyBtn.click().catch(() => {});
     await sleep(1000);
     await host.click('#dock button:has-text("始める")');
-    await host.waitForFunction(() => !document.getElementById('status').textContent.includes('待合室'), null, { timeout: 8000 }).catch(() => {});
+    await host.waitForFunction(() => !document.getElementById('screen-play').classList.contains('in-lobby'), null, { timeout: 8000 }).catch(() => {});
     await sleep(3000);
     ok('対局が始まる', !(await inLobby(host)), await status(host));
     // 対局の途中でゲームを変える（手が1つも無いうちは聞かずに替わるので、番の人が1手打ってから）
@@ -154,7 +154,7 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     await menu(host, '待合室へ').catch(() => {});
     await sleep(800);
     if (await pop(host)) await press(host, '待合室へ'); // 結果のあとでも聞くときは進む
-    await host.waitForFunction(() => document.getElementById('status').textContent.includes('待合室'), null, { timeout: 8000 }).catch(() => {});
+    await host.waitForFunction(() => document.getElementById('screen-play').classList.contains('in-lobby'), null, { timeout: 8000 }).catch(() => {});
     await host.click('.lobby-tally summary');
     await sleep(500);
     await look('成績を0に戻す', host, () => host.click('.lobby-tally button:has-text("成績を0に戻す")'), { title: '成績を0に戻しますか？', say: '成績表・連勝・対局の履歴が0に戻ります', pic: true, btns: ['やめる:primary', '0に戻す:warn'] }, '5-tally-reset', async () => !!(await q(host, () => document.querySelector('.lobby-tally'))));
@@ -283,7 +283,8 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     await host.press('.lobby-roomname input', 'Enter');
     await sleep(500);
     // 名前
-    await host.click('button:has-text("名前を変える")');
+    await host.click('.face-self'); // 2026-12-10 から「名前を変える」は自分の名前の札の中（UI・UX の32回目の9）
+    await host.click('.profile-pop button:has-text("名前を変える")');
     await host.waitForSelector('#ask-name', { timeout: 5000 });
     await host.fill('#ask-name', 'ばか');
     await host.press('#ask-name', 'Enter');
@@ -369,9 +370,9 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     await menu(host, 'みんなで待合室へ').catch(() => {});
     await sleep(600);
     if (await pop(host)) await press(host, '待合室へ');
-    await host.waitForFunction(() => document.getElementById('status').textContent.includes('待合室'), null, { timeout: 8000 }).catch(() => {});
+    await host.waitForSelector('.lg-acts', { timeout: 8000 }).catch(() => {}); // 待合室（2026-12-10 から状態の欄に「待合室」の行は無い）
     await sleep(800);
-    for (let i = 0; i < 3; i++) { await host.click('button:has-text("ゲームを抽選")'); await sleep(250); }
+    for (let i = 0; i < 3; i++) { await host.click('.lg-acts .lg-draw'); await host.click('.draw-menu button:has-text("すぐ決める")'); await sleep(250); } // 2026-12-10 から「🎰 抽選」の「🎲 すぐ決める」
     await sleep(300);
     const t = await stack(host);
     ok('待合室: お知らせが3枚積まれる', t.n === 3, t);

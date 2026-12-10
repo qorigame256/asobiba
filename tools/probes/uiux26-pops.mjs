@@ -14,7 +14,7 @@ export default async function ({ host, guests, menu, shot, sleep }) {
   for (const p of [host, g1]) await q(p, () => { window.__native = 0; for (const k of ['confirm', 'alert', 'prompt']) window[k] = () => { window.__native++; return true; }; });
   const pop = (p) => q(p, () => { const x = document.querySelector('.leave-pop:not(.closing)'); return x ? { title: x.querySelector('.invite-title')?.textContent, say: x.querySelector('.leave-say')?.textContent ?? '', pic: !!x.querySelector('.leave-pic, .host-left-sum'), btns: [...x.querySelectorAll('.invite-actions .btn')].map((b) => `${b.textContent}:${b.classList.contains('primary') ? 'primary' : 'secondary'}`) } : null; });
   const press = (p, text) => p.click(`.leave-pop:not(.closing) .invite-actions .btn:has-text("${text}")`);
-  const inLobby = (p) => q(p, () => document.getElementById('status').textContent.includes('待合室'));
+  const inLobby = (p) => q(p, () => document.getElementById('screen-play').classList.contains('in-lobby')); // 2026-12-10 から状態の欄に「待合室」の行は無い
   await sleep(3000);
 
   // 6 ゲスト: 待合室へ（自分だけ）

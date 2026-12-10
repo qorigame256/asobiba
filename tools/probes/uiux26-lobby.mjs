@@ -21,8 +21,9 @@ export default async function ({ host, guests, shot, sleep }) {
   await shot(host, '1-host');
   await shot(g1, '1-guest');
 
-  ok('4 状態の欄は「待合室」だけ（部屋を作った人）', (await q(host, () => document.getElementById('status').textContent.trim())) === '待合室');
-  ok('4 状態の欄は「待合室」だけ（ゲスト）', (await q(g1, () => document.getElementById('status').textContent.trim())) === '待合室');
+  // 2026-12-10 の UI・UX の32回目の4で「待合室」の行もやめた（状態の欄は知らせがあるときだけ）
+  ok('4 状態の欄は空（部屋を作った人）', (await q(host, () => document.getElementById('status').textContent.trim())) === '');
+  ok('4 状態の欄は空（ゲスト）', (await q(g1, () => document.getElementById('status').textContent.trim())) === '');
   ok('4 ゲストの準備OK に輪', await q(g1, () => [...document.querySelectorAll('#dock .btn')].some((b) => b.textContent === '✋ 準備OK' && b.classList.contains('ready-ring') && getComputedStyle(b).animationName !== 'none')), await q(g1, () => [...document.querySelectorAll('#dock .btn')].map((b) => `${b.textContent}:${b.className}:${getComputedStyle(b).animationName}`)));
   ok('4 観戦の人の準備OK は光らない', !(await q(g2, () => [...document.querySelectorAll('#dock .btn')].some((b) => b.classList.contains('ready-ring')))));
 
