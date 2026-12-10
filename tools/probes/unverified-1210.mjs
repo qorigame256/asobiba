@@ -1,0 +1,77 @@
+// docs/未確認のもの.md の「Claude がブラウザの画面でまだ見ていないもの」を 2026-12-10 に確かめた台本を、まとめて流して「OK  名前」「NG  名前」を出す。
+// 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1210.mjs [名前 …]   名前を書けばその分だけ。JOBS=<数> で同時に流す数（既定 2）。
+//   壊す確認（tools/break-plans/unverified-1210.json）もこれを流す。終了コード: 0＝全部 OK / 2＝NG がある。
+//   UNV_ONLY=<名前,…> で、書いた名前（無ければ全部）のうちその中のものだけ流す（壊す確認の --only と組にして、壊し方に関係する確認だけ流すとき）。
+// 1つずつの中身は play-two.mjs 用の tools/probes/unverified-1210a.mjs の先頭（UNV_CHECK で選ぶ）。
+// hook の写しは、app/ の写しを次のように書き換えて動かす（写しはこの台本が作って消す。本体は変えない）:
+//   net（hook: 'net'）: net.js の受け取りの頭に「globalThis.__drop(msg, onMessage) が true を返した知らせは、ここでは渡さない」1行を足し（unverified-1209.mjs と同じ）、
+//     つないだ MQTT の client を globalThis.__clients に足す1行を足す（つなぎ方を切るため）。
+//   full（hook: 'full'）: main.js の部屋の上限 MAX_MEMBERS を 10 から 2 に下げる（満員の部屋を3台で作るため。ゲームの動きはほかに変えない）。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const out = path.join(os.tmpdir(), 'unverified-1210', new Date().toISOString().replace(/[:.]/g, '-'));
+fs.mkdirSync(out, { recursive: true });
+const two = (game, more = [], hook = null) => ({ args: ['tools/play-two.mjs', game, '--script', 'tools/probes/unverified-1210a.mjs', ...more], hook });
+const CHECKS = {
+  'cup-late': { ...two('cup', ['--rule', 'rounds=3', '--timeout', '120'], 'net'), env: { UNV_CHECK: 'cup-late' } },
+  'katachi-hold': { ...two('katachi', ['--rule', 'time=5', '--rule', 'rounds=3', '--timeout', '120']), env: { UNV_CHECK: 'katachi-hold' } },
+  'again-ver': { ...two('tictactoe', ['--timeout', '120'], 'net'), env: { UNV_CHECK: 'again-ver' } },
+  'lock-full': { ...two('tictactoe', ['--no-start', '--timeout', '150'], 'full'), env: { UNV_CHECK: 'lock-full' } },
+  'rejoin-drop': { ...two('tictactoe', ['--timeout', '120'], 'net'), env: { UNV_CHECK: 'rejoin-drop' } },
+  'gain-reset': { ...two('bowling', ['--rule', 'frames=5', '--no-start', '--timeout', '240']), env: { UNV_CHECK: 'gain-reset' } },
+};
+
+const want = process.argv.slice(2);
+for (const n of want) if (!CHECKS[n]) { console.error(`知らない名前です: ${n}（${Object.keys(CHECKS).join(' ')}）`); process.exit(1); }
+const only = process.env.UNV_ONLY ? process.env.UNV_ONLY.split(',') : null;
+const names = (want.length ? want : Object.keys(CHECKS)).filter((n) => !only || only.includes(n));
+
+const patch = (file, from, to) => {
+  const src = fs.readFileSync(file, 'utf8');
+  const hits = src.split(from).length - 1;
+  if (hits !== 1) { console.error(`${path.basename(file)} の「${from.slice(0, 40)}…」が ${hits} 件（1件のはず）。元のファイルが変わったら、この台本を合わせる`); process.exit(2); }
+  fs.writeFileSync(file, src.replace(from, to));
+};
+const hookApps = {};
+const makeHook = (kind) => {
+  const dir = path.join(out, 'app-' + kind);
+  fs.cpSync(path.join(ROOT, 'app'), dir, { recursive: true });
+  if (kind === 'net') {
+    const from = 'if (msg.from === myId) { onSelf?.(msg); return; }';
+    patch(path.join(dir, 'js', 'net.js'), from, 'if (msg.from !== myId && globalThis.__drop?.(msg, onMessage)) return; ' + from);
+    const budget = '  const allow = sendBudget();';
+    patch(path.join(dir, 'js', 'net.js'), budget, budget + '\n  (globalThis.__clients ??= []).push(client);');
+  }
+  if (kind === 'full') patch(path.join(dir, 'js', 'main.js'), 'const MAX_MEMBERS = 10;', 'const MAX_MEMBERS = 2;');
+  return dir;
+};
+for (const n of names) { const k = CHECKS[n].hook; if (k && !hookApps[k]) hookApps[k] = makeHook(k); }
+
+const run = (name) => new Promise((done) => {
+  const dir = path.join(out, name);
+  const c = CHECKS[name];
+  const args = [...c.args, ...(c.hook ? ['--app', hookApps[c.hook]] : []), '--out', dir];
+  const p = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...(c.env ?? {}) } });
+  let log = '';
+  p.stdout.on('data', (d) => { log += d; });
+  p.stderr.on('data', (d) => { log += d; });
+  p.on('exit', (code) => {
+    fs.writeFileSync(path.join(out, name + '.log'), log);
+    console.log(`${code === 0 ? 'OK' : 'NG'}  ${name}`);
+    done(code === 0);
+  });
+});
+const jobs = Math.max(1, Number(process.env.JOBS) || 2);
+const queue = [...names];
+const results = [];
+await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { while (queue.length) results.push(await run(queue.shift())); }));
+for (const d of Object.values(hookApps)) fs.rmSync(d, { recursive: true, force: true });
+console.log(`記録: ${out}`);
+const bad = results.filter((v) => !v).length;
+console.log(bad ? `NG ${bad} / ${results.length}` : `ALL OK ${results.length}`);
+process.exit(bad ? 2 : 0);

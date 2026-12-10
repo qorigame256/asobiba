@@ -1,0 +1,33 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1210.mjs",
+    "tools/probes/unverified-1210a.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "5"
+  },
+  "test": ["node", "tools/probes/unverified-1210.mjs", "cup-late", "katachi-hold", "again-ver", "lock-full", "rejoin-drop", "gain-reset"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "コップのどれ？の締め切りの余裕を 0.8秒に戻す（11-12 の直しを外す）", "file": "app/js/games/cup.js", "old": "const LATE_MS = 1500;", "new": "const LATE_MS = 800;", "expect": ["cup-late"] },
+    { "name": "かたち描きで、時間切れなら描きかけの線を送らない（11-13 の直しを外す）", "file": "app/js/games/katachi.js", "old": "      sent = true;\n      pad.classList.remove('live');\n      o.onMove({ t: 'draw'", "new": "      if (left() <= 0) return;\n      sent = true;\n      pad.classList.remove('live');\n      o.onMove({ t: 'draw'", "expect": ["katachi-hold"] },
+    { "name": "結果の画面で、変える前のルールの版の OK も数える（11-13 の直しを外す）", "file": "app/js/main.js", "old": "  if (ok && Number.isInteger(v) && v !== againVer()) return;\n", "new": "", "expect": ["again-ver"] },
+    { "name": "満員で断った端末の印も覚える（11-13 の直しを外す）", "file": "app/js/main.js", "old": "    send({ type: 'full', to: msg.from });", "new": "    if (dev) S.devs = { ...(S.devs ?? {}), [msg.from]: dev };\n    send({ type: 'full', to: msg.from });", "expect": ["lock-full"] },
+    { "name": "さっきの部屋へ戻るの問い合わせで、返事を待つ間に切れていても決める（11-14 の直しを外す）", "file": "app/js/main.js", "old": "if (!ready || !sentReady || drops !== sentDrops) { probe(); return; }", "new": "if (!ready || !sentReady) { probe(); return; }", "expect": ["rejoin-drop"] },
+    { "name": "点数の札で、点が減っても前の「+」の続きを消さない（11-11 の直しを外す）", "file": "app/js/games/party.js", "old": "    else if (!(v >= was)) delete gains.at[p];", "new": "", "expect": ["gain-reset"] }
+  ]
+}
