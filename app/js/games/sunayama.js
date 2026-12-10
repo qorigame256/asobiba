@@ -527,7 +527,8 @@ function logText(s, nameP, asking = false) {
   if (!x) return '';
   if (x.fell) return `${nameP(x.p)}が棒を倒した！`;
   const L = limOfMax(x.mx ?? TAKE_MAX);
-  const much = s.amt ? '' : x.taken // 量を決める ありでは、決まった量の中での多い少ないを言うと「たくさん」と食い違って読めるので言わない >= L.max * 0.95 ? '手いっぱい' : x.taken >= (L.min + L.max) / 2 ? 'たっぷり' : x.taken <= L.min * 1.2 ? 'ちょっとだけ' : '';
+  // 量を決める ありでは、決まった量の中での多い少ないを言うと「たくさん」と食い違って読めるので言わない
+  const much = s.amt ? '' : x.taken >= L.max * 0.95 ? '手いっぱい' : x.taken >= (L.min + L.max) / 2 ? 'たっぷり' : x.taken <= L.min * 1.2 ? 'ちょっとだけ' : '';
   const t = `${nameP(x.p)}が砂を${much}すくった${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
   if (!s.amt) return t;
   if (s.phase === 'pick') return asking ? t : `${t} 次の人の量を選んでいる…`;
