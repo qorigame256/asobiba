@@ -3551,6 +3551,11 @@ button.rank-none-chip:active { transform: scale(.95); }
 .board button.nt-cell.taken { background: color-mix(in srgb, var(--c) 32%, var(--field)); border-color: var(--c); color: var(--muted); }
 .board button.nt-cell.taken.mine { background: color-mix(in srgb, var(--c) 55%, var(--field)); color: var(--ink); }
 .nt-grid.lock { filter: grayscale(1); opacity: .6; }
+/* 取り合いの「何秒差」（numtouch.js の renderShare）。取られた数の札の上の端に重ねる */
+.board button.nt-cell { position: relative; }
+.nt-gap { position: absolute; top: 2px; left: 50%; transform: translateX(-50%); padding: 0 4px; border-radius: 6px; background: #c0392b; color: #fff; font-size: clamp(.55rem, 2.4vw, .7rem); font-weight: 800; line-height: 1.4; white-space: nowrap; pointer-events: none; animation: nt-gap-in .3s ease-out; }
+@keyframes nt-gap-in { from { opacity: 0; translate: 0 4px; } }
+@media (prefers-reduced-motion: reduce) { .nt-gap { animation: none; } }
 .nt-grid.shake { animation: ntShake .3s; }
 @keyframes ntShake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 /* まんなかの漢字 */
@@ -3795,6 +3800,22 @@ button.rank-none-chip:active { transform: scale(.95); }
 .nq-oi b { font-size: 1rem; min-height: 1.2em; font-variant-numeric: tabular-nums; }
 .nq-oi.now { opacity: 1; box-shadow: 0 0 0 3px var(--c); }
 .nq-oi.me span { font-weight: 800; }
+/* 順番に答えるの「答えの数の線」（nearpin.js の seqLine）。札の位置は JS が left・transform・top で決め、前の位置から transition で動かす */
+.nq-sl { --row: 2.6rem; padding: 6px 6px 4px; margin: 0 0 8px; background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--radius); }
+.nq-sl-marks { position: relative; height: calc(var(--row) + 4px); }
+.nq-sl-marks.two { height: calc(var(--row) * 2 + 4px); }
+.nq-sm { position: absolute; display: flex; flex-direction: column; align-items: center; padding: 1px 7px; border-radius: 10px; border: 2px solid var(--c); background: var(--field); line-height: 1.15; max-width: 7em; transition: left .35s ease, transform .35s ease, top .35s ease; }
+.nq-sm b { font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nq-sm span { font-size: .66rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nq-sm.me span { font-weight: 800; }
+.nq-sm.new, .nq-sd.new { animation: nq-pop .4s ease-out; }
+.nq-sl-axis { position: relative; height: 4px; margin: 6px 2px 1.3rem; background: var(--line); border-radius: 2px; }
+.nq-sl-end { position: absolute; top: 8px; font-size: .72rem; color: var(--muted); }
+.nq-sl-end.l { left: 0; }
+.nq-sl-end.r { right: 0; }
+.nq-sd { position: absolute; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--c); border: 2px solid var(--panel); transition: left .35s ease; }
+@keyframes nq-pop { from { scale: .3; opacity: 0; } 70% { scale: 1.12; opacity: 1; } } /* 札の transform（JS）とぶつからないよう scale で */
+@media (prefers-reduced-motion: reduce) { .nq-sm, .nq-sd { transition: none; } .nq-sm.new, .nq-sd.new { animation: none; } }
 /* 漢字たし算（kanjiplus.js）。4つの札はまんなかの漢字の mn-choice を使う */
 .kp-eq { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 10px 0 8px; }
 .kp-c { min-width: clamp(3rem, 15vw, 4rem); padding: 4px 2px; display: flex; flex-direction: column; align-items: center; border: 2px solid var(--line); border-radius: 12px; background: var(--field); }

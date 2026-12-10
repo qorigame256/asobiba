@@ -18,6 +18,12 @@
 //     - ありのときだけ局面に seq・turnN（その問題で済んだ番の数）を持ち、答えに i（何番目の番か）を足す。いまの番の人は (q + turnN) % n。
 //     - 答えの ms は、その人の番が自分の画面に出てから答えるまで。目盛りは正解が分かるので、答えている間は答えた順の札だけ並べる。
 //     - CPU は番が来てから 1.5〜4秒で答える。3割ほどは、前の人の答えのうち自分の見当にいちばん近いものの「すぐ上・すぐ下」に割り込む（見当の向きへ1つだけずらす）。
+//   - 順番に答えるの「答えの数の線」（2026-12-09 の UI・UX の29回目。本人の答え「おすすめの6つを作る」の1つ。.claude/rules/quick-games.md）: 答えている間、答えた順の札の下に、
+//     答えを小さい順に並べた数の線を出す（正解は出さない）。分かれ目は Claude の判断（2026-12-10）:
+//     - 札は数の大きさでなく小さい順の順位で、線の左から右へ同じ間をあけて並べる（数の差で寄せると、近い答えの札が重なって読めないため。左の端に「小」、右の端に「大」）。
+//     - 新しい答えが入ると、前の札は前の位置から新しい位置へ 0.35秒で動き（押し広がる）、入った札はふくらんで出る。動きを減らす設定の端末では動かさない（style.css の .nq-sm）。
+//     - 札が4つを超えたら、上下2段に互い違いに置く（SEQ_ONE_ROW。10人でも幅390の画面で札が重ならないように）。札には答えの数と名前（自分は「あなた」）。
+//     - 前の位置は問題ごとにこの端末で覚える（seqPos）。局面には何も足さない（見た目だけ）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end（フラッシュ暗算と同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 何問目（0 から）, v: 答え, ms: 問題が出てから答えるまで }
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
@@ -71,6 +77,8 @@ let keyHandler = null;
 let keysHooked = false;
 const typed = new Map(); // 打ちかけの答え（描き直しで消えないように）
 const cpuPlan = new Map();
+const seqPos = new Map(); // 順番に答える: 数の線の札の位置（問題の鍵 → 席 → { at, top }）。描き直しで札を前の位置から動かすため
+const SEQ_ONE_ROW = 4; // 数の線の札がこの数までは1段、超えたら上下2段に互い違い
 
 // CPU の答え（right の近くの切りのよい数）
 function cpuGuess(i) {
@@ -283,7 +291,7 @@ export default {
     if (!seq || cur !== null) card.append(timeBar(tkey, lim, { secs: true }));
     const dupNote = document.createElement('div');
     dupNote.className = 'kj-sub nq-dup';
-    if (seq) { card.append(dupNote); wrap.append(this.order(s, me, o)); }
+    if (seq) { card.append(dupNote); wrap.append(this.order(s, me, o), this.seqLine(s, me, o)); }
     const pad = document.createElement('div');
     pad.className = 'az-pad';
     const canNow = () => me !== null && o.canMove && mine === null && (!seq || cur === me) && since(tkey) < lim;
@@ -378,6 +386,63 @@ export default {
       it.append(name, val);
       box.append(it);
     }
+    return box;
+  },
+
+  // 順番に答える: 答えている間の数の線（ファイルの先頭の「答えの数の線」）。正解は出さない
+  seqLine(s, me, o) {
+    const key = qKey(s);
+    const prev = seqPos.get(key) || null; // 前に描いたときの札の位置（席 → 左からの %）。無ければこの問題で初めて描く
+    const got = s.ans.map((a, p) => (a ? { p, v: a.v } : null)).filter(Boolean).sort((a, b) => a.v - b.v || a.p - b.p);
+    const m = got.length;
+    const two = m > SEQ_ONE_ROW; // 多いときは札を上下2段に互い違いに置く
+    const box = document.createElement('div');
+    box.className = 'nq-sl';
+    const marks = document.createElement('div');
+    marks.className = 'nq-sl-marks' + (two ? ' two' : '');
+    const axis = document.createElement('div');
+    axis.className = 'nq-sl-axis';
+    axis.innerHTML = '<span class="nq-sl-end l">小</span><span class="nq-sl-end r">大</span>';
+    const now = new Map();
+    const moves = [];
+    got.forEach((x, k) => {
+      const at = m === 1 ? 50 : 4 + (92 * k) / (m - 1);
+      const top = two && k % 2 ? 1 : 0;
+      now.set(x.p, { at, top });
+      const was = prev?.get(x.p);
+      const c = SEAT_COLORS[x.p % SEAT_COLORS.length];
+      const chip = document.createElement('div');
+      chip.className = 'nq-sm' + (x.p === me ? ' me' : '') + (prev && !was ? ' new' : '');
+      chip.style.setProperty('--c', c);
+      const name = document.createElement('span');
+      name.textContent = x.p === me ? 'あなた' : o.names[x.p] ?? '';
+      const val = document.createElement('b');
+      val.textContent = fmt(x.v);
+      chip.append(val, name);
+      const dot = document.createElement('i');
+      dot.className = 'nq-sd' + (prev && !was ? ' new' : '');
+      dot.style.setProperty('--c', c);
+      const place = (pos) => {
+        chip.style.left = pos.at + '%';
+        chip.style.transform = `translateX(-${pos.at}%)`;
+        chip.style.top = pos.top ? 'var(--row)' : '0px';
+        dot.style.left = pos.at + '%';
+      };
+      // 前の位置から今の位置へ動かす（新しい答えが入ると、まわりの札が押し広がる）
+      if (was && (was.at !== at || was.top !== top)) { place(was); moves.push(() => place({ at, top })); } else place({ at, top });
+      marks.append(chip);
+      axis.append(dot);
+    });
+    seqPos.set(key, now);
+    if (seqPos.size > 50) seqPos.delete(seqPos.keys().next().value);
+    if (moves.length) {
+      // 画面に入ってから位置を変えると transition で動く。画面が隠れて requestAnimationFrame が止まっていても setTimeout で今の位置へ
+      let done = false;
+      const go = () => { if (!done) { done = true; moves.forEach((f) => f()); } };
+      requestAnimationFrame(() => requestAnimationFrame(go));
+      setTimeout(go, 80);
+    }
+    box.append(marks, axis);
     return box;
   },
 

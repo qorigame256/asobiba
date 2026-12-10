@@ -22,6 +22,10 @@
 //   - ありのときだけ局面に share・tk を持つ（なしでは局面の形が前と全く同じ）。
 //   - 押した手が局面に入っていなければ 0.5秒ごとに同じ ms で送り直す（lostTakes。流しそうめんと同じわけ）。
 //   - CPU は次の数が見えてから（ホストの画面で）1つあたりの間の 0.8〜1.8倍で押す（手の ms はその待った長さ）。
+//   - 取り合いの「何秒差」（2026-12-09 の UI・UX の29回目。本人の答え「おすすめの6つを作る」の1つ。.claude/rules/puzzle-games.md）: 自分も押したのにほかの人に取られた数の上に
+//     「0.08秒差」を出す（押して取れなかった人の画面だけ）。分かれ目は Claude の判断（2026-12-10）:
+//     - 差は局面の tk[数-1] の、自分の ms と取った人の ms の差（lostBy）。自分の手が局面に入ってから出す（入る前は、あとから届いた自分の手で取り返すこともあるため）。
+//     - 小数2けたの秒で、0.01秒に切り上げる（gapText。1ms の差で負けても「0.00秒差」と出ないように）。ms が同じで席の番号で負けたときは「同時」。その回の結果の間も残す（盤は結果の間も同じ）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（迷路早抜けと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms } / 取り合い: { p, t: 'take', q, v: 押した数, ms }
 
@@ -55,6 +59,14 @@ export function ownerOf(s, v) {
   if (!c?.length) return null;
   return c.reduce((a, b) => (b[1] < a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a))[0];
 }
+// 取り合い: 席 me が数 v を押したのにほかの人に取られたとき、取った人との ms の差（押していない・取ったなら null）
+export function lostBy(s, v, me) {
+  const own = ownerOf(s, v);
+  const mine = s.tk[v - 1]?.find(([p]) => p === me);
+  if (own === null || own === me || !mine) return null;
+  return mine[1] - s.tk[v - 1].find(([p]) => p === own)[1];
+}
+export const gapText = (ms) => (ms <= 0 ? '同時' : `${(Math.ceil(ms / 10) / 100).toFixed(2)}秒差`); // 1ms でも遅ければ 0.01秒差（0.00秒差と出して負けに見えなくならないよう切り上げ）
 // 取り合い: 次に押す数（全部取られたら total + 1）
 export const nextOf = (s) => { const i = s.tk.findIndex((c) => !c.length); return i < 0 ? s.tk.length + 1 : i + 1; };
 // 取り合い: 席ごとの取った数
@@ -303,6 +315,14 @@ export default {
         if (own !== null) b.style.setProperty('--c', SEAT_COLORS[own % SEAT_COLORS.length]);
         else b.style.removeProperty('--c');
         b.disabled = !playing || own !== null;
+        // 自分も押したのにほかの人に取られた数の上に「0.08秒差」（ファイルの先頭の「何秒差」）
+        const gap = me !== null && own !== null && own !== me ? lostBy(st, v, me) : null;
+        let tag = b.querySelector('.nt-gap');
+        if (gap === null) tag?.remove();
+        else {
+          if (!tag) { tag = document.createElement('span'); tag.className = 'nt-gap'; b.append(tag); }
+          tag.textContent = gapText(gap);
+        }
       }
       grid.classList.toggle('lock', performance.now() < loc.lockUntil);
       const nx = nextOf(st);
