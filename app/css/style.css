@@ -4694,6 +4694,18 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes koori-peng { 0% { transform: none; opacity: 1; } 30% { transform: rotate(-15deg) translateY(-6px); } 100% { transform: rotate(20deg) translateY(10px) scale(.8); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .koori-cell.fell, .koori-cell.hit, .koori-peng.sink { animation: none; } .koori-cell.fell:not(.mid), .koori-cell.hit { opacity: 0; } .koori-peng.sink { opacity: .6; } }
 
+/* 砂山崩し（sunayama.js）。砂の色はどのスキンでも同じ。すくった砂の目盛りは、出ていないときも場所を取る（出たり消えたりで下の行が動かないように） */
+.board.sy { width: min(100%, 460px); }
+.sy-field { margin-top: 6px; }
+.sy-gauge { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px auto 0; font-size: .85rem; color: var(--ink); }
+.sy-gauge.off { visibility: hidden; }
+.sy-bar { position: relative; width: 150px; height: 12px; border-radius: 6px; background: var(--field); border: 1px solid rgba(140, 100, 40, .55); overflow: hidden; }
+.sy-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #ecd39b, #c9a05a); }
+.sy-gauge.ok .sy-fill { background: linear-gradient(90deg, #e9c27a, #d0802a); }
+.sy-min { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #c0392b; }
+.sy-gtext { min-width: 6.5em; font-weight: 700; }
+.sy-gauge.ok .sy-gtext { color: #b8650f; }
+
 /* 押せないボタン（2026-11-17 見た目の点検）: どこに置いても押せないと分かるように。待合室の下に留めた「始める」（.dock）には効いていなかった。
    橙のボタンは薄くすると白い字が地に溶けて読めなかった（ダウトの「札をえらんでください」など）ので、薄い橙の地に濃い字にする。
    ファイルの最後に置くのは、同じ強さの「.○○ .cc-actions .btn:disabled { opacity: .4 }」より後に効かせるため */

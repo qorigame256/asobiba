@@ -16019,6 +16019,11 @@ await import('./probes/uiux24-logic.mjs');
 await import('./probes/tsoccer-logic.mjs');
 // 2026-12-09 に足した消しゴム落とし（始めの並び・手の受け付け・はじきが効く時刻・ぶつかる・落ちる・机が狭くなる・点と決着・同じ手から同じ局面・CPU どうし）。中身は tools/probes/keshigomu-logic.mjs
 await import('./probes/keshigomu-logic.mjs');
+// 2026-12-10 に足した砂山崩し（始めの山・崩れ・点の列・手の受け付け・倒れる・同じ手から同じ局面・CPU どうし）。中身は tools/probes/sunayama-logic.mjs
+// 1回12秒ほど（軽い流し方で6秒）かかるので heavy で囲み、どれか1本だけで流す
+await heavy('砂山崩し', 12, async () => {
+  await import('./probes/sunayama-logic.mjs');
+});
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 
