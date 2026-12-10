@@ -1,0 +1,32 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1203-view.mjs",
+    "tools/probes/unverified-1211.mjs",
+    "tools/probes/unverified-1211-page.mjs",
+    "tools/probes/unverified-1211-view.html"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "5"
+  },
+  "test": ["node", "tools/probes/unverified-1211.mjs"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 400,
+  "breaks": [
+    { "name": "喰いタンありでも、鳴いた手の断幺九を付けない", "file": "app/js/games/mahjong.js", "old": "s.rules.kuitan === false && open ? noKuitanBest", "new": "open ? noKuitanBest", "expect": ["mj-kuitan"] },
+    { "name": "13枚の形の待ちを出さない（14枚の形として扱う）", "file": "app/js/games/mahjong.js", "old": "if (h.hands[p].length % 3 === 1 || h.riichi[p]) {", "new": "if (h.hands[p].length % 3 === 9 || h.riichi[p]) {", "expect": ["mj-waits"] },
+    { "name": "切る牌を選んだときも「待ち:」と出す", "file": "app/js/games/mahjong.js", "old": "return { kinds, furiten: kinds.some((k) => gone.includes(k)), after: true };", "new": "return { kinds, furiten: kinds.some((k) => gone.includes(k)), after: false };", "expect": ["mj-waits-sel"] },
+    { "name": "河を7枚で折り返す（13枚で2段になる）", "file": "app/js/games/mahjong.js", "old": "if (i % 6 === 0) { row = document.createElement('div'); row.className = 'mj-river-row'", "new": "if (i % 7 === 0) { row = document.createElement('div'); row.className = 'mj-river-row'", "expect": ["mj-five-river"] },
+    { "name": "12ボンバーで数字を選んだあと、8切りの場を流さない", "file": "app/js/games/daifugo.js", "old": "      s.after = flow;", "new": "      s.after = false;", "expect": ["df-bomb8"] }
+  ]
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- docs/未確認のもの.md のうち、部屋では出しにくい局面を手で作って描かせ、見立てどおりかをページの中で確かめるページ（公開しない。
+     使い方は tools/probes/unverified-1211-page.mjs の先頭。まとめて流すのは tools/probes/unverified-1211.mjs） -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unverified 1211 view</title>
+<base href="../../app/"><!-- 牌・札の絵（img/…）をゲームと同じ場所から読むため -->
+<link rel="stylesheet" href="css/style.css">
+<style>body { padding: 8px; } #title { font: 700 14px sans-serif; margin: 0 0 6px; } #status { margin: 0 0 8px; font-size: .9rem; }</style>
+</head>
+<body>
+<p id="title"></p>
+<div id="status"></div>
+<div id="board"></div>
+<script type="module" src="../tools/probes/unverified-1211-page.mjs"></script>
+</body>
+</html>

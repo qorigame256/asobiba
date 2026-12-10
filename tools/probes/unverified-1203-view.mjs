@@ -1,5 +1,5 @@
 // tools/probes/unverified-1203-view.html を画面に出さないブラウザで開き、手で作った局面の確かめ（中身は unverified-1203-page.mjs の先頭）を1つ流す。
-// 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1203-view.mjs --run <名前> [--out <フォルダ>]
+// 使い方（プロジェクトのフォルダで）: node tools/probes/unverified-1203-view.mjs --run <名前> [--out <フォルダ>] [--page <tools/probes の中のページ。既定 unverified-1203-view.html>]
 //   確認用サーバー（tools/serve.js）でプロジェクトのフォルダを出す（app/ の外のページなので）。絵 view.png と result.json を --out に書く。
 //   終了コード: headless-shot.js のもの（0＝見立てどおり / 2＝NG か時間切れ）。まとめて流すのは tools/probes/unverified-1203.mjs。
 import fs from 'node:fs';
@@ -25,7 +25,8 @@ const steps = [
 ];
 const stepsFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'uv1203-')), 'steps.json');
 fs.writeFileSync(stepsFile, JSON.stringify(steps));
-const hsArgs = [HS, `${base}tools/probes/unverified-1203-view.html?case=${encodeURIComponent(name)}`, '--steps', stepsFile, '--timeout', '60'];
+const page = get('--page') || 'unverified-1203-view.html'; // 2026-12-11 から、ほかの日の同じ形のページ（unverified-1211-view.html など）も開ける
+const hsArgs = [HS, `${base}tools/probes/${page}?case=${encodeURIComponent(name)}`, '--steps', stepsFile, '--timeout', '60'];
 const out = get('--out');
 if (out) hsArgs.push('--out', out);
 const child = spawn(process.execPath, hsArgs, { stdio: 'inherit' });
