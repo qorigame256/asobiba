@@ -4694,6 +4694,10 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @keyframes koori-peng { 0% { transform: none; opacity: 1; } 30% { transform: rotate(-15deg) translateY(-6px); } 100% { transform: rotate(20deg) translateY(10px) scale(.8); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .koori-cell.fell, .koori-cell.hit, .koori-peng.sink { animation: none; } .koori-cell.fell:not(.mid), .koori-cell.hit { opacity: 0; } .koori-peng.sink { opacity: .6; } }
 
+/* スロットカー（slotcar.js）。盤のどこを押しても走るので、押している間に文字が選ばれたり、長押しの窓が出たり、画面が動いたりしないように */
+.board.slc { width: min(100%, 470px); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.board.slc .ac-field, .board.slc .ac-note { touch-action: none; }
+
 /* 砂山崩し（sunayama.js）。砂の色はどのスキンでも同じ。すくった砂の目盛りは、出ていないときも場所を取る（出たり消えたりで下の行が動かないように） */
 .board.sy { width: min(100%, 460px); }
 .sy-field { margin-top: 6px; }

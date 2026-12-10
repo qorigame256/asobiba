@@ -1,0 +1,118 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/slotcar-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/slotcar-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "同じ手を2回受け付ける",
+      "file": "app/js/games/slotcar.js",
+      "old": "|| n < 0 || n > c.f || n + a.length <= c.f) return false;",
+      "new": "|| n < 0 || n > c.f) return false;",
+      "expect": ["スロットカー: 同じ手が2回届いたら2回目は弾く"]
+    },
+    {
+      "name": "遅れた手を過去に効かせる",
+      "file": "app/js/games/slotcar.js",
+      "old": "s.pend.push({ p, j, at: Math.max(s.t, Math.min(k, s.t + AHEAD) + DELAY) });",
+      "new": "s.pend.push({ p, j, at: Math.min(k, s.t + AHEAD) + DELAY });",
+      "expect": ["スロットカー: 遅れて届いた手は局面の時計で効く"]
+    },
+    {
+      "name": "DELAY を足さない",
+      "file": "app/js/games/slotcar.js",
+      "old": "s.pend.push({ p, j, at: Math.max(s.t, Math.min(k, s.t + AHEAD) + DELAY) });",
+      "new": "s.pend.push({ p, j, at: Math.max(s.t, Math.min(k, s.t + AHEAD)) });",
+      "expect": ["スロットカー: 押した時刻 + DELAY に効く"]
+    },
+    {
+      "name": "時刻の順を見ない",
+      "file": "app/js/games/slotcar.js",
+      "old": "if (!Number.isInteger(k) || k < lk || k < 0) return false;",
+      "new": "if (!Number.isInteger(k) || k < 0) return false;",
+      "expect": ["スロットカー: 前の時刻より前の手は弾く"]
+    },
+    {
+      "name": "人が押しても自動を外さない",
+      "file": "app/js/games/slotcar.js",
+      "old": "  c.lk = lk;\n  c.auto = false;\n",
+      "new": "  c.lk = lk;\n",
+      "expect": ["スロットカー: 人が押したら自動が外れる（戻ってきた人）"]
+    },
+    {
+      "name": "カーブで滑りがたまらない",
+      "file": "app/js/games/slotcar.js",
+      "old": "if (isArc(g) && over > 0) c.sl += over;",
+      "new": "if (isArc(g) && over > 0) c.sl += 0;",
+      "expect": ["スロットカー: 押しっぱなしでカーブに入ると飛び出す"]
+    },
+    {
+      "name": "飛び出しが早く終わる",
+      "file": "app/js/games/slotcar.js",
+      "old": "      c.off -= 1;\n",
+      "new": "      c.off -= 2;\n",
+      "expect": ["スロットカー: 飛び出している間は進まない"]
+    },
+    {
+      "name": "交差点でぶつからない",
+      "file": "app/js/games/slotcar.js",
+      "old": "if (a[1] === b[1]) continue;",
+      "new": "if (true) continue;",
+      "expect": ["スロットカー: 交差点で同時に通るとどちらもスピン"]
+    },
+    {
+      "name": "スピンのあとすぐまたぶつかる",
+      "file": "app/js/games/slotcar.js",
+      "old": "if (c.off || c.spin || s.t < c.nh) continue;",
+      "new": "if (c.off || c.spin) continue;",
+      "expect": ["スロットカー: スピンのあとはすぐにはまたぶつからない"]
+    },
+    {
+      "name": "周回を走っても終わらない",
+      "file": "app/js/games/slotcar.js",
+      "old": "if (s.c.some((c) => c.d >= goal) || s.t >= limitOf(s.laps)) s.phase = 'end';",
+      "new": "if (s.t >= limitOf(s.laps)) s.phase = 'end';",
+      "expect": ["スロットカー: 先に決めた周回を走ったら終わる"]
+    },
+    {
+      "name": "決着の時刻を越えて進める",
+      "file": "app/js/games/slotcar.js",
+      "old": "const T = w.phase === 'end' ? w.t : lim;",
+      "new": "const T = lim;",
+      "expect": ["スロットカー: 決着する時刻までしか進めない"]
+    },
+    {
+      "name": "CPU がブレーキを遅らせない",
+      "file": "app/js/games/slotcar.js",
+      "old": "c.ce = rnd() < 0.3 ? 3 + rnd() * 5 : 0;",
+      "new": "c.ce = 0;",
+      "expect": ["スロットカー: CPU もときどき飛び出す（弱め）"]
+    },
+    {
+      "name": "まとめる間隔を人の数×0.155秒に戻す",
+      "file": "app/js/games/slotcar.js",
+      "old": "Math.max(300, Math.round((1000 * humansOf(s)) / 3.5))",
+      "new": "Math.max(300, 155 * humansOf(s))",
+      "expect": ["スロットカー: 人4人なら 1.14秒ごとにまとめ、ホストは 1.54秒待つ"]
+    }
+  ]
+}
