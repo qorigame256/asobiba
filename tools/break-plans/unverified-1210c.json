@@ -1,0 +1,33 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1210.mjs",
+    "tools/probes/unverified-1210c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4"
+  },
+  "test": ["node", "tools/probes/unverified-1210.mjs", "kg-open", "yuki-cpu-safe", "sumo-late", "kingyo-reload"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "切り紙あての正解の紙が開く動きを止める（clip-path の transition を外す）", "file": "app/css/style.css", "old": ".kg-open { transition: clip-path .9s cubic-bezier(.2, .8, .2, 1); }", "new": ".kg-open { transition: none; }", "expect": ["kg-open"] },
+    { "name": "雪合戦で CPU に代わるとき、当たらない時間を引き継がない（11-09 の直しを外す）", "file": "app/js/games/yuki.js", "old": "hitList: Array(s.hits[p]).fill(null), safeUntil: safe,", "new": "hitList: Array(s.hits[p]).fill(null), safeUntil: 0,", "expect": ["yuki-cpu-safe"] },
+    { "name": "紙相撲の試合の進み具合から、同じ段階の中の経った時間の端数を外す（11-06 の直しを外す）", "file": "app/js/games/sumo.js", "old": "  return base + t / (t + 1);", "new": "  return base;", "expect": ["sumo-late"] },
+    { "name": "紙相撲の引き継ぎで、力士の速さを0から始める（11-06 の直しを外す）", "file": "app/js/games/sumo.js", "old": "vx: Number(vx) || 0, vy: Number(vy) || 0, dir: Number(dir) || 0", "new": "vx: 0, vy: 0, dir: Number(dir) || 0", "expect": ["sumo-late"] },
+    { "name": "金魚すくいを開き直したとき、局面の破れた枚数から続けない（11-04 の直しを外す）", "file": "app/js/games/kingyo.js", "old": "        if (brokeOf(st, me) > loc.broke) { loc.broke = brokeOf(st, me); loc.left = Math.max(0, poisOf(st) - loc.broke); }", "new": "        if (false) { loc.broke = brokeOf(st, me); }", "expect": ["kingyo-reload"] },
+    { "name": "金魚すくいの CPU が破る手を、局面の破れた枚数でなく最初の枚数で出す（11-04 の直しを外す）", "file": "app/js/games/kingyo.js", "old": "if (Math.random() < 0.22) return { t: 'break', n: brokeOf(s, p) };", "new": "if (Math.random() < 0.22) return { t: 'break', n: 0 };", "expect": ["kingyo-reload"] }
+  ]
+}
