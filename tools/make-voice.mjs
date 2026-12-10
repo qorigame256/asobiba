@@ -2,7 +2,7 @@
 // 使い方: VOICEVOX を起動しておき（中の読み上げの仕組みが http://127.0.0.1:50021 で待つ）、node tools/make-voice.mjs
 //   すでにあるファイルは作り直さない。--force で全部作り直す。--prune で、一覧に無くなった言葉のファイルを消す（消す前に名前を出す）。
 // 1つずつ: VOICEVOX で WAV → tools/level-sound.mjs で前後の無音を切って大きさをそろえる（LEVEL）→ ffmpeg で mp3（片耳・22050Hz・48kbps）。
-// 声と規約は sound.js の先頭と CLAUDE.md（「読み上げの声を VOICEVOX に」）。声を足す・替えるときは sound.js の VOICES と main.js の LICENSES も直す。
+// 声と規約は sound.js の先頭と .claude/rules/sound.md（「読み上げの声を VOICEVOX に」）。声を足す・替えるときは sound.js の VOICES と main.js の LICENSES も直す。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
