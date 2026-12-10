@@ -556,17 +556,115 @@ function carPose(st, p, now) {
   return { x, y, a: h + turn * Math.min(1, c.sl / SL_MAX) * 0.75, alpha: 1, slide: c.sl / SL_MAX };
 }
 
+/* ---------- 演出（2026-12-10 の UI・UX の31回目。本人の答え「おすすめ7つを作る」のうちスロットカーの3つ。分かれ目は Claude の判断） ----------
+   6. 名前の札の行をやめ、左の板を順位表にする（drawRanks。行は ui.rowY で滑って入れ替わる。部屋を出た人・応答なしの人の行は薄く）。
+   8. 飛び出した車のまわりに、戻るまで減っていく輪（c.off / OFF_T）と、戻る所（同じ d のコースの上）に薄い車の影（drawOffRing）。
+   9. ゴールのスロー（ui.rep）: だれかが周回を走り切って決着したら、REP_LEAD のあいだ盤を暗くし、最後の REP_TICKS 目盛り（1秒）を 0.5倍（REP_MS）で流し直して、
+      勝った車の通り道を金の線で残し、流し終えたら勝った車を金の輪で囲み、ほかの車に「あと◯周」（drawEndMarks）。流し直すのは、この画面が描き替えごとに覚えた車の絵の位置（ui.trail）で、
+      局面からは作らない（送りもしない）。時間切れの決着と、開き直した画面（覚えが無い）では流さず、輪と「あと◯周」だけ。判子は流し終えるまで待たせる（render の data-end-hold）。 */
+const quiet = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const REP_TICKS = 50;
+const REP_LEAD = 300;
+const REP_MS = 2000;
+const REP_TAIL = 400;
+const doneOf = (s) => s.c.some((c) => c.d >= s.laps * LAP);
+
+function drawOffRing(g, k, st, p, pose) {
+  const c = st.c[p];
+  const L = st.lane[p];
+  const [x, y, h] = geomAt(OFFS[L], posOf(c.d), L);
+  drawCar(g, k, x, y, h, COLORS[L], { alpha: 0.35 }); // 戻る所
+  const cx = sx(pose.x, k), cy = sy(pose.y, k), r = 40 * k;
+  g.lineWidth = 7 * k;
+  g.strokeStyle = 'rgba(255,255,255,.28)';
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = '#ffd54a';
+  g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (c.off / OFF_T)); g.stroke();
+}
+
+// 決着のあと: 勝った車の金の輪と、ほかの車の「あと◯周」（poses: 席 → 絵の位置）
+function drawEndMarks(g, k, s, poses) {
+  const goal = s.laps * LAP;
+  const w = rankOf(s)[0];
+  for (let p = 0; p < s.n; p++) {
+    const ps = poses[p];
+    if (!ps) continue;
+    if (p === w) {
+      g.strokeStyle = '#ffd54a';
+      g.lineWidth = 7 * k;
+      g.beginPath(); g.arc(sx(ps.x, k), sy(ps.y, k), 52 * k, 0, Math.PI * 2); g.stroke();
+      continue;
+    }
+    const left = Math.max(0.1, Math.ceil(((goal - s.c[p].d) / LAP) * 10) / 10);
+    bigText(g, k, `あと${left.toFixed(1)}周`, ps.x, ps.y - 52, { size: 30, fill: '#fff' });
+  }
+}
+
+// 覚えた車の位置（ui.trail）から、時刻 t の位置を作る（前後の2つの間をならす）
+function trailAt(t) {
+  const tr = ui.trail;
+  let i = tr.findIndex((f) => f.t >= t);
+  if (i < 0) return tr[tr.length - 1];
+  if (i === 0) return tr[0];
+  const a = tr[i - 1], b = tr[i];
+  const u = (t - a.t) / Math.max(1, b.t - a.t);
+  return { t, poses: a.poses.map((pa, p) => {
+    const pb = b.poses[p];
+    if (!pa || !pb || Math.hypot(pb.x - pa.x, pb.y - pa.y) > 200) return u < 0.5 ? pa : pb;
+    return { x: pa.x + (pb.x - pa.x) * u, y: pa.y + (pb.y - pa.y) * u, a: pa.a + (pb.a - pa.a) * u, alpha: pb.alpha };
+  }) };
+}
+
+function drawReplay(g, k, s, now) {
+  const rep = ui.rep;
+  const e = now - rep.at;
+  g.fillStyle = `rgba(0,0,0,${(0.4 * Math.min(1, e / REP_LEAD)).toFixed(3)})`;
+  g.fillRect(0, 0, VW * k, VH * k);
+  const u = quiet() ? 1 : Math.max(0, Math.min(1, (e - REP_LEAD) / REP_MS));
+  const t = rep.t0 + (rep.t1 - rep.t0) * u;
+  const fr = trailAt(t);
+  const w = rankOf(s)[0];
+  // 勝った車の通り道
+  g.strokeStyle = 'rgba(255,214,70,.85)';
+  g.lineWidth = 6 * k;
+  g.lineCap = 'round';
+  g.beginPath();
+  let first = true;
+  for (const f of ui.trail) {
+    if (f.t < rep.t0 || f.t > t) continue;
+    const ps = f.poses[w];
+    if (!ps) continue;
+    if (first) { g.moveTo(sx(ps.x, k), sy(ps.y, k)); first = false; } else g.lineTo(sx(ps.x, k), sy(ps.y, k));
+  }
+  g.stroke();
+  fr.poses.forEach((ps, p) => { if (ps && p !== ui.me) drawCar(g, k, ps.x, ps.y, ps.a, COLORS[s.lane[p]], { alpha: ps.alpha }); });
+  const mine = ui.me !== null ? fr.poses[ui.me] : null;
+  if (mine) drawCar(g, k, mine.x, mine.y, mine.a, COLORS[s.lane[ui.me]], { mine: true, alpha: mine.alpha });
+  if (u >= 1) {
+    rep.done = true;
+    drawEndMarks(g, k, s, fr.poses);
+  } else if (e > REP_LEAD) bigText(g, k, 'スロー', 0, 560, { size: 40, fill: '#fff', alpha: 0.85 });
+}
+
 function draw(now) {
   const g = ui.ctx;
   const k = ui.scale / VW;
   const s = ui.cur.s;
   const st = viewOf();
   g.drawImage(trackCanvas(k), 0, 0, VW * k, VH * k);
+  if (ui.rep) {
+    drawReplay(g, k, s, now);
+    drawHud(g, k, now, s, st);
+    return;
+  }
   // 車（自分の車をいちばん上に）
   const order = [...Array(st.n).keys()].sort((a, b) => (a === ui.me) - (b === ui.me));
+  const poses = [];
   for (const p of order) {
     const pose = carPose(st, p, now);
+    poses[p] = pose;
     const c = st.c[p];
+    if (pose.off && s.phase === 'play') drawOffRing(g, k, st, p, pose);
     if (pose.slide > 0.25) {
       // タイヤの煙
       g.fillStyle = `rgba(235,235,235,${Math.min(0.5, pose.slide * 0.5)})`;
@@ -602,34 +700,71 @@ function draw(now) {
       g.stroke();
     }
   }
+  if (s.phase === 'end' && doneOf(s)) drawEndMarks(g, k, s, poses); // 流し直しの覚えが無いとき（開き直した画面・動きを減らす設定）
   drawHud(g, k, now, s, st);
 }
 
-// 左: 周回と順位。右: 速さの目盛り（赤い線がカーブの限界）。始まる前は信号
+// 名前を幅に収める（はみ出す分を … にする）
+function fitName(g, name, w) {
+  if (g.measureText(name).width <= w) return name;
+  const cs = [...name];
+  while (cs.length > 1 && g.measureText(cs.join('') + '…').width > w) cs.pop();
+  return cs.join('') + '…';
+}
+
+// 左の板: 順位表（色・名前・周回。抜かれたら行が滑って入れ替わる。UI・UX の31回目）
+function drawRanks(g, k, s, st) {
+  const order = rankOf(st);
+  const rowH = 46, H = st.n * rowH + 52, top = H / 2; // 板は左の空いた所の縦のまん中（人が少ないと低くなる）
+  const x0 = -515, w = 232;
+  g.fillStyle = 'rgba(30,18,8,.6)';
+  roundRect(g, sx(x0, k), sy(top, k), w * k, H * k, 18 * k);
+  g.fill();
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  g.fillStyle = '#ffe9b8';
+  g.font = `800 ${24 * k}px ${FONT}`;
+  g.fillText(`${s.laps}周レース`, sx(x0 + w / 2, k), sy(top - 26, k));
+  for (let p = 0; p < st.n; p++) {
+    const want = order.indexOf(p);
+    const y0 = ui.rowY[p] ?? want;
+    ui.rowY[p] = quiet() ? want : y0 + (want - y0) * 0.18;
+    const ry = top - 48 - (ui.rowY[p] + 0.5) * rowH;
+    const c = st.c[p];
+    const o = ui.cur.o;
+    const faint = !!(o.away?.[p] || o.sub?.[p]);
+    if (p === ui.me) {
+      g.fillStyle = 'rgba(255,214,70,.28)';
+      roundRect(g, sx(x0 + 6, k), sy(ry + rowH / 2 - 3, k), (w - 12) * k, (rowH - 6) * k, 10 * k);
+      g.fill();
+    }
+    g.globalAlpha = faint ? 0.5 : 1;
+    g.fillStyle = COLORS[st.lane[p]];
+    g.beginPath();
+    g.arc(sx(x0 + 18, k), sy(ry, k), 9 * k, 0, Math.PI * 2);
+    g.fill();
+    g.textAlign = 'left';
+    g.fillStyle = '#fff';
+    g.font = `800 ${28 * k}px ${FONT}`;
+    const name = p === ui.me ? 'あなた' : o.names?.[p] ?? '';
+    g.fillText(fitName(g, name, 158 * k), sx(x0 + 32, k), sy(ry, k));
+    // 周回は何周目かの数だけ（いくつで終わりかは板の上の「◯周レース」）
+    g.textAlign = 'right';
+    g.fillStyle = '#ffe9b8';
+    g.font = `900 ${28 * k}px ${FONT}`;
+    const mark = s.phase !== 'play' ? '' : c.off > 0 ? '💫' : c.spin > 0 ? '💥' : '';
+    g.fillText(mark || `${Math.min(s.laps, lapOf(c.d) + 1)}`, sx(x0 + w - 12, k), sy(ry, k));
+    g.globalAlpha = 1;
+  }
+}
+
+// 左: 順位表。右: 速さの目盛り（赤い線がカーブの限界）。始まる前は信号
 function drawHud(g, k, now, s, st) {
   const me = ui.me;
-  const focus = me ?? rankOf(st)[0];
-  const c = st.c[focus];
-  const lapNow = Math.min(s.laps, lapOf(c.d) + 1);
+  const c = me !== null ? st.c[me] : null;
+  drawRanks(g, k, s, st);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(30,18,8,.55)';
-  roundRect(g, sx(-500, k), sy(110, k), 150 * k, 220 * k, 18 * k);
-  g.fill();
-  g.fillStyle = '#ffe9b8';
-  g.font = `800 ${26 * k}px ${FONT}`;
-  g.fillText(me === null ? 'トップ' : 'LAP', sx(-425, k), sy(78, k));
-  g.fillStyle = '#fff';
-  g.font = `900 ${56 * k}px ${FONT}`;
-  g.fillText(`${lapNow}`, sx(-425, k), sy(22, k));
-  g.font = `700 ${24 * k}px ${FONT}`;
-  g.fillText(`/ ${s.laps}`, sx(-425, k), sy(-22, k));
-  if (me !== null && s.phase === 'play') {
-    const place = rankOf(st).indexOf(me) + 1;
-    g.fillStyle = place === 1 ? '#ffd54a' : '#fff';
-    g.font = `900 ${34 * k}px ${FONT}`;
-    g.fillText(`${place}位`, sx(-425, k), sy(-70, k));
-  }
   if (me !== null) {
     // 速さの目盛り
     const x0 = sx(395, k);
@@ -689,50 +824,10 @@ function drawHud(g, k, now, s, st) {
   if (me !== null && st.c[me].off > 0 && s.phase === 'play') bigText(g, k, 'コースアウト！', 0, 400, { size: 74, fill: '#ff6b5a' });
   else if (me !== null && st.c[me].spin > 0) bigText(g, k, 'ガシャン！', 0, 400, { size: 80, fill: '#ffd54a' });
   else if (ui.banner && now - ui.banner.at < 1600) bigText(g, k, ui.banner.text, 0, 400, { size: 70, fill: '#ffe066', alpha: Math.min(1, (1600 - (now - ui.banner.at)) / 300) });
-  if (s.phase === 'end') {
+  if (s.phase === 'end' && !(ui.rep && !ui.rep.done)) {
     const w = rankOf(s)[0];
     const text = me === null ? 'ゴール！' : w === me ? '1位でゴール！' : `${rankOf(s).indexOf(me) + 1}位でおわり`;
     bigText(g, k, text, 0, 400, { size: 78, fill: w === me ? '#ffe066' : '#fff' });
-  }
-}
-
-// 名前の札（周回と順位）
-function chipsEl(o, s) {
-  const box = document.createElement('div');
-  box.className = 'cc-opps cc-steady';
-  for (let p = 0; p < s.n; p++) {
-    const chip = document.createElement('div');
-    chip.className = 'cc-opp' + (p === o.me ? ' me' : '');
-    chip.style.borderColor = COLORS[s.lane[p]];
-    const name = document.createElement('div');
-    name.className = 'cc-opp-name';
-    name.textContent = p === o.me && !o.watching ? 'あなた' : o.names[p];
-    const val = document.createElement('div');
-    val.className = 'pt-score';
-    const x = document.createElement('div');
-    x.className = 'pt-extra';
-    chip.append(name, val, x);
-    if (o.away?.[p]) { const t = document.createElement('span'); t.className = 'away'; t.textContent = '応答なし'; chip.append(t); } else if (o.sub?.[p]) { const t = document.createElement('span'); t.className = 'away'; t.textContent = 'CPU が代わりに'; chip.append(t); }
-    box.append(chip);
-  }
-  return box;
-}
-
-// 札の中身（描き替えごとに、変わったときだけ書き換える）
-function chipText() {
-  const s = ui.cur.s;
-  const st = viewOf();
-  const rank = rankOf(st);
-  const kids = ui.chips.children;
-  for (let p = 0; p < s.n; p++) {
-    const val = kids[p]?.querySelector('.pt-score');
-    const x = kids[p]?.querySelector('.pt-extra');
-    if (!val || !x) continue;
-    const c = st.c[p];
-    const v = `${Math.min(s.laps, lapOf(c.d))}<small>/${s.laps}周</small>`;
-    if (val.innerHTML !== v) val.innerHTML = v;
-    const t = s.phase === 'ready' ? '' : c.off > 0 && s.phase === 'play' ? '💫コースアウト' : c.spin > 0 ? '💥スピン' : `${rank.indexOf(p) + 1}位`;
-    if (x.textContent !== t) x.textContent = t;
   }
 }
 
@@ -764,12 +859,22 @@ function sendHold(now) {
   ui.cur.o.onMove({ t: 'th', n: f, a: tg.ks.slice(f - tg.base, f - tg.base + MAX_A) });
 }
 
+// 描き替えごとに車の絵の位置を覚える（ゴールのスローの流し直し用。目盛りが進んだときだけ、直近 REP_TICKS + 30 目盛りぶん）
+function noteTrail(now) {
+  if (ui.cur.s.phase !== 'play' || !ui.sim) return;
+  const st = ui.sim.st;
+  const tr = ui.trail;
+  if (tr.length && tr[tr.length - 1].t >= st.t) return;
+  tr.push({ t: st.t, poses: st.c.map((_, p) => { const q = carPose(st, p, now); return { x: q.x, y: q.y, a: q.a, alpha: q.alpha }; }) });
+  while (tr.length && tr[0].t < st.t - REP_TICKS - 30) tr.shift();
+}
+
 function frame(now) {
   noteHold();
   syncSim();
   for (const p of Object.keys(ui.off)) ui.off[p] *= 0.82; // 寄せる
+  noteTrail(now);
   draw(now);
-  chipText();
   sendHold(now);
 }
 
@@ -778,7 +883,7 @@ function loop() {
   const step = (now) => {
     if (ui !== me || !me.canvas.isConnected) return;
     frame(now);
-    if (ui.cur.s.phase !== 'end') requestAnimationFrame(step);
+    if (ui.cur.s.phase !== 'end' || (ui.rep && !ui.rep.done)) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
 }
@@ -898,16 +1003,19 @@ const game = {
     const key = `${s.seed}:${s.n}:${me}:${o.me}`;
     nowTick(s); // レースの始まりを見た時刻から時計を数える（描き替えが止まっていても）
     bindKeys();
-    const chips = chipsEl(o, s);
     if (ui?.key === key && root.contains(ui.canvas)) {
       const prev = ui.cur.s;
       ui.cur = { s, o };
       if (prev.phase !== s.phase) ui.stateAt = performance.now();
       if (!ui.tg && me !== null && s.phase === 'play') ui.tg = { key: s.seed, base: s.c[me].f, ks: [], sentAt: -1e9, sentTotal: s.c[me].f };
-      chips.scrollLeft = ui.chips.scrollLeft;
-      ui.chips.replaceWith(chips);
-      ui.chips = chips;
       ui.note.textContent = noteText(s, me);
+      // ゴールのスロー: 走っているのを見ていて、だれかが走り切って決着したとき
+      if (prev.phase === 'play' && s.phase === 'end' && doneOf(s) && !ui.rep && ui.trail.length > 5 && !quiet()) {
+        const t1 = Math.min(s.t, ui.trail[ui.trail.length - 1].t);
+        ui.rep = { at: performance.now(), t0: Math.max(ui.trail[0].t, t1 - REP_TICKS), t1, done: false };
+        if (o.fresh) ui.wrap.dataset.endHold = String(REP_LEAD + REP_MS + REP_TAIL);
+        // 描き替え（loop）は走っている間から続いていて、ui.rep があるうちは止まらない
+      }
       if (s.phase === 'end') frame(performance.now());
       return;
     }
@@ -921,11 +1029,11 @@ const game = {
     note.className = 'ac-note';
     note.textContent = noteText(s, me);
     wrap.append(canvas);
-    root.append(chips, wrap, note);
+    root.append(wrap, note); // 名前の札の行は置かない（順位は盤の左の板。UI・UX の31回目）
     const prev = ui?.key === key ? ui : null;
     ui = {
-      key, canvas, ctx: canvas.getContext('2d'), wrap, chips, note, me, cur: { s, o }, sim: null, off: {}, fx: [], banner: null, bg: null,
-      hold: new Set(), space: false, stateAt: performance.now(), scale: 300,
+      key, canvas, ctx: canvas.getContext('2d'), wrap, note, me, cur: { s, o }, sim: null, off: {}, fx: [], banner: null, bg: null,
+      hold: new Set(), space: false, stateAt: performance.now(), scale: 300, rowY: [], trail: [], rep: null,
       tg: prev?.tg ?? (me !== null && s.phase !== 'ready' ? { key: s.seed, base: s.c[me].f, ks: [], sentAt: -1e9, sentTotal: s.c[me].f } : null),
     };
     if (!ui.tg && me !== null) ui.tg = { key: s.seed, base: 0, ks: [], sentAt: -1e9, sentTotal: 0 };

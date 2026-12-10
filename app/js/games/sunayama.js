@@ -62,7 +62,8 @@ const limOfMax = (mx) => AMOUNTS.find((a) => a.max === mx) ?? AMOUNTS[1];
 const NB = [[-1, 0, DMAX], [1, 0, DMAX], [0, -1, DMAX], [0, 1, DMAX], [-1, -1, DDIAG], [1, -1, DDIAG], [-1, 1, DDIAG], [1, 1, DDIAG]];
 
 // 崩れ: seeds のマスから始めて、となりとの差が上限を超えた所を、収まるまで低い方へ流す（順番は決まった形なので、どの端末でも同じになる）
-function relax(h, seeds) {
+// rec を渡すと、砂が流れ出たマスと量を [マス, 量, …] で書き留める（画面の砂つぶの演出だけが使う。崩れ方は変えない）
+function relax(h, seeds, rec = null) {
   const inQ = new Uint8Array(N * N);
   const q = [];
   const push = (i) => { if (!inQ[i]) { inQ[i] = 1; q.push(i); } };
@@ -81,6 +82,7 @@ function relax(h, seeds) {
       if (diff > lim) {
         const t = (diff - lim + 1) >> 1;
         h[i] -= t; h[j] += t; moved += t;
+        if (rec) rec.push(i, t);
         changed = true;
         push(j);
       }
@@ -153,7 +155,8 @@ export function danger(sup, s0) {
 
 // なぞって削る（apply・自分の手の下書き・ほかの人の様子・流し直し・CPU が同じものを使う）。
 // point(x, y, start) で点を1つずつ足す（start: 新しい1本の始まり）。
-export function digger(h0, hb, s0, mx = TAKE_MAX) {
+// onSlide(px, py, rec, h) を渡すと、1回取るたびに崩れたマス（relax の rec）を知らせる（画面の演出だけ。apply は渡さない）
+export function digger(h0, hb, s0, mx = TAKE_MAX, onSlide = null) {
   const h = h0.slice();
   let taken = 0, fell = false, lx = null, ly = null, slid = 0;
   const stamp = (px, py) => {
@@ -171,7 +174,9 @@ export function digger(h0, hb, s0, mx = TAKE_MAX) {
       seeds.push(i);
     }
     if (!seeds.length) return;
-    slid += relax(h, seeds);
+    const rec = onSlide ? [] : null;
+    slid += relax(h, seeds, rec);
+    if (rec && rec.length) onSlide(px, py, rec, h);
     if (fallen(support(h, hb), s0)) fell = true;
   };
   return {
@@ -295,6 +300,7 @@ export function peekUi() {
   return {
     me: ui.me, k: s.k, turn: s.turn, phase: s.phase, stateHash: hs(s.h), shownHash: hs(g ? g.h : s.h),
     ghostN: ui.ghost?.n ?? 0, ghosts: ui.ghosts ?? 0, rep: !!ui.rep, fall: !!ui.fall, gauge: !ui.gauge.classList.contains('off'), log: ui.log.textContent,
+    parts: ui.parts.length, hist: ui.hist.length, tiltK: ui.tilt?.k ?? -1, slideMax: ui.slideMax ?? -1, quiet: quiet(),
   };
 }
 const hill0 = new Map(); // 種 → 始めの山（濡れた色を出すため）
@@ -384,6 +390,7 @@ function draw() {
   let dg = danger(sup, s.s0);
   let dir = Math.hypot(sup.vx, sup.vy) > 1e-6 ? [-sup.vx / Math.hypot(sup.vx, sup.vy), -sup.vy / Math.hypot(sup.vx, sup.vy)] : [0.3, 0.95];
   let th = TILT_MAX * dg ** 1.5;
+  const thBase = th; // ぐらぐらを足す前（傾いた分の角度に使う）
   const fa = ui.fall;
   let bz = Math.max(hAt(h, C, C), s.hb + 120);
   if (fa) {
@@ -394,11 +401,25 @@ function draw() {
     if (u >= 1 && !fa.thud) { fa.thud = true; play('wall'); }
   } else if (dg > 0.55 && !quiet()) th += Math.sin(now() / 90) * 0.025 * dg; // ぐらぐら
   const [b0x, b0y] = proj(C, C, bz);
-  const lc = (STICK_Z * KH) / SXp; // 横に倒れたときの長さ（マス）
-  const [t0x, t0y] = proj(C + dir[0] * lc * Math.sin(th), C + dir[1] * lc * Math.sin(th), bz + STICK_Z * Math.cos(th));
+  const lc = LC; // 横に倒れたときの長さ（マス）
+  const [t0x, t0y] = tipOf(dir, th, bz);
   ctx.save();
   ctx.scale(f, f);
   ctx.lineCap = 'round';
+  // ふりかえり（倒れたあと）: 盤を少し暗くして、全員のなぞった道を順に引き直す
+  const rv = fa && s.phase === 'end' ? reviewAt(fa) : null;
+  if (rv !== null && now() > rv) {
+    ctx.fillStyle = `rgba(40,25,10,${(0.28 * clamp((now() - rv) / 300, 0, 1)).toFixed(3)})`;
+    ctx.fillRect(0, 0, BW, BH);
+    drawReview(ctx, h, rv, false);
+  }
+  drawGrains(ctx, h);
+  // 棒が傾いた分（次の人がなぞり始めるまで）
+  const tm = ui.tilt;
+  if (tm && tm.k === s.k && !fa && !ui.drag && !ui.rep && !ui.ghost && s.phase !== 'end') {
+    const d = Math.round(deg(thBase) - deg(tm.th));
+    if (Math.abs(d) >= 1) drawTilt(ctx, tm, dir, thBase, bz, d, [b0x, b0y]);
+  }
   // 影（光と反対の右奥へ、砂の上をなぞって落ちる）
   ctx.strokeStyle = `rgba(80,50,15,${(0.22 * Math.max(0, Math.cos(th))).toFixed(3)})`; ctx.lineWidth = 3.5; // 寝るほど影は棒の下に隠れる
   ctx.beginPath(); ctx.moveTo(b0x, b0y);
@@ -429,6 +450,7 @@ function draw() {
     ctx.beginPath(); ctx.ellipse(hx, hy, (RB / U) * SXp, (RB / U) * SYp, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fill();
   }
+  if (rv !== null && now() > rv) drawReview(ctx, h, rv, true); // 名前の札は棒より上に
   // 倒れた
   if (fa && now() - fa.at > FALL_MS * 0.8) {
     const u = clamp((now() - fa.at - FALL_MS * 0.8) / 300, 0, 1);
@@ -486,6 +508,173 @@ function fallOf(h, s, at) {
 }
 function startFall(g) { ui.fall = fallOf(g.h, ui.cur.s, now()); }
 
+/* ---------- 演出（2026-12-10 の UI・UX の31回目。本人の答え「おすすめ7つを作る」のうち砂山崩しの4つ。分かれ目は Claude の判断） ----------
+   1. 棒が傾いた分（ui.tilt）: 手が届くたび、すくう前の棒を点線で残し、今の棒まで弧の矢印と角度（1°未満は出さない）。次の人がなぞり始めるまで（自分のなぞり・ほかの人の様子・流し直しの間は消す）。
+      角度は画面の棒の傾き（TILT_MAX × danger^1.5）の差で、倒れる決まりには関わらない。
+   2. 崩れた砂つぶ（ui.parts・ui.dust）: 1回取るたび、指の輪より外のマスから流れ出た砂が SLIDE_MIN を超えたら、そのマスから砂つぶが山の外へ坂を転がり、ふもとで砂けむり。
+      崩れた所は digger の onSlide で知る。自分のなぞりと、届いた手の流し直しだけ（ほかの人の様子は毎回最初から削り直すので出さない。流し直しの、様子でもう見せた所までも出さない）。
+   3. ふりかえり（ui.hist）: 倒れたあと（倒れる動きの REVIEW_GAP 後）、盤を少し暗くし、手の届いた順に全員のなぞった道をその人の色で引き直し、倒した一手を太くする。
+      覚えるのはこの画面で受け取った手だけ（開き直した画面では、開き直したあとの分と最後の一手）。判子はふりかえりのあと（render の data-end-hold）。
+   4. 量を決める ありでは、なぞる前からすくう量の目盛りと量の名前を出す（updGauge）。 */
+const SEAT_COL = ['#e0553a', '#2f6fb3', '#2e9a52', '#d9a20c', '#8e5bd0', '#d0609a', '#1a9a9a', '#8a6236'];
+const LC = (STICK_Z * KH) / SXp;
+const SLIDE_MIN = 400;
+const REVIEW_GAP = 500;
+const deg = (r) => (r * 180) / Math.PI;
+const tipOf = (dir, th, bz, frac = 1) => proj(C + dir[0] * LC * frac * Math.sin(th), C + dir[1] * LC * frac * Math.sin(th), bz + STICK_Z * frac * Math.cos(th));
+function tiltOf(h, s) {
+  const sup = support(h, s.hb);
+  const l = Math.hypot(sup.vx, sup.vy);
+  return { dir: l > 1e-6 ? [-sup.vx / l, -sup.vy / l] : [0.3, 0.95], th: TILT_MAX * danger(sup, s.s0) ** 1.5 };
+}
+function drawTilt(ctx, tm, dir, th, bz, d, [bx, by]) {
+  tm.at ??= now();
+  const al = quiet() ? 1 : clamp((now() - tm.at) / 300, 0, 1);
+  ctx.save();
+  ctx.globalAlpha = al;
+  // すくう前の棒
+  const [gx, gy] = tipOf(tm.dir, tm.th, bz);
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(90,55,20,.55)'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(gx, gy); ctx.stroke();
+  ctx.setLineDash([]);
+  // 弧の矢印（すくう前 → 今）
+  const pts = [];
+  for (let i = 0; i <= 12; i++) {
+    const u = i / 12;
+    let vx = tm.dir[0] + (dir[0] - tm.dir[0]) * u, vy = tm.dir[1] + (dir[1] - tm.dir[1]) * u;
+    const l = Math.hypot(vx, vy) || 1;
+    vx /= l; vy /= l;
+    pts.push(tipOf([vx, vy], tm.th + (th - tm.th) * u, bz, 0.78));
+  }
+  ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+  const [ex, ey] = pts[12], [px, py] = pts[10];
+  const al2 = Math.atan2(ey - py, ex - px);
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.moveTo(ex + Math.cos(al2) * 4, ey + Math.sin(al2) * 4);
+  ctx.lineTo(ex + Math.cos(al2 + 2.5) * 6, ey + Math.sin(al2 + 2.5) * 6); ctx.lineTo(ex + Math.cos(al2 - 2.5) * 6, ey + Math.sin(al2 - 2.5) * 6); ctx.closePath(); ctx.fill();
+  // 角度: 棒の中ほどの、傾いた側の横（先の旗とぶつからないように）
+  const [tx0, ty0] = tipOf(dir, th, bz, 0.55);
+  const [ttx] = tipOf(dir, th, bz);
+  const side = ttx >= bx ? 1 : -1;
+  ctx.font = `bold 15px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+  ctx.textAlign = side > 0 ? 'left' : 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const tx = tx0 + side * 12, ty = ty0;
+  const label = `${d > 0 ? '+' : '−'}${Math.abs(d)}°`;
+  ctx.lineWidth = 4; ctx.strokeStyle = '#fffaf0'; ctx.strokeText(label, tx, ty);
+  ctx.fillStyle = '#c0392b'; ctx.fillText(label, tx, ty);
+  ctx.restore();
+}
+
+// 崩れた所から砂つぶを転がす（digger の onSlide。fxOn が偽の間は出さない）
+let fxOn = true;
+function slideFx(px, py, rec, h) {
+  if (!ui || !fxOn || quiet()) return;
+  const fx = px / U, fy = py / U, R = RB / U + 1.2;
+  const cells = new Map();
+  for (let q = 0; q < rec.length; q += 2) {
+    const i = rec[q], x = i % N, y = (i - x) / N;
+    if ((x - fx) ** 2 + (y - fy) ** 2 <= R * R) continue;
+    cells.set(i, (cells.get(i) ?? 0) + rec[q + 1]);
+  }
+  let sum = 0;
+  for (const v of cells.values()) sum += v;
+  ui.slideMax = Math.max(ui.slideMax ?? 0, sum); // 確認の台本が読む（peekUi）
+  if (sum < SLIDE_MIN) return;
+  const pick = [...cells].sort((a, b) => b[1] - a[1]).slice(0, Math.min(10, Math.ceil(sum / 120)));
+  for (const [i] of pick) {
+    const cx = i % N, cy = (i - cx) / N;
+    for (let n = 0; n < 3 && ui.parts.length < 120; n++) {
+      const x0 = cx + Math.random() - 0.5, y0 = cy + Math.random() - 0.5;
+      let dx = x0 - C, dy = y0 - C;
+      const l = Math.hypot(dx, dy);
+      if (l < 1e-3) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); } else { dx /= l; dy /= l; }
+      let dist = 0;
+      while (dist < 12 && hAt(h, x0 + dx * dist, y0 + dy * dist) > 150) dist += 0.5;
+      dist = Math.max(1.5, dist + Math.random());
+      ui.parts.push({ x0, y0, dx, dy, dist, at: now() + Math.random() * 200, life: 600 + dist * 70, r: 1.4 + Math.random() * 1.4, c: Math.floor(105 + Math.random() * 50) });
+    }
+  }
+}
+function drawGrains(ctx, h) {
+  const t = now();
+  ui.parts = ui.parts.filter((p) => {
+    if ((t - p.at) / p.life < 1) return true;
+    if (ui.dust.length < 24 && Math.random() < 0.4) ui.dust.push({ x: p.x0 + p.dx * p.dist, y: p.y0 + p.dy * p.dist, at: t });
+    return false;
+  });
+  for (const p of ui.parts) {
+    const e = (t - p.at) / p.life;
+    if (e < 0) continue;
+    const dd = p.dist * (0.4 * e + 0.6 * e * e); // だんだん速く
+    const x = p.x0 + p.dx * dd, y = p.y0 + p.dy * dd;
+    const [sx, sy] = proj(x, y, hAt(h, x, y));
+    ctx.fillStyle = `rgba(${p.c + 30},${p.c},${Math.floor(p.c * 0.5)},${(1 - e * 0.5).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(sx, sy - p.r, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ui.dust = ui.dust.filter((d) => t - d.at < 800);
+  for (const d of ui.dust) {
+    const e = (t - d.at) / 800;
+    const [sx, sy] = proj(d.x, d.y, hAt(h, d.x, d.y));
+    ctx.fillStyle = `rgba(248,234,205,${(0.45 * (1 - e)).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(sx, sy - 2 - e * 4, 3 + e * 9, 2 + e * 5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ふりかえり
+const reviewStep = (n) => clamp(3000 / Math.max(1, n), 120, 700); // 1本を引く長さ（手が多くても全部で3〜4秒ほどに収める）
+const reviewAt = (fa) => fa.at + FALL_MS + REVIEW_GAP;
+const reviewLen = (n) => REVIEW_GAP + n * reviewStep(n) + 500; // 倒れる動きのあと、引き終わるまで
+function drawReview(ctx, h, rv, labels) {
+  const list = ui.hist;
+  const n = list.length;
+  if (!n) return;
+  const D = reviewStep(n);
+  const e = quiet() ? 1e9 : now() - rv;
+  const names = ui.cur.o.names, me = ui.me;
+  const firstOf = new Map(); // 名前の札は、その人の最初の1本と、倒した一手にだけ付ける（手の数だけ並ぶと込み合うため）
+  list.forEach((m, i) => { if (!firstOf.has(m.p)) firstOf.set(m.p, i); });
+  list.forEach((m, i) => {
+    const u = clamp((e - i * D) / (D * 0.85), 0, 1);
+    if (u <= 0) return;
+    const pts = m.pts;
+    const upto = Math.max(1, Math.round(pts.length * u));
+    const col = SEAT_COL[m.p % SEAT_COL.length];
+    const last = i === n - 1 && m.fell;
+    const at = (q) => { const x = q[0] / U, y = q[1] / U; return proj(x, y, hAt(h, x, y)); };
+    if (!labels) {
+      ctx.save();
+      ctx.strokeStyle = col; ctx.lineWidth = last ? 4.5 : 2.6; ctx.lineJoin = 'round';
+      if (!last) ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (let j = 0; j < upto; j++) { const [sx, sy] = at(pts[j]); if (j === 0 || pts[j][2]) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); }
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    if (firstOf.get(m.p) !== i && !last) return;
+    const name = m.p === me ? 'あなた' : names?.[m.p] ?? '';
+    if (!name) return;
+    const [sx, sy] = at(pts[0]);
+    ctx.save();
+    ctx.font = `bold 10px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+    const w = ctx.measureText(name).width + 10;
+    const x = clamp(sx, w / 2 + 2, BW - w / 2 - 2), y = clamp(sy + 6, 2, BH - 18);
+    ctx.globalAlpha = clamp(u * 3, 0, 1);
+    ctx.fillStyle = 'rgba(255,253,248,.95)'; ctx.strokeStyle = col; ctx.lineWidth = last ? 2.2 : 1.4;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, 15, 7.5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3a2e22'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(name, x, y + 8);
+    ctx.restore();
+  });
+}
+// 届いた手を覚える（ふりかえり用。同じ手の数は1回だけ）
+function noteHist(x) {
+  if (!x?.d || ui.hist.some((m) => m.k === x.k)) return;
+  const pts = decodePts(x.d);
+  if (pts) ui.hist.push({ k: x.k, p: x.p, pts, fell: !!x.fell });
+}
+
 let lastScrape = 0;
 function scrapeSound() {
   if (now() - lastScrape < 260) return;
@@ -502,12 +691,14 @@ if (typeof window !== 'undefined') window.addEventListener('resize', () => resiz
 
 // 手の中の砂の目盛り（自分がなぞっている・ほかの人の様子・流し直しの間だけ）
 function updGauge() {
-  const g = ui.drag?.g ?? ui.rep?.g ?? ui.ghost?.g ?? null;
+  const s = ui.cur.s;
+  // 量を決める ありでは、なぞる前から（番が来た時点で）目盛りを出す（UI・UX の31回目）
+  const pre = s.amt && s.phase === 'play' && !ui.held ? { taken: 0, fell: false } : null;
+  const g = ui.drag?.g ?? ui.rep?.g ?? ui.ghost?.g ?? pre;
   const box = ui.gauge;
   box.classList.toggle('off', !g);
   if (!g) return;
   // 目盛りの幅: 量を決める ありでは「たくさん」の上限を端にして、量の違いが目盛りの長さで分かるようにする
-  const s = ui.cur.s;
   const L = ui.rep && !ui.drag ? limOfMax(ui.rep.mx) : limOf(s);
   const full = s.amt ? AMOUNTS[2].max : TAKE_MAX;
   box.querySelector('.sy-fill').style.width = `${(g.taken / full) * 100}%`;
@@ -519,7 +710,7 @@ function updGauge() {
   box.classList.toggle('ok', g.taken >= L.min);
   box.classList.toggle('full', g.taken >= L.max);
   const mine = !!ui.drag;
-  box.querySelector('.sy-gtext').textContent = g.fell ? '倒れた！' : g.taken >= L.max ? '手いっぱい' : g.taken >= L.min ? (mine ? '離すと決まる' : 'すくった') : (mine ? 'もっとすくう' : 'すくっている…');
+  box.querySelector('.sy-gtext').textContent = g === pre ? (ui.mine ? 'なぞってすくう' : 'これから') : g.fell ? '倒れた！' : g.taken >= L.max ? '手いっぱい' : g.taken >= L.min ? (mine ? '離すと決まる' : 'すくった') : (mine ? 'もっとすくう' : 'すくっている…');
 }
 
 function logText(s, nameP, asking = false) {
@@ -655,7 +846,9 @@ export default {
         key, canvas, ctx: canvas.getContext('2d'), buf, bctx, img: bctx.createImageData(BW, BH), pick: new Float32Array(BW * BH),
         wrap, gauge, amtBox, sentA: -1, log, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
         painted: null, paintN: 0, paintedLen: -1, send: o.stream, sentK: -1, lastSend: 0, dg: 0,
+        tilt: null, parts: [], dust: [], hist: [],
       };
+      noteHist(s.last); // 開き直した画面のふりかえりは、最後の一手から
       if (s.phase === 'end' && s.last?.fell) { // 開き直した: 倒れたまま見せる
         ui.held = { h: s.h, taken: 0, fell: true };
         ui.fall = fallOf(s.h, s, -1e9);
@@ -674,13 +867,19 @@ export default {
       ui.shown = s.k;
       ui.drag = null;
       ui.rep = null;
+      if (x && x.k === s.k - 1) {
+        noteHist(x);
+        if (!x.fell && x.h0) ui.tilt = { k: s.k, ...tiltOf(x.h0, s), at: null }; // すくう前の棒（傾いた分を出す）
+      }
       if (x && x.k === s.k - 1 && !fresh && !mine) {
         const pts = decodePts(x.d) ?? [];
         // ほかの人の様子をもう見ていたら、その続きから流す（そこまでは一気に削る）
         const from = ui.ghost && ui.ghost.k === x.k && x.d.startsWith(ui.ghost.d) ? ui.ghost.n : 0;
         const mx = x.mx ?? TAKE_MAX; // そのときの上限で削り直す（量を決める）
-        const g = digger(x.h0, s.hb, s.s0, mx);
+        const g = digger(x.h0, s.hb, s.s0, mx, slideFx);
+        fxOn = false; // 様子でもう見せた所までは砂つぶを出さない
         for (let i = 0; i < from && !g.fell; i++) g.point(pts[i][0], pts[i][1], pts[i][2]);
+        fxOn = true;
         ui.rep = { pts, mx, i: from, from, g, t0: now(), dur: quiet() ? 1 : replayMs(pts.length - from) * (from ? 0.5 : 1), hand: null, doneAt: null };
         ui.paintN++;
       }
@@ -691,7 +890,7 @@ export default {
     if (res && o.fresh && !quiet()) { // 決着の判子は、なぞりの流し直しと倒れる動きのあと
       const left = ui.rep ? Math.max(0, ui.rep.dur - (now() - ui.rep.t0)) : 0;
       const fallLeft = ui.fall ? Math.max(0, FALL_MS - (now() - ui.fall.at)) : FALL_MS;
-      ui.wrap.dataset.endHold = String(Math.round(left + fallLeft + 700));
+      ui.wrap.dataset.endHold = String(Math.round(left + fallLeft + reviewLen(ui.hist.length) + 300)); // ふりかえりを引き終わるまで
     }
 
     // だれの番か・名前は上の順番の帯に出ている（盤の中には名前の札を置かない。Claude の判断）
@@ -745,7 +944,7 @@ function hook(canvas) {
     if (ui.drag && !ui.drag.up) return;
     if (!ui.drag) {
       const s = ui.cur.s;
-      ui.drag = { id: e.pointerId, pts: [], g: digger(s.h, s.hb, s.s0, limOf(s).max), hand: null, up: false };
+      ui.drag = { id: e.pointerId, pts: [], g: digger(s.h, s.hb, s.s0, limOf(s).max, slideFx), hand: null, up: false };
     }
     ui.drag.id = e.pointerId; ui.drag.up = false;
     try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
