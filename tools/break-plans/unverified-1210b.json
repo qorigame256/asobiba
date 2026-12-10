@@ -1,0 +1,35 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-shot.mjs",
+    "tools/play-two.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1210.mjs",
+    "tools/probes/unverified-1210a.mjs",
+    "tools/probes/unverified-1210b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT": "{root}/../Claudeの使い道/tools/headless-shot.js",
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "5"
+  },
+  "test": ["node", "tools/probes/unverified-1210.mjs", "race-crash", "oni-two", "hk-tie", "hk-late", "hk-overtime", "yuki-back", "somen-clash"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "方眼紙レースのはみ出した車を、ほかの車がいてもはみ出す手前のマスに置く（11-11 の直しを外す）", "file": "app/js/games/race.js", "old": "pathBack(c, car.x, car.y, d[0], d[1]).find((xy) => !taken(xy)) ?? [car.x, car.y]", "new": "pathBack(c, car.x, car.y, d[0], d[1])[0]", "expect": ["race-crash"] },
+    { "name": "鬼2人で、1人目が選んだらすぐ動かす（もう1人を待たない）", "file": "app/js/games/oni.js", "old": "        if (s.ogo.includes(null)) return s; // もう1人の鬼を待つ\n", "new": "", "expect": ["oni-two"] },
+    { "name": "決着の文に1人目の鬼の名前だけを出す", "file": "app/js/games/oni.js", "old": "`${what}つかまった…鬼（${onis.map(pn).join('・')}）の勝ち！`", "new": "`${what}つかまった…鬼（${pn(res.oni)}）の勝ち！`", "expect": ["oni-two"] },
+    { "name": "エアホッケーで、決着したあとに届いた失点を読み捨てる（11-16 の直しを両方外す）", "file": "app/js/games/hockey.js", "old": "    if (st.over) {\n      const late = lateOver(n, st.lost, l, limit, target);", "new": "    if (st.over) return;\n    if (st.over) {\n      const late = lateOver(n, st.lost, l, limit, target);", "expect": ["hk-tie", "hk-late", "hk-overtime"] },
+    { "name": "エアホッケーで、決着したあとの失点で同点に戻っても決着のままにする（11-16 の2つ目の直しを外す）", "file": "app/js/games/hockey.js", "old": "      if (!late) return;\n      if (late.over) {", "new": "      if (!late || !late.over) return;\n      if (late.over) {", "expect": ["hk-tie", "hk-overtime"] },
+    { "name": "雪合戦で、CPU が動かさなくなった席の CPU の動きを残す（11-09 の直しを外す）", "file": "app/js/games/yuki.js", "old": "    const c = o.cpu?.[p] ? null : sims.get(simKey(s, p));", "new": "    const c = null;", "expect": ["yuki-back"] },
+    { "name": "流しそうめんで、取り合った品を遅く押した人のものにする", "file": "app/js/games/somen.js", "old": "if (!best || ms < best[1] || (ms === best[1] && p < best[0])) best = [p, ms];", "new": "if (!best || ms > best[1] || (ms === best[1] && p < best[0])) best = [p, ms];", "expect": ["somen-clash"] }
+  ]
+}
