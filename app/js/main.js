@@ -2884,6 +2884,7 @@ function openUnlockShop() {
     }, 'secondary'));
     row.append(makeButton('閉じる', closeInvite, 'secondary'));
     box.append(row);
+    box.insertAdjacentHTML('beforeend', legalNote());
   };
   draw();
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
@@ -7905,6 +7906,10 @@ function dragToClose(pop) {
 // 通報（名前を押すと出る名前の札の「通報」。2026-12-08 までは部屋の人の一覧の中）は、部屋コードと相手の名前を写せる形で出してからフォームを開く（相手の名前をフォームの住所に入れて送らない）。
 // フォームに Google へのログインが要る項目（ファイルを付けるなど）を作ったら、app/privacy.html の第2条も直す（いまは「ご記入いただいた内容だけ」と書いている）。
 const CONTACT_URL = '';
+// 特定商取引法に基づく表記（2026-12-10 本人の決定。app/tokushoho.html）。アプリ版のお問い合わせの小窓と、購入の小窓（遊びを開ける・色・広告を消す）の下に出す。
+// 公開サイトの住所で開く（殻は外の住所を Safari で開き、アプリの画面は部屋の中でもそのまま残る。中の住所だと部屋から離れてしまう）
+const TOKUSHOHO_URL = `${WEB_URL}tokushoho.html`;
+const legalNote = () => `<p class="invite-note"><a href="${TOKUSHOHO_URL}" target="_blank" rel="noopener">特定商取引法に基づく表記</a></p>`;
 const OFL_NOTE = 'SIL Open Font License 1.1（https://openfontlicense.org）。使う字だけを切り出して使っています。全文: fonts/OFL.txt';
 const LICENSES = [
   ['mqtt.js（通信）', 'Copyright (c) 2015-2016 MQTT.js contributors'],
@@ -7952,9 +7957,10 @@ function openAbout(reportId = null) {
       <div class="invite-code">部屋コード <strong>${esc(S.code)}</strong></div>
       <div class="invite-code about-who">名前 <strong>${esc(who)}</strong></div>
       <p class="invite-note">すぐに見えなくしたいときは、その人の名前を押して「隠す」を押してください（あなたの画面だけで隠れます）。</p>`
-    : '<p class="invite-note">不具合・ご意見と、いやな名前・言葉・絵の通報は、下のフォームで受け付けています。部屋の中からは、その人の名前を押すと出る「通報」でも送れます。</p>'}
+    : `<p class="invite-note">不具合・ご意見と、いやな名前・言葉・絵の通報は、下のフォームで受け付けています。部屋の中からは、その人の名前を押すと出る「通報」でも送れます。</p>${IS_APP ? '<p class="invite-note">不適切な広告・年齢に合わない広告が出たときも、このフォームで知らせてください。</p>' : ''}`}
     ${form}
     ${report ? '' : '<p class="invite-note"><a href="privacy.html">プライバシーポリシー</a></p>'}
+    ${report || !IS_APP ? '' : legalNote()}
     ${report ? '' : `<details class="about-license"><summary>ライセンス</summary>${LICENSES.map(([n, c, lic]) => `<p><b>${esc(n)}</b><br>${esc(lic ?? 'MIT License')}<br>${esc(c)}</p>`).join('')}<pre>${esc(MIT_TEXT)}</pre></details>`}
   </div>`;
   const row = document.createElement('div');
@@ -8284,6 +8290,7 @@ function openSkins() {
     }
     row.append(makeButton('閉じる', closeInvite, 'secondary'));
     box.append(row);
+    if (list.some((s) => s.kind === 'buy')) box.insertAdjacentHTML('beforeend', legalNote());
   };
   draw();
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
@@ -8349,6 +8356,7 @@ function openNoAds() {
     }, 'secondary'));
     row.append(makeButton('閉じる', closeInvite, 'secondary'));
     box.append(row);
+    box.insertAdjacentHTML('beforeend', legalNote());
   };
   draw(undefined);
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });

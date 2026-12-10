@@ -178,6 +178,7 @@
 - `app/js/unlock.js` … App Store 版の日替わりの遊び（今日の組・広告と券で開けた遊び・開いているか。ウェブ版ではいつも全部開いている。決定は `.claude/rules/appstore.md`）。
 - `app/js/native.js` … App Store 版の振動・実績（Game Center）・画像で保存と共有（ウェブ版では何もしない。iPhone 側は `native/plugins/asobiba-native`。作りは `.claude/rules/appstore.md`）。
 - `app/privacy.html` … プライバシーポリシー（ウェブ版・アプリ版で共通。https://qorigame256.github.io/asobiba/privacy.html を App Store Connect にも登録する）。
+- `app/tokushoho.html` … 特定商取引法に基づく表記（アプリ版の課金。決定は `.claude/rules/appstore.md` の「本人が決めたことの細部」）。
 - `app/js/records.js` … 自分の記録（遊んだ対局・人がいた対局の勝ち・自己ベスト・CPU 図鑑）と Game Center のランキングの番号。`app/js/skin.js` … スキン（色の一覧・使えるか・当てる）。`app/js/season.js` … 日付から季節を決める（流しそうめんが使う。季節の飾りは 2026-11-14 にやめた）。
 - `app/js/calm.js` … 「👓 見やすさ」の「動き: ひかえめ」（`main.js` がいちばん先に読む。`matchMedia` の「動きを減らす」の問いを包む。`room.md` の「壊しやすい所」）。
 - `app/js/near.js` … ゲームを探す欄の「もしかして」の近さの決め方（画面に頼らない。確認は `tools/probes/uiux24-logic.mjs`）。

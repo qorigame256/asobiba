@@ -21,6 +21,9 @@ export const AD_UNITS = {
   interstitial: 'ca-app-pub-3940256099942544/4411468910', // 試験用（全画面）
   reward: 'ca-app-pub-3940256099942544/1712485313', // 試験用（リワード。見終わると遊びが開く。unlock.js）
 };
+// 広告の年齢の上限は「T（十代以上向け）」まで（2026-12-10 本人の決定。審査 2.5.18「広告はアプリの年齢区分に合うこと」で、アプリは 13+）。
+// 部品の initialize に渡すと、全部の広告の頼みに効く（AdMob の管理画面の設定より厳しいほうが効く見込み。未確認）
+const AD_INIT = { maxAdContentRating: 'Teen' };
 // 「広告を消す」の商品の番号（App Store Connect に「非消耗型」で同じ番号を登録する。Claude の判断。登録したら変えられない）
 export const NO_ADS_ID = 'io.github.qorigame256.asobiba.removeads';
 // 遊びを開ける買い切り（2026-12-04 本人の決定。unlock.js）。どれも「非消耗型」で登録する（番号は Claude の判断）。
@@ -113,7 +116,7 @@ async function startAds() {
       const t = await admob.trackingAuthorizationStatus();
       if (t?.status === 'notDetermined') await admob.requestTrackingAuthorization();
     } catch { /* 聞けなくても広告は出せる */ }
-    await admob.initialize();
+    await admob.initialize(AD_INIT);
     await admob.setApplicationMuted({ muted: muted0 });
     ready = true;
     prepare();
@@ -212,7 +215,7 @@ async function rewardReady() {
   admob = window.Capacitor?.registerPlugin?.('AdMob') ?? null;
   if (!admob || !canReward()) { admob = null; return false; }
   try {
-    await admob.initialize();
+    await admob.initialize(AD_INIT);
     await admob.setApplicationMuted({ muted: muted0 });
     rewardOnly = true;
     return true;
