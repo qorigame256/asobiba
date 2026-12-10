@@ -4729,6 +4729,11 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sy-gauge.ok .sy-fill { background: linear-gradient(90deg, #e9c27a, #d0802a); }
 .sy-min { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #c0392b; }
 .sy-gtext { min-width: 6.5em; font-weight: 700; }
+.sy-max { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(90, 60, 20, .55); }
+.sy-amt { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin: 8px auto 0; }
+.sy-amt[hidden] { display: none; }
+.sy-amt-q { width: 100%; text-align: center; font-weight: 700; font-size: .9rem; }
+.board .sy-amt-b { min-width: 5.5em; padding: 8px 14px; }
 .sy-gauge.ok .sy-gtext { color: #b8650f; }
 
 /* 押せないボタン（2026-11-17 見た目の点検）: どこに置いても押せないと分かるように。待合室の下に留めた「始める」（.dock）には効いていなかった。

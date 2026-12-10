@@ -4,9 +4,10 @@
 //   QUICK=1 では CPU どうしの対局の数を減らす。
 import assert from 'node:assert/strict';
 import { GAMES, seatPoints } from '../../app/js/games/index.js';
+import { mulberry32 } from '../../app/js/games/util.js';
 import {
   N, C, U, MAXP, DMAX, DDIAG, BURY, TAKE_MIN, TAKE_MAX, MAX_PTS,
-  makeHill, support, fallen, danger, digger, digAll, encodePts, decodePts, cpuMove,
+  makeHill, support, fallen, danger, digger, digAll, encodePts, decodePts, cpuMove, AMOUNTS,
 } from '../../app/js/games/sunayama.js';
 
 const G = GAMES.sunayama;
@@ -119,6 +120,80 @@ const line = (an, r0, r1, step = 0.5) => {
   const s1 = dig(s, pts);
   assert.deepEqual(s1.h, all.h, '砂山崩し: apply と下書きが同じ山');
   assert.deepEqual(s.h, makeHill(33), '砂山崩し: 削っても前の局面の山は変わらない');
+}
+
+// 「量を決める」（詳細設定 amt。2026-12-10 の58回目の案）
+{
+  const off = G.init(3, 41), on = G.init(3, 41, { rules: { amt: true } });
+  assert.deepEqual(Object.keys(G.init(3, 41, { rules: {} })), Object.keys(off), '量を決める: なしでは局面の形が今までと同じ');
+  assert.ok(!('amt' in off) && !('lim' in off), '量を決める: なしでは amt・lim を持たない');
+  assert.equal(on.lim, 1, '量を決める: 最初の人はふつう');
+  const two = [...line(0, 17, 7), ...line(0.35, 17, 7)];
+  const s1 = dig(on, two);
+  assert.ok(s1 && s1.phase === 'pick' && s1.turn === 0, '量を決める: すくったら同じ人が量を選ぶ場面');
+  assert.equal(s1.last.mx, TAKE_MAX, '量を決める: 手の記録にそのときの上限が残る');
+  assert.equal(dig(off, two).last.mx, undefined, '量を決める: なしでは上限を残さない');
+  assert.equal(G.apply(s1, { p: 0, t: 'dig', k: 1, d: encodePts(line(2, 17, 9)) }), null, '量を決める: 選ぶ場面ではすくえない');
+  assert.equal(G.apply(s1, { p: 1, t: 'amt', a: 2 }), null, '量を決める: ほかの人は選べない');
+  for (const a of [3, -1, 1.5, '2', undefined]) assert.equal(G.apply(s1, { p: 0, t: 'amt', a }), null, `量を決める: 変な量は弾く（${a}）`);
+  assert.equal(G.apply(on, { p: 0, t: 'amt', a: 2 }), null, '量を決める: すくう前には選べない');
+  const s2 = G.apply(s1, { p: 0, t: 'amt', a: 2 });
+  assert.ok(s2 && s2.phase === 'play' && s2.turn === 1 && s2.lim === 2 && s2.k === s1.k && s2.last.a === 2, '量を決める: 選ぶと次の人の番になり、量が決まる（手の数は進めない）');
+  assert.equal(G.apply(s2, { p: 0, t: 'amt', a: 0 }), null, '量を決める: 同じ選ぶ手が2回届いても2回目は弾く');
+  assert.equal(G.result(s2), null, '量を決める: 選んでも決着しない');
+  // たくさん: ふつうの上限を超えてすくえ、下限も上がる
+  const long = [0, 1, 2, 3, 4, 5].flatMap((q) => line((q * Math.PI) / 3 + 0.2, 17, 9));
+  const big = G.apply(s2, { p: 1, t: 'dig', k: s2.k, d: encodePts(long) });
+  assert.ok(big && big.last.taken > TAKE_MAX && big.last.taken <= AMOUNTS[2].max, '量を決める: たくさんはふつうの上限より多くすくえる');
+  assert.equal(big.last.mx, AMOUNTS[2].max, '量を決める: たくさんの上限が手の記録に残る');
+  const g = digger(big.last.h0, big.hb, big.s0, big.last.mx);
+  for (const p of decodePts(big.last.d)) g.point(p[0], p[1], p[2]);
+  assert.deepEqual(g.h, big.h, '量を決める: 手の記録の上限で削り直すと同じ山（ほかの人の画面の流し直し）');
+  const few = digAll(s2, two);
+  if (!few.fell && few.taken < AMOUNTS[2].min) assert.equal(G.apply(s2, { p: 1, t: 'dig', k: s2.k, d: encodePts(two) }), null, '量を決める: たくさんの下限まですくわない手は弾く');
+  else assert.fail('量を決める: 確かめに使う手がたくさんの下限に届いてしまう');
+  // 少し: 1本でも通り、上限は小さい
+  const s3 = G.apply(s1, { p: 0, t: 'amt', a: 0 });
+  const small = G.apply(s3, { p: 1, t: 'dig', k: s3.k, d: encodePts(two) });
+  assert.ok(small && small.last.taken <= AMOUNTS[0].max && small.last.taken >= AMOUNTS[0].min, '量を決める: 少しは少しの上限まで');
+  // CPU: 8回すくって減った山で「たくさん」を言われても、道をつないで倒さずに下限まですくえる
+  //   （道を1本しかつながないと、20回中13回倒した。今の作りは0回。2026-12-10 の実測）
+  let safe = 0, tried = 0;
+  for (let i = 0; i < 8; i++) {
+    const rnd = mulberry32(77 + i);
+    let s = G.init(2, 300 + i, { rules: { amt: true } });
+    for (let k = 0; k < 8 && s.phase === 'play'; k++) {
+      const t = G.apply(s, { ...cpuMove(s, rnd), p: s.turn });
+      s = t.phase === 'end' ? t : G.apply(t, { p: t.turn, t: 'amt', a: k === 7 ? 2 : 1 });
+    }
+    if (s.phase !== 'play') continue;
+    tried++;
+    const t = G.apply(s, { ...cpuMove(s, rnd), p: s.turn });
+    assert.ok(t, '量を決める: CPU のたくさんの手は通る');
+    if (!t.last.fell) safe++;
+    assert.ok(t.last.fell || t.last.taken >= AMOUNTS[2].min, '量を決める: CPU はたくさんの下限まですくう');
+  }
+  assert.ok(tried >= 6 && safe >= tried - 1, '量を決める: CPU は減った山でたくさんを言われてもたいてい倒さない');
+  // CPU どうし: 量を選ぶ手も含めて決着まで進み、同じ手の一覧から同じ局面
+  const picks = [0, 0, 0];
+  for (let gi = 0; gi < 2; gi++) {
+    const n = 2 + (gi % 5);
+    let s = G.init(n, 700 + gi, { rules: { amt: true } });
+    const moves = [];
+    while (s.phase !== 'end' && moves.length < 160) {
+      const m = { ...G.cpu(s, s.turn), p: s.turn };
+      const t = G.apply(s, m);
+      assert.ok(t, `量を決める: CPU の手はいつも通る（${m.t}）`);
+      if (m.t === 'amt') picks[m.a]++;
+      moves.push(m);
+      s = t;
+    }
+    assert.equal(s.phase, 'end', '量を決める: CPU どうしでも決着する');
+    let r = G.init(n, 700 + gi, { rules: { amt: true } });
+    for (const m of moves) r = G.apply(r, m);
+    assert.deepEqual(r.h, s.h, '量を決める: 同じ手の一覧から同じ山');
+  }
+  assert.ok(picks[2] > 0 && picks[1] + picks[0] > 0, '量を決める: CPU はたくさんもほかの量も選ぶ');
 }
 
 // CPU どうし（同じ手の一覧から同じ局面・決着まで進む・倒れるまでの長さ）

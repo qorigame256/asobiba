@@ -28,56 +28,126 @@
       "file": "app/js/games/sunayama.js",
       "old": "slid += relax(h, seeds);",
       "new": "slid += 0;",
-      "expect": ["砂山崩し: すくったあとも崩れが収まっている"]
+      "expect": [
+        "砂山崩し: すくったあとも崩れが収まっている"
+      ]
     },
     {
       "name": "下限を見ない",
       "file": "app/js/games/sunayama.js",
-      "old": "if (!g.fell && g.taken < TAKE_MIN) return null;",
+      "old": "if (!g.fell && g.taken < L.min) return null;",
       "new": "if (!g.fell && g.taken < 0) return null;",
-      "expect": ["砂山崩し: 下限まですくっていない手は弾く"]
+      "expect": [
+        "砂山崩し: 下限まですくっていない手は弾く"
+      ]
     },
     {
       "name": "手の数を見ない",
       "file": "app/js/games/sunayama.js",
       "old": "|| m.k !== s0.k) return null;",
       "new": ") return null;",
-      "expect": ["砂山崩し: 手の数が違う手は弾く"]
+      "expect": [
+        "砂山崩し: 手の数が違う手は弾く"
+      ]
     },
     {
       "name": "上限で止めない",
       "file": "app/js/games/sunayama.js",
-      "old": "h[i], TAKE_MAX - taken);",
+      "old": "h[i], mx - taken);",
       "new": "h[i], 1e9);",
-      "expect": ["砂山崩し: すくえるのは上限まで"]
+      "expect": [
+        "砂山崩し: すくえるのは上限まで"
+      ]
     },
     {
       "name": "倒れたかを見ない",
       "file": "app/js/games/sunayama.js",
       "old": "if (fallen(support(h, hb), s0)) fell = true;",
       "new": "if (false) fell = true;",
-      "expect": ["砂山崩し: 棒のまわりを削ると倒れる"]
+      "expect": [
+        "砂山崩し: 棒のまわりを削ると倒れる"
+      ]
     },
     {
       "name": "崩れで砂が減る",
       "file": "app/js/games/sunayama.js",
       "old": "h[i] -= t; h[j] += t;",
       "new": "h[i] -= t; h[j] += t - 1;",
-      "expect": ["砂山崩し: 減った砂はすくった分だけ（崩れで砂は増えも減りもしない）"]
+      "expect": [
+        "砂山崩し: 減った砂はすくった分だけ（崩れで砂は増えも減りもしない）"
+      ]
     },
     {
       "name": "番を見ない",
       "file": "app/js/games/sunayama.js",
-      "old": "canAct(s, p) { return s.phase === 'play' && s.turn === p; }",
-      "new": "canAct(s, p) { return s.phase === 'play' && p >= 0; }",
-      "expect": ["砂山崩し: 番でない人の手は弾く"]
+      "old": "canAct(s, p) { return s.phase !== 'end' && s.turn === p; }",
+      "new": "canAct(s, p) { return s.phase !== 'end' && p >= 0; }",
+      "expect": [
+        "砂山崩し: 番でない人の手は弾く"
+      ]
     },
     {
       "name": "なぞる前の山を覚えない",
       "file": "app/js/games/sunayama.js",
-      "old": "h0: s0.h }",
-      "new": "h0: g.h }",
-      "expect": ["砂山崩し: なぞる前の山を覚えている（流し直し用）"]
+      "old": "h0: s0.h, ...(s0.amt",
+      "new": "h0: g.h, ...(s0.amt",
+      "expect": [
+        "砂山崩し: なぞる前の山を覚えている（流し直し用）"
+      ]
+    },
+    {
+      "name": "量を決める: 局面の量で削らない",
+      "file": "app/js/games/sunayama.js",
+      "old": "const g = digger(s.h, s.hb, s.s0, limOf(s).max);",
+      "new": "const g = digger(s.h, s.hb, s.s0);",
+      "expect": [
+        "量を決める: たくさんはふつうの上限より多くすくえる"
+      ]
+    },
+    {
+      "name": "量を決める: 選ぶ場面かを見ない",
+      "file": "app/js/games/sunayama.js",
+      "old": "if (s0.phase !== 'pick' || !AMOUNTS[m.a]",
+      "new": "if (!AMOUNTS[m.a]",
+      "expect": [
+        "量を決める: すくう前には選べない"
+      ]
+    },
+    {
+      "name": "量を決める: 上限を手の記録に残さない",
+      "file": "app/js/games/sunayama.js",
+      "old": "...(s0.amt ? { mx: L.max } : {})",
+      "new": "...{}",
+      "expect": [
+        "量を決める: 手の記録にそのときの上限が残る"
+      ]
+    },
+    {
+      "name": "量を決める: CPU が道をつながない",
+      "file": "app/js/games/sunayama.js",
+      "old": "const strokes = s.amt ? 6 : 1;",
+      "new": "const strokes = 1;",
+      "expect": [
+        "量を決める: CPU は減った山でたくさんを言われてもたいてい倒さない"
+      ]
+    },
+    {
+      "name": "量を決める: CPU がいつもたくさん",
+      "file": "app/js/games/sunayama.js",
+      "old": "if (rnd() < 0.3) return Math.floor(rnd() * 3);",
+      "new": "return 2;",
+      "expect": [
+        "量を決める: CPU はたくさんもほかの量も選ぶ"
+      ]
+    },
+    {
+      "name": "量を決める: 選んでも番を回さない",
+      "file": "app/js/games/sunayama.js",
+      "old": "lim: m.a, turn: (s0.turn + 1) % s0.n,",
+      "new": "lim: m.a,",
+      "expect": [
+        "量を決める: 選ぶと次の人の番になり、量が決まる（手の数は進めない）"
+      ]
     }
   ]
 }

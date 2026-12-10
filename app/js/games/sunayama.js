@@ -13,7 +13,13 @@
 //   - なぞっている間の様子は、ほかの人の画面にも見せる（0.2秒おきに送りっぱなし。見た目だけ）。手が届いたら、ほかの人の画面ではなぞった道を素早く流し直す。
 //   - 先になぞるのは席0の人から順番。
 //   - CPU はいくつかの「外から内へまっすぐなぞる」道を試し、倒れない中から選ぶ。2割は危ない道も選び、1割ほどはでたらめ（倒すこともある）。
-// 手: { p, t: 'dig', k: 局面の手の数, d: なぞった点の列 }
+// 「量を決める」（2026-12-10 の58回目の案。本人が選んだ。詳細設定 amt、最初は なし）: すくい終えた人が、次の人のすくう量を 少し・ふつう・たくさん から決める。
+//   Claude の判断: 量ごとの下限・上限は AMOUNTS（ふつうは なし のときと同じ）。最初の人はふつう。倒さずにすくったら、同じ人が量を選ぶ場面（phase 'pick'）になり、
+//   手 { t: 'amt', a: 0|1|2 } で次の人の番へ回る。量を選ぶ手では手の数 k を進めない（同じ手が2回届いた2回目は、もう 'pick' でないので弾かれる）。
+//   ありのときだけ局面に amt: true と lim（いますくう人の量の番号）を持つ（なしでは今までと同じ局面と CPU の乱数の使い方）。
+//   すくった手の記録（last）には、そのときの上限 mx を残す（ほかの人の画面で流し直すとき同じ上限で削るため）。量を選ぶと last に a（選んだ量）を足す。
+//   CPU は、自分がすくったあとの棒の傾きが大きいほど「たくさん」を選ぶ（3割はでたらめ）。量が多いときは道を何本かつないで下限まですくう。
+// 手: { p, t: 'dig', k: 局面の手の数, d: なぞった点の列 } と、量を決める ありのときの { p, t: 'amt', a: 量の番号 }
 //   d は「/」で始まる1本ごとの点の列。点は横・奥の位置（マスの 1/10 を1とした整数 0〜400）を36進の2文字ずつ（encodePts・decodePts）。
 //   k が局面の手の数と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
@@ -42,6 +48,14 @@ const RB2 = RB * RB;
 const BITE = 110; // 指のまん中で1回に取る深さ
 const STEP = 5; // なぞった点の間を、この間隔（点の単位）で埋める
 export const MAX_PTS = 800; // 1回の手の点の数の上限
+// 「量を決める」の量（ふつうは なし のときと同じ）
+export const AMOUNTS = [
+  { name: '少し', min: 8000, max: 16000 },
+  { name: 'ふつう', min: TAKE_MIN, max: TAKE_MAX },
+  { name: 'たくさん', min: 32000, max: 56000 },
+];
+export const limOf = (s) => (s.amt ? AMOUNTS[s.lim] : AMOUNTS[1]);
+const limOfMax = (mx) => AMOUNTS.find((a) => a.max === mx) ?? AMOUNTS[1];
 
 /* ---------- 山と崩れ ---------- */
 
@@ -139,11 +153,11 @@ export function danger(sup, s0) {
 
 // なぞって削る（apply・自分の手の下書き・ほかの人の様子・流し直し・CPU が同じものを使う）。
 // point(x, y, start) で点を1つずつ足す（start: 新しい1本の始まり）。
-export function digger(h0, hb, s0) {
+export function digger(h0, hb, s0, mx = TAKE_MAX) {
   const h = h0.slice();
   let taken = 0, fell = false, lx = null, ly = null, slid = 0;
   const stamp = (px, py) => {
-    if (taken >= TAKE_MAX) return;
+    if (taken >= mx) return;
     const seeds = [];
     const x0 = Math.max(0, Math.ceil((px - RB) / U)), x1 = Math.min(N - 1, Math.floor((px + RB) / U));
     const y0 = Math.max(0, Math.ceil((py - RB) / U)), y1 = Math.min(N - 1, Math.floor((py + RB) / U));
@@ -151,7 +165,7 @@ export function digger(h0, hb, s0) {
       const d2 = (x * U - px) ** 2 + (y * U - py) ** 2;
       if (d2 > RB2) continue;
       const i = y * N + x;
-      const amt = Math.min(Math.floor((BITE * (RB2 - d2)) / RB2), h[i], TAKE_MAX - taken);
+      const amt = Math.min(Math.floor((BITE * (RB2 - d2)) / RB2), h[i], mx - taken);
       if (amt <= 0) continue;
       h[i] -= amt; taken += amt;
       seeds.push(i);
@@ -199,7 +213,7 @@ export function decodePts(d) {
 }
 // 点の列を最初から削る
 export function digAll(s, pts, upto = pts.length) {
-  const g = digger(s.h, s.hb, s.s0);
+  const g = digger(s.h, s.hb, s.s0, limOf(s).max);
   for (let i = 0; i < upto && !g.fell; i++) g.point(pts[i][0], pts[i][1], pts[i][2]);
   return g;
 }
@@ -220,12 +234,19 @@ function cpuArc(an, r, da) {
   for (let i = 0; i <= n; i++) pts.push(atPt(an + (da * i) / n, r, i === 0));
   return pts;
 }
+const cpuStroke = (rnd) => (rnd() < 0.5 ? cpuPath(rnd() * Math.PI * 2, 4 + rnd() * 10) : cpuArc(rnd() * Math.PI * 2, 7 + rnd() * 8, (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 1.6)));
 export function cpuMove(s, rnd = Math.random) {
   const cands = [];
+  const L = limOf(s);
+  const strokes = s.amt ? 6 : 1; // 量を決める ありのときだけ、下限に届くまで道をつなぐ（なしの乱数の使い方は前のまま）
   for (let tries = 0; tries < 18; tries++) {
-    const pts = rnd() < 0.5 ? cpuPath(rnd() * Math.PI * 2, 4 + rnd() * 10) : cpuArc(rnd() * Math.PI * 2, 7 + rnd() * 8, (rnd() < 0.5 ? -1 : 1) * (0.6 + rnd() * 1.6));
-    const g = digAll(s, pts);
-    if (!g.fell && g.taken < TAKE_MIN) continue;
+    const pts = [];
+    const g = digger(s.h, s.hb, s.s0, L.max);
+    for (let k = 0; k < strokes && !g.fell && g.taken < L.min; k++) {
+      const add = cpuStroke(rnd);
+      for (const p of add) { pts.push(p); g.point(p[0], p[1], p[2]); }
+    }
+    if (!g.fell && g.taken < L.min) continue;
     cands.push({ pts, fell: g.fell, risk: g.fell ? 2 : danger(support(g.h, s.hb), s.s0) });
   }
   if (!cands.length) {
@@ -240,6 +261,12 @@ export function cpuMove(s, rnd = Math.random) {
   let pick = pool[Math.floor(rnd() * pool.length)];
   if (pool === ok && !safe.length) pick = ok.reduce((a, b) => (b.risk < a.risk ? b : a));
   return { t: 'dig', k: s.k, d: encodePts(pick.pts) };
+}
+// 次の人のすくう量を選ぶ（棒が傾いているほど「たくさん」。3割はでたらめ）
+export function cpuAmount(s, rnd = Math.random) {
+  if (rnd() < 0.3) return Math.floor(rnd() * 3);
+  const d = danger(support(s.h, s.hb), s.s0);
+  return d > 0.35 || rnd() < 0.4 ? 2 : 1;
 }
 
 /* ---------- 画面 ---------- */
@@ -479,19 +506,32 @@ function updGauge() {
   const box = ui.gauge;
   box.classList.toggle('off', !g);
   if (!g) return;
-  box.querySelector('.sy-fill').style.width = `${(g.taken / TAKE_MAX) * 100}%`;
-  box.classList.toggle('ok', g.taken >= TAKE_MIN);
-  box.classList.toggle('full', g.taken >= TAKE_MAX);
+  // 目盛りの幅: 量を決める ありでは「たくさん」の上限を端にして、量の違いが目盛りの長さで分かるようにする
+  const s = ui.cur.s;
+  const L = ui.rep && !ui.drag ? limOfMax(ui.rep.mx) : limOf(s);
+  const full = s.amt ? AMOUNTS[2].max : TAKE_MAX;
+  box.querySelector('.sy-fill').style.width = `${(g.taken / full) * 100}%`;
+  box.querySelector('.sy-min').style.left = `${(L.min / full) * 100}%`;
+  const mxEl = box.querySelector('.sy-max');
+  mxEl.style.left = `${(L.max / full) * 100}%`;
+  mxEl.hidden = L.max >= full;
+  box.querySelector('.sy-glabel').textContent = s.amt ? `すくう量「${L.name}」` : 'すくった砂';
+  box.classList.toggle('ok', g.taken >= L.min);
+  box.classList.toggle('full', g.taken >= L.max);
   const mine = !!ui.drag;
-  box.querySelector('.sy-gtext').textContent = g.fell ? '倒れた！' : g.taken >= TAKE_MAX ? '手いっぱい' : g.taken >= TAKE_MIN ? (mine ? '離すと決まる' : 'すくった') : (mine ? 'もっとすくう' : 'すくっている…');
+  box.querySelector('.sy-gtext').textContent = g.fell ? '倒れた！' : g.taken >= L.max ? '手いっぱい' : g.taken >= L.min ? (mine ? '離すと決まる' : 'すくった') : (mine ? 'もっとすくう' : 'すくっている…');
 }
 
-function logText(s, nameP) {
+function logText(s, nameP, asking = false) {
   const x = s.last;
   if (!x) return '';
   if (x.fell) return `${nameP(x.p)}が棒を倒した！`;
-  const much = x.taken >= TAKE_MAX * 0.95 ? '手いっぱい' : x.taken >= (TAKE_MIN + TAKE_MAX) / 2 ? 'たっぷり' : x.taken <= TAKE_MIN * 1.2 ? 'ちょっとだけ' : '';
-  return `${nameP(x.p)}が砂を${much}すくった${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
+  const L = limOfMax(x.mx ?? TAKE_MAX);
+  const much = s.amt ? '' : x.taken // 量を決める ありでは、決まった量の中での多い少ないを言うと「たくさん」と食い違って読めるので言わない >= L.max * 0.95 ? '手いっぱい' : x.taken >= (L.min + L.max) / 2 ? 'たっぷり' : x.taken <= L.min * 1.2 ? 'ちょっとだけ' : '';
+  const t = `${nameP(x.p)}が砂を${much}すくった${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
+  if (!s.amt) return t;
+  if (s.phase === 'pick') return asking ? t : `${t} 次の人の量を選んでいる…`;
+  return x.a === undefined ? t : `${t} ${nameP(s.turn)}の量は「${AMOUNTS[x.a].name}」。`;
 }
 
 export default {
@@ -503,15 +543,18 @@ export default {
   multi: true,
   minPlayers: 2,
   maxPlayers: 8,
+  settings: [
+    { key: 'amt', label: '量を決める', desc: 'すくい終えた人が、次の人のすくう量（少し・ふつう・たくさん）を決める', def: false },
+  ],
 
-  init(n, seed) {
+  init(n, seed, { rules = {} } = {}) {
     const h = makeHill(seed);
     const hb = h[CI] - BURY;
-    return { n, seed, h, hb, s0: support(h, hb).S, k: 0, turn: 0, phase: 'play', last: null };
+    return { n, seed, h, hb, s0: support(h, hb).S, k: 0, turn: 0, phase: 'play', last: null, ...(rules.amt ? { amt: true, lim: 1 } : {}) };
   },
 
-  turn(s) { return s.phase === 'play' ? s.turn : null; },
-  canAct(s, p) { return s.phase === 'play' && s.turn === p; },
+  turn(s) { return s.phase !== 'end' ? s.turn : null; },
+  canAct(s, p) { return s.phase !== 'end' && s.turn === p; },
   result(s) {
     if (s.phase !== 'end') return null;
     const all = [...Array(s.n).keys()];
@@ -524,26 +567,35 @@ export default {
   sound() { return null; }, // すくう音・倒れる音は動きを見せる中で鳴らす
 
   apply(s0, m) {
-    if (!m || m.t !== 'dig' || !this.canAct(s0, m.p) || m.k !== s0.k) return null;
+    if (!m || !this.canAct(s0, m.p)) return null;
+    if (m.t === 'amt') { // 量を決める: 次の人の量を選んで番を回す
+      if (s0.phase !== 'pick' || !AMOUNTS[m.a] || !Number.isInteger(m.a)) return null;
+      return { ...s0, phase: 'play', lim: m.a, turn: (s0.turn + 1) % s0.n, last: { ...s0.last, a: m.a } };
+    }
+    if (m.t !== 'dig' || s0.phase !== 'play' || m.k !== s0.k) return null;
     const pts = decodePts(m.d);
     if (!pts) return null;
+    const L = limOf(s0);
     const g = digAll(s0, pts);
-    if (!g.fell && g.taken < TAKE_MIN) return null;
+    if (!g.fell && g.taken < L.min) return null;
     const s = { ...s0, h: g.h, k: s0.k + 1 };
-    s.last = { p: m.p, k: s0.k, d: m.d, taken: g.taken, slid: g.slid, fell: g.fell, h0: s0.h }; // h0: なぞる前の山（ほかの人の画面で流し直すため。前の局面の配列をそのまま指す）
+    s.last = { p: m.p, k: s0.k, d: m.d, taken: g.taken, slid: g.slid, fell: g.fell, h0: s0.h, ...(s0.amt ? { mx: L.max } : {}) }; // h0: なぞる前の山（ほかの人の画面で流し直すため。前の局面の配列をそのまま指す）
     if (g.fell) s.phase = 'end';
+    else if (s0.amt) s.phase = 'pick';
     else s.turn = (s0.turn + 1) % s.n;
     return s;
   },
 
-  // CPU は前の人のなぞりの流し直し（と倒れる動き）を見せ終わってから
+  // CPU は前の人のなぞりの流し直し（と倒れる動き）を見せ終わってから。量を選んだ直後は、流し直しはもう見せ終わっている
   cpuDelay(s) {
     const x = s?.last;
-    return 900 + (x ? replayMs(decodePts(x.d)?.length ?? 0) + 250 : 0);
+    if (s?.phase === 'play' && x?.a !== undefined) return 900;
+    return (s?.phase === 'pick' ? 600 : 900) + (x ? replayMs(decodePts(x.d)?.length ?? 0) + 250 : 0);
   },
-  ffDelay(s) { return this.cpuDelay(s) - 700; },
+  ffDelay(s) { return Math.max(200, this.cpuDelay(s) - 700); },
   cpu(s, p) {
     if (!this.canAct(s, p)) return null;
+    if (s.phase === 'pick') return { t: 'amt', a: cpuAmount(s) };
     return cpuMove(s);
   },
 
@@ -578,16 +630,29 @@ export default {
       wrap.append(canvas);
       const gauge = document.createElement('div');
       gauge.className = 'sy-gauge off';
-      gauge.innerHTML = `<span class="sy-glabel">すくった砂</span><span class="sy-bar"><span class="sy-fill"></span><span class="sy-min" style="left:${(TAKE_MIN / TAKE_MAX) * 100}%"></span></span><span class="sy-gtext"></span>`;
+      gauge.innerHTML = `<span class="sy-glabel">すくった砂</span><span class="sy-bar"><span class="sy-fill"></span><span class="sy-min" style="left:${(TAKE_MIN / TAKE_MAX) * 100}%"></span><span class="sy-max" hidden></span></span><span class="sy-gtext"></span>`;
       const log = document.createElement('p');
       log.className = 'cc-log sy-log';
-      root.append(wrap, gauge, log);
+      // 量を決める: すくい終えた人が押すボタン
+      const amtBox = document.createElement('div');
+      amtBox.className = 'sy-amt';
+      amtBox.hidden = true;
+      amtBox.innerHTML = `<span class="sy-amt-q">次の人のすくう量は？</span>${AMOUNTS.map((a, i) => `<button type="button" class="btn secondary sy-amt-b" data-a="${i}">${a.name}</button>`).join('')}`;
+      amtBox.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-a]');
+        const st = ui.cur.s;
+        if (!b || !ui.mine || st.phase !== 'pick' || ui.sentA === st.k) return;
+        ui.sentA = st.k;
+        amtBox.hidden = true;
+        ui.cur.o.onMove({ t: 'amt', a: Number(b.dataset.a) });
+      });
+      root.append(wrap, gauge, amtBox, log);
       const buf = document.createElement('canvas');
       buf.width = BW; buf.height = BH;
       const bctx = buf.getContext('2d');
       ui = {
         key, canvas, ctx: canvas.getContext('2d'), buf, bctx, img: bctx.createImageData(BW, BH), pick: new Float32Array(BW * BH),
-        wrap, gauge, log, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
+        wrap, gauge, amtBox, sentA: -1, log, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
         painted: null, paintN: 0, paintedLen: -1, send: o.stream, sentK: -1, lastSend: 0, dg: 0,
       };
       if (s.phase === 'end' && s.last?.fell) { // 開き直した: 倒れたまま見せる
@@ -612,9 +677,10 @@ export default {
         const pts = decodePts(x.d) ?? [];
         // ほかの人の様子をもう見ていたら、その続きから流す（そこまでは一気に削る）
         const from = ui.ghost && ui.ghost.k === x.k && x.d.startsWith(ui.ghost.d) ? ui.ghost.n : 0;
-        const g = digger(x.h0, s.hb, s.s0);
+        const mx = x.mx ?? TAKE_MAX; // そのときの上限で削り直す（量を決める）
+        const g = digger(x.h0, s.hb, s.s0, mx);
         for (let i = 0; i < from && !g.fell; i++) g.point(pts[i][0], pts[i][1], pts[i][2]);
-        ui.rep = { pts, i: from, from, g, t0: now(), dur: quiet() ? 1 : replayMs(pts.length - from) * (from ? 0.5 : 1), hand: null, doneAt: null };
+        ui.rep = { pts, mx, i: from, from, g, t0: now(), dur: quiet() ? 1 : replayMs(pts.length - from) * (from ? 0.5 : 1), hand: null, doneAt: null };
         ui.paintN++;
       }
       ui.ghost = null;
@@ -628,8 +694,10 @@ export default {
     }
 
     // だれの番か・名前は上の順番の帯に出ている（盤の中には名前の札を置かない。Claude の判断）
-    const last = logText(s, nameP);
-    ui.log.textContent = s.phase === 'end' ? last : ui.mine ? `${last}${last ? ' ' : ''}山をなぞって砂をすくう` : last;
+    const ask = ui.mine && s.phase === 'pick';
+    const last = logText(s, nameP, ask);
+    ui.amtBox.hidden = !ask || ui.sentA === s.k;
+    ui.log.textContent = s.phase !== 'play' || !ui.mine ? last : `${last}${last ? ' ' : ''}山をなぞって砂をすくう`;
     updGauge();
   },
 };
@@ -641,7 +709,7 @@ function hook(canvas) {
     const d = ui.drag;
     if (!d) return;
     const s = ui.cur.s;
-    if (!d.g.fell && d.g.taken < TAKE_MIN) { d.up = true; sendLive(true); return; } // 下限に届いていない: もう一度なぞれる
+    if (!d.g.fell && d.g.taken < limOf(s).min) { d.up = true; sendLive(true); return; } // 下限に届いていない: もう一度なぞれる
     const m = { t: 'dig', k: s.k, d: encodePts(d.pts) };
     ui.sentK = s.k;
     ui.held = d.g;
@@ -676,7 +744,7 @@ function hook(canvas) {
     if (ui.drag && !ui.drag.up) return;
     if (!ui.drag) {
       const s = ui.cur.s;
-      ui.drag = { id: e.pointerId, pts: [], g: digger(s.h, s.hb, s.s0), hand: null, up: false };
+      ui.drag = { id: e.pointerId, pts: [], g: digger(s.h, s.hb, s.s0, limOf(s).max), hand: null, up: false };
     }
     ui.drag.id = e.pointerId; ui.drag.up = false;
     try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
