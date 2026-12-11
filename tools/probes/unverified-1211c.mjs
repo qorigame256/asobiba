@@ -29,6 +29,11 @@
 //     1 相手の画面の局面に、押した数がほぼ全部（押し終えて2秒のうちに、押した数の9割以上）入る。両方向。2 両方の画面の局面（連打の合計・綱の位置）がそろう。
 //   isu-two … 椅子取りゲームを、人2人（別の入れ物）と CPU で（10-30 の同じ行の椅子取り）。1回目に、光が止まったのを各自の画面で見てから、ゲストは0.3秒・部屋を作った人は1.5秒でスペースキーを押す。
 //     1 その回の結果（s.last）に2人の速さが両方入り、それぞれ自分の画面で測った速さ（ゲスト約0.3秒・部屋を作った人約1.5秒）になる。2 抜けたのはいちばん遅い人。3 両方の画面の結果がそろう。
+//   make10-keys … 10を作れを PC のキーボード（Playwright のキーの知らせ。ブラウザには本物のキーとして届く）で打つ（10-27 の「PC のキーボードで式を打つ」）。部屋を作った人と CPU。
+//     2問、ゲームの solveAll の式を、× は x のキーで打ち、途中で余計な ) を打って Backspace で消してから Enter。1 2問とも正解として局面に入る。2 打っている間の式の欄に打った字が出る。
+//   yacht-gold … ヨットの役「ヨット！ 50点」の金色の帯（11-25 の UI・UX の12回目）。人2人（別の入れ物）と CPU。両方の画面で同じに包んだ init で、
+//     人の1人の1回目の1振り目が5つそろう種まで進める（さいころの目は yacht.js の rollDice と同じ式をここで写して探す）。その人が振って「ヨット」に書く（手は o.onMove で送る）。
+//     1 2台とも、帯（.cut-fx）に「ヨット！ 50点」が出る。2 帯の色が金（#c9930a）。
 // 1つ見るたびに「OK  名前」「NG  名前」の行を出し、最後に NG があれば投げる（play-two.mjs の終了コードが 2 になる）。ページの例外も数え、あれば NG にする。
 
 const CHECK = process.env.UNV_CHECK;
@@ -45,7 +50,7 @@ export default async function (ctx) {
   const watchErr = (who, p) => p.on('pageerror', (e) => errs.push(`${who}: ${String(e.message).slice(0, 200)}`));
   watchErr('ホスト', host);
   guests.forEach((g, i) => watchErr(`ゲスト${i + 1}`, g));
-  const T = { 'jinro-same': jinroSame, 'umi-hand': umiHand, 'poker-ok': pokerOk, 'rejoin-dev': rejoinDev, 'pos-danmaku': posDanmaku, 'pos-tamaire': posTamaire, 'doubt-limit': doubtLimit, 'ww-seven': wwSeven, 'tsuna-two': tsunaTwo, 'isu-two': isuTwo }[CHECK];
+  const T = { 'jinro-same': jinroSame, 'umi-hand': umiHand, 'poker-ok': pokerOk, 'rejoin-dev': rejoinDev, 'pos-danmaku': posDanmaku, 'pos-tamaire': posTamaire, 'doubt-limit': doubtLimit, 'ww-seven': wwSeven, 'tsuna-two': tsunaTwo, 'isu-two': isuTwo, 'make10-keys': make10Keys, 'yacht-gold': yachtGold }[CHECK];
   if (!T) throw new Error(`UNV_CHECK が分からない: ${CHECK}`);
   const info = await T({ ...ctx, ok, errs });
   ok('ページの例外が出ない', errs.length === 0, errs);
@@ -632,4 +637,84 @@ async function isuTwo(ctx) {
   ok('2 抜けたのはいちばん遅い人', L.out.length === 1 && L.acts[L.out[0]] === slow, L);
   ok('3 両方の画面の結果がそろう', JSON.stringify(last[0]) === JSON.stringify(last[1]), last);
   return { seats, L };
+}
+
+/* ---------- 10を作れのキーボード ---------- */
+async function make10Keys(ctx) {
+  const { host, sleep, shot, ok } = ctx;
+  await grabState(host, 'make10');
+  await startGame(ctx);
+  const rows = [];
+  for (let k = 0; k < 2; k++) {
+    const open = await waitFor(host, (k) => window.__s?.phase === 'open' && window.__s.q === k, k, 30000);
+    if (!open) { rows.push({ k, err: '問題が出ない' }); break; }
+    await sleep(800);
+    const ex = await q(host, async () => {
+      const m = await import(new URL('js/games/make10.js', location.href).href);
+      const Q = window.__s.qs[window.__s.q];
+      return m.solveAll(Q.nums, Q.goal ?? 10)[0];
+    });
+    const typed = ex.replace(/\*/g, 'x');
+    const half = Math.floor(typed.length / 2);
+    await host.keyboard.type(typed.slice(0, half), { delay: 40 });
+    await host.keyboard.type(')', { delay: 40 }); // 余計な字
+    await host.keyboard.press('Backspace');
+    await host.keyboard.type(typed.slice(half), { delay: 40 });
+    await sleep(200);
+    const shown = await q(host, () => document.querySelector('#board .mk-line')?.textContent ?? '');
+    if (k === 0) await shot(host, 'make10-keys-typed');
+    await host.keyboard.press('Enter');
+    const got = await waitFor(host, (k) => window.__s.q === k && window.__s.solved[window.__o.me] !== null, k, 5000);
+    rows.push({ k, ex, typed, shown, got });
+    // 次の問題へ（締め切りを待つ）
+  }
+  console.log('      （書き留め）' + JSON.stringify(rows));
+  ok('1 キーボードで打った式が2問とも正解として局面に入る（x は ×・Backspace で1字消える）', rows.length === 2 && rows.every((r) => r.got), rows);
+  ok('2 打っている間の式の欄に打った字が出る', rows.every((r) => r.shown.replace(/[\s]/g, '').length >= r.ex.length - 2), rows);
+  return { rows };
+}
+
+/* ---------- ヨットの金の帯 ---------- */
+async function yachtGold(ctx) {
+  const { host, guests, sleep, shot, ok } = ctx;
+  const [g] = guests;
+  const pages = [host, g];
+  for (const p of pages) {
+    await grabState(p, 'yacht');
+    await q(p, async () => {
+      const { GAMES } = await import(new URL('js/games/index.js', location.href).href);
+      const { mulberry32 } = await import(new URL('js/games/util.js', location.href).href);
+      const G = GAMES.yacht;
+      const roll = (seed, p, r, k) => { const rng = mulberry32((seed ^ Math.imul(p + 1, 0x9e3779b1) ^ Math.imul(r * 4 + k + 1, 0x85ebca6b)) >>> 0); return Array.from({ length: 5 }, () => 1 + Math.floor(rng() * 6)); };
+      const i0 = G.init;
+      G.init = function (n, seed, opt) {
+        const h = Array.from({ length: n }, (_, i) => i).find((i) => !(opt?.cpus ?? []).includes(i));
+        for (let k = 0; k < 50000; k++) { const d = roll((seed + k) >>> 0, h, 0, 1); if (d.every((x) => x === d[0])) { window.__lucky = h; return i0.call(this, n, (seed + k) >>> 0, opt); } }
+        return i0.call(this, n, seed, opt);
+      };
+      window.__cut = [];
+      new MutationObserver(() => { const e = document.querySelector('.cut-fx'); if (e && !e.dataset.seen) { e.dataset.seen = '1'; window.__cut.push({ text: e.textContent, c: e.style.getPropertyValue('--c'), bg: getComputedStyle(e.firstElementChild ?? e).backgroundColor + '|' + getComputedStyle(e).backgroundImage.slice(0, 80) }); } }).observe(document.body, { subtree: true, childList: true });
+    });
+  }
+  await startGame(ctx);
+  const started = await Promise.all(pages.map((p) => waitFor(p, () => !!window.__s?.pl && window.__lucky !== undefined, null, 20000)));
+  ok('前提: 2台とも始まった', started.every(Boolean), started);
+  await sleep(2800);
+  const lucky = await q(host, () => window.__lucky);
+  const mine = await Promise.all(pages.map((p) => q(p, () => window.__o.me)));
+  const lp = pages[mine.indexOf(lucky)];
+  ok('前提: 5つそろう人が人の席', !!lp, { lucky, mine });
+  await q(lp, () => window.__o.onMove({ t: 'roll', r: 0, k: 1, keep: [false, false, false, false, false] }));
+  const rolled = await waitFor(lp, (h) => { const d = window.__s.pl[h].dice; return d && d.every((x) => x === d[0]); }, lucky, 8000);
+  ok('前提: 振った目が5つそろった', rolled, await q(lp, (h) => window.__s.pl[h], lucky));
+  await sleep(1500);
+  await q(lp, () => window.__o.onMove({ t: 'score', r: 0, cat: 11 }));
+  await Promise.all(pages.map((p) => waitFor(p, () => window.__cut.length > 0, null, 6000)));
+  await sleep(350);
+  await shot(pages[mine.indexOf(lucky) ^ 1], 'yacht-gold-other');
+  const cuts = await Promise.all(pages.map((p) => q(p, () => window.__cut)));
+  console.log('      （書き留め）帯: ' + JSON.stringify(cuts));
+  ok('1 2台とも帯に「ヨット！ 50点」が出る', cuts.every((c) => c.some((x) => x.text === 'ヨット！ 50点')), cuts);
+  ok('2 帯の色が金（#c9930a）', cuts.every((c) => c.some((x) => x.text === 'ヨット！ 50点' && x.c.trim() === '#c9930a')), cuts);
+  return { lucky, cuts };
 }

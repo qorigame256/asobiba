@@ -123,6 +123,24 @@
       "expect": [
         "isu-two"
       ]
+    },
+    {
+      "name": "10を作れで PC のキーを受け付けない",
+      "file": "app/js/games/make10.js",
+      "old": "if (ui.press(k)) e.preventDefault();",
+      "new": "if (false && ui.press(k)) e.preventDefault();",
+      "expect": [
+        "make10-keys"
+      ]
+    },
+    {
+      "name": "ヨットの帯を金でなく青にする",
+      "file": "app/js/games/yacht.js",
+      "old": "color: m.cat === 11 ? '#c9930a' : '#2f6fb3'",
+      "new": "color: m.cat === 11 ? '#2f6fb3' : '#2f6fb3'",
+      "expect": [
+        "yacht-gold"
+      ]
     }
   ]
 }

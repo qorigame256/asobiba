@@ -21,6 +21,8 @@ const CHECKS = {
   'ww-seven': two('wordwolf', ['--guests', '6', '--rule', 'wolves=2', '--no-start', '--timeout', '260']),
   'tsuna-two': two('tsuna', ['--rule', 'weight=heavy', '--no-start', '--timeout', '200']),
   'isu-two': two('isutori', ['--cpus', '1', '--no-start', '--timeout', '200']),
+  'make10-keys': two('make10', ['--guests', '0', '--no-start', '--timeout', '150']),
+  'yacht-gold': two('yacht', ['--no-start', '--timeout', '150']),
   'rejoin-dev': two('babanuki', ['--cpus', '3', '--no-start', '--timeout', '260']),
 };
 const want = process.argv.slice(2);
