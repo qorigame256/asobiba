@@ -1,0 +1,31 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1211b.mjs",
+    "tools/probes/unverified-1211b-run.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4"
+  },
+  "test": ["node", "tools/probes/unverified-1211b-run.mjs"],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 500,
+  "breaks": [
+    { "name": "流し直しで、様子を受け取っていない分も砂つぶを出さない", "file": "app/js/games/sunayama.js", "old": "        fxOn = true;\n", "new": "        fxOn = false;\n", "expect": ["suna-guest"] },
+    { "name": "ゴールのスローで判子を待たせない", "file": "app/js/games/slotcar.js", "old": "if (o.fresh) ui.wrap.dataset.endHold = String(REP_LEAD + REP_MS + REP_TAIL);", "new": "if (o.fresh) ui.wrap.dataset.endHold = '0';", "expect": ["slot-guest"] },
+    { "name": "ほかの人の打球を再生しない（止まった位置へ飛ぶ）", "file": "app/js/games/billiards.js", "old": "if (x && x.n === s.shots - 1 && !fresh) {", "new": "if (x && x.n === s.shots - 1 && !fresh && false) {", "expect": ["bil-two"] },
+    { "name": "ほかの人が押した的を、予定の時刻から数えて消す（11-04 の直しの前）", "file": "app/js/games/targets.js", "old": "(drawn !== undefined ? performance.now() - drawn : t - tg.at) > best.ms", "new": "t - tg.at > best.ms", "expect": ["mato-late"] },
+    { "name": "ためてビームで、だれかが選ぶたびに開いたときの動きを出し直す（10-26 の直しの前）", "file": "app/js/games/tamebeam.js", "old": "const anim = o.fresh && s.picks.every((x) => x === null);", "new": "const anim = o.fresh;", "expect": ["tame-anim"] },
+    { "name": "指スマで、だれかが選ぶたびに開いたときの動きを出し直す（10-26 の直しの前）", "file": "app/js/games/yubisuma.js", "old": "const anim = o.fresh && s.picks.every((x) => x === null);", "new": "const anim = o.fresh;", "expect": ["yubi-anim"] }
+  ]
+}
