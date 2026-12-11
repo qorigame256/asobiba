@@ -17,7 +17,8 @@
 //     --size <幅x高さ>     画面の大きさ（既定 390x844）
 //     --timeout <秒>       全体の上限（既定 180）
 //
-// --script のファイル: export default async function ({ host, guests, join, readyAll, menu, shot, sleep, base, code }) { …; return 値; }
+// --script のファイル: export default async function ({ host, guests, join, readyAll, menu, shot, sleep, base, code, game }) { …; return 値; }（game はゲームの id）
+//   共通の部品（局面を拾う・判子を待つ・OK/NG の数え方・見るだけの流し）は tools/probe-kit.mjs。まとめて流すのは tools/run-checks.mjs。
 //   host・guests[i] … Playwright のページ（page.click('セレクタ')・page.evaluate(() => …)・page.waitForSelector(…) など）。
 //   join(名前)     … もう1人を部屋に入れて、そのページを返す（guests にも足す）。page.context().close() で、その人のタブを閉じたことになる
 //   readyAll()     … 待合室で、対局する席のゲスト全員が「準備OK」を押す（押さないとホストの「始める」が押せない。--no-start でないときは台本が先に呼ぶ）
@@ -194,7 +195,7 @@ try {
   // ---------- 続きの関数 ----------
   const mod = await import(pathToFileURL(path.resolve(opt.script)).href);
   if (typeof mod.default !== 'function') throw new Error('--script のファイルに export default の関数が無い');
-  result.value = (await mod.default({ host, guests, join, readyAll, menu, shot, sleep, base, code })) ?? null;
+  result.value = (await mod.default({ host, guests, join, readyAll, menu, shot, sleep, base, code, game: gameId })) ?? null;
   if (timedOut) await new Promise(() => {}); // 上限の側が終わらせる（finish(2)）
   result.ok = true;
   clearTimeout(timer);

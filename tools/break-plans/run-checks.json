@@ -1,0 +1,47 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/auto-two.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_ONLY": "auto-kaburi",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/auto-two.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "かぶったら0点の手の当て方に乱数を混ぜる（端末ごとに局面が割れる）",
+      "file": "app/js/games/kaburi.js",
+      "old": "        s.step += 1;\n        if (s.r + 1 >= s.total) { s.phase = 'end'; return s; }",
+      "new": "        s.step += 1;\n        s.jit = Math.random();\n        if (s.r + 1 >= s.total) { s.phase = 'end'; return s; }",
+      "expect": ["auto-kaburi"]
+    },
+    {
+      "name": "ゲストが自分の手を送らない",
+      "file": "app/js/main.js",
+      "old": "function sendMoves() { send({",
+      "new": "function sendMoves() { if (!S.isHost) return; send({",
+      "expect": ["auto-kaburi"]
+    }
+  ]
+}
