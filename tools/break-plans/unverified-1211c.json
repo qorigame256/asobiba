@@ -1,0 +1,128 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probes/unverified-1211c.mjs",
+    "tools/probes/unverified-1211c-run.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3"
+  },
+  "test": [
+    "node",
+    "tools/probes/unverified-1211c-run.mjs"
+  ],
+  "failPattern": "^NG  (\\S+)",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "同時に動くときの手の足し直しで、ゲストの手を捨てる",
+      "file": "app/js/main.js",
+      "old": "    st = next;\n    S.moves.push(m);\n  }\n  saveRoom();\n  sendMoves();",
+      "new": "    st = next;\n  }\n  saveRoom();\n  sendMoves();",
+      "expect": [
+        "jinro-same",
+        "poker-ok"
+      ]
+    },
+    {
+      "name": "ポーカーの結果の OK を同時の手として扱わない（10-26 の直しの前）",
+      "file": "app/js/games/poker.js",
+      "old": "concurrent(s) { return !s.over && s.h.phase === 'end'; },",
+      "new": "concurrent(s) { return false; },",
+      "expect": [
+        "poker-ok"
+      ]
+    },
+    {
+      "name": "ウミガメの「答えを直す」で答えを書き換えない",
+      "file": "app/js/games/umigame.js",
+      "old": "s.log[m.i] = { ...e, r: m.r, fixed: true };",
+      "new": "s.log[m.i] = { ...e, fixed: true };",
+      "expect": [
+        "umi-hand"
+      ]
+    },
+    {
+      "name": "ウミガメの「出題者を代わる」で出題者を替えない",
+      "file": "app/js/games/umigame.js",
+      "old": "        s.setter = m.to;\n        s.turn = nextAsker(s, s.setter);",
+      "new": "        s.turn = nextAsker(s, s.setter);",
+      "expect": [
+        "umi-hand"
+      ]
+    },
+    {
+      "name": "同じ端末から入り直しても前の席を引き継がない",
+      "file": "app/js/main.js",
+      "old": "const old = dev && !S.members.includes(msg.from)",
+      "new": "const old = false && dev && !S.members.includes(msg.from)",
+      "expect": [
+        "rejoin-dev"
+      ]
+    },
+    {
+      "name": "弾幕回避の自機の位置を送らない",
+      "file": "app/js/games/danmaku.js",
+      "old": "  o.stream({ a });",
+      "new": "  void a;",
+      "expect": [
+        "pos-danmaku"
+      ]
+    },
+    {
+      "name": "玉入れの投げた玉を送らない",
+      "file": "app/js/games/tamaire.js",
+      "old": "co.stream({ b: [",
+      "new": "void ({ b: [",
+      "expect": [
+        "pos-tamaire"
+      ]
+    },
+    {
+      "name": "ダウトの手の上限で終わらない",
+      "file": "app/js/games/doubt.js",
+      "old": "} else if (s.plays >= MAX_PLAYS) {",
+      "new": "} else if (s.plays >= MAX_PLAYS + 1000) {",
+      "expect": [
+        "doubt-limit"
+      ]
+    },
+    {
+      "name": "ワードウルフのウルフ2人を8人からにする",
+      "file": "app/js/games/wordwolf.js",
+      "old": "const WOLF2_MIN = 7;",
+      "new": "const WOLF2_MIN = 8;",
+      "expect": [
+        "ww-seven"
+      ]
+    },
+    {
+      "name": "綱引きの連打の手で、1回ずつしか増やせない",
+      "file": "app/js/games/tsuna.js",
+      "old": "m.n > s0.taps[m.p] + MAX_STEP",
+      "new": "m.n > s0.taps[m.p] + 1",
+      "expect": [
+        "tsuna-two"
+      ]
+    },
+    {
+      "name": "椅子取りの速さを、止まった時刻より0.5秒前から測る",
+      "file": "app/js/games/isutori.js",
+      "old": "Math.round(now - ui.stopAt);",
+      "new": "Math.round(now - ui.stopAt + 500);",
+      "expect": [
+        "isu-two"
+      ]
+    }
+  ]
+}
