@@ -512,7 +512,7 @@ function startFall(g) { ui.fall = fallOf(g.h, ui.cur.s, now()); }
    1. 棒が傾いた分（ui.tilt）: 手が届くたび、すくう前の棒を点線で残し、今の棒まで弧の矢印と角度（1°未満は出さない）。次の人がなぞり始めるまで（自分のなぞり・ほかの人の様子・流し直しの間は消す）。
       角度は画面の棒の傾き（TILT_MAX × danger^1.5）の差で、倒れる決まりには関わらない。
    2. 崩れた砂つぶ（ui.parts・ui.dust）: 1回取るたび、指の輪より外のマスから流れ出た砂が SLIDE_MIN を超えたら、そのマスから砂つぶが山の外へ坂を転がり、ふもとで砂けむり。
-      崩れた所は digger の onSlide で知る。自分のなぞりと、届いた手の流し直しだけ（ほかの人の様子は毎回最初から削り直すので出さない。流し直しの、様子でもう見せた所までも出さない）。
+      崩れた所は digger の onSlide で知る。自分のなぞり・ほかの人の様子（前の様子より先の所だけ）・届いた手の流し直し（様子でもう見せた所より先だけ）で出す。
    3. ふりかえり（ui.hist）: 倒れたあと（倒れる動きの REVIEW_GAP 後）、盤を少し暗くし、手の届いた順に全員のなぞった道をその人の色で引き直し、倒した一手を太くする。
       覚えるのはこの画面で受け取った手だけ（開き直した画面では、開き直したあとの分と最後の一手）。判子はふりかえりのあと（render の data-end-hold）。
    4. 量を決める ありでは、なぞる前からすくう量の目盛りと量の名前を出す（updGauge）。 */
@@ -798,7 +798,13 @@ export default {
     if (d.k !== s.k || s.turn !== from || s.phase !== 'play' || ui.rep) return;
     const pts = decodePts(d.d);
     if (!pts) return;
-    const g = digAll(s, pts);
+    // 毎回最初から削り直し、前の様子より先の所の崩れからだけ砂つぶを出す（2026-12-11 本人の決定「直す」。前は様子では砂つぶを出さず、
+    // 流し直しも様子で見せた所までは出さないので、見ている人の画面には最後の0.2秒ぶんしか出なかった）
+    const prev = ui.ghost && ui.ghost.k === s.k && d.d.startsWith(ui.ghost.d) ? ui.ghost.n : 0;
+    const g = digger(s.h, s.hb, s.s0, limOf(s).max, slideFx);
+    fxOn = false;
+    for (let i = 0; i < pts.length && !g.fell; i++) { if (i === prev) fxOn = true; g.point(pts[i][0], pts[i][1], pts[i][2]); }
+    fxOn = true;
     ui.ghost = { k: s.k, d: d.d, n: pts.length, g, hand: [pts[pts.length - 1][0], pts[pts.length - 1][1]] };
     ui.ghosts = (ui.ghosts ?? 0) + 1;
     ui.paintN++;

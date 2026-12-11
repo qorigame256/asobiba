@@ -22,6 +22,7 @@
   "timeoutSec": 500,
   "breaks": [
     { "name": "流し直しで、様子を受け取っていない分も砂つぶを出さない", "file": "app/js/games/sunayama.js", "old": "        fxOn = true;\n", "new": "        fxOn = false;\n", "expect": ["suna-guest"] },
+    { "name": "ほかの人がなぞっている様子では砂つぶを出さない（12-11 の直しの前）", "file": "app/js/games/sunayama.js", "old": "const g = digger(s.h, s.hb, s.s0, limOf(s).max, slideFx);", "new": "const g = digger(s.h, s.hb, s.s0, limOf(s).max);", "expect": ["suna-guest"] },
     { "name": "ゴールのスローで判子を待たせない", "file": "app/js/games/slotcar.js", "old": "if (o.fresh) ui.wrap.dataset.endHold = String(REP_LEAD + REP_MS + REP_TAIL);", "new": "if (o.fresh) ui.wrap.dataset.endHold = '0';", "expect": ["slot-guest"] },
     { "name": "ほかの人の打球を再生しない（止まった位置へ飛ぶ）", "file": "app/js/games/billiards.js", "old": "if (x && x.n === s.shots - 1 && !fresh) {", "new": "if (x && x.n === s.shots - 1 && !fresh && false) {", "expect": ["bil-two"] },
     { "name": "ほかの人が押した的を、予定の時刻から数えて消す（11-04 の直しの前）", "file": "app/js/games/targets.js", "old": "(drawn !== undefined ? performance.now() - drawn : t - tg.at) > best.ms", "new": "t - tg.at > best.ms", "expect": ["mato-late"] },

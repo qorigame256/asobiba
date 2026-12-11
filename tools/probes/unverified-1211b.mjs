@@ -55,12 +55,15 @@ async function sunaGuest({ host, guests, sleep, shot, ok }) {
       window.__dropped = 0;
       G.onStream = function () { if (window.__drop) { window.__dropped++; return; } return orig.apply(this, arguments); };
       // 毎フレーム: 手の数ごとに、砂つぶの数の最大（流し直しの間とそれ以外）と崩れの最大を覚える。倒れた時刻も
-      const W = (window.__sw = { byK: {}, fallAt: null, last: null });
+      const W = (window.__sw = { byK: {}, dur: {}, fallAt: null, last: null });
+      window.__tracing = null;
       const f = () => {
         const u = m.peekUi();
         if (u) {
           const b = (W.byK[u.k] ??= { rep: 0, other: 0, slide: 0, repSeen: false });
           if (u.rep) { b.repSeen = true; b.rep = Math.max(b.rep, u.parts); } else b.other = Math.max(b.other, u.parts);
+          // なぞっている間（なぞる人の画面は自分のなぞり、見ている人の画面は様子）。手を送ったあとも数えるので、箱はなぞり始めた手の数で分ける
+          if (window.__tracing !== null && !u.rep) { const t = (W.dur[window.__tracing] ??= { parts: 0 }); t.parts = Math.max(t.parts, u.parts); }
           b.slide = Math.max(b.slide, u.slideMax);
           if (u.fall && W.fallAt === null) W.fallAt = performance.now();
           W.last = u;
@@ -104,11 +107,16 @@ async function sunaGuest({ host, guests, sleep, shot, ok }) {
     const k0 = a.k;
     const drop = i % 2 === 0;
     await q(watchP, (d) => { window.__drop = d; }, drop);
-    await trace(digP, paths[(i * 2 + 3) % paths.length]);
+    for (const p of pages) await q(p, (k) => { window.__tracing = k; }, k0);
+    const tr = trace(digP, paths[(i * 2 + 3) % paths.length]);
+    if (!drop && i < 2) { await sleep(900); await shot(watchP, `suna-watch-ghost-${i}`); } // 様子を見ている人の画面（砂つぶ）
+    await tr;
+    await sleep(250);
+    for (const p of pages) await q(p, () => { window.__tracing = null; });
     // 届いて流し直し終わるまで
     await waitFor(watchP, (k) => { const u = window.__sy.peekUi(); return u.k > k && !u.rep; }, k0, 8000);
     if (i === 0) await shot(watchP, 'suna-watch-after1');
-    await sleep(1300);
+    await sleep(2600); // 流し直しの砂つぶが消えてから次の人がなぞる（様子の間の砂つぶと混ぜないため）
     await q(watchP, () => { window.__drop = false; });
     const k1 = (await peek(host)).k;
     if (k1 === k0) { // 下限に届かなかった: もう一度なぞる
@@ -121,15 +129,19 @@ async function sunaGuest({ host, guests, sleep, shot, ok }) {
   await sleep(500);
   await shot(host, 'suna-end-host');
   await shot(g, 'suna-end-guest');
-  const W = await Promise.all(pages.map((p) => q(p, () => ({ byK: window.__sw.byK, fallAt: window.__sw.fallAt, stampAt: window.__stampAt, last: window.__sw.last }))));
+  const W = await Promise.all(pages.map((p) => q(p, () => ({ byK: window.__sw.byK, dur: window.__sw.dur, fallAt: window.__sw.fallAt, stampAt: window.__stampAt, last: window.__sw.last }))));
   ok('前提: 倒れて決着し、両方の画面に判子が出た', end.every(Boolean), W.map((w) => w.last));
   const rows = moves.map((m) => {
     const d = W[m.digger === 'host' ? 0 : 1], w = W[m.digger === 'host' ? 1 : 0];
-    return { ...m, digSlide: d.byK[m.k]?.slide ?? 0, digParts: d.byK[m.k]?.other ?? 0, watchRep: w.byK[m.k + 1]?.repSeen ?? false, watchRepParts: w.byK[m.k + 1]?.rep ?? 0 };
+    return { ...m, digSlide: d.byK[m.k]?.slide ?? 0, digParts: d.dur[m.k]?.parts ?? 0, watchRep: w.byK[m.k + 1]?.repSeen ?? false, watchRepParts: w.byK[m.k + 1]?.rep ?? 0, watchGhostParts: w.dur[m.k]?.parts ?? 0 };
   });
   const dropRows = rows.filter((r) => r.drop && r.digParts > 0 && r.watchRep);
   ok('前提: 様子を受け取らずに流し直した手のうち、なぞった人の画面に砂つぶが出た手がある', dropRows.length > 0, rows);
   ok('1 その手では、見ている人の画面にも流し直しの間に砂つぶが出る', dropRows.length > 0 && dropRows.every((r) => r.watchRepParts > 0), rows);
+  // 12-11 の直し（本人の決定「直す」）: 様子が届いている手でも、見ている人の画面になぞっている間に砂つぶが出る
+  const streamRows = rows.filter((r) => !r.drop && r.digParts > 0);
+  ok('前提: 様子を受け取った手のうち、なぞった人の画面に砂つぶが出た手がある', streamRows.length > 0, rows);
+  ok('1b 様子を受け取った手では、見ている人の画面に、なぞっている様子の間に砂つぶが出る', streamRows.length > 0 && streamRows.every((r) => r.watchGhostParts > 0), rows);
   const kEnd = W[0].last.k;
   ok('2 両方の画面のふりかえりに全部の手が入る（両方の人の道）', W.every((w) => w.last.hist === kEnd) && new Set(moves.map((m) => m.digger)).size === 2, { kEnd, hist: W.map((w) => w.last.hist), moves: moves.length });
   const reviewLen = (n) => 500 + n * Math.min(700, Math.max(120, 3000 / Math.max(1, n))) + 500;
