@@ -13,10 +13,12 @@ const SHORT = {
   todofuken: ['--rule', 'fast=true'], oogiri: ['--guests', '2'],
   tsunagi: ['--rule', 'size=5', '--rule', 'rounds=1'], jigsaw: ['--rule', 'size=3', '--rule', 'rounds=1'], kachikan: ['--rule', 'lives=1'],
   hitofude: ['--rule', 'rounds=1'], make10: ['--rule', 'rounds=5', '--rule', 'time=30'], ishin: ['--rule', 'rounds=5', '--rule', 'time=20'],
+  karuta: ['--rule', 'rounds=10'], daruma: ['--rule', 'length=short'], slide: ['--rule', 'size=3', '--rule', 'rounds=1'], nanpure: ['--rule', 'size=6', '--rule', 'rounds=1'],
 };
 const ids = [
   'kaburi', 'anzan', 'golf', 'numtouch', 'mannaka', 'oxquiz', 'kotoba', 'fukuwarai', 'nawa', 'darts', 'amida', 'narabe', 'kingyo', 'tower', 'fusen', 'kage', 'hane', 'tsunagi', 'kachikan', 'nearpin', 'kanjiplus', 'jigsaw', 'hitofude', 'make10', 'ishin',
   'oogiri', 'hanabi', 'somen', 'kirigami', 'iromizu', 'heitai', 'oni', 'race', 'katachi', 'rhythm', 'todofuken', 'meoshi', 'tokei', 'tenbin',
+  'karuta', 'acchi', 'daruma', 'slide', 'nanpure', // 2026-10-28 の新しい5つ（12-12 に足した）
 ];
 export const checks = Object.fromEntries(ids.map((id) => [`auto-${id}`, { game: id, args: SHORT[id] ?? [], max: 600 }]));
 export default kit(Object.fromEntries(ids.map((id) => [`auto-${id}`, (ctx) => autoTwo(ctx, id)])));
