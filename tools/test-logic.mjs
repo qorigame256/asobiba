@@ -13629,6 +13629,72 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
   console.log('chicken OK');
 }
 
+// 株トレーダー（2026-12-14）: チャートは種で決まる整数の値段・売り買いの決まり（値段は押した画面の目盛り・n で二重を弾く・前の手より前の目盛りは弾く・空売りなし）・
+// ほかの人の手と並べ替えても結果が同じ・CPU どうしで最後まで
+{
+  const G = GAMES.kabu;
+  const { makeChart, COMPANIES, CASH0, worthOf, ticksOf, tickNow } = await import('../app/js/games/kabu.js');
+  for (let seed = 0; seed < 60; seed++) {
+    for (let c = 0; c < COMPANIES.length; c++) {
+      const a = makeChart(seed, c, 360);
+      assert.deepEqual(a, makeChart(seed, c, 360), '株: 同じ種なら同じチャート');
+      assert.deepEqual(makeChart(seed, c, 120), a.slice(0, 121), '株: 短い局のチャートは長い局の頭と同じ');
+      assert.ok(a.length === 361 && a[0] === COMPANIES[c].p0 && a.every((v) => Number.isInteger(v) && v >= 1), '株: 値段は1円以上の整数');
+      assert.ok(Math.min(...a) >= COMPANIES[c].p0 * 0.15 && Math.max(...a) <= COMPANIES[c].p0 * 5, `株: 値段が最初からかけ離れすぎない（種 ${seed}・会社 ${c}: ${Math.min(...a)}〜${Math.max(...a)}）`);
+    }
+    assert.notDeepEqual(makeChart(seed, 0, 180), makeChart(seed + 1, 0, 180), '株: 種が違えばチャートも違う');
+  }
+  assert.deepEqual([60, 90, 180].map((t) => ticksOf({ time: t })), [120, 180, 360], '株: 目盛りの数');
+  let s = G.init(3, 77, { rules: {} });
+  assert.equal(tickNow(s), 0, '株: 待っている間は目盛り0');
+  assert.equal(G.apply(s, { p: 0, t: 'buy', c: 0, k: 0, n: 0 }), null, '株: 始まる前は売り買いできない');
+  s = G.apply(s, { p: -1, t: 'go' });
+  const px = (c, k) => s.px[c][k];
+  const s1 = G.apply(s, { p: 0, t: 'buy', c: 1, k: 10, n: 0 });
+  assert.equal(s1.cash[0], CASH0 - px(1, 10), '株: 値段は手の目盛りのもの');
+  assert.equal(s1.hold[0][1], 1, '株: 1回で1株');
+  assert.equal(G.apply(s1, { p: 0, t: 'buy', c: 1, k: 10, n: 0 }), null, '株: 同じ手が2回届いても1回だけ');
+  assert.equal(G.apply(s1, { p: 0, t: 'buy', c: 1, k: 9, n: 1 }), null, '株: 前の手より前の目盛りは弾く');
+  assert.equal(G.apply(s1, { p: 0, t: 'buy', c: 1, k: s.nt, n: 1 }), null, '株: 時間切れの目盛りは弾く');
+  assert.equal(G.apply(s1, { p: 0, t: 'sell', c: 0, k: 12, n: 1 }), null, '株: 持っていない株は売れない（空売りなし）');
+  assert.equal(G.apply(s1, { p: 0, t: 'buy', c: 3, k: 12, n: 1 }), null, '株: 無い会社');
+  assert.equal(G.apply(s1, { p: 0, t: 'buy', c: 0, k: 1.5, n: 1 }), null, '株: 目盛りは整数');
+  const s2 = G.apply(s1, { p: 0, t: 'sell', c: 1, k: 30, n: 1 });
+  assert.equal(s2.cash[0], CASH0 - px(1, 10) + px(1, 30), '株: 売ると売った目盛りの値段が入る');
+  {
+    // お金が足りない買いは弾く
+    let t = s;
+    let n = 0;
+    while (t.cash[1] >= px(2, 5)) t = G.apply(t, { p: 1, t: 'buy', c: 2, k: 5, n: n++ });
+    assert.equal(G.apply(t, { p: 1, t: 'buy', c: 2, k: 5, n }), null, '株: 持ち金より高い株は買えない');
+    assert.equal(worthOf(t, 1, 5), CASH0, '株: 買った目盛りの時価は持ち金と同じ');
+  }
+  {
+    // ほかの人の手と並べ替えても同じ局面（ホストが手を足し直しても割れない）
+    const A = [{ p: 0, t: 'buy', c: 0, k: 3, n: 0 }, { p: 0, t: 'buy', c: 2, k: 8, n: 1 }, { p: 0, t: 'sell', c: 0, k: 40, n: 2 }];
+    const B = [{ p: 1, t: 'buy', c: 1, k: 5, n: 0 }, { p: 1, t: 'sell', c: 1, k: 6, n: 1 }];
+    const run = (ms) => ms.reduce((x, m) => G.apply(x, m), s);
+    const x = run([...A, ...B]), y = run([B[0], A[0], A[1], B[1], A[2]]);
+    assert.deepEqual([x.cash, x.hold], [y.cash, y.hold], '株: 並べ替えても持ち金と持ち株は同じ');
+    const e = G.apply(x, { p: -1, t: 'close' });
+    assert.deepEqual(G.result(e).scores, [0, 1, 2].map((p) => worthOf(e, p, e.nt)), '株: 結果は最後の目盛りの時価');
+    assert.equal(G.apply(e, { p: 2, t: 'buy', c: 0, k: 50, n: 0 }), null, '株: 終わったら売り買いできない');
+  }
+  let trades = 0;
+  for (const [i, rules] of [{ time: 60 }, {}, { time: 180 }].entries()) {
+    const end = runCpus(G, 4, 9100 + i, rules, 100, 20000);
+    const res = G.result(end);
+    assert.ok(res && res.scores.every(Number.isInteger) && end.cash.every((v) => v >= 0) && end.hold.flat().every((v) => v >= 0), `株: CPU どうしで最後まで ${JSON.stringify(rules)}`);
+    for (let p = 0; p < 4; p++) {
+      const ks = end.trades.filter((t) => t.p === p).map((t) => t.k);
+      assert.ok(ks.every((k, j) => j === 0 || k >= ks[j - 1]), '株: CPU の手の目盛りは戻らない');
+    }
+    trades += end.trades.length;
+  }
+  assert.ok(trades >= 30, `株: CPU が売り買いする（${trades}回）`);
+  console.log('kabu OK');
+}
+
 // 音当て（2026-11-20）: 問題の音のくじ・押せるのは問題の音が鳴ってから・1問1回・速い順に 3・2・1点・手がかりなし・CPU どうしで最後まで・音のファイルの高さ
 {
   const G = GAMES.oto;

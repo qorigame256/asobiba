@@ -1,0 +1,71 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "株: 二重の手を弾く n の確かめを外す",
+      "file": "app/js/games/kabu.js",
+      "old": " || m.n !== s0.cnt[p]) return null;",
+      "new": ") return null;"
+    },
+    {
+      "name": "株: 前の手より前の目盛りを弾く確かめを外す",
+      "file": "app/js/games/kabu.js",
+      "old": "k < s0.lastK[p] || k >= s0.nt",
+      "new": "k >= s0.nt"
+    },
+    {
+      "name": "株: 空売りを許す",
+      "file": "app/js/games/kabu.js",
+      "old": "s0.cash[p] < price : s0.hold[p][c] < 1",
+      "new": "s0.cash[p] < price : false"
+    },
+    {
+      "name": "株: チャートに Math.random を混ぜる",
+      "file": "app/js/games/kabu.js",
+      "old": "x *= 1 + dd + co.vol * (rnd() + rnd() + rnd() - 1.5);",
+      "new": "x *= 1 + dd + co.vol * (rnd() + rnd() + Math.random() - 1.5);"
+    },
+    {
+      "name": "株: CPU が売り買いしない",
+      "file": "app/js/games/kabu.js",
+      "old": "return t ? { t, c, k, n: s.cnt[p] } : null;",
+      "new": "return null;"
+    }
+  ]
+}

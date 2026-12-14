@@ -15,7 +15,9 @@
     "tools/probes/uiux24-logic.mjs",
     "tools/probes/tsoccer-logic.mjs",
     "tools/probes/keshigomu-logic.mjs",
-    "tools/probes/sunayama-logic.mjs"
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs"
   ],
   "cwd": "copy",
   "env": {

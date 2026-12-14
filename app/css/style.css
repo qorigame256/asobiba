@@ -5622,3 +5622,30 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) {
   .seat.fx, .seat-left b.fx, #btn-invite.lonely, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }
 }
+
+/* 株トレーダー（2026-12-14。kabu.js） */
+[data-game="kabu"] .board { width: min(100%, 560px); }
+.kbu-box { display: flex; flex-direction: column; gap: 8px; }
+.kbu .cc-opp { border-top: 3px solid var(--seat, var(--line)); }
+.kbu-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 2px; }
+.kbu-cash { font-size: 1rem; }
+.kbu-cash b { font-size: 1.25rem; }
+.kbu-left { font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kbu .pt-timebar { margin-top: 0; }
+.kbu-co { background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--radius); padding: 4px 8px 6px 10px; }
+.kbu-co-head { display: flex; align-items: baseline; gap: 8px; }
+.kbu-co-name { font-weight: 700; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kbu-price { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; transition: color .2s; }
+.kbu-price.up { color: #2e9a52; }
+.kbu-price.down { color: #d24a3c; }
+.kbu-diff { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
+.kbu-up { color: #2e9a52; font-weight: 700; }
+.kbu-down { color: #d24a3c; font-weight: 700; }
+.kbu-co-body { display: flex; gap: 8px; align-items: stretch; }
+.kbu-chart { display: block; flex: 1; min-width: 0; height: 92px; color: var(--ink); touch-action: manipulation; }
+.kbu-side { display: flex; flex-direction: column; justify-content: center; gap: 5px; width: 5.4em; flex: none; text-align: center; }
+.kbu-held { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.kbu-held b { color: var(--ink); font-size: 1.05rem; }
+.board button.kbu-buy, .board button.kbu-sell { width: 100%; padding: 7px 0; touch-action: manipulation; }
+.board button.kbu-buy:disabled, .board button.kbu-sell:disabled { opacity: .45; cursor: default; }
+.kbu .mk-review li > span:nth-child(3) { font-weight: 800; margin-left: auto; }
