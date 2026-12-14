@@ -1,0 +1,131 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "株: 株の数に限りの確かめを外す",
+      "file": "app/js/games/kabu.js",
+      "old": "    if (m.t === 'buy' && s0.rules.limit && heldAll(s0, c) >= LIMIT) return null;\n",
+      "new": ""
+    },
+    {
+      "name": "株: 決算で値段をずらさない",
+      "file": "app/js/games/kabu.js",
+      "old": "      s.px = withEvents(px, s.ev);",
+      "new": "      s.px = px;"
+    },
+    {
+      "name": "株: 決算の向きを流れと関係なく半々にする",
+      "file": "app/js/games/kabu.js",
+      "old": "const up = rnd() < 0.7 ? prefer : !prefer;",
+      "new": "const up = rnd() < 0.5 ? prefer : !prefer;"
+    },
+    {
+      "name": "チキン: 番でない人のブレーキを弾かない",
+      "file": "app/js/games/chicken.js",
+      "old": "    if (s0.order && runnerOf(s0) !== m.p) return null; // 順番に走る: 押せるのは番の人だけ\n",
+      "new": ""
+    },
+    {
+      "name": "チキン: 止まる所を人ごとの速さでなく回の速さで数える",
+      "file": "app/js/games/chicken.js",
+      "old": "const res = s.brakes.map((tb, p) => finalOf(xOf(s, p), tb));",
+      "new": "const res = s.brakes.map((tb) => finalOf(s.rs[s.q], tb));"
+    },
+    {
+      "name": "チキン: 走る順を回さない",
+      "file": "app/js/games/chicken.js",
+      "old": "const order = Array.from({ length: n }, (_, i) => (q + i) % n);",
+      "new": "const order = Array.from({ length: n }, (_, i) => i);"
+    },
+    {
+      "name": "砂山: 倒した人の点を0にしない",
+      "file": "app/js/games/sunayama.js",
+      "old": "s.pts[m.p] = g.fell ? 0 : s.pts[m.p] + ptsOf(g.taken);",
+      "new": "s.pts[m.p] += ptsOf(g.taken);"
+    },
+    {
+      "name": "砂山: 倒した人をいちばん下にしない",
+      "file": "app/js/games/sunayama.js",
+      "old": "const str = s.pts.map((v, p) => (p === loser ? -1 : v));",
+      "new": "const str = s.pts.slice();"
+    },
+    {
+      "name": "たる: 決めた本数ちょうどの確かめを外す",
+      "file": "app/js/games/taru.js",
+      "old": "    if (decides(s0) && hs.length !== needOf(s0)) return null;\n",
+      "new": ""
+    },
+    {
+      "name": "たる: 刺したらすぐ次の人の番にする（決める間を作らない）",
+      "file": "app/js/games/taru.js",
+      "old": "    } else if (decides(s0)) s.phase = 'set';",
+      "new": "    } else if (false) s.phase = 'set';"
+    },
+    {
+      "name": "たる: 次の回で本数を1本に戻さない",
+      "file": "app/js/games/taru.js",
+      "old": "      if (decides(s0)) s.need = 1;\n      return s;",
+      "new": "      return s;"
+    },
+    {
+      "name": "迷路: 持ち主を届いた順で決める",
+      "file": "app/js/games/meiro.js",
+      "old": "(doneOf(s0, s0.holder) || m.ms >= s0.holdMs)",
+      "new": "(doneOf(s0, s0.holder) || true)"
+    },
+    {
+      "name": "迷路: 持ち主でない人も扉を通れる",
+      "file": "app/js/games/meiro.js",
+      "old": "const doorFor = (s, p) => (keyMode(s) && s.holder === p ? s.kd[s.q].door : null);",
+      "new": "const doorFor = (s, p) => (keyMode(s) ? s.kd[s.q].door : null);"
+    },
+    {
+      "name": "迷路: 持ち主がゴールしたあとも取り直せる",
+      "file": "app/js/games/meiro.js",
+      "old": "(doneOf(s0, s0.holder) || m.ms >= s0.holdMs)",
+      "new": "(m.ms >= s0.holdMs)"
+    },
+    {
+      "name": "迷路: 次の問題で持ち主を空にしない",
+      "file": "app/js/games/meiro.js",
+      "old": "        if (keyMode(s)) { s.holder = null; s.holdMs = null; }\n",
+      "new": ""
+    }
+  ]
+}

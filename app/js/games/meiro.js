@@ -23,8 +23,18 @@
 //   CPU は、歩数のときは最短の道に寄り道（行けるほうへ1歩出て戻る）を最短の 1〜6割ぶん足して送る（いつも最短だと人が勝てないため）。おまかせで抽選してよい。
 // 2026-11-26 の UI・UX の13回目（本人が全部採用。puzzle-games.md）: 答えを見せる間（4秒）に、いちばん速かった人（歩数のときはいちばん少ない歩数の人）の通った道を、
 //   その人の色の線で早送りで伸ばす（行き止まりへ入って戻った分もそのまま）。道はゴールの手の seq を局面の seqs に覚える。速さは 15パズル早解きと同じ（party.js の replaySteps）。
+// 2026-12-14 の59回目の案「近道の鍵」（本人がおすすめの6つを選んだうちの1つ。分かれ目は Claude の判断。puzzle-games.md の「迷路早抜け」）:
+//   - 詳細設定「近道の鍵」（鍵は key）: 迷路のどこかに扉 🚪 と鍵 🔑 が1つずつある。先に鍵を拾った1人だけが、扉のマスに入るとゴールの近くの出口 ✨ へ出られる（出口から扉へは戻れない）。
+//   - 扉・出口・鍵は種と何問目かから決める（makeKey。迷路そのものは変えない。決め方は makeKey の上のコメント）。
+//     壁を開ける近道にしなかったのは、この迷路はゴールまでの道がほぼ一直線で、どの壁を開けても1割ほどしか縮まないため（2026-12-14 に測った）。
+//   - 扉を通る1歩は、動きの文字列に 'W' と書く（扉のマスで 'W' → 出口のマス）。画面では、持ち主が扉のマスに入ると自動で 'W' を足す。
+//   - 鍵を拾ったら、拾うまでの道と時刻を手 { t: 'key', q, seq, ms } で送る。持ち主は ms の小さい人（届いた順で決めない。早押しと同じ考え方）。
+//     ただし持ち主がもうゴールしていたら、あとから小さい ms が届いても変えない（ゴールした道が扉を通っていても崩れないように）。
+//   - 自分の画面では、局面で持ち主になってから扉を通れる。あとから小さい ms の人に鍵を取られたら、扉のマスまで戻す。
+//   - 鍵 🔑 と扉は暗やみでも見える。局面は、ありのときだけ kd（問題ごとの鍵と扉）・holder・holdMs を持つ（なしでは局面の形が前と同じ）。
+//   - CPU は4割の問題で鍵を取りに行く（まだだれも持っていなければ、ゴールの目安の時刻の半分で拾い、持ち主になったらゴールの時刻が2割早まる。道は doorPath）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（15パズル早解きと同じ）
-// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, seq, ms } / { p, t: 'pass', q }
+// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, seq, ms } / { p, t: 'pass', q } / { p, t: 'key', q, seq, ms }（近道の鍵）
 
 import { mulberry32, esc } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, replaySteps } from './party.js';
@@ -115,6 +125,69 @@ export function detour(maze, n, path, extra, rnd) {
 }
 const stepsMode = (s) => s.rules.rank === 'steps';
 
+// 近道の鍵: 扉（door = { d: 扉のマス, e: 出口のマス }）も通れる1歩。'W' は扉のマスで扉に入る（出口へ出る）
+export function stepD(maze, n, c, d, door) {
+  if (d === 'W') return door && c === door.d ? door.e : -1;
+  return stepOf(maze, n, c, d);
+}
+export function walkD(maze, n, seq, door) {
+  if (typeof seq !== 'string' || seq.length > 4000 || !/^[UDLRW]*$/.test(seq)) return -1;
+  let c = 0;
+  for (const d of seq) { c = stepD(maze, n, c, d, door); if (c < 0) return -1; }
+  return c;
+}
+// from から全部のマスへの歩数と、そのマスへの道（扉は通らない）
+function bfs(maze, n, from) {
+  const dist = Array(n * n).fill(-1);
+  const way = Array(n * n).fill(null);
+  dist[from] = 0;
+  way[from] = '';
+  const q = [from];
+  for (let i = 0; i < q.length; i++) {
+    const c = q[i];
+    for (const d of 'UDLR') {
+      const to = stepOf(maze, n, c, d);
+      if (to >= 0 && dist[to] < 0) { dist[to] = dist[c] + 1; way[to] = way[c] + d; q.push(to); }
+    }
+  }
+  return { dist, way };
+}
+// 鍵を持つ人の、スタートからゴールまでの道（扉を通る）
+export function doorPath(maze, n, door) {
+  const a = bfs(maze, n, 0).way[door.d];
+  const b = bfs(maze, n, door.e).way[n * n - 1];
+  return a + 'W' + b;
+}
+// q 問目の鍵と扉: { key: 鍵のマス, door: { d: 扉のマス, e: 出口のマス } }
+//   この迷路はスタートからゴールまでの道がほぼ一直線（縦横の差の合計に近い）なので、壁を開ける近道ではほとんど縮まない（2026-12-14 に測った）。
+//   そこで扉は「入るとゴールの近くの出口へ出る」1つの扉にする。出口はゴールまで 2〜15% の所、扉はスタートから 25〜50% の所で道から外れたマス、
+//   鍵は道から外れたマスで、拾って扉を通るとゴールまで 6〜8割半の歩数になる所（寄り道するかどうかが分かれ目になるように）。
+export function makeKey(maze, n, seed, q) {
+  const rnd = mulberry32((seed * 31 + q * 101 + 977) >>> 0);
+  const goal = n * n - 1;
+  const S = bfs(maze, n, 0).dist, G = bfs(maze, n, goal).dist;
+  const L = S[goal];
+  const onPath = new Set([0]);
+  let c = 0;
+  for (const d of solve(maze, n)) { c = stepOf(maze, n, c, d); onPath.add(c); }
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const cells = [...Array(n * n).keys()];
+  const near = (f, lo, hi) => cells.filter((k) => f(k) >= lo && f(k) <= hi);
+  const es = cells.filter((k) => k !== goal && G[k] >= 2 && G[k] <= Math.max(3, L * 0.15));
+  const e = pick(es.length ? es : [cells.reduce((b, k) => (k !== goal && G[k] > 0 && G[k] < G[b] ? k : b), 0)]);
+  let ds = near((k) => S[k], L * 0.25, L * 0.5).filter((k) => !onPath.has(k));
+  if (!ds.length) ds = cells.filter((k) => !onPath.has(k) && k !== e);
+  const d = pick(ds);
+  const D = bfs(maze, n, d).dist;
+  const total = (k) => S[k] + D[k] + 1 + G[e];
+  const ks = cells.filter((k) => !onPath.has(k) && k !== d && k !== e && S[k] >= 3);
+  const fit = ks.filter((k) => total(k) >= L * 0.6 && total(k) <= L * 0.85);
+  const key = fit.length ? pick(fit) : ks.reduce((b, k) => (Math.abs(total(k) - L * 0.75) < Math.abs(total(b) - L * 0.75) ? k : b), ks[0]);
+  return { key, door: { d, e } };
+}
+const keyMode = (s) => !!s.kd;
+const doorFor = (s, p) => (keyMode(s) && s.holder === p ? s.kd[s.q].door : null);
+
 let loc = null; // この端末で動かしているコマ { key, c, seq, sent, trail }
 let ui = null;
 const others = new Map(); // 席 → { key, c }（ほかの人の位置）
@@ -145,6 +218,7 @@ export default {
   settings: [
     { key: 'level', label: '迷路の大きさ', desc: '大きいほど時間がかかる', def: 'm', choices: [['s', '小（9×9）'], ['m', '中（13×13）'], ['l', '大（18×18）']] },
     { key: 'dark', label: '暗やみ', desc: '自分のまわり（と通った所）しか見えない。制限時間は1.5倍', def: false },
+    { key: 'key', label: '近道の鍵', desc: '迷路のどこかに鍵が1本。先に拾った1人だけが扉 🚪 からゴール近くの ✨ へ出られる', def: false },
     { key: 'rank', label: '順位の決め方', desc: '歩数: むだな道を歩かずにゴールした人ほど上（同じ歩数なら早い方）。ほかの人の位置は見えない', def: 'time', choices: [['time', '早さ'], ['steps', '歩数']] },
   ],
 
@@ -159,6 +233,7 @@ export default {
       solved: Array(n).fill(null), passed: Array(n).fill(false), scores: Array(n).fill(0), last: null, log: [], step: 0,
     };
     if (stepsMode(s)) s.walks = Array(n).fill(null);
+    if (r.key) Object.assign(s, { kd: qs.map((mz, q) => makeKey(mz, size, seed, q)), holder: null, holdMs: null });
     return s;
   },
 
@@ -200,6 +275,7 @@ export default {
         s.passed = Array(s.n).fill(false);
         if (s.walks) s.walks = Array(s.n).fill(null);
         s.seqs = Array(s.n).fill(null);
+        if (keyMode(s)) { s.holder = null; s.holdMs = null; }
         return s;
       }
       if (m.t === 'close' && s0.phase === 'open') {
@@ -221,8 +297,14 @@ export default {
     }
     if (s0.phase !== 'open' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || doneOf(s0, m.p)) return null;
     if (m.t === 'pass') { const s = clone(s0); s.step += 1; s.passed[m.p] = true; return s; }
+    if (m.t === 'key') { // 近道の鍵を拾った（持ち主は ms の小さい人。持ち主がもうゴールしていたら変えない）
+      if (!keyMode(s0) || typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > limitOf(s0) + 500 || s0.holder === m.p) return null;
+      if (s0.holder !== null && (doneOf(s0, s0.holder) || m.ms >= s0.holdMs)) return null;
+      if (walk(s0.qs[s0.q], s0.size, m.seq) !== s0.kd[s0.q].key) return null;
+      return { ...clone(s0), step: s0.step + 1, holder: m.p, holdMs: Math.round(m.ms) };
+    }
     if (m.t !== 'done' || typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > limitOf(s0) + 500) return null;
-    if (walk(s0.qs[s0.q], s0.size, m.seq) !== s0.size * s0.size - 1) return null;
+    if (walkD(s0.qs[s0.q], s0.size, m.seq, doorFor(s0, m.p)) !== s0.size * s0.size - 1) return null;
     const s = clone(s0);
     s.step += 1;
     s.solved[m.p] = Math.round(m.ms);
@@ -240,16 +322,22 @@ export default {
     let plan = cpuPlan.get(key);
     if (!plan) {
       const at = Math.min(limitOf(s) * 0.9, CPU_BASE[s.level] * (s.rules.dark ? 1.3 : 1) * (0.5 + Math.random()));
-      plan = { at, ok: Math.random() < 0.9, done: false };
+      plan = { at, ok: Math.random() < 0.9, done: false, key: keyMode(s) && Math.random() < 0.4, keyDone: false };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    // 近道の鍵: まだだれも持っていなければ、目安の時刻の半分で拾う
+    if (plan.key && !plan.keyDone && plan.ok && s.holder === null && t >= plan.at * 0.5) {
+      plan.keyDone = true;
+      return { t: 'key', q: s.q, seq: bfs(s.qs[s.q], s.size, 0).way[s.kd[s.q].key], ms: Math.round(t) };
+    }
+    const door = doorFor(s, p);
+    if (plan.done || t < plan.at * (door ? 0.8 : 1)) return null;
     plan.done = true;
     if (!plan.ok) return { t: 'pass', q: s.q };
-    const path = solve(s.qs[s.q], s.size);
-    const seq = s.walks ? detour(s.qs[s.q], s.size, path, Math.round(path.length * (0.05 + Math.random() * 0.25)), Math.random) : path;
+    const path = door ? doorPath(s.qs[s.q], s.size, door) : solve(s.qs[s.q], s.size);
+    const seq = s.walks && !door ? detour(s.qs[s.q], s.size, path, Math.round(path.length * (0.05 + Math.random() * 0.25)), Math.random) : path;
     return { t: 'done', q: s.q, seq, ms: Math.round(t) };
   },
 
@@ -263,23 +351,23 @@ export default {
   render(root, s, o) {
     bindKeys();
     const me = o.me >= 0 && !o.watching ? o.me : null;
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${s.solved.some((v) => v !== null)}:${!!o.canMove}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${s.solved.some((v) => v !== null)}:${!!o.canMove}:${s.holder ?? ''}`;
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
-      if (s.phase === 'open') return s.solved[p] !== null ? '<span class="pt-ok">ゴール！</span>' : s.passed[p] ? '<span class="pt-ng">あきらめ</span>' : '';
+      if (s.phase === 'open') return (s.solved[p] !== null ? '<span class="pt-ok">ゴール！</span>' : s.passed[p] ? '<span class="pt-ng">あきらめ</span>' : '') + (keyMode(s) && s.holder === p ? '<span class="mz-key-tag">🔑</span>' : '');
       if (s.phase !== 'shown' || !s.last) return '';
       if (s.solved[p] !== null) return `<span class="pt-ok">○ ${s.walks ? `${s.walks[p]}歩` : secText(s.solved[p])} +${s.last.pts[p]}</span>`;
       return '<span class="pt-ng">―</span>';
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
     chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; ui.s = s; return; }
 
     root.innerHTML = '';
     root.className = 'board kj mz';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, chips };
+    ui = { mount, wrap, chips, s };
     wrap.append(chips);
     root.append(wrap);
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
@@ -293,6 +381,8 @@ export default {
     }
     const key = qKey(s);
     const limit = limitOf(s);
+    const n = s.size;
+    const maze = s.qs[s.q];
     card.innerHTML = '';
     if (s.phase === 'open') {
       since(key);
@@ -301,14 +391,12 @@ export default {
         card.append(afterBar(key, limit, AFTER_MS));
       } else card.append(timeBar(key, limit, { secs: true }));
     }
-    const n = s.size;
-    const maze = s.qs[s.q];
     const goal = n * n - 1;
     // いちばん速かった人の通った道（答えを見せる間に早送りで伸ばす。2026-11-26 の UI・UX の13回目）。同じなら席の番号の小さい人
     const rw = s.phase === 'shown' && s.last.winners.length ? s.last.winners[0] : null;
     const rseq = rw !== null ? s.seqs?.[rw] : null;
     const route = rseq ? [0] : null;
-    if (rseq) for (const d of rseq) { const c = stepOf(maze, n, route.at(-1), d); if (c < 0) break; route.push(c); }
+    if (rseq) for (const d of rseq) { const c = stepD(maze, n, route.at(-1), d, doorFor(s, rw)); if (c < 0) break; route.push(c); }
     let routeK = 0;
     if (s.phase !== 'open') {
       const t = document.createElement('div');
@@ -316,7 +404,16 @@ export default {
       t.textContent = s.last.winners.length ? `${s.walks ? 'いちばん少ない歩数だったのは' : 'いちばん速かったのは'} ${s.last.winners.map((p) => (p === me ? 'あなた' : o.names[p])).join('・')}${route ? '（通った道を早送り）' : ''}` : 'だれもゴールできませんでした';
       card.append(t);
     }
-    if (loc?.key !== key) loc = { key, c: 0, seq: '', sent: false, trail: new Set([0]) };
+    if (loc?.key !== key) loc = { key, c: 0, seq: '', sent: false, trail: new Set([0]), doorAt: null, keySent: false, keyAt: 0, lostKey: false };
+    // 近道の鍵: 自分の画面で扉を通ったあとで、小さい ms の人に鍵を取られたら、扉のマスまで戻す
+    const kd = keyMode(s) ? s.kd[s.q] : null;
+    const myDoor = me !== null ? doorFor(s, me) : null;
+    if (kd && loc.doorAt !== null && !myDoor && !loc.sent) {
+      loc.seq = loc.seq.slice(0, loc.doorAt);
+      loc.c = walk(maze, n, loc.seq);
+      loc.doorAt = null;
+      loc.lostKey = true;
+    }
     const playing = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && !loc.sent;
     const cv = document.createElement('canvas');
     cv.className = 'mz-canvas';
@@ -363,6 +460,25 @@ export default {
         if (Math.floor(c / n) === n - 1 && !(maze[c] & 4)) { g.moveTo(x, y + u); g.lineTo(x + u, y + u); }
       }
       g.stroke();
+      // 近道の鍵: 扉 🚪 と出口 ✨ のマス（だれも持っていない・自分が持っている＝金色、ほかの人が持っている＝その人の色）と鍵 🔑（だれも持っていないときだけ）
+      const drawKey = () => {
+        if (!kd) return;
+        const col = s.holder === null || s.holder === me ? '#e0a020' : SEAT_COLORS[s.holder % SEAT_COLORS.length];
+        g.save();
+        g.fillStyle = col + '55';
+        g.strokeStyle = col;
+        g.lineWidth = Math.max(2, u * 0.1);
+        for (const c of [kd.door.d, kd.door.e]) {
+          g.fillRect((c % n) * u + 1, Math.floor(c / n) * u + 1, u - 2, u - 2);
+          g.strokeRect((c % n) * u + 2, Math.floor(c / n) * u + 2, u - 4, u - 4);
+        }
+        g.restore();
+        g.fillStyle = '#000';
+        g.fillText('🚪', ...at(kd.door.d));
+        g.fillText('✨', ...at(kd.door.e));
+        if (s.holder === null && s.phase === 'open') g.fillText('🔑', ...at(kd.key));
+      };
+      drawKey();
       // 暗やみ: 自分のまわりと通った所のほかを塗りつぶし、🏁 だけ描き直す
       if (s.rules.dark && s.phase === 'open' && me !== null && !doneOf(s, me)) {
         const x0 = loc.c % n, y0 = Math.floor(loc.c / n);
@@ -373,6 +489,7 @@ export default {
           g.fillRect(x * u - 0.5, y * u - 0.5, u + 1, u + 1);
         }
         g.fillText('🏁', ...at(goal));
+        drawKey(); // 鍵と扉は暗やみでも見える
       }
       // 答えを見せる間: いちばん速かった人の通った道を、その人の色の線で先まで伸ばす（先に丸）
       if (route && routeK > 0) {
@@ -409,7 +526,10 @@ export default {
         g.stroke();
       }
       note.textContent = s.phase !== 'open' ? '' : me === null ? '観戦中' : s.solved[me] !== null ? `ゴール！（${secText(s.solved[me])}）ほかの人を待っています`
-        : s.passed[me] ? 'あきらめました。ほかの人を待っています' : s.walks ? `👣 歩いた数 ${loc.seq.length}` : '矢印・なぞる・矢印キーで動かす。🏁 を目指そう';
+        : s.passed[me] ? 'あきらめました。ほかの人を待っています'
+        : kd && myDoor ? `🔑 鍵を持っている！ 🚪 に入ると ✨ へ出られる${s.walks ? `（👣 ${loc.seq.length}）` : ''}`
+        : kd && s.holder !== null ? `${loc.lostKey ? '鍵を先に取られて、扉の前に戻った。' : ''}🔑 ${o.names[s.holder]}が鍵を拾った${s.walks ? `（👣 ${loc.seq.length}）` : ''}`
+        : s.walks ? `👣 歩いた数 ${loc.seq.length}` : kd ? '🔑 を拾うと 🚪 から ✨ へ近道できる。🏁 を目指そう' : '矢印・なぞる・矢印キーで動かす。🏁 を目指そう';
     };
     ui.paint = paint;
     const sendPos = () => {
@@ -426,8 +546,28 @@ export default {
       loc.c = t;
       loc.seq += d;
       loc.trail.add(t);
+      if (myDoor && t === myDoor.d) { // 鍵を持って扉のマスに入ったら、出口へ出る
+        if (loc.doorAt === null) loc.doorAt = loc.seq.length;
+        loc.c = myDoor.e;
+        loc.seq += 'W';
+        loc.trail.add(myDoor.e);
+      }
       return true;
     };
+    // 近道の鍵: 鍵のマスに着いたら拾う手を送る（局面で持ち主にならなければ 0.7秒ごとに送り直す。小さい ms の人がいれば弾かれる）
+    const again = () => {
+      if (!cv.isConnected || ui?.s?.holder !== null || !loc.keySent || loc.key !== key) return;
+      if (performance.now() - loc.keyAt > 700) { loc.keyAt = performance.now(); o.onMove(loc.keySent); }
+      setTimeout(again, 350);
+    };
+    const grab = () => {
+      if (!kd || !playing || loc.keySent || loc.c !== kd.key || s.holder === me) return;
+      loc.keySent = { t: 'key', q: s.q, seq: loc.seq, ms: Math.round(since(key)) };
+      loc.keyAt = performance.now();
+      o.onMove(loc.keySent);
+      setTimeout(again, 350);
+    };
+    if (kd && playing && loc.keySent && s.holder === null) setTimeout(again, 350);
     const finish = () => {
       if (loc.c !== goal || loc.sent) return;
       const ms = Math.round(since(key));
@@ -435,7 +575,7 @@ export default {
       loc.sent = true;
       o.onMove({ t: 'done', q: s.q, seq: loc.seq, ms });
     };
-    const moved = () => { paint(); sendPos(); finish(); };
+    const moved = () => { paint(); sendPos(); grab(); finish(); };
     ui.press = (d) => { if (step(d)) moved(); };
     // なぞる: 指のあるマスへ向かって、壁に当たるまで1マスずつ進む
     const toward = (e) => {

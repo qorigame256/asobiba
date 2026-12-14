@@ -19,6 +19,10 @@
 //   ありのときだけ局面に amt: true と lim（いますくう人の量の番号）を持つ（なしでは今までと同じ局面と CPU の乱数の使い方）。
 //   すくった手の記録（last）には、そのときの上限 mx を残す（ほかの人の画面で流し直すとき同じ上限で削るため）。量を選ぶと last に a（選んだ量）を足す。
 //   CPU は、自分がすくったあとの棒の傾きが大きいほど「たくさん」を選ぶ（3割はでたらめ）。量が多いときは道を何本かつないで下限まですくう。
+// 「削った分が点」（2026-12-14 の59回目の案。本人がおすすめの6つを選んだうちの1つ。詳細設定 score、最初は なし）: すくった砂の量が点になり、棒を倒した人は0点。
+//   Claude の判断: 点は1回にすくった量の 1000 分の1（切り捨て。ptsOf。ふつうの量で1回 16〜40点）。倒した人はそれまでの点も0にする。
+//   決着は今までどおり棒が倒れたとき（1回で決着）。倒した人のほかで点のいちばん多い人の勝ち（同じなら同じ順位）。倒した人はいちばん下（結果の place）。
+//   ありのときだけ局面に pts（席ごとの点）を持つ（なしでは今までと同じ局面）。CPU の選び方は変えない（弱めのまま）。
 // 手: { p, t: 'dig', k: 局面の手の数, d: なぞった点の列 } と、量を決める ありのときの { p, t: 'amt', a: 量の番号 }
 //   d は「/」で始まる1本ごとの点の列。点は横・奥の位置（マスの 1/10 を1とした整数 0〜400）を36進の2文字ずつ（encodePts・decodePts）。
 //   k が局面の手の数と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
@@ -26,6 +30,7 @@
 import { mulberry32 } from './util.js';
 import { fitCanvas, clamp } from './action.js';
 import { play } from '../sound.js';
+import { scoreChips, winnersText } from './party.js';
 
 export const N = 41; // 1辺のマスの数
 export const C = 20; // 棒のあるまん中のマス（横・奥とも）
@@ -56,6 +61,7 @@ export const AMOUNTS = [
 ];
 export const limOf = (s) => (s.amt ? AMOUNTS[s.lim] : AMOUNTS[1]);
 const limOfMax = (mx) => AMOUNTS.find((a) => a.max === mx) ?? AMOUNTS[1];
+export const ptsOf = (taken) => Math.floor(taken / 1000); // 削った分が点（score）の1回の点
 
 /* ---------- 山と崩れ ---------- */
 
@@ -706,7 +712,7 @@ function updGauge() {
   const mxEl = box.querySelector('.sy-max');
   mxEl.style.left = `${(L.max / full) * 100}%`;
   mxEl.hidden = L.max >= full;
-  box.querySelector('.sy-glabel').textContent = s.amt ? `すくう量「${L.name}」` : 'すくった砂';
+  box.querySelector('.sy-glabel').textContent = (s.amt ? `すくう量「${L.name}」` : 'すくった砂') + (s.pts && g.taken ? ` ${ptsOf(g.taken)}点` : '');
   box.classList.toggle('ok', g.taken >= L.min);
   box.classList.toggle('full', g.taken >= L.max);
   const mine = !!ui.drag;
@@ -720,7 +726,7 @@ function logText(s, nameP, asking = false) {
   const L = limOfMax(x.mx ?? TAKE_MAX);
   // 量を決める ありでは、決まった量の中での多い少ないを言うと「たくさん」と食い違って読めるので言わない
   const much = s.amt ? '' : x.taken >= L.max * 0.95 ? '手いっぱい' : x.taken >= (L.min + L.max) / 2 ? 'たっぷり' : x.taken <= L.min * 1.2 ? 'ちょっとだけ' : '';
-  const t = `${nameP(x.p)}が砂を${much}すくった${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
+  const t = `${nameP(x.p)}が砂を${much}すくった${s.pts ? `（+${ptsOf(x.taken)}点）` : ''}${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
   if (!s.amt) return t;
   if (s.phase === 'pick') return asking ? t : `${t} 次の人の量を選んでいる…`;
   return x.a === undefined ? t : `${t} ${nameP(s.turn)}の量は「${AMOUNTS[x.a].name}」。`;
@@ -737,12 +743,13 @@ export default {
   maxPlayers: 8,
   settings: [
     { key: 'amt', label: '量を決める', desc: 'すくい終えた人が、次の人のすくう量（少し・ふつう・たくさん）を決める', def: false },
+    { key: 'score', label: '削った分が点', desc: 'すくった砂の量が点になる。棒を倒した人は0点。点のいちばん多い人の勝ち', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const h = makeHill(seed);
     const hb = h[CI] - BURY;
-    return { n, seed, h, hb, s0: support(h, hb).S, k: 0, turn: 0, phase: 'play', last: null, ...(rules.amt ? { amt: true, lim: 1 } : {}) };
+    return { n, seed, h, hb, s0: support(h, hb).S, k: 0, turn: 0, phase: 'play', last: null, ...(rules.amt ? { amt: true, lim: 1 } : {}), ...(rules.score ? { pts: Array(n).fill(0) } : {}) };
   },
 
   turn(s) { return s.phase !== 'end' ? s.turn : null; },
@@ -750,9 +757,17 @@ export default {
   result(s) {
     if (s.phase !== 'end') return null;
     const all = [...Array(s.n).keys()];
+    if (s.pts) {
+      // 削った分が点: 倒した人のほかで点の多い人が上、倒した人はいちばん下
+      const loser = s.last.p;
+      const str = s.pts.map((v, p) => (p === loser ? -1 : v));
+      const top = Math.max(...str);
+      return { winners: all.filter((p) => str[p] === top), loser, scores: s.pts.slice(), place: str.map((v) => 1 + str.filter((w) => w > v).length) };
+    }
     return { winners: all.filter((p) => p !== s.last.p), loser: s.last.p };
   },
   resultText(res, me, pn) {
+    if (res.scores) return `🏖️ ${res.loser === me ? 'あなた' : pn(res.loser)}が棒を倒した（0点）。${winnersText(res.winners, me, pn)}`;
     if (res.loser === me) return '🏖️ 棒が倒れた！あなたの負け…';
     return `🏖️ ${pn(res.loser)}が棒を倒した！${me !== null && me >= 0 ? 'セーフ！あなたの勝ち🎉' : ''}`;
   },
@@ -771,6 +786,7 @@ export default {
     const g = digAll(s0, pts);
     if (!g.fell && g.taken < L.min) return null;
     const s = { ...s0, h: g.h, k: s0.k + 1 };
+    if (s0.pts) { s.pts = s0.pts.slice(); s.pts[m.p] = g.fell ? 0 : s.pts[m.p] + ptsOf(g.taken); }
     s.last = { p: m.p, k: s0.k, d: m.d, taken: g.taken, slid: g.slid, fell: g.fell, h0: s0.h, ...(s0.amt ? { mx: L.max } : {}) }; // h0: なぞる前の山（ほかの人の画面で流し直すため。前の局面の配列をそのまま指す）
     if (g.fell) s.phase = 'end';
     else if (s0.amt) s.phase = 'pick';
@@ -844,13 +860,15 @@ export default {
         amtBox.hidden = true;
         ui.cur.o.onMove({ t: 'amt', a: Number(b.dataset.a) });
       });
-      root.append(wrap, gauge, amtBox, log);
+      const chipsBox = document.createElement('div'); // 削った分が点: 点数の札
+      chipsBox.className = 'sy-chips';
+      root.append(chipsBox, wrap, gauge, amtBox, log);
       const buf = document.createElement('canvas');
       buf.width = BW; buf.height = BH;
       const bctx = buf.getContext('2d');
       ui = {
         key, canvas, ctx: canvas.getContext('2d'), buf, bctx, img: bctx.createImageData(BW, BH), pick: new Float32Array(BW * BH),
-        wrap, gauge, amtBox, sentA: -1, log, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
+        wrap, gauge, amtBox, chipsBox, sentA: -1, log, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
         painted: null, paintN: 0, paintedLen: -1, send: o.stream, sentK: -1, lastSend: 0, dg: 0,
         tilt: null, parts: [], dust: [], hist: [],
       };
@@ -899,6 +917,12 @@ export default {
       ui.wrap.dataset.endHold = String(Math.round(left + fallLeft + reviewLen(ui.hist.length) + 300)); // ふりかえりを引き終わるまで
     }
 
+    // 削った分が点: 点数の札（倒した人は「💥 倒した」）
+    ui.chipsBox.hidden = !s.pts;
+    if (s.pts) {
+      const extra = (p) => (res && p === res.loser ? '<span class="pt-ng">💥 倒した</span>' : '');
+      ui.chipsBox.replaceChildren(scoreChips(o, s.pts, { turn: s.phase !== 'end' ? s.turn : null, won: res?.winners ?? [], extra, steady: true }));
+    }
     // だれの番か・名前は上の順番の帯に出ている（盤の中には名前の札を置かない。Claude の判断）
     const ask = ui.mine && s.phase === 'pick';
     const last = logText(s, nameP, ask);

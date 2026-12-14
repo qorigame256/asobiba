@@ -14,8 +14,15 @@
 // 2026-11-19 の45回目の案（本人が選んだ。分かれ目は Claude の判断。action-games.md の「チキンレース」）:
 //   - 詳細設定「落ちたらマイナス」（minus）: 落ちた回は −2点（FALL_PTS。なしは今までどおり0点）。合計がマイナスになってもよい。
 //     落ちなかった人の 3・2・1点はそのまま。CPU の狙い方は変えない（弱めのまま。4回に1回ほど落ちる）。
+// 2026-12-14 の59回目の案（本人がおすすめの6つを選んだうちの1つ。分かれ目は Claude の判断。action-games.md の「チキンレース」）:
+//   - 詳細設定「順番に走る」（turn）: 1人ずつ順番に走り、前の人が止まった所（落ちたら 💥）が車線に残って見える。
+//     走る順は席の順で、回ごとに先頭を1つずつ回す（q 回目は席 q % n から）。速さは走る人ごとにばらばら（turnRound。同じ回でも人ごとに違う）。
+//     ブレーキを押せるのは番の人だけ。番の人の車が止まる（落ちる）と、ホストが close（c = 何番目）を足して次の人へ。最後の人のあとに結果。
+//     局面は、ありのときだけ回ごとに order（走る順の席）・ts（席ごとの崖に着くまでの時間）・cur（いま何番目）を持つ（なしでは局面の形が前と同じ）。
+//     ブレーキの時刻は、番の人が走り出してから（時計の鍵 qKey に cur を入れて、番ごとに数え直す）。CPU も自分の番だけ押す。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（全員押した / 崖に着いて止まるまで）→ close → shown → next … → end
-// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'brake', q: 何回目, ms: 走り出してからブレーキを押すまで }
+//   順番に走るでは open の間、番の人ごとに close（c）で次の人へ進み、最後の人の close で shown。
+// 手: { p: -1, t: 'next' | 'close', c?: 順番に走るの何番目 } / { p, t: 'brake', q: 何回目, ms: 走り出してからブレーキを押すまで }
 
 import { mulberry32 } from './util.js';
 import { since, leaders, winnersText, scoreChips, SEAT_COLORS } from './party.js';
@@ -73,8 +80,20 @@ export function cpuBrakeAt(x, rnd = Math.random) {
   return Math.max(300, Math.round((D - slideOf(x) - aim) / vOf(x) + noise));
 }
 const kmh = (x) => Math.round((D / x.T) * 3600); // m/ms → km/h
+// 順番に走る: q 回目の走る順と、席ごとの崖に着くまでの時間
+export function turnRound(seed, q, n) {
+  const rnd = mulberry32((seed * 197 + q * 7919 + 13) >>> 0);
+  const order = Array.from({ length: n }, (_, i) => (q + i) % n);
+  const ts = Array(n).fill(0);
+  for (const p of order) ts[p] = 1800 + Math.floor(rnd() * 2401);
+  return { order, ts };
+}
+// いま走っている人（順番に走るでないときは null）
+export const runnerOf = (s) => (s.order ? s.order[s.cur] : null);
+// 席 p のその回の走り（崖に着くまでの時間）
+export const xOf = (s, p) => (s.order ? { T: s.ts[p] } : s.rs[s.q]);
 
-const qKey = (s, q = s.q) => `chicken:${s.seed}:${q}`;
+const qKey = (s, q = s.q) => `chicken:${s.seed}:${q}` + (s.order && q === s.q ? `:${s.cur}` : '');
 const clone = (s) => ({ ...s, scores: s.scores.slice(), brakes: s.brakes.slice() });
 const cpuPlan = new Map();
 let ui = null; // { mount, chips }
@@ -96,6 +115,7 @@ export default {
   settings: [
     { key: 'rounds', label: '回数', desc: '1回の対局で走る回数', def: 5, choices: ROUND_CHOICES },
     { key: 'minus', label: '落ちたらマイナス', desc: `崖から落ちたら ${FALL_PTS}点（なしは0点）。攻めるか守るかの勝負になる`, def: false },
+    { key: 'turn', label: '順番に走る', desc: '1人ずつ順番に走り、前の人が止まった所が見える。走る順は毎回回り、速さは人ごとにばらばら', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -104,12 +124,13 @@ export default {
   },
 
   turn() { return null; },
-  canAct(s, p) { return s.phase === 'open' && (p === undefined || s.brakes[p] === null); },
+  canAct(s, p) { return s.phase === 'open' && (p === undefined || (s.brakes[p] === null && (!s.order || runnerOf(s) === p))); },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.scores), scores: s.scores } : null; },
   sound(a, b, m, me) {
     if (m.p === -1) {
       if (m.t === 'next') return b.phase === 'end' ? null : 'question';
-      if (m.t === 'close' && me !== null && me >= 0 && me < b.n) {
+      if (m.t === 'close' && b.phase === 'open' && b.order && runnerOf(b) === me) return 'turn'; // 順番に走る: 自分の番が来た
+      if (m.t === 'close' && b.phase === 'shown' && me !== null && me >= 0 && me < b.n) {
         const pt = b.last?.pts[me] ?? 0;
         return pt >= 3 ? 'correct' : pt > 0 ? 'pop' : 'wrong';
       }
@@ -120,11 +141,20 @@ export default {
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
   phaseText(s) {
     if (s.phase === 'ready') return 'まもなく始まります…';
-    return `${s.q + 1}回目 / ${s.rs.length}`;
+    return `${s.q + 1}回目 / ${s.rs.length}` + (s.phase === 'open' && s.order ? `（${s.cur + 1}人目）` : '');
   },
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
+    if (s.phase === 'open' && s.order) {
+      // 順番に走る: 番の人が止まる（落ちる）まで待って次の人へ
+      const r = runnerOf(s);
+      const x = xOf(s, r);
+      const stopMs = Math.ceil(vOf(x) / ACC);
+      const tag = s.q + ':' + s.cur;
+      if (s.brakes[r] !== null) return { key: 'all' + tag, ms: stopMs + 900, move: { t: 'close', c: s.cur } };
+      return { key: 'open' + tag, ms: GO + x.T + 900, move: { t: 'close', c: s.cur } };
+    }
     if (s.phase === 'open') {
       const x = s.rs[s.q];
       const stopMs = Math.ceil(vOf(x) / ACC); // ブレーキから止まるまで
@@ -145,24 +175,27 @@ export default {
         s.q += 1;
         s.phase = 'open';
         s.brakes = Array(s.n).fill(null);
+        if (s.rules.turn === true) Object.assign(s, turnRound(s.seed, s.q, s.n), { cur: 0 });
         return s;
       }
       if (m.t === 'close' && s0.phase === 'open') {
+        if (s0.order && m.c !== s0.cur) return null;
         const s = clone(s0);
         s.step += 1;
+        if (s0.order && s0.cur + 1 < s0.n) { s.cur += 1; return s; }
         s.phase = 'shown';
-        const x = s.rs[s.q];
-        const res = s.brakes.map((tb) => finalOf(x, tb));
+        const res = s.brakes.map((tb, p) => finalOf(xOf(s, p), tb));
         const pts = racePoints(res, s.rules.minus === true ? FALL_PTS : 0);
         pts.forEach((v, p) => { s.scores[p] += v; });
         s.last = { pts, res };
-        s.log = [...s0.log, { res, pts }];
+        s.log = [...s0.log, s0.order ? { res, pts, ts: s0.ts.slice() } : { res, pts }];
         return s;
       }
       return null;
     }
     if (m.t !== 'brake' || s0.phase !== 'open' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.brakes[m.p] !== null) return null;
-    if (!Number.isInteger(m.ms) || m.ms < 0 || m.ms > s0.rs[s0.q].T + 3000) return null;
+    if (s0.order && runnerOf(s0) !== m.p) return null; // 順番に走る: 押せるのは番の人だけ
+    if (!Number.isInteger(m.ms) || m.ms < 0 || m.ms > xOf(s0, m.p).T + 3000) return null;
     const s = clone(s0);
     s.step += 1;
     s.brakes[m.p] = m.ms;
@@ -171,8 +204,8 @@ export default {
 
   cpuDelay(s) { return s.phase === 'open' ? 80 : 500; },
   cpu(s, p) {
-    if (s.phase !== 'open' || s.brakes[p] !== null) return null;
-    const x = s.rs[s.q];
+    if (s.phase !== 'open' || s.brakes[p] !== null || (s.order && runnerOf(s) !== p)) return null;
+    const x = xOf(s, p);
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
     if (!plan) {
@@ -187,6 +220,14 @@ export default {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
+      if (s.phase === 'open' && s.order) {
+        // 順番に走る: 走り終えた人は止まった所、番の人は「走行中」、まだの人は何番目か
+        const i = s.order.indexOf(p);
+        if (i > s.cur) return `<span class="pt-wait">${i + 1}番目</span>`;
+        if (i === s.cur) return '<span class="pt-ok">🚗 走行中</span>';
+        const r = finalOf(xOf(s, p), s.brakes[p]);
+        return r.fell ? '<span class="pt-ng">落ちた</span>' : `<span class="pt-ok">あと ${r1(D - r.pos)}m</span>`;
+      }
       if (s.phase === 'open') return s.brakes[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase !== 'shown' || !s.last) return '';
       const r = s.last.res[p];
@@ -197,7 +238,7 @@ export default {
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
     // 同じ場面のうちは札だけ差し替え、車線は描き直さない（ほかの人のブレーキで車の絵を作り直すと、動きがちらつくため）。
     // ほかの人のブレーキは、車線の動きが s を毎回見直して拾う（ui.s）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.brakes[me] !== null}`;
+    const mount = `${s.seed}:${s.q}:${s.cur ?? ''}:${s.phase}:${me}:${me !== null && s.brakes[me] !== null}`;
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
@@ -216,12 +257,13 @@ export default {
       root.append(head);
       return;
     }
-    const x = s.rs[s.q];
+    const runner = runnerOf(s); // 順番に走るでないときは null
+    const x = s.order ? xOf(s, runner) : s.rs[s.q];
     const key = qKey(s);
     since(key);
     const head = document.createElement('p');
     head.className = 'cp-head ck-head';
-    head.textContent = `🚗 時速 ${kmh(x)}km`;
+    head.textContent = s.order && s.phase === 'open' ? `🚗 ${runner === me ? 'あなた' : o.names[runner]}の番・時速 ${kmh(x)}km` : s.order ? '🚗 全員走り終えた' : `🚗 時速 ${kmh(x)}km`;
     root.append(head);
 
     // 車線（自分の車線を先頭に）
@@ -267,16 +309,22 @@ export default {
       const cur = ui?.s && ui.mount === mount ? ui.s : s;
       for (const l of lanes) {
         const tb = l.p === me && myTb !== null ? myTb : cur.brakes[l.p];
-        const pos = shown ? (s.last.res[l.p].fell ? posAt(x, tb, x.T + 2000) : s.last.res[l.p].pos) : posAt(x, tb, t);
+        // 順番に走る: 走り終えた人（done）は止まった所、まだの人（wait）はスタート、番の人だけ動かす。速さは人ごと（xl）
+        const xl = xOf(s, l.p);
+        const idx = s.order ? s.order.indexOf(l.p) : -1;
+        const done = !shown && s.order && idx < s.cur;
+        const wait = !shown && s.order && idx > s.cur;
+        const fin = done ? finalOf(xl, tb) : null;
+        const pos = shown ? (s.last.res[l.p].fell ? posAt(xl, tb, xl.T + 2000) : s.last.res[l.p].pos) : done ? (fin.fell ? posAt(xl, tb, xl.T + 2000) : fin.pos) : wait ? 0 : posAt(xl, tb, t);
         const over = Math.max(0, pos - D);
         const at = Math.min(pos, D + 3);
         l.car.style.left = laneX(at);
         l.car.style.transform = over > 0 ? `translate(-100%, ${Math.min(60, over * 3)}px) rotate(${Math.min(80, over * 6)}deg)` : 'translate(-100%, 0)';
         l.car.style.opacity = over > 0 ? String(Math.max(0, 1 - over / 18)) : '1';
-        l.car.classList.toggle('braked', tb !== null && tb !== undefined && t >= tb);
+        l.car.classList.toggle('braked', tb !== null && tb !== undefined && (done || t >= tb));
         // ブレーキの跡（上の lanes の「ブレーキの跡」）
-        const hit = tb !== null && tb !== undefined && tb < x.T && (shown || t >= tb);
-        const b = hit ? vOf(x) * tb : 0;
+        const hit = tb !== null && tb !== undefined && tb < xl.T && (shown || done || t >= tb);
+        const b = hit ? vOf(xl) * tb : 0;
         const end = Math.min(pos, D);
         // 跡は車の後ろの端がたどった所に引く（車1台ぶん＝48px 左へずらす。前の端の所に引くと、すべる長さが車より短い回は跡が全部車の下に隠れた。2026-12-08 の Codex の点検）
         l.skid.hidden = !hit || end <= b;
@@ -287,13 +335,14 @@ export default {
         l.slid.hidden = !(shown && hit && b >= 40);
         if (!l.slid.hidden) {
           l.slid.style.left = `calc(${laneX(b)} - 48px)`;
-          l.slid.textContent = `すべった ${Math.round(slideOf(x))}m`;
+          l.slid.textContent = `すべった ${Math.round(slideOf(xl))}m`;
         }
         if (shown) {
           const r = s.last.res[l.p];
           l.tag.textContent = r.fell ? '💥 落ちた' : `あと ${r1(D - r.pos)}m`;
           l.tag.classList.toggle('best', !r.fell && s.last.pts[l.p] === 3);
-        }
+        } else if (done) l.tag.textContent = fin.fell ? '💥 落ちた' : `あと ${r1(D - fin.pos)}m`;
+        else if (s.order) l.tag.textContent = ''; // まだの人の「◯番目」は名前の札に出す（車線に出すと、スタートで待つ車と重なる）
       }
     };
 
@@ -314,7 +363,7 @@ export default {
     btn.type = 'button';
     btn.className = 'btn ck-brake';
     btn.textContent = 'ブレーキ！';
-    const canPress = () => me !== null && o.canMove && myTb === null;
+    const canPress = () => me !== null && o.canMove && myTb === null && (!s.order || runner === me);
     btn.disabled = !canPress();
     const press = (e) => {
       e?.preventDefault?.();
@@ -340,7 +389,10 @@ export default {
       }
       place(Math.max(0, t));
       if (me === null) note.textContent = '観戦中';
-      else if (t < 0) note.textContent = 'よーい…';
+      else if (s.order && runner !== me) {
+        const mine = s.order.indexOf(me);
+        note.textContent = mine < s.cur ? '走り終えた。ほかの人の走りを見よう' : `${o.names[runner]}が走っています（あなたは${mine + 1}番目）`;
+      } else if (t < 0) note.textContent = s.order ? 'あなたの番！ よーい…' : 'よーい…';
       else if (myTb !== null) note.textContent = 'ブレーキ！ どこで止まるかな';
       else if (t >= x.T) { note.textContent = '💥 落ちた！'; btn.disabled = true; }
       else note.textContent = '崖のぎりぎりで止めよう（PC はスペースキー）';
@@ -349,6 +401,8 @@ export default {
     loop();
     // 画面が隠れて requestAnimationFrame が止まっても、崖に着いたらボタンを止める
     setTimeout(() => { if (road.isConnected && myTb === null) { btn.disabled = true; place(x.T); } }, Math.max(0, GO + x.T - since(key) + 30));
+    // 順番に走る: 自分の番でないあいだはブレーキを見せるだけ（押せない）
+    if (s.order && runner !== me) btn.disabled = true;
   },
 
   review(s, me) {
@@ -363,7 +417,7 @@ export default {
       const r = me === null ? null : x.res[me];
       const mine = r === null ? '' : r.fell ? `💥 落ちた${x.pts[me] < 0 ? ` ${x.pts[me]}` : ''}` :`あと ${r1(D - r.pos)}m${x.pts[me] ? ` +${x.pts[me]}` : ''}`;
       const best = x.res.filter((e) => !e.fell).map((e) => r1(D - e.pos));
-      li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>時速 ${kmh(s.rs[q])}km</span><span>${mine}</span><span class="mk-rv-who">${best.length ? `いちばん あと ${Math.min(...best)}m` : '全員落ちた'}</span>`;
+      li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>時速 ${kmh(x.ts && me !== null ? { T: x.ts[me] } : s.rs[q])}km</span><span>${mine}</span><span class="mk-rv-who">${best.length ? `いちばん あと ${Math.min(...best)}m` : '全員落ちた'}</span>`;
       list.append(li);
     });
     box.append(sum, list);

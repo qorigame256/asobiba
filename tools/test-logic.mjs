@@ -8062,6 +8062,65 @@ function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
       Object.defineProperty(performance, 'now', { value: realNow, configurable: true, writable: true });
     }
   }
+  {
+    // 近道の鍵（59回目の案）: なしは局面の形が前と同じ・扉は道の外で出口はゴールの近く・扉を通ると道が縮む・鍵は道の外・持ち主だけ扉を通れる・持ち主は ms の小さい人・CPU どうしで最後まで
+    const { makeKey, stepD, walkD, doorPath } = await import('../app/js/games/meiro.js');
+    assert.ok(!('kd' in Z.init(3, 9, { rules: { level: 's' } })), '迷路: 近道の鍵なしは kd を持たない');
+    const distFrom = (m, n, from) => { const dist = Array(n * n).fill(-1); dist[from] = 0; const q = [from]; for (let i = 0; i < q.length; i++) for (const d of 'UDLR') { const x = stepOf(m, n, q[i], d); if (x >= 0 && dist[x] < 0) { dist[x] = dist[q[i]] + 1; q.push(x); } } return dist; };
+    let fit = 0, all = 0;
+    for (const n of [9, 13, 18]) for (let seed = 0; seed < 20; seed++) {
+      const m = makeMaze(n, mulberry32(seed * 7 + n));
+      const { key, door } = makeKey(m, n, seed, 1);
+      assert.deepEqual(makeKey(m, n, seed, 1), { key, door }, '迷路: 鍵と扉は種で決まる');
+      assert.equal(stepD(m, n, door.d, 'W', door), door.e, '迷路: 扉のマスで W → 出口');
+      assert.equal(stepD(m, n, door.e, 'W', door), -1, '迷路: 出口から扉へは戻れない');
+      assert.equal(stepD(m, n, door.d, 'W', null), -1, '迷路: 鍵が無いと扉に入れない');
+      const L = solve(m, n).length;
+      const p = doorPath(m, n, door);
+      assert.equal(walkD(m, n, p, door), n * n - 1, '迷路: 扉を通る道でゴールに着く');
+      assert.ok(p.length <= L * 0.8, `迷路: 扉を通ると道が2割以上縮む（${L} → ${p.length}）`);
+      const onPath = new Set([0]); let c = 0; for (const d of solve(m, n)) { c = stepOf(m, n, c, d); onPath.add(c); }
+      assert.ok(!onPath.has(key) && !onPath.has(door.d), '迷路: 鍵と扉は最短の道の外');
+      const G = distFrom(m, n, n * n - 1);
+      assert.ok(G[door.e] >= 1 && door.e !== n * n - 1, '迷路: 出口はゴールそのものではない');
+      const S = distFrom(m, n, 0), D = distFrom(m, n, door.d);
+      const total = S[key] + D[key] + 1 + G[door.e];
+      all++;
+      if (total >= L * 0.6 && total <= L * 0.85) fit++;
+    }
+    assert.ok(fit >= all * 0.8, `迷路: 鍵を拾って扉を通ると、たいてい 6〜8割半の歩数になる（${fit}/${all}）`);
+    let k = Z.apply(Z.init(3, 12, { rules: { level: 's', key: true } }), { p: -1, t: 'next' });
+    const { key: kc, door } = k.kd[0];
+    const m0 = k.qs[0];
+    const way = (from, to) => { const w = Array(81).fill(null); w[from] = ''; const q = [from]; for (let i = 0; i < q.length; i++) for (const d of 'UDLR') { const x = stepOf(m0, 9, q[i], d); if (x >= 0 && w[x] === null) { w[x] = w[q[i]] + d; q.push(x); } } return w[to]; };
+    const toKey = way(0, kc);
+    const viaDoor = doorPath(m0, 9, door);
+    assert.equal(walk(m0, 9, viaDoor), -1, '迷路: 扉の道は鍵なしでは歩けない（W を含む）');
+    assert.equal(Z.apply(k, { p: 0, t: 'done', q: 0, seq: viaDoor, ms: 3000 }), null, '迷路: 鍵が無いと扉は通れない');
+    assert.equal(Z.apply(k, { p: 0, t: 'key', q: 0, seq: toKey.slice(0, -1), ms: 1000 }), null, '迷路: 鍵のマスに着かない手は弾く');
+    const k1 = Z.apply(k, { p: 0, t: 'key', q: 0, seq: toKey, ms: 2000 });
+    assert.ok(k1 && k1.holder === 0 && k1.holdMs === 2000, '迷路: 鍵を拾うと持ち主');
+    assert.equal(Z.apply(k1, { p: 0, t: 'key', q: 0, seq: toKey, ms: 1000 }), null, '迷路: 持ち主の2回目の鍵の手は弾く');
+    assert.equal(Z.apply(k1, { p: 1, t: 'done', q: 0, seq: viaDoor, ms: 3000 }), null, '迷路: 持ち主でない人は扉を通れない');
+    assert.equal(Z.apply(k1, { p: 1, t: 'key', q: 0, seq: toKey, ms: 2500 }), null, '迷路: あとから拾っても ms が大きければ持ち主は変わらない');
+    const k2 = Z.apply(k1, { p: 1, t: 'key', q: 0, seq: toKey, ms: 1500 });
+    assert.equal(k2?.holder, 1, '迷路: ms の小さい人が持ち主（届いた順で決めない）');
+    assert.equal(Z.apply(k2, { p: 0, t: 'done', q: 0, seq: viaDoor, ms: 3000 }), null, '迷路: 鍵を取られたら扉は通れない');
+    const k3 = Z.apply(k1, { p: 0, t: 'done', q: 0, seq: viaDoor, ms: 3000 });
+    assert.ok(k3 && k3.solved[0] === 3000, '迷路: 持ち主は扉を通ってゴールできる');
+    assert.equal(Z.apply(k3, { p: 1, t: 'key', q: 0, seq: toKey, ms: 500 }), null, '迷路: 持ち主がゴールしたあとは変えない');
+    const k4 = Z.apply(Z.apply(Z.apply(Z.apply(k3, { p: 1, t: 'pass', q: 0 }), { p: 2, t: 'pass', q: 0 }), { p: -1, t: 'close' }), { p: -1, t: 'next' });
+    assert.ok(k4.holder === null && k4.holdMs === null, '迷路: 次の問題では鍵はまだだれも持っていない');
+    let held = 0;
+    for (const [i, rules] of [{ level: 's', key: true }, { level: 'm', key: true, rank: 'steps' }, { level: 's', key: true, dark: true }].entries()) {
+      for (let r = 0; r < 3; r++) {
+        const end = runCpus(Z, 4, 40 + i * 3 + r, rules, 500, 3000);
+        assert.ok(Z.result(end), `迷路: 近道の鍵も CPU どうしで最後まで ${JSON.stringify(rules)}`);
+        if (end.holder !== null) held++;
+      }
+    }
+    assert.ok(held > 0, '迷路: CPU も鍵を拾う');
+  }
   console.log('meiro OK');
 }
 
@@ -8620,6 +8679,32 @@ await heavy('切り紙あて', 7.6, async () => {
   assert.deepEqual(tres.winners, [2]);
   assert.deepEqual(tres.place, [3, 2, 1]);
   for (const rules of [{}, { pick: 'choose' }, { rounds: 3 }, { pick: 'choose', rounds: 3 }]) assert.ok(T.result(runCpus(T, 4, 3, rules, 500, 3000)), `たる: CPU どうしで最後まで ${JSON.stringify(rules)}`);
+  {
+    // 前の人が決める（59回目の案）: ほかの値では局面の形が前と同じ・最初は1本・刺したら同じ人が次の人の本数を決める・決めた本数ちょうど・残りが少なければ残り全部・次の回は1本から
+    assert.ok(!('need' in T.init(3, 5, { rules: { pick: 'choose' } })), 'たる: 前の人が決めるでないときは need を持たない');
+    let d = T.init(3, 8, { rules: { pick: 'decide', rounds: 3 } });
+    const sf = [...Array(24).keys()].filter((h) => h !== d.hit);
+    assert.equal(d.need, 1, 'たる: 最初の人は1本');
+    assert.equal(T.apply(d, { p: 0, t: 'stab', holes: [sf[0], sf[1]] }), null, 'たる: 決められた本数より多くは刺せない');
+    d = T.apply(d, { p: 0, t: 'stab', holes: [sf[0]] });
+    assert.ok(d.phase === 'set' && d.turn === 0 && T.canAct(d, 0) && !T.canAct(d, 1), 'たる: 刺した人が次の人の本数を決める');
+    assert.equal(T.apply(d, { p: 0, t: 'stab', holes: [sf[1]] }), null, 'たる: 決める間は刺せない');
+    for (const k of [0, 4, 1.5, '2']) assert.equal(T.apply(d, { p: 0, t: 'set', k }), null, `たる: 変な本数は弾く（${k}）`);
+    assert.equal(T.apply(d, { p: 1, t: 'set', k: 3 }), null, 'たる: ほかの人は決められない');
+    const d2 = T.apply(d, { p: 0, t: 'set', k: 3 });
+    assert.ok(d2.phase === 'play' && d2.turn === 1 && d2.need === 3, 'たる: 決めると次の人の番');
+    assert.equal(T.apply(d2, { p: 0, t: 'set', k: 2 }), null, 'たる: 同じ決める手が2回届いても2回目は弾く');
+    assert.equal(T.apply(d2, { p: 1, t: 'stab', holes: [sf[1], sf[2]] }), null, 'たる: 決められた本数より少なくは刺せない');
+    const d3 = T.apply(d2, { p: 1, t: 'stab', holes: [sf[1], sf[2], sf[3]] });
+    assert.ok(d3 && d3.phase === 'set' && d3.turn === 1, 'たる: 決められた本数ちょうどなら刺せる');
+    assert.equal(T.apply(T.apply(d2, { p: 1, t: 'stab', holes: [sf[1], d2.hit, sf[2]] }), { p: -1, t: 'next' }).need, 1, 'たる: 当たりで止まっても、次の回は1本から');
+    // 残りの穴が決められた本数より少ないとき: 残りを全部
+    let e = T.init(2, 9, { rules: { pick: 'decide' } });
+    e = { ...e, stabbed: e.stabbed.map((v, h) => (h === e.hit || h === (e.hit + 1) % 24 ? -1 : 0)), need: 3 };
+    assert.equal(T.apply(e, { p: 0, t: 'stab', holes: [(e.hit + 1) % 24] }), null, 'たる: 残りが2つで3本なら1本では弾く');
+    assert.equal(T.apply(e, { p: 0, t: 'stab', holes: [(e.hit + 1) % 24, e.hit] }).phase, 'end', 'たる: 残りが少なければ残り全部を刺す');
+    for (const n of [2, 4]) assert.ok(T.result(runCpus(T, n, 11 + n, { pick: 'decide', rounds: 3 }, 500, 4000)), `たる: 前の人が決めるで CPU どうしで最後まで（${n}人）`);
+  }
   console.log('taru OK');
 }
 
@@ -13626,6 +13711,38 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     m = G.apply(m, { p: -1, t: 'close' });
     assert.deepEqual(m.scores, [2, 3, -2], 'チキンレース: 落ちたらマイナスなら −2点');
   }
+  {
+    // 順番に走る（59回目の案）: なしは局面の形が前と同じ・走る順は回ごとに1つ回る・押せるのは番の人だけ・人ごとの速さで止まる所を数える・CPU どうしで最後まで
+    const { turnRound, runnerOf, xOf } = await import('../app/js/games/chicken.js');
+    const plain = G.apply(G.init(3, 4, { rules: {} }), { p: -1, t: 'next' });
+    assert.ok(!('order' in plain) && !('cur' in plain) && !('ts' in plain), 'チキンレース: 順番に走るなしは局面の形が前と同じ');
+    let m = G.apply(G.init(3, 4, { rules: { turn: true } }), { p: -1, t: 'next' });
+    assert.deepEqual(m.order, [0, 1, 2], 'チキンレース: 1回目は席0から');
+    assert.deepEqual(turnRound(4, 1, 3).order, [1, 2, 0], 'チキンレース: 2回目は席1から');
+    assert.deepEqual(m.ts, turnRound(4, 0, 3).ts, 'チキンレース: 人ごとの速さは種で決まる');
+    assert.ok(new Set(turnRound(4, 0, 3).ts).size > 1 || new Set(turnRound(4, 2, 3).ts).size > 1, 'チキンレース: 速さは人ごとにばらばら');
+    assert.equal(runnerOf(m), 0);
+    assert.ok(G.canAct(m, 0) && !G.canAct(m, 1), 'チキンレース: 押せるのは番の人だけ');
+    assert.equal(G.apply(m, { p: 1, t: 'brake', q: 0, ms: 100 }), null, 'チキンレース: 番でない人のブレーキは弾く');
+    const xa = xOf(m, 0), xb = xOf(m, 1), xc = xOf(m, 2);
+    m = G.apply(m, { p: 0, t: 'brake', q: 0, ms: 100 });
+    assert.equal(G.apply(m, { p: -1, t: 'close', c: 1 }), null, 'チキンレース: ほかの番の close は弾く');
+    m = G.apply(m, { p: -1, t: 'close', c: 0 });
+    assert.ok(m.phase === 'open' && runnerOf(m) === 1, 'チキンレース: close で次の人の番');
+    assert.equal(G.apply(m, { p: -1, t: 'close', c: 0 }), null, 'チキンレース: 同じ close が2回届いても1回だけ');
+    m = G.apply(m, { p: 1, t: 'brake', q: 0, ms: Math.floor((D - slideOf(xb)) / vOf(xb)) - 30 });
+    m = G.apply(G.apply(m, { p: -1, t: 'close', c: 1 }), { p: 2, t: 'brake', q: 0, ms: xc.T + 10 });
+    m = G.apply(m, { p: -1, t: 'close', c: 2 });
+    assert.equal(m.phase, 'shown', 'チキンレース: 最後の人のあとに結果');
+    assert.deepEqual(m.last.res, [finalOf(xa, 100), finalOf(xb, m.brakes[1]), finalOf(xc, xc.T + 10)], 'チキンレース: 止まる所は人ごとの速さで数える');
+    assert.deepEqual(m.scores, [2, 3, 0], 'チキンレース: 順番に走るの点');
+    m = G.apply(m, { p: -1, t: 'next' });
+    assert.deepEqual([m.order, m.cur, m.brakes], [[1, 2, 0], 0, [null, null, null]], 'チキンレース: 次の回は1つ回って最初の人から');
+    for (const [k, n] of [3, 5].entries()) {
+      const end = runCpus(G, n, 70 + k, { turn: true }, 50, 40000);
+      assert.ok(G.result(end) && end.log.length === 5 && end.log.every((r) => r.ts && r.res.length === n), `チキンレース: 順番に走るで CPU どうしで最後まで（${n}人）`);
+    }
+  }
   console.log('chicken OK');
 }
 
@@ -13692,6 +13809,54 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
     trades += end.trades.length;
   }
   assert.ok(trades >= 30, `株: CPU が売り買いする（${trades}回）`);
+  {
+    // 決算（59回目の案）: なしは今までと同じチャート・回数は長さで決まる・跳ぶのは決算の目盛りから先だけ・向きと幅・流れと同じ向きが多い
+    const { makeEvents, withEvents, LEAD, LIMIT, heldAll } = await import('../app/js/games/kabu.js');
+    for (const time of [60, 90, 180]) {
+      const a = G.init(3, 5, { rules: { time } });
+      assert.equal(a.ev, undefined, '株: 決算なしは局面に ev を持たない');
+      assert.deepEqual(a.px, COMPANIES.map((_, c) => makeChart(5, c, a.nt)), '株: 決算なしのチャートは今までと同じ');
+    }
+    let same = 0, all = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      for (const time of [60, 90, 180]) {
+        const s0 = G.init(4, seed, { rules: { time, kessan: true } });
+        const base = COMPANIES.map((_, c) => makeChart(seed, c, s0.nt));
+        assert.deepEqual(s0.ev, makeEvents(seed, s0.nt, base), '株: 決算は種で決まる');
+        assert.equal(s0.ev.length, { 60: 1, 90: 2, 180: 3 }[time], '株: 決算の回数');
+        assert.equal(new Set(s0.ev.map((e) => e.c)).size, s0.ev.length, '株: 決算は別々の会社');
+        for (const e of s0.ev) {
+          assert.ok(e.k >= LEAD + 6 && e.k <= s0.nt - 10 && e.pct >= 20 && e.pct <= 40, `株: 決算の時刻と幅 ${JSON.stringify(e)}`);
+          for (let k = 0; k < e.k; k++) assert.equal(s0.px[e.c][k], base[e.c][k], '株: 決算の前の値段は変わらない');
+          const r = s0.px[e.c][e.k] / base[e.c][e.k];
+          assert.ok(e.up ? r > 1.15 : r < 0.85, `株: 決算で跳ぶ向き ${r}`);
+          const trend = base[e.c][e.k - 1] - base[e.c][Math.max(0, e.k - 21)];
+          all++;
+          if ((trend >= 0) === e.up) same++;
+        }
+        assert.ok(s0.px.every((a) => a.every((v) => Number.isInteger(v) && v >= 1)), '株: 決算のあとも1円以上の整数');
+      }
+    }
+    assert.ok(same / all > 0.6 && same / all < 0.8, `株: 決算は流れと同じ向きが7割ほど（${same}/${all}）`);
+    assert.deepEqual(withEvents([[100, 100, 100]], [{ c: 0, k: 1, up: false, pct: 30 }]), [[100, 70, 70]], '株: 決算の値段のずらし方');
+    // 株の数に限り（同じ回）: 全員で LIMIT 株まで・売ると戻る・なしなら超えて買える
+    let t = G.apply(G.init(3, 8, { rules: { limit: true } }), { p: -1, t: 'go' });
+    const nb = [0, 0, 0];
+    for (let i = 0; i < LIMIT; i++) { const p = i % 2; t = G.apply(t, { p, t: 'buy', c: 1, k: 2, n: nb[p]++ }); assert.ok(t, '株: 限りまでは買える'); }
+    assert.equal(heldAll(t, 1), LIMIT);
+    assert.equal(G.apply(t, { p: 2, t: 'buy', c: 1, k: 3, n: 0 }), null, '株: 限りに達したら買えない');
+    assert.ok(G.apply(t, { p: 2, t: 'buy', c: 0, k: 3, n: 0 }), '株: ほかの会社は買える');
+    t = G.apply(t, { p: 0, t: 'sell', c: 1, k: 4, n: nb[0]++ });
+    assert.ok(G.apply(t, { p: 2, t: 'buy', c: 1, k: 5, n: 0 }), '株: 売ると戻ってほかの人が買える');
+    let u = G.apply(G.init(3, 8, { rules: {} }), { p: -1, t: 'go' });
+    for (let i = 0; i <= LIMIT; i++) u = G.apply(u, { p: 0, t: 'buy', c: 1, k: 2, n: i });
+    assert.equal(heldAll(u, 1), LIMIT + 1, '株: 限りなしは超えて買える');
+    for (const [i, rules] of [{ kessan: true, limit: true }, { time: 180, kessan: true }, { time: 60, limit: true }].entries()) {
+      const end = runCpus(G, 6, 9200 + i, rules, 100, 20000);
+      assert.ok(G.result(end), `株: CPU どうしで最後まで ${JSON.stringify(rules)}`);
+      if (rules.limit) for (let c = 0; c < COMPANIES.length; c++) assert.ok(heldAll(end, c) <= LIMIT, '株: CPU も限りを超えない');
+    }
+  }
   console.log('kabu OK');
 }
 

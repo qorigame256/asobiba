@@ -56,6 +56,46 @@ export function makeChart(seed, c, nt) {
   return out;
 }
 
+// 詳細設定「決算」（2026-12-14 の59回目の案。本人が選んだ。鍵 kessan。分かれ目は Claude の判断）:
+//   1局の長さで 60秒は1回・90秒は2回・3分は3回。1回ごとに別の会社。時刻は局を回数+1に分けた区切りのあたり（区切りの3分の1の幅でずらす）。
+//   決算の 15秒前（LEAD 目盛り）から全員に知らせ、その目盛りから先の値段を 20〜40% 上か下へずらす。向きは跳ぶまで見せない。
+//   向きは直前 10秒（20目盛り）の流れと同じ向きが7割（流れが無ければ上向きと見る）。ずらすのは決算の目盛りから先だけなので、直前の値段では売れる。
+//   決算は局面の ev（[{ c, k, up, pct }]）に持つ。なしのときは ev を持たず、チャートも今までと同じ。
+// 詳細設定「株の数に限り」（同じ回。鍵 limit）: 会社ごとに全員で LIMIT 株まで。だれかが持っている分は買えず、売ると戻る。
+//   ホストが並べ替えると最後の1株を2人が買ったうちの片方が弾かれるので、その人の画面では送り直しを待つ手から外す（render の paint の dropDead）。
+export const LEAD = 30;
+export const LIMIT = 10;
+export function makeEvents(seed, nt, px) {
+  const rnd = mulberry32((seed * 131 + 4049) >>> 0);
+  const n = nt <= 120 ? 1 : nt <= 180 ? 2 : 3;
+  const cos = [0, 1, 2];
+  for (let i = cos.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cos[i], cos[j]] = [cos[j], cos[i]]; }
+  const gap = Math.floor(nt / (n + 1));
+  const ev = [];
+  for (let i = 0; i < n; i++) {
+    let k = gap * (i + 1) + Math.floor((rnd() - 0.5) * (gap / 3));
+    k = Math.max(LEAD + 6, Math.min(nt - 10, k));
+    const c = cos[i];
+    const trend = px[c][k - 1] - px[c][Math.max(0, k - 21)];
+    const prefer = trend >= 0;
+    const up = rnd() < 0.7 ? prefer : !prefer;
+    const pct = 20 + Math.floor(rnd() * 21);
+    ev.push({ c, k, up, pct });
+  }
+  return ev;
+}
+// 決算を入れた値段の列（元の列は変えない）
+export function withEvents(px, ev) {
+  const out = px.map((a) => a.slice());
+  for (const e of ev) {
+    const a = out[e.c];
+    for (let k = e.k; k < a.length; k++) a[k] = Math.max(1, Math.round((a[k] * (e.up ? 100 + e.pct : 100 - e.pct)) / 100));
+  }
+  return out;
+}
+// 会社 c の、全員が持っている株の数
+export const heldAll = (s, c) => s.hold.reduce((a, h) => a + h[c], 0);
+
 // 席 p の時価（目盛り k の値段で数える）
 export const worthOf = (s, p, k) => s.cash[p] + s.hold[p].reduce((a, h, c) => a + h * s.px[c][Math.min(k, s.nt)], 0);
 const clone = (s) => ({ ...s, cash: s.cash.slice(), hold: s.hold.map((h) => h.slice()), cnt: s.cnt.slice(), lastK: s.lastK.slice() });
@@ -80,7 +120,7 @@ const lenText = (r) => TIME_CHOICES.find(([v]) => v === timeOf(r))[1];
 const cpuNext = new Map();
 let ui = null;
 
-export default {
+const KABU = {
   id: 'kabu',
   name: '株トレーダー',
   icon: '📈',
@@ -92,15 +132,23 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'time', label: '1局の長さ', desc: '売り買いできる時間', def: 90, choices: TIME_CHOICES },
+    { key: 'kessan', label: '決算', desc: '前もって知らせた時刻に、1つの会社の値段が大きく上か下へ跳ぶ（向きは跳ぶまで分からない）', def: false },
+    { key: 'limit', label: '株の数に限り', desc: `会社ごとに全員で ${LIMIT}株まで。だれかが持っている分は買えない`, def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { time: 90, ...rules };
     const nt = ticksOf(r);
-    return {
-      n, seed, rules: r, nt, px: COMPANIES.map((_, c) => makeChart(seed, c, nt)), phase: 'ready',
+    const px = COMPANIES.map((_, c) => makeChart(seed, c, nt));
+    const s = {
+      n, seed, rules: r, nt, px, phase: 'ready',
       cash: Array(n).fill(CASH0), hold: Array.from({ length: n }, () => COMPANIES.map(() => 0)), cnt: Array(n).fill(0), lastK: Array(n).fill(0), trades: [], step: 0,
     };
+    if (r.kessan) {
+      s.ev = makeEvents(seed, nt, px);
+      s.px = withEvents(px, s.ev);
+    }
+    return s;
   },
 
   turn() { return null; },
@@ -132,6 +180,7 @@ export default {
     if (!Number.isInteger(c) || c < 0 || c >= COMPANIES.length || !Number.isInteger(k) || k < s0.lastK[p] || k >= s0.nt || m.n !== s0.cnt[p]) return null;
     const price = s0.px[c][k];
     if (m.t === 'buy' ? s0.cash[p] < price : s0.hold[p][c] < 1) return null;
+    if (m.t === 'buy' && s0.rules.limit && heldAll(s0, c) >= LIMIT) return null;
     const s = clone(s0);
     s.step += 1;
     s.cash[p] += m.t === 'buy' ? -price : price;
@@ -155,12 +204,15 @@ export default {
     }
     if (k < next || k < s.lastK[p]) return null;
     cpuNext.set(key, k + 2 + Math.floor(Math.random() * 5));
-    const c = Math.floor(Math.random() * COMPANIES.length);
+    // 決算の知らせが出ている会社の株を持っていれば、3回に1回はそれを売る（決算を怖がる。向きは CPU にも分からない形にする）
+    const near = (s.ev ?? []).find((e) => k >= e.k - LEAD && k < e.k && s.hold[p][e.c] > 0);
+    const c = near && Math.random() < 0.34 ? near.c : Math.floor(Math.random() * COMPANIES.length);
     const price = s.px[c][k];
-    const canBuy = s.cash[p] >= price;
+    const canBuy = s.cash[p] >= price && !(s.rules.limit && heldAll(s, c) >= LIMIT);
     const canSell = s.hold[p][c] > 0;
     let t = null;
-    if (Math.random() < 0.25) t = Math.random() < 0.5 ? 'buy' : 'sell';
+    if (near && c === near.c) t = 'sell';
+    else if (Math.random() < 0.25) t = Math.random() < 0.5 ? 'buy' : 'sell';
     else {
       const up = price - s.px[c][Math.max(0, k - 4)];
       t = up > 0 ? 'buy' : up < 0 ? 'sell' : null;
@@ -241,7 +293,9 @@ export default {
       price.className = 'kbu-price';
       const diff = document.createElement('span');
       diff.className = 'kbu-diff';
-      head.append(nm, price, diff);
+      const evEl = document.createElement('span');
+      evEl.className = 'kbu-ev';
+      head.append(nm, price, diff, evEl);
       // チャートの右に、持ち株と「買う」「売る」を縦に並べる（3つの会社が狭い画面でもなるべく1画面に入るように）
       const body = document.createElement('div');
       body.className = 'kbu-co-body';
@@ -274,6 +328,7 @@ export default {
           if (k < mine.lastK) return;
           const px = cur.px[c][k];
           if (t === 'buy' ? mine.cash < px : mine.hold[c] < 1) return;
+          if (t === 'buy' && cur.rules.limit && leftOf(cur, c, me, mine) < 1) return;
           const m = { t, c, k, n };
           ui.pending.push(m);
           ui.sentAt = performance.now();
@@ -289,7 +344,7 @@ export default {
       }
       panel.append(head, body);
       box.append(panel);
-      ui.panels.push({ c, price, diff, cv, held, buy, sell, was: '' });
+      ui.panels.push({ c, price, diff, evEl, cv, held, buy, sell, was: '' });
     }
 
     const note = document.createElement('p');
@@ -308,6 +363,16 @@ export default {
       // 送り直し（上の「壊しやすい所」）
       if (me !== null) {
         ui.pending = ui.pending.filter((m) => m.n >= cur.cnt[me]);
+        // dropDead: 局面に当てると弾かれる手（株の数に限りで、最後の1株をほかの人に先に取られた など）から後ろは送り直さない
+        let t = cur;
+        const live = [];
+        for (const m of ui.pending) {
+          const nx = KABU.apply(t, { ...m, p: me });
+          if (!nx) break;
+          live.push(m);
+          t = nx;
+        }
+        ui.pending = live;
         if (ui.pending.length && cur.phase === 'open' && now - ui.sentAt > 700) {
           ui.sentAt = now;
           for (const m of ui.pending) ui.o.onMove(m);
@@ -342,22 +407,41 @@ export default {
         pn.price.classList.toggle('down', d0 < 0);
         pn.diff.textContent = d0 === 0 ? '±0' : `${d0 > 0 ? '▲' : '▼'}${Math.abs(d0)}`;
         pn.diff.className = 'kbu-diff' + (d0 > 0 ? ' kbu-up' : d0 < 0 ? ' kbu-down' : '');
-        if (mine) pn.held.innerHTML = `持ち株 <b>${mine.hold[pn.c]}</b>`;
-        else pn.held.textContent = '';
+        const room = cur.rules.limit ? leftOf(cur, pn.c, me, mine) : null;
+        const leftTxt = room === null ? '' : `<span class="kbu-left-n${room < 1 ? ' none' : ''}">残り ${room}株</span>`;
+        if (mine) pn.held.innerHTML = `持ち株 <b>${mine.hold[pn.c]}</b>${leftTxt}`;
+        else pn.held.innerHTML = leftTxt;
+        // 決算の知らせ（知らせてから跳ぶまで: 残り秒・跳んでから4秒: 向きと幅・そのあと: 小さく残す）
+        const ev = (cur.ev ?? []).find((e) => e.c === pn.c && k >= e.k - LEAD);
+        const evTxt = !ev ? '' : k < ev.k ? `📣 決算まで ${Math.ceil(((ev.k - k) * TICK_MS) / 1000)}秒` : `${k < ev.k + 8 ? '💥' : '決算'} ${ev.up ? '+' : '−'}${ev.pct}%`;
+        if (pn.evEl.textContent !== evTxt) {
+          pn.evEl.textContent = evTxt;
+          pn.evEl.className = 'kbu-ev' + (!ev ? '' : k < ev.k ? ' soon' : k < ev.k + 8 ? (ev.up ? ' jump kbu-up' : ' jump kbu-down') : ev.up ? ' kbu-up' : ' kbu-down');
+          if (ev && cur.phase === 'open' && k === ev.k) play('boom');
+          else if (ev && cur.phase === 'open' && k === ev.k - LEAD) play('call');
+        }
         if (pn.buy) {
           const can = cur.phase === 'open' && ui.o.canMove && k < cur.nt;
-          pn.buy.disabled = !can || mine.cash < now0;
+          pn.buy.disabled = !can || mine.cash < now0 || room === 0;
           pn.sell.disabled = !can || mine.hold[pn.c] < 1;
         }
         drawChart(pn.cv, cur, pn.c, k, me, ui.o.names, ui.seenAt, ui.pending, now);
       }
       // いちばん新しい売り買いの一言
       const last = cur.trades[cur.trades.length - 1];
-      if (cur.phase === 'open') {
+      const soon = cur.phase === 'open' ? (cur.ev ?? []).find((e) => k >= e.k - LEAD && k < e.k) : null;
+      if (soon) {
+        note.textContent = `📣 あと${Math.ceil(((soon.k - k) * TICK_MS) / 1000)}秒で ${COMPANIES[soon.c].icon} ${COMPANIES[soon.c].name}の決算！ 値段が大きく上か下へ跳びます`;
+        note.classList.add('kbu-note-ev');
+      } else if (cur.phase === 'open') {
+        note.classList.remove('kbu-note-ev');
         note.textContent = last && now - ui.seenAt.get(cur.trades.length - 1) < 3000
           ? `${last.p === me ? 'あなた' : ui.o.names[last.p]}が ${COMPANIES[last.c].icon} を${last.b ? '買った' : '売った'}（${cur.px[last.c][last.k]}円）`
           : me !== null ? '安く買って、高く売ろう（1回押すと1株）' : '観戦中';
-      } else if (cur.phase === 'end') note.textContent = '';
+      } else if (cur.phase === 'end') {
+        note.classList.remove('kbu-note-ev');
+        note.textContent = '';
+      }
     };
     ui.paint = paint;
     const loop = () => {
@@ -393,9 +477,23 @@ export default {
       list.append(li);
     }
     box.append(sum, list);
+    if (s.ev?.length) {
+      const evs = document.createElement('p');
+      evs.className = 'kbu-review-ev';
+      evs.textContent = '決算: ' + s.ev.map((e) => `${COMPANIES[e.c].icon} ${e.up ? '+' : '−'}${e.pct}%（${Math.round((e.k * TICK_MS) / 1000)}秒）`).join('・');
+      box.append(evs);
+    }
     return box;
   },
 };
+export default KABU;
+
+// 株の数に限り: 会社 c の、まだ買える株の数（自分の画面では、まだ届いていない自分の手も数える）
+function leftOf(s, c, me, mine) {
+  const mineNow = me !== null && mine ? mine.hold[c] : 0;
+  const others = heldAll(s, c) - (me !== null ? s.hold[me][c] : 0);
+  return Math.max(0, LIMIT - others - mineNow);
+}
 
 // 自分の画面での持ち金と持ち株（局面に、まだ届いていない自分の手を足したもの）
 function myView(s, me) {
@@ -441,6 +539,25 @@ function drawChart(cv, s, c, k, me, names, seenAt, pending, now) {
   g.stroke();
   g.setLineDash([]);
   g.globalAlpha = 1;
+  // 知らせの出た決算の時刻に縦の点線と「決算」（跳んだあとも残す）
+  for (const e of s.ev ?? []) {
+    if (e.c !== c || k < e.k - LEAD) continue;
+    g.strokeStyle = '#e0a020';
+    g.globalAlpha = 0.9;
+    g.setLineDash([3 * dpr, 3 * dpr]);
+    g.lineWidth = 1.5 * dpr;
+    g.beginPath();
+    g.moveTo(X(e.k), padT - 2 * dpr);
+    g.lineTo(X(e.k), H - padB);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#e0a020';
+    g.font = `bold ${10 * dpr}px sans-serif`;
+    g.textBaseline = 'top';
+    const tw = g.measureText('決算').width;
+    g.fillText('決算', Math.min(W - padR - tw, X(e.k) + 2 * dpr), 1 * dpr);
+    g.globalAlpha = 1;
+  }
   // 値段の線（最初の値段より上は緑、下は赤）
   g.lineWidth = 2 * dpr;
   g.lineJoin = 'round';

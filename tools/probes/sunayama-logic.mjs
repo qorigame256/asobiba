@@ -196,6 +196,41 @@ const line = (an, r0, r1, step = 0.5) => {
   assert.ok(picks[2] > 0 && picks[1] + picks[0] > 0, '量を決める: CPU はたくさんもほかの量も選ぶ');
 }
 
+// 「削った分が点」（詳細設定 score。2026-12-14 の59回目の案）: なしは局面の形が今までと同じ・すくった量の点・倒した人は0点でいちばん下・量を決めると一緒でも動く
+{
+  const { ptsOf } = await import('../../app/js/games/sunayama.js');
+  assert.ok(!('pts' in G.init(3, 41, { rules: {} })), '削った分が点: なしでは pts を持たない');
+  const on = G.init(3, 41, { rules: { score: true } });
+  assert.deepEqual(on.pts, [0, 0, 0]);
+  const two = [...line(0, 17, 7), ...line(0.35, 17, 7)];
+  const s1 = dig(on, two);
+  assert.ok(s1.pts[0] === ptsOf(s1.last.taken) && s1.pts[0] >= ptsOf(TAKE_MIN) && s1.pts[1] === 0, '削った分が点: すくった量の点が入る');
+  assert.deepEqual(on.pts, [0, 0, 0], '削った分が点: 前の局面の点は変わらない');
+  const s2 = dig(s1, [...line(2.1, 17, 7), ...line(2.45, 17, 7)]);
+  assert.ok(s2.pts[1] > 0 && s2.pts[0] === s1.pts[0], '削った分が点: 次の人の点');
+  // まん中を削って倒す → 倒した人は0点・いちばん下・ほかは点の多い人が勝ち
+  const s3 = dig(s2, [...line(0, 4, -4), ...line(0, -4, 4), ...line(0, 4, -4)]);
+  assert.ok(s3.phase === 'end' && s3.last.fell && s3.last.p === 2, '削った分が点: 確かめの手で倒れる');
+  const res = G.result(s3);
+  assert.equal(s3.pts[2], 0, '削った分が点: 倒した人は0点');
+  const top = s1.pts[0] >= s2.pts[1] ? 0 : 1;
+  assert.deepEqual(res.winners, s1.pts[0] === s2.pts[1] ? [0, 1] : [top], '削った分が点: 倒した人のほかで点の多い人の勝ち');
+  assert.equal(res.place[2], 3, '削った分が点: 倒した人はいちばん下');
+  assert.equal(seatPoints(res, 3)[2], 0, '削った分が点: 成績表の点も倒した人がいちばん下');
+  // 最初の人がいきなり倒しても、ほかの人（0点どうし）が勝ち
+  const r0 = G.result(dig(on, [...line(0, 4, -4), ...line(0, -4, 4), ...line(0, 4, -4)]));
+  assert.deepEqual([r0.winners, r0.place], [[1, 2], [3, 1, 1]], '削った分が点: いきなり倒したらほかの人が勝ち');
+  // 量を決めると一緒: 選ぶ手で点は変わらない・CPU どうしで決着
+  let s = G.init(4, 702, { rules: { score: true, amt: true } });
+  for (let i = 0; i < 200 && s.phase !== 'end'; i++) {
+    const t = G.apply(s, { ...G.cpu(s, s.turn), p: s.turn });
+    assert.ok(t, '削った分が点: CPU の手はいつも通る');
+    if (s.phase === 'pick') assert.deepEqual(t.pts, s.pts, '削った分が点: 量を選ぶ手では点は変わらない');
+    s = t;
+  }
+  assert.ok(s.phase === 'end' && G.result(s).scores.reduce((a, b) => a + b, 0) > 0, '削った分が点: CPU どうしで決着して点が付く');
+}
+
 // CPU どうし（同じ手の一覧から同じ局面・決着まで進む・倒れるまでの長さ）
 {
   const games = QUICK ? 6 : 14;

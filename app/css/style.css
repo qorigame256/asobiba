@@ -3182,6 +3182,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .bg-mini-grid span.now { outline: 2px solid #f2b705; outline-offset: -1px; }
 /* 迷路早抜け */
 .mz-canvas { display: block; margin: 0 auto; border-radius: 8px; border: 2px solid var(--line); touch-action: none; }
+.mz-key-tag { margin-left: 3px; }
 .mz-pad { display: grid; grid-template-columns: repeat(3, 3.4rem); grid-template-rows: repeat(3, 3rem); gap: 4px; justify-content: center; touch-action: manipulation; }
 .board .mz-pad .btn { padding: 0; font-size: 1.3rem; min-width: 0; }
 .mz-U { grid-column: 2; grid-row: 1; } .mz-L { grid-column: 1; grid-row: 2; } .mz-R { grid-column: 3; grid-row: 2; } .mz-D { grid-column: 2; grid-row: 3; }
@@ -3388,6 +3389,10 @@ button.rank-none-chip:active { transform: scale(.95); }
 @keyframes tr-pop { from { scale: .4; opacity: .3; } } /* 置き場所の transform（JS）とぶつからないよう scale で */
 .tr-spin { display: flex; justify-content: center; gap: 28px; margin-top: 6px; }
 .tr-spin .btn { min-width: 64px; font-size: 1.1rem; }
+/* 前の人が決める（59回目の案） */
+.tr-need { font-weight: 700; color: var(--accent); }
+.tr-set { align-items: center; flex-wrap: wrap; }
+.tr-set-q { font-weight: 700; margin-right: 4px; }
 
 /* ---------- 2026-10-30 に足した6つ（椅子取りゲーム・立体四目並べ・じゃんけん階段・後出しじゃんけん早押し・ボウリング・綱引き連打） ---------- */
 :is([data-game="isutori"], [data-game="kaidan"], [data-game="atodashi"], [data-game="tsuna"]) .board { width: min(100%, 560px); }
@@ -4663,6 +4668,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ck-name { top: 1px; }
 .ck-tag { bottom: 1px; }
 .ck-tag.best { color: #ffe066; }
+.ck .pt-wait { color: var(--muted); }
 .ck-car { position: absolute; top: 5px; width: 48px; height: 26px; }
 .ck-car-svg { display: block; width: 100%; height: 100%; }
 .ck-car.braked .ck-car-svg { filter: drop-shadow(-4px 0 3px #ff3b30); }
@@ -5649,3 +5655,11 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.kbu-buy, .board button.kbu-sell { width: 100%; padding: 7px 0; touch-action: manipulation; }
 .board button.kbu-buy:disabled, .board button.kbu-sell:disabled { opacity: .45; cursor: default; }
 .kbu .mk-review li > span:nth-child(3) { font-weight: 800; margin-left: auto; }
+/* 決算（59回目の案）と株の数に限り */
+.kbu-ev { font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+.kbu-ev:empty { display: none; }
+.kbu-ev.soon { background: #e0a020; color: #fff; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+.kbu-ev.jump { font-size: .95rem; }
+.kbu-left-n { display: block; font-size: .72rem; }
+.kbu-left-n.none { color: #d24a3c; font-weight: 700; }
+.kbu-note.kbu-note-ev { color: #b07800; font-weight: 700; }

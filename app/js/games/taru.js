@@ -8,7 +8,12 @@
 //   - 当たりの穴は種と何回目かから決める。2本・3本を刺すときは、選んだ順に刺し、当たりを刺したらそこで止まる。
 //   - 3回勝負の次の回は、負けた人から刺す。回の終わりに3秒、当たりを見せる。
 //   - CPU は運まかせ（当たりを知っていても避けない）。選べるときは 1本5割・2本3割・3本2割。
-// 手: { p, t: 'stab', holes: [穴の番号…] } / { p: -1, t: 'next' }（ホストの進行。3回勝負の次の回へ）
+// 2026-12-14 の59回目の案「本数を決める」（本人がおすすめの6つを選んだうちの1つ。分かれ目は Claude の判断。party-games.md の「海賊のたる」）:
+//   - 詳細設定「刺す本数」の3つ目の値「前の人が決める」（pick: 'decide'）。刺し終えて当たりでなかった人が、次の人の刺す本数を1〜3本から決める（局面の phase 'set'）。
+//   - 各回の最初の人は1本。決められた本数ちょうどを刺す（残りの穴がそれより少なければ、残りを全部）。
+//   - ありのときだけ局面に need（いまの人が刺す本数）を持つ（ほかの値では局面の形が前と同じ）。
+//   - CPU は 3本5割・2本3割・1本2割で決める（運まかせのまま）。
+// 手: { p, t: 'stab', holes: [穴の番号…] } / { p, t: 'set', k: 1〜3 }（前の人が決める） / { p: -1, t: 'next' }（ホストの進行。3回勝負の次の回へ）
 
 import { mulberry32, shuffle } from './util.js';
 import { SEAT_COLORS } from './party.js';
@@ -18,7 +23,10 @@ const SHOWN_MS = 3000;
 
 export const hitOf = (seed, round) => Math.floor(mulberry32((seed ^ Math.imul(round + 7, 0x85ebca6b)) >>> 0)() * HOLES);
 const roundsOf = (s) => (Number(s.rules.rounds) === 3 ? 3 : 1);
-const maxPick = (s) => (s.rules.pick === 'choose' ? 3 : 1);
+const maxPick = (s) => (s.rules.pick === 'choose' || s.rules.pick === 'decide' ? 3 : 1);
+const decides = (s) => s.rules.pick === 'decide';
+// 前の人が決める: いまの人が刺す本数（残りの穴がそれより少なければ残りの数）
+export const needOf = (s) => Math.min(s.need, s.stabbed.filter((v) => v === -1).length);
 const clone = (s) => ({ ...s, stabbed: s.stabbed.slice(), losses: s.losses.slice() });
 
 let picked = null; // 選びかけの穴 { key, holes }
@@ -55,17 +63,19 @@ export default {
   minPlayers: 2,
   maxPlayers: 10,
   settings: [
-    { key: 'pick', label: '刺す本数', desc: '選べると、1回に1〜3本刺せる', def: 'one', choices: [['one', '1本だけ'], ['choose', '1〜3本から選ぶ']] },
+    { key: 'pick', label: '刺す本数', desc: '選べると、1回に1〜3本刺せる', def: 'one', choices: [['one', '1本だけ'], ['choose', '1〜3本から選ぶ'], ['decide', '前の人が決める']] },
     { key: 'rounds', label: '勝負の回数', desc: '3回勝負は負けた回数の少ない人が上', def: 1, choices: [[1, '1回'], [3, '3回勝負']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { pick: 'one', rounds: 1, ...rules };
-    return { n, seed, rules: r, round: 0, hit: hitOf(seed, 0), stabbed: Array(HOLES).fill(-1), turn: 0, losses: Array(n).fill(0), phase: 'play', last: null, step: 0 };
+    const s = { n, seed, rules: r, round: 0, hit: hitOf(seed, 0), stabbed: Array(HOLES).fill(-1), turn: 0, losses: Array(n).fill(0), phase: 'play', last: null, step: 0 };
+    if (r.pick === 'decide') s.need = 1;
+    return s;
   },
 
-  turn(s) { return s.phase === 'play' ? s.turn : null; },
-  canAct(s, p) { return s.phase === 'play' && s.turn === p; },
+  turn(s) { return s.phase === 'play' || s.phase === 'set' ? s.turn : null; },
+  canAct(s, p) { return (s.phase === 'play' || s.phase === 'set') && s.turn === p; },
   result(s) {
     if (s.phase !== 'end') return null;
     if (roundsOf(s) === 1) {
@@ -92,6 +102,7 @@ export default {
   },
   sound(a, b, m) {
     if (m.p === -1) return 'question';
+    if (m.t === 'set') return 'chip';
     return b.last?.out ? 'punch' : 'stab';
   },
 
@@ -111,11 +122,17 @@ export default {
       s.turn = s0.last.p; // 負けた人から
       s.phase = 'play';
       s.last = null;
+      if (decides(s0)) s.need = 1;
       return s;
     }
-    if (m.t !== 'stab' || !this.canAct(s0, m.p) || !Array.isArray(m.holes)) return null;
+    if (m.t === 'set') { // 前の人が決める: 次の人の本数
+      if (!decides(s0) || s0.phase !== 'set' || !this.canAct(s0, m.p) || ![1, 2, 3].includes(m.k)) return null;
+      return { ...clone(s0), step: s0.step + 1, phase: 'play', need: m.k, turn: (s0.turn + 1) % s0.n, last: { ...s0.last, set: m.k } };
+    }
+    if (m.t !== 'stab' || s0.phase !== 'play' || !this.canAct(s0, m.p) || !Array.isArray(m.holes)) return null;
     const hs = m.holes;
     if (hs.length < 1 || hs.length > maxPick(s0) || new Set(hs).size !== hs.length) return null;
+    if (decides(s0) && hs.length !== needOf(s0)) return null;
     if (!hs.every((h) => Number.isInteger(h) && h >= 0 && h < HOLES && s0.stabbed[h] === -1)) return null;
     const s = clone(s0);
     s.step += 1;
@@ -130,15 +147,17 @@ export default {
     if (out) {
       s.losses[m.p] += 1;
       s.phase = s.round + 1 >= roundsOf(s) ? 'end' : 'shown';
-    } else s.turn = (s.turn + 1) % s.n;
+    } else if (decides(s0)) s.phase = 'set'; // 同じ人が次の人の本数を決める
+    else s.turn = (s.turn + 1) % s.n;
     return s;
   },
 
   cpuDelay() { return 900; },
   cpu(s) {
+    if (s.phase === 'set') { const r = Math.random(); return { t: 'set', k: r < 0.5 ? 3 : r < 0.8 ? 2 : 1 }; }
     const open = [...Array(HOLES).keys()].filter((h) => s.stabbed[h] === -1);
     const r = Math.random();
-    const k = Math.min(open.length, maxPick(s) === 1 ? 1 : r < 0.5 ? 1 : r < 0.8 ? 2 : 3);
+    const k = decides(s) ? needOf(s) : Math.min(open.length, maxPick(s) === 1 ? 1 : r < 0.5 ? 1 : r < 0.8 ? 2 : 3);
     return { t: 'stab', holes: shuffle(open, Math.random).slice(0, k) };
   },
 
@@ -157,7 +176,7 @@ export default {
     for (let p = 0; p < s.n; p++) {
       const chip = document.createElement('div');
       const lost = s.last?.out && s.last.p === p;
-      chip.className = 'cc-opp' + (s.phase === 'play' && s.turn === p ? ' turn' : '') + (res?.winners?.includes(p) || res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
+      chip.className = 'cc-opp' + ((s.phase === 'play' || s.phase === 'set') && s.turn === p ? ' turn' : '') + (res?.winners?.includes(p) || res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = nameP(p);
@@ -166,6 +185,7 @@ export default {
       st.className = 'pt-extra';
       st.textContent = roundsOf(s) === 3 ? `負け ${s.losses[p]}回` : '';
       if (lost) st.innerHTML = '<span class="pt-ng">🏴‍☠️ 当たり！</span>' + (roundsOf(s) === 3 ? ` 負け ${s.losses[p]}回` : '');
+      else if (decides(s) && s.phase === 'play' && s.turn === p) st.innerHTML = `<span class="tr-need">🗡️×${needOf(s)}</span>` + (roundsOf(s) === 3 ? ` 負け ${s.losses[p]}回` : '');
       chip.append(st);
       if (o.away[p] || o.sub?.[p]) chip.append(Object.assign(document.createElement('span'), { className: 'cc-tag away', textContent: o.away[p] ? '応答なし' : 'CPU が代わりに' }));
       chips.append(chip);
@@ -174,6 +194,7 @@ export default {
 
     const out = s.last?.out;
     const can = o.canMove && s.phase === 'play';
+    const need = decides(s) && s.phase === 'play' ? needOf(s) : null; // 前の人が決める: いま刺す本数
     // 回せる立体のたる（下の「立体のたる」の節）。穴の番号・手・当たりの決め方は前と同じで、並べ方だけ変えた
     const stage = document.createElement('div');
     stage.className = 'tr-stage';
@@ -210,7 +231,7 @@ export default {
       if (!picked) picked = { key, holes: [] };
       const i = picked.holes.indexOf(h);
       if (i >= 0) picked.holes.splice(i, 1);
-      else if (picked.holes.length < 3) picked.holes.push(h);
+      else if (picked.holes.length < (need ?? 3)) picked.holes.push(h);
       draw();
     };
     const place = () => {
@@ -304,10 +325,28 @@ export default {
     msg.className = 'cc-log';
     const left = s.stabbed.filter((v) => v === -1).length;
     if (out) msg.textContent = `🏴‍☠️ ${nameP(s.last.p)}が当たりの穴を刺した！`;
+    else if (s.last && decides(s)) msg.textContent = s.phase === 'set'
+      ? `${nameP(s.last.p)}が${s.last.holes.length}本刺した。セーフ！ ${s.turn === me && !o.watching ? '次の人の本数を決めよう' : '次の人の本数を決めている…'}（残りの穴 ${left}）`
+      : `${nameP(s.last.p)}が${s.last.holes.length}本刺した。${nameP(s.turn)}は${need}本刺す（${nameP(s.last.p)}が決めた。残りの穴 ${left}）`;
     else if (s.last) msg.textContent = `${nameP(s.last.p)}が${s.last.holes.length}本刺した。セーフ！（残りの穴 ${left}）`;
     else msg.textContent = `${roundsOf(s) === 3 ? `${s.round + 1}回目 / 3・` : ''}穴を選んで剣を刺そう（残りの穴 ${left}）`;
     root.append(msg);
 
+    if (o.canMove && s.phase === 'set') {
+      // 前の人が決める: 次の人の本数のボタン
+      const act = document.createElement('div');
+      act.className = 'cc-actions tr-set';
+      act.insertAdjacentHTML('beforeend', '<span class="tr-set-q">次の人は何本？</span>');
+      for (const k of [1, 2, 3]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn secondary';
+        b.textContent = `${k}本`;
+        b.onclick = () => { act.querySelectorAll('button').forEach((x) => { x.disabled = true; }); o.onMove({ t: 'set', k }); };
+        act.append(b);
+      }
+      root.append(act);
+    }
     if (can && maxPick(s) > 1) {
       const act = document.createElement('div');
       act.className = 'cc-actions';
@@ -315,8 +354,8 @@ export default {
       const go = document.createElement('button');
       go.type = 'button';
       go.className = 'btn primary';
-      go.textContent = n ? `${n}本刺す` : '穴を1〜3つ選ぶ';
-      go.disabled = !n;
+      go.textContent = need !== null ? (n === need ? `${n}本刺す` : `穴を${need}つ選ぶ（あと${need - n}）`) : n ? `${n}本刺す` : '穴を1〜3つ選ぶ';
+      go.disabled = need !== null ? n !== need : !n;
       go.onclick = () => { const hs = picked.holes.slice(); picked = null; o.onMove({ t: 'stab', holes: hs }); };
       act.append(go);
       root.append(act);
