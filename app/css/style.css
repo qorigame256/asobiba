@@ -5664,3 +5664,6 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .kbu-left-n { display: block; font-size: .72rem; }
 .kbu-left-n.none { color: #d24a3c; font-weight: 700; }
 .kbu-note.kbu-note-ev { color: #b07800; font-weight: 700; }
+/* ビーチフラッグス（2026-12-15）: 名前の札の頭に、砂浜の上の人と同じ色の丸 */
+.board.bfl .mq-players { margin-bottom: 6px; }
+.bfl-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; align-self: center; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }

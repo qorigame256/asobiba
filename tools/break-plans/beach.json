@@ -1,0 +1,111 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/beach-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/beach-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "同じ旗へ2回飛びこめる",
+      "file": "app/js/games/beach.js",
+      "old": "if (!Number.isInteger(m.f) || m.f < 0 || m.f >= s0.own.length || triedFlag(s0, p, m.f)) return null;",
+      "new": "if (!Number.isInteger(m.f) || m.f < 0 || m.f >= s0.own.length) return null;",
+      "expect": ["ビーチ: 同じ回に同じ旗へは1回だけ"]
+    },
+    {
+      "name": "前の飛びこみより前の時刻を受け付ける",
+      "file": "app/js/games/beach.js",
+      "old": "    if (ms <= lastMs(s0, p)) return null;",
+      "new": "    if (ms < 0) return null;",
+      "expect": ["ビーチ: 飛びこみは前の飛びこみより後の時刻だけ"]
+    },
+    {
+      "name": "届いた順で決める",
+      "file": "app/js/games/beach.js",
+      "old": "if (!cur || ms < cur.ms || (ms === cur.ms && p < cur.p)) s.own[m.f] = { p, ms };",
+      "new": "if (!cur) s.own[m.f] = { p, ms };",
+      "expect": ["ビーチ: 後から届いても速い手のもの（先に取っていた人ははじき出される）"]
+    },
+    {
+      "name": "同着を席の番号で決めない",
+      "file": "app/js/games/beach.js",
+      "old": "if (!cur || ms < cur.ms || (ms === cur.ms && p < cur.p)) s.own[m.f] = { p, ms };",
+      "new": "if (!cur || ms < cur.ms) s.own[m.f] = { p, ms };",
+      "expect": ["ビーチ: 同じ ms なら席の番号の小さい人"]
+    },
+    {
+      "name": "旗を持っていてもほかの旗へ飛びこめる",
+      "file": "app/js/games/beach.js",
+      "old": "canAct(s, p) { return s.phase === 'run' && s.alive[p] && holding(s, p) < 0; },",
+      "new": "canAct(s, p) { return s.phase === 'run' && s.alive[p]; },",
+      "expect": ["ビーチ: 旗を持っている間はほかの旗へ飛びこめない"]
+    },
+    {
+      "name": "取れなかった人が抜けない",
+      "file": "app/js/games/beach.js",
+      "old": "const out = owners.length ? runners.filter((p) => !owners.includes(p)) : [];",
+      "new": "const out = [];",
+      "expect": ["ビーチ: 取れなかった人が抜け、旗が1本減る"]
+    },
+    {
+      "name": "だれも取れなかった回で全員抜ける",
+      "file": "app/js/games/beach.js",
+      "old": "const out = owners.length ? runners.filter((p) => !owners.includes(p)) : [];",
+      "new": "const out = runners.filter((p) => !owners.includes(p));",
+      "expect": ["ビーチ: だれも取れなかった回はやり直し"]
+    },
+    {
+      "name": "回数の形で1回多く走る",
+      "file": "app/js/games/beach.js",
+      "old": "const done = s.mode === 'count' ? s.r >= roundsOf(s) : runnersOf(s).length <= 1;",
+      "new": "const done = s.mode === 'count' ? s.r > roundsOf(s) : runnersOf(s).length <= 1;",
+      "expect": ["ビーチ: 決めた回数で終わる"]
+    },
+    {
+      "name": "旗の位置に Math.random",
+      "file": "app/js/games/beach.js",
+      "old": "flags.push({ x: clamp(0.1 + w * (j + 0.5) + (rng() - 0.5) * w * 0.7, 0.06, 0.94), y: 0.16 + rng() * 0.18 });",
+      "new": "flags.push({ x: clamp(0.1 + w * (j + 0.5) + (Math.random() - 0.5) * w * 0.7, 0.06, 0.94), y: 0.16 + rng() * 0.18 });",
+      "expect": ["ビーチ: 同じ種なら同じ旗と並び"]
+    },
+    {
+      "name": "旗が全部取られても待たない",
+      "file": "app/js/games/beach.js",
+      "old": "    if (s.own.every((x) => x)) return { key:",
+      "new": "    if (false) return { key:",
+      "expect": ["ビーチ: 旗が全部取られたら少し待って締める"]
+    },
+    {
+      "name": "笛の待ちが長すぎる",
+      "file": "app/js/games/beach.js",
+      "old": "wait: 2000 + Math.round(rng() * 2500) };",
+      "new": "wait: 2000 + Math.round(rng() * 4000) };",
+      "expect": ["ビーチ: 笛はうつぶせから2〜4.5秒"]
+    },
+    {
+      "name": "CPU が走り出した時刻を着いた時刻として送る",
+      "file": "app/js/games/beach.js",
+      "old": "ms: Math.max(MIN_MS, Math.round(pl.at)) };",
+      "new": "ms: Math.max(MIN_MS, Math.round(pl.t0)) };",
+      "expect": ["ビーチ: CPU は旗に着いてから飛びこむ"]
+    }
+  ]
+}

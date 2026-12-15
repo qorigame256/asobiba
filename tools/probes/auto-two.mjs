@@ -11,7 +11,7 @@ import { kit, q, waitFor, startGame, grabState, armStamp, waitStamp } from '../p
 // 対局が長いゲームは、問題の数・時間をいちばん短い設定にする（2台の届き方を見るのには足りるため）。都道府県タッチは「速さのおまけ」ありで、2台の速さを比べる
 // ナンプレは「時間でヒント」を切る（ありだと各画面が10秒ごとに答えを埋め、ゲーム自身が完成の手を送るので「3 手を送った」が数えられない。2026-12-14）
 const SHORT = {
-  todofuken: ['--rule', 'fast=true'], oogiri: ['--guests', '2'], kabu: ['--rule', 'time=60'],
+  todofuken: ['--rule', 'fast=true'], oogiri: ['--guests', '2'], kabu: ['--rule', 'time=60'], beach: ['--rule', 'mode=count', '--rule', 'rounds=3', '--cpus', '2'],
   tsunagi: ['--rule', 'size=5', '--rule', 'rounds=1'], jigsaw: ['--rule', 'size=3', '--rule', 'rounds=1'], kachikan: ['--rule', 'lives=1'],
   hitofude: ['--rule', 'rounds=1'], make10: ['--rule', 'rounds=5', '--rule', 'time=30'], ishin: ['--rule', 'rounds=5', '--rule', 'time=20'],
   karuta: ['--rule', 'rounds=10'], daruma: ['--rule', 'length=short'], slide: ['--rule', 'size=3', '--rule', 'rounds=1'], nanpure: ['--rule', 'size=6', '--rule', 'rounds=1', '--rule', 'clue=false'],
@@ -20,7 +20,7 @@ const ids = [
   'kaburi', 'anzan', 'golf', 'numtouch', 'mannaka', 'oxquiz', 'kotoba', 'fukuwarai', 'nawa', 'darts', 'amida', 'narabe', 'kingyo', 'tower', 'fusen', 'kage', 'hane', 'tsunagi', 'kachikan', 'nearpin', 'kanjiplus', 'jigsaw', 'hitofude', 'make10', 'ishin',
   'oogiri', 'hanabi', 'somen', 'kirigami', 'iromizu', 'heitai', 'oni', 'race', 'katachi', 'rhythm', 'todofuken', 'meoshi', 'tokei', 'tenbin',
   'karuta', 'acchi', 'daruma', 'slide', 'nanpure', // 2026-10-28 の新しい5つ（12-12 に足した）
-  'kabu',
+  'kabu', 'beach',
 ];
 export const checks = Object.fromEntries(ids.map((id) => [`auto-${id}`, { game: id, args: SHORT[id] ?? [], max: 600 }]));
 export default kit(Object.fromEntries(ids.map((id) => [`auto-${id}`, (ctx) => autoTwo(ctx, id)])));

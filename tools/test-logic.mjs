@@ -16258,6 +16258,8 @@ await heavy('砂山崩し', 12, async () => {
 });
 // 2026-12-10 に足したスロットカー（コースの形・押した／離したの受け付け・効く時刻・飛び出す・交差点でスピン・決着と順位・同じ手から同じ局面・CPU の強さ）。中身は tools/probes/slotcar-logic.mjs
 await import('./probes/slotcar-logic.mjs');
+// 2026-12-15 に足したビーチフラッグス（笛の時刻・旗と並び・飛びこみの受け付け・はじき出し・締め切り・回数の形・CPU どうし）。中身は tools/probes/beach-logic.mjs
+await import('./probes/beach-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 

@@ -2385,7 +2385,7 @@ const READING = {
   hitblow: 'ひっとあんどぶろー すうじ', sensou: 'せんそう わりばし ゆび てあそび', yubisuma: 'ゆびすま てあそび', tamebeam: 'ためてびーむ てあそび', memory: 'しんけいすいじゃく ' + CARD_WORDS,
   yacht: 'よっと さいころ', seri: 'せりあい ' + CARD_WORDS, nim: 'いしとりげーむ', flags: 'はたあげ', kanji: 'なんどくかんじ くいず', make10: 'てんぱずる めいくてん すうじ けいさん さんすう', targets: 'まとのはやおし まとあて', mikiri: 'みきり はやおし せつなのみきり いあい', iroji: 'いろちがいはやおし いろ はやおし', bingo: 'びんご', sugoroku: 'すごろく さいころ', taru: 'かいぞくのたる たる けん', meiro: 'めいろはやぬけ めいろ',
   heitai: 'へいのふりわけ へいたい せんじょう よみあい', oni: 'みえないおにごっこ おにごっこ おに ばん', race: 'ほうがんしれーす れーす くるま ばん',
-  cup: 'こっぷのどれ こっぷ かっぷ たま しゃっふる', seesaw: 'しーそーにのせる しーそー おもり ばらんす', wanage: 'わなげ わ なげる よこどり えんにち まつり', cloth: 'てーぶるくろすひき くろす てーぶる さら えんかい かくしげい', ousama: 'おうさまげーむ おうさま めいれい らくがき えんかい', tsoccer: 'てーぶるさっかー さっかー ふーずぼーる にんぎょう ぼう ごーる げーむせんたー', keshigomu: 'けしごむおとし けしごむ つくえ はじく がっこう やすみじかん', slotcar: 'すろっとかー くるま れーす はちのじ あくせる かーぶ', sunayama: 'すなやまくずし すなやま すな やま ぼうたおし ぼう はた すなば',
+  cup: 'こっぷのどれ こっぷ かっぷ たま しゃっふる', seesaw: 'しーそーにのせる しーそー おもり ばらんす', wanage: 'わなげ わ なげる よこどり えんにち まつり', cloth: 'てーぶるくろすひき くろす てーぶる さら えんかい かくしげい', ousama: 'おうさまげーむ おうさま めいれい らくがき えんかい', tsoccer: 'てーぶるさっかー さっかー ふーずぼーる にんぎょう ぼう ごーる げーむせんたー', keshigomu: 'けしごむおとし けしごむ つくえ はじく がっこう やすみじかん', slotcar: 'すろっとかー くるま れーす はちのじ あくせる かーぶ', beach: 'びーちふらっぐす はた すなはま うみ はしる かけっこ はやおし', sunayama: 'すなやまくずし すなやま すな やま ぼうたおし ぼう はた すなば',
   katachi: 'かたちかき かたち えかき まる さんかく しかく ほし はーと ひとふで', rhythm: 'りずむまね りずむ たいこ おと たいみんぐ',
   tokei: 'とけいあわせ とけい じこく はり じかん', tenbin: 'てんびんあて てんびん にせもの おもさ すいり',
   matchbo: 'まっちぼうぱずるはやとき まっち ぼう しき けいさん ひらめき', okane: 'おかねぴったりばらい おかね こぜに さつ かいもの けいさん',
@@ -3752,7 +3752,8 @@ function renderPage() {
   el('screen-play').dataset.game = S.gameId ?? '';
   // 待合室の頭を短く（2026-12-10 本人の選択。room.md「UI・UX の32回目」の4）: 待合室（対局の途中で見に来た待合室も）にいる間だけ、上の題名を隠す（style.css の .in-lobby）。
   // 対局の画面とつながるまでの画面は今のまま。タブの名前も今のまま
-  el('screen-play').classList.toggle('in-lobby', !!game && S.mode === 'online' && S.conn !== 'error' && !S.full && !S.lockWait && (!S.order || (S.lobbyView && !S.isHost && !game.live)));
+  // !! で必ず true/false にする（S.lobbyView が undefined のとき式が undefined になり、toggle が描き直しのたびに付け外しして、対局中に題名が出たり消えたりした。2026-12-15）
+  el('screen-play').classList.toggle('in-lobby', !!(game && S.mode === 'online' && S.conn !== 'error' && !S.full && !S.lockWait && (!S.order || (S.lobbyView && !S.isHost && !game.live))));
   // スマホを横にしたときの並べ方（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: 盤のゲームの対局中だけ、横向きの低い画面で盤を左・ほかを右に並べる（style.css の .land-board）。
   // Claude の判断: 手札やパーティーのゲーム（multi）・エアホッケー（live）・待合室は今のまま（盤が無いか、縦に読む画面のため）
   el('screen-play').classList.toggle('land-board', !!game && !game.multi && !game.live && (S.mode === 'local' || !!S.order));
