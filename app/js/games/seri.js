@@ -10,6 +10,13 @@
 // 詳細設定「プラスの札だけ」（2026-10-07 本人の決定。21回目の案。最初は なし）: マイナスの札を抜いた 1〜10 の10枚で競る。
 //   Claude の判断: 回数も10回にし、数字の札も 1〜10 の10枚にする（15枚のままだと5枚余り、小さい札を捨て札にできて駆け引きが変わるため）。
 //   なしのときは今までと全く同じ（山の切り方も同じ）。局面の rules.plus で見分ける。
+// 詳細設定「2枚から選ぶ」（2026-12-15 の60回目の案。本人が選んだ。鍵は two、最初は なし）: 点数の札が毎回2枚表になる。
+//   打ち消し合わずに残った人のうち、一番大きい数を出した人が点の多い方の札を取り、2番目に大きい数を出した人が残りを引き取る（札の向きでは変えない）。
+//   Claude の判断: 回数と数字の札はそのままにするため、点数の札を2組まぜて山にする（15回・30枚。プラスの札だけなら10回・20枚）。
+//   札は左右2つの置き場（pot・pot2）に1枚ずつ足していく。残った人が1人なら点の多い方だけを取り、もう一方は持ち越す。全員打ち消したら両方持ち越す。
+//   点の多い方は置き場の合計で比べ、同じなら左（pot）。どちらを取るかは自動で決める（点が多い方がいつも得なので、選ぶ手は作らない）。
+//   ありのときだけ局面に pot2 を持つ（なしでは今までと同じ局面と山）。CPU は、点の多い方がプラスなら今までどおり大きさに見合う札を出し、
+//   両方ゼロ以下なら小さい札で取らないようにする。
 // 手: { p, t: 'bid', r: 何回目か（0から）, v: 出す数 }。r と「この回はもう出したか」で、同じ手が2回来ても2回目は反則になる。
 
 import { mulberry32, shuffle, esc } from './util.js';
@@ -17,8 +24,8 @@ import { scoreChips, leaders, winnersText, ranks } from './party.js';
 
 const POINTS = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const PLUS = POINTS.filter((v) => v > 0); // プラスの札だけ（詳細設定）
-const roundsOf = (s) => s.deck.length; // 回数 = 点数の札の数 = 数字の札の数（15 か 10）
-const clone = (s) => ({ ...s, bids: s.bids.slice(), hands: s.hands.map((h) => h.slice()), scores: s.scores.slice(), pot: s.pot.slice(), taken: s.taken.map((t) => t.slice()) });
+const roundsOf = (s) => (s.pot2 ? s.deck.length / 2 : s.deck.length); // 回数 = 点数の札の数（2枚から選ぶでは半分） = 数字の札の数（15 か 10）
+const clone = (s) => ({ ...s, bids: s.bids.slice(), hands: s.hands.map((h) => h.slice()), scores: s.scores.slice(), pot: s.pot.slice(), taken: s.taken.map((t) => t.slice()), ...(s.pot2 ? { pot2: s.pot2.slice() } : {}) });
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
 // 競りの結果を順に見せる（2026-11-25 の UI・UX の12回目。本人が選んだ案）: 出した数字を小さい順に1つずつ開き、
@@ -47,9 +54,19 @@ export default {
   settings: [
     { key: 'plus', label: 'プラスの札だけ', desc: 'マイナスの札を抜いて、1〜10 の点数の札を 1〜10 の数字の札で競る（10回）。決まりが分かりやすい', def: false },
     { key: 'peek', label: '次の札', desc: '次の回に表になる点数の札を、先に見せる（いまの札を見送って次を狙う駆け引きができる）', def: false, choices: [[false, '見せない'], [true, '見せる']] },
+    { key: 'two', label: '2枚から選ぶ', desc: '点数の札が毎回2枚表になる。一番大きい数を出した人が点の多い方を取り、2番目に大きい数を出した人が残りを引き取る（マイナスの札を押し付けられることも）', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
+    if (rules.two) {
+      const base = rules.plus ? PLUS : POINTS;
+      const deck = shuffle([...base, ...base], mulberry32(seed));
+      return {
+        n, deck, rules: { peek: false, ...rules }, round: 0, pot: [deck[0]], pot2: [deck[1]], bids: Array(n).fill(null),
+        hands: Array.from({ length: n }, () => Array.from({ length: base.length }, (_, i) => i + 1)),
+        scores: Array(n).fill(0), taken: Array.from({ length: n }, () => []), last: null, step: 0,
+      };
+    }
     const deck = shuffle(rules.plus ? PLUS : POINTS, mulberry32(seed));
     return {
       n, deck, rules: { peek: false, ...rules }, round: 0, pot: [deck[0]], bids: Array(n).fill(null),
@@ -95,6 +112,7 @@ export default {
     const counts = {};
     for (const v of s.bids) counts[v] = (counts[v] ?? 0) + 1;
     const alive = s.bids.map((v, p) => (counts[v] === 1 ? p : -1)).filter((p) => p >= 0);
+    if (s.pot2) return openTwo(this, s, counts, alive);
     const card = s.pot[s.pot.length - 1];
     let who = -1;
     if (alive.length) {
@@ -117,7 +135,8 @@ export default {
   // CPU: 点数の札の大きさ（の絶対値）に見合う強さの札を、手持ちの中からぶれを足して選ぶ
   cpu(s, p) {
     const hand = s.hands[p];
-    const val = Math.abs(sum(s.pot));
+    // 2枚から選ぶ: 一番大きい数の人が点の多い方を取るので、その札の点に見合う強さで出す。両方ゼロ以下なら取りに行かない（小さい札）
+    const val = s.pot2 ? Math.max(0, sum(s.pot), sum(s.pot2)) : Math.abs(sum(s.pot));
     // みんなが一番強い札に集まると打ち消し合うので、大きい札のときも上の方で散らす
     const want = Math.min(0.85, val / 12) * (hand.length - 1) + (Math.random() * 2 - 1) * Math.max(1, hand.length / 3);
     const i = Math.max(0, Math.min(hand.length - 1, Math.round(want)));
@@ -143,7 +162,7 @@ export default {
     const opening = passed < judgeAt + 400;
     clearTimeout(openTimer);
     if (opening) openTimer = setTimeout(() => { if (root.isConnected && root.classList.contains('sr')) this.render(root, s, { ...o, fresh: false }); }, judgeAt + 430 - passed);
-    const held = opening && passed < judgeAt && L0.who >= 0 ? s.scores.map((v, p) => (p === L0.who ? v - sum(L0.pot) : v)) : s.scores;
+    const held = opening && passed < judgeAt && L0.who >= 0 ? s.scores.map((v, p) => v - gainOf(L0, p)) : s.scores;
     root.append(scoreChips({ ...o, me }, held, {
       won: res ? res.winners : [],
       extra: (p) => (res ? '' : s.bids[p] !== null ? '<span class="pt-ok">出した✓</span>' : '考え中…'),
@@ -155,15 +174,22 @@ export default {
       const box = document.createElement('div');
       box.className = 'sr-last' + (o.fresh ? ' pop' : '') + (opening ? ' opening' : '');
       if (opening) box.style.setProperty('--j', `${Math.round(judgeAt - passed)}ms`);
-      const pot = L.pot.map(potText).join('・');
       const head = document.createElement('div');
-      head.innerHTML = `${L.round + 1}回目（${pot}）: ` + (L.who >= 0 ? `<b>${esc(nameP(L.who))}</b>が取った` : '全員打ち消し合って、次の回に持ち越し');
+      if (L.got) {
+        // 2枚から選ぶ: 置き場ごとに、だれが取ったか（取った人がいなければ持ち越し）
+        const side = (pile, p) => `${pile.map(potText).join('・')} → ${p >= 0 ? `<b>${esc(nameP(p))}</b>` : '持ち越し'}`;
+        head.innerHTML = `${L.round + 1}回目: ` + (L.who >= 0 ? `${side(L.pot, L.got[0])}　／　${side(L.pot2, L.got[1])}` : '全員打ち消し合って、2枚とも次の回に持ち越し');
+      } else {
+        const pot = L.pot.map(potText).join('・');
+        head.innerHTML = `${L.round + 1}回目（${pot}）: ` + (L.who >= 0 ? `<b>${esc(nameP(L.who))}</b>が取った` : '全員打ち消し合って、次の回に持ち越し');
+      }
       const row = document.createElement('div');
       row.className = 'sr-bids';
       L.bids.forEach((v, p) => {
         const e = document.createElement('span');
-        e.className = 'sr-bid' + (L.cancel[p] ? ' cancel' : '') + (p === L.who ? ' win' : '');
-        e.innerHTML = `${esc(nameP(p))} <b>${v}</b>` + (p === L.who ? `<i class="sr-got">${potText(sum(L.pot))}</i>` : '');
+        const took = tookAny(L, p);
+        e.className = 'sr-bid' + (L.cancel[p] ? ' cancel' : '') + (took ? ' win' : '');
+        e.innerHTML = `${esc(nameP(p))} <b>${v}</b>` + (took ? `<i class="sr-got">${potText(gainOf(L, p))}</i>` : '');
         if (opening) e.style.setProperty('--d', `${Math.round(openStep(s.n) * L.bids.filter((x, q) => x < v || (x === v && q < p)).length - passed)}ms`);
         row.append(e);
       });
@@ -182,13 +208,27 @@ export default {
     const now = document.createElement('div');
     now.className = 'sr-now';
     const card = s.pot[s.pot.length - 1];
-    const next = s.rules?.peek ? s.deck[s.round + 1] : undefined;
-    const nextHtml = next === undefined ? (s.rules?.peek ? '<span class="sr-next">次の札<br>なし（最後）</span>' : '')
-      : `<span class="sr-next">次の札<span class="sr-point small${next < 0 ? ' minus' : ''}">${potText(next)}</span></span>`;
-    now.innerHTML = `<div class="um-label">${s.round + 1}回目 / ${roundsOf(s)}</div>`
-      + `<div class="sr-pots">${s.pot.map((v) => `<span class="sr-point${v < 0 ? ' minus' : ''}">${potText(v)}</span>`).join('')}${nextHtml}</div>`
-      + `<small>${s.pot.length > 1 ? `持ち越し込みで合計 ${potText(sum(s.pot))}。` : ''}${card > 0 ? '一番<b>大きい</b>数を出した人が取る' : '一番<b>小さい</b>数を出した人が取る（取りたくない札）'}</small>`;
-    root.append(now);
+    const pt = (v, small = '') => `<span class="sr-point${small}${v < 0 ? ' minus' : ''}">${potText(v)}</span>`;
+    if (s.pot2) {
+      // 2枚から選ぶ: 左右2つの置き場。点の多い方（一番大きい数の人が取る方）に印
+      const nx = s.rules?.peek ? [s.deck[(s.round + 1) * 2], s.deck[(s.round + 1) * 2 + 1]] : null;
+      const nextHtml = !nx ? '' : nx[0] === undefined ? '<span class="sr-next">次の札<br>なし（最後）</span>'
+        : `<span class="sr-next">次の札${pt(nx[0], ' small')}${pt(nx[1], ' small')}</span>`;
+      const big = sum(s.pot) >= sum(s.pot2) ? 0 : 1;
+      const pile = (p, k) => `<span class="sr-pile${k === big ? ' big' : ''}">${p.map((v) => pt(v)).join('')}${p.length > 1 ? `<small>合計 ${potText(sum(p))}</small>` : ''}</span>`;
+      now.innerHTML = `<div class="um-label">${s.round + 1}回目 / ${roundsOf(s)}</div>`
+        + `<div class="sr-pots">${pile(s.pot, 0)}${pile(s.pot2, 1)}${nextHtml}</div>`
+        + '<small>一番<b>大きい</b>数を出した人が点の多い方を、<b>2番目</b>の人が残りを取る</small>';
+      root.append(now);
+    } else {
+      const next = s.rules?.peek ? s.deck[s.round + 1] : undefined;
+      const nextHtml = next === undefined ? (s.rules?.peek ? '<span class="sr-next">次の札<br>なし（最後）</span>' : '')
+        : `<span class="sr-next">次の札<span class="sr-point small${next < 0 ? ' minus' : ''}">${potText(next)}</span></span>`;
+      now.innerHTML = `<div class="um-label">${s.round + 1}回目 / ${roundsOf(s)}</div>`
+        + `<div class="sr-pots">${s.pot.map((v) => `<span class="sr-point${v < 0 ? ' minus' : ''}">${potText(v)}</span>`).join('')}${nextHtml}</div>`
+        + `<small>${s.pot.length > 1 ? `持ち越し込みで合計 ${potText(sum(s.pot))}。` : ''}${card > 0 ? '一番<b>大きい</b>数を出した人が取る' : '一番<b>小さい</b>数を出した人が取る（取りたくない札）'}</small>`;
+      root.append(now);
+    }
 
     if (me === null) return;
     const head = document.createElement('div');
@@ -225,3 +265,30 @@ export default {
 };
 
 const potText = (v) => (v > 0 ? '+' + v : String(v));
+
+// 2枚から選ぶ（詳細設定 two）の開き方。s は写した局面（出した札はもう入れてある）
+function openTwo(g, s, counts, alive) {
+  const order = alive.slice().sort((a, b) => s.bids[b] - s.bids[a]);
+  const piles = [s.pot, s.pot2];
+  const big = sum(s.pot) >= sum(s.pot2) ? 0 : 1; // 点の多い方（同じなら左）
+  const [first = -1, second = -1] = order;
+  // got: 置き場ごとに取った人（-1 は持ち越し）
+  const got = [-1, -1];
+  if (first >= 0) got[big] = first;
+  if (second >= 0) got[1 - big] = second;
+  s.last = { round: s.round, bids: s.bids.slice(), pot: s.pot.slice(), pot2: s.pot2.slice(), who: first, got, cancel: s.bids.map((v) => counts[v] > 1) };
+  got.forEach((p, k) => {
+    if (p < 0) return;
+    s.scores[p] += sum(piles[k]);
+    s.taken[p].push(...piles[k]);
+    piles[k] = [];
+  });
+  [s.pot, s.pot2] = piles;
+  s.round += 1;
+  s.bids = Array(s.n).fill(null);
+  if (!g.ended(s)) { s.pot = [...s.pot, s.deck[s.round * 2]]; s.pot2 = [...s.pot2, s.deck[s.round * 2 + 1]]; } else s.last.lost = [...s.pot, ...s.pot2];
+  return s;
+}
+// 席 p がその回に取った点（2枚から選ぶでは置き場ごとの got から。なしでは who だけが pot を取る）
+const gainOf = (L, p) => (L.got ? L.got.reduce((a, q, k) => (q === p ? a + sum(k ? L.pot2 : L.pot) : a), 0) : p === L.who ? sum(L.pot) : 0);
+const tookAny = (L, p) => (L.got ? L.got.includes(p) : p === L.who);

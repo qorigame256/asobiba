@@ -1,0 +1,102 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs",
+    "tools/probes/beach-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "せりあい2枚: 一番の人が点の少ない方を取る",
+      "file": "app/js/games/seri.js",
+      "old": "const big = sum(s.pot) >= sum(s.pot2) ? 0 : 1; // 点の多い方（同じなら左）",
+      "new": "const big = sum(s.pot) <= sum(s.pot2) ? 0 : 1; // 点の多い方（同じなら左）"
+    },
+    {
+      "name": "せりあい2枚: 2番目の人が残りを取らない",
+      "file": "app/js/games/seri.js",
+      "old": "  if (second >= 0) got[1 - big] = second;\n",
+      "new": "\n"
+    },
+    {
+      "name": "せりあい2枚: 持ち越しに新しい札を足さない",
+      "file": "app/js/games/seri.js",
+      "old": "s.pot2 = [...s.pot2, s.deck[s.round * 2 + 1]];",
+      "new": "s.pot2 = [s.deck[s.round * 2 + 1]];"
+    },
+    {
+      "name": "せりあい2枚: 山を1組だけにする",
+      "file": "app/js/games/seri.js",
+      "old": "shuffle([...base, ...base], mulberry32(seed))",
+      "new": "shuffle([...base], mulberry32(seed))"
+    },
+    {
+      "name": "点と線パス: 残りが減らない",
+      "file": "app/js/games/dots.js",
+      "old": "passes: s0.passes.map((v, p) => (p === s0.turn ? v - 1 : v))",
+      "new": "passes: s0.passes"
+    },
+    {
+      "name": "点と線パス: 残りを見ない",
+      "file": "app/js/games/dots.js",
+      "old": "!!s.passes && s.passes[s.turn] > 0 && s.count",
+      "new": "!!s.passes && s.count"
+    },
+    {
+      "name": "点と線パス: CPU がパスしない",
+      "file": "app/js/games/dots.js",
+      "old": "if (best >= 2 && s.passes?.[s.turn] > 0",
+      "new": "if (false && best >= 2 && s.passes?.[s.turn] > 0"
+    },
+    {
+      "name": "点と線パス: CPU がいつもパスする",
+      "file": "app/js/games/dots.js",
+      "old": "  const take = free.filter(",
+      "new": "  if (s.passes?.[s.turn] > 0) return PASS;\n  const take = free.filter("
+    },
+    {
+      "name": "点と線パス: パスした印を消さない",
+      "file": "app/js/games/dots.js",
+      "old": "    if (s0.passes) s.passed = null;\n",
+      "new": "\n"
+    },
+    {
+      "name": "点と線パス: なしでも局面に持つ",
+      "file": "app/js/games/dots.js",
+      "old": "if (rules.pass) { s.passes",
+      "new": "if (true) { s.passes"
+    }
+  ]
+}

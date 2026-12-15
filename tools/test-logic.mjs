@@ -4440,7 +4440,7 @@ await heavy('はさみ将棋', 6.8, async () => {
 
 // ---------- 点と線 ----------
 const DT = GAMES.dots;
-const { scoresOf: dotScores } = await import('../app/js/games/dots.js');
+const { scoresOf: dotScores, PASS: DT_PASS } = await import('../app/js/games/dots.js');
 s = DT.init();
 assert.equal(s.w, 4, '2人のおまかせは 4×4');
 assert.equal(s.lines.length, 5 * 4 + 4 * 5, '線の数');
@@ -4538,6 +4538,44 @@ assert.equal(DT.result(s).winner, dotScores(s).filter((v) => v === top).length =
     const best = Math.max(...sc);
     assert.equal(DT.result(x).winner, sc.filter((v) => v === best).length === 1 ? sc.indexOf(best) : null, 'どくろの四角: 点の多い人の勝ち');
   }
+}
+// パス（2026-12-15 の60回目の案）: 1人1回、線を引かずに番を回す。なしでは局面が前と同じ形でパスできない
+{
+  assert.deepEqual(Object.keys(DT.init({ seed: 5, rules: { pass: false } })), Object.keys(DT.init({ seed: 5 })), 'パスなしの局面は前と同じ形');
+  assert.equal(DT.apply(DT.init({ seed: 5 }), DT_PASS), null, 'パスなしではパスできない');
+  let x = DT.init({ rules: { pass: true, players: 3 }, seed: 5 });
+  assert.deepEqual([x.passes, x.passed], [[1, 1, 1], null]);
+  x = DT.apply(x, DT_PASS);
+  assert.deepEqual([x.turn, x.passes, x.passed, x.count, x.last], [1, [0, 1, 1], 0, 0, null], 'パスで次の人の番・残りが減る・線は増えない');
+  x = DT.apply(x, 0);
+  assert.equal(x.passed, null, '線を引いたらパスした印は消える');
+  x = DT.apply(x, 1);
+  assert.equal(x.turn, 0);
+  assert.equal(DT.apply(x, DT_PASS), null, 'パスは1人1回');
+  // CPU は最後まで打て、パスするのは取れる四角も安全な線も無いときだけ
+  let used = 0;
+  for (let g = 0; g < 40; g++) {
+    let y = DT.init({ rules: { pass: true, players: 2 + (g % 3), skull: g % 5 === 0, swap: g % 7 === 0 }, seed: 300 + g });
+    let guard = 0;
+    while (!DT.result(y)) {
+      const m = DT.cpu(y, y.turn, { cpu: ['weak', 'normal', 'strong'][g % 3] });
+      if (m === DT_PASS) used++;
+      if (m === DT_PASS && g % 3 !== 0 && !y.skull) {
+        // ふつう・つよいは、取れる四角が無く、どの線を引いても次の人が四角を取れる局面でだけパスする（よわいは取れる四角を見落としたあとでもパスする。どくろは取る手を損得で選ぶので見ない）
+        const owned = (st) => st.boxes.filter((o) => o !== null).length;
+        const free = (st) => st.lines.map((v, i) => (v === null ? i : -1)).filter((i) => i >= 0);
+        const canTake = (st) => free(st).some((i) => owned(DT.apply(st, i)) > owned(st));
+        assert.ok(!canTake(y), 'パスするのは取れる四角が無いとき');
+        assert.ok(free(y).every((i) => canTake(DT.apply(y, i))), 'パスするのは安全な線が無いとき');
+      }
+      const n = DT.apply(y, m);
+      assert.ok(n, 'パスありの CPU が打てる');
+      y = n;
+      assert.ok(++guard < 200);
+    }
+    assert.equal(y.count, y.lines.length, '線は全部引かれる');
+  }
+  assert.ok(used > 0, `パスありの CPU がパスを使う（${used}回）`);
 }
 {
   const RJ = { rules: { renju: true } };
@@ -5607,6 +5645,37 @@ for (let g = 0; g < 20; g++) {
     assert.ok(st.hands.every((h) => h.length === 0), '10回で全部の札を使い切る');
     const lost = st.last.lost ?? [];
     assert.equal(st.scores.reduce((a, b) => a + b, 0) + lost.reduce((a, b) => a + b, 0), 55, '点数の合計は55');
+  }
+}
+const POINTS2 = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+{
+  // 2枚から選ぶ（2026-12-15 の60回目の案）: 2組まぜた山・左右の置き場。一番大きい数の人が点の多い方、2番目が残り
+  assert.equal(SR.init(3, 77).pot2, undefined, 'なしでは置き場は1つ');
+  const s2 = SR.init(3, 77, { rules: { two: true } });
+  assert.deepEqual([...s2.deck].sort((x, y) => x - y), [...POINTS2].sort((x, y) => x - y), '点数の札を2組まぜる');
+  assert.deepEqual([s2.pot, s2.pot2, s2.hands[0].length], [[s2.deck[0]], [s2.deck[1]], 15]);
+  let t = bidAll({ ...s2, pot: [5], pot2: [-3] }, [12, 9, 3]);
+  assert.deepEqual([t.scores, t.last.got], [[5, -3, 0], [0, 1]], '一番大きい数の人が点の多い方、2番目が残り');
+  assert.deepEqual([t.pot, t.pot2], [[s2.deck[2]], [s2.deck[3]]], '次の回は山の次の2枚');
+  t = bidAll({ ...s2, pot: [-3], pot2: [5] }, [3, 9, 12]);
+  assert.deepEqual(t.scores, [0, -3, 5], '点の多い方が右でも同じ');
+  t = bidAll({ ...s2, pot: [4], pot2: [4] }, [12, 9, 3]);
+  assert.deepEqual(t.last.got, [0, 1], '同じ点なら左を一番の人');
+  t = bidAll({ ...s2, pot: [5], pot2: [-3] }, [9, 9, 3]);
+  assert.deepEqual([t.scores, t.pot, t.pot2], [[0, 0, 5], [s2.deck[2]], [-3, s2.deck[3]]], '残った人が1人なら点の多い方だけ取り、もう一方は持ち越す');
+  t = bidAll({ ...s2, pot: [5], pot2: [-3] }, [4, 4, 4]);
+  assert.deepEqual([t.scores, t.pot, t.pot2], [[0, 0, 0], [5, s2.deck[2]], [-3, s2.deck[3]]], '全員打ち消したら2つとも持ち越す');
+  for (const plus of [false, true]) for (let g = 0; g < 10; g++) {
+    let st = SR.init(2 + (g % 5), 600 + g, { rules: { two: true, plus } });
+    let guard = 0;
+    while (!SR.result(st)) {
+      for (let p = 0; p < st.n; p++) if (SR.canAct(st, p)) { st = SR.apply(st, { p, ...SR.cpu(st, p) }); assert.ok(st, 'せりあい（2枚から選ぶ）の CPU が反則を出した'); }
+      assert.ok(++guard < 100);
+    }
+    assert.equal(st.round, plus ? 10 : 15, '回数は2枚から選ぶでも同じ');
+    assert.ok(st.hands.every((h) => h.length === 0), '全部の札を使い切る');
+    const lost = st.last.lost ?? [];
+    assert.equal(st.scores.reduce((a, b) => a + b, 0) + lost.reduce((a, b) => a + b, 0), plus ? 110 : 80, '点数の合計（2組分）が崩れない');
   }
 }
 console.log('seri OK');

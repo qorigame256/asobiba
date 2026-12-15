@@ -10,6 +10,12 @@
 //   CPU は、四角を閉じる手のうち、閉じる四角の点の合計が0より大きい手だけを「取る手」にする。どくろを閉じると損になる手は、
 //   最後に「次の人に渡す点 − 自分が閉じる点」がいちばん小さい線を選ぶ所で比べる（どくろがあるときだけ。なしのときの CPU は前と全く同じ）。
 //   つよいの「最後の2つを譲る」は、どくろがあるときは使わない（数え方が四角の数を前提にしているため）。
+// 詳細設定「パス」（2026-12-15 の60回目の案。本人が選んだ。鍵は pass、最初は なし）: 1人1回、線を引かずに次の人へ番を回せる。
+// Claude の判断: 四角を取って続けて引く番でもパスできる（線がまだ残っているときだけ）。手 = PASS（-1）。ありのときだけ局面に passes（席ごとの残り）と
+//   passed（直前の手がパスなら、その席。線を引いたら null）を持つ（なしでは今までと同じ局面）。パスの手は last を null にする（盤が動かないので、動きを出さない）。
+//   盤の下に1行足し、自分の番でパスが残っていれば「パス」のボタン、それ以外は全員の残りを出す（盤の格子の最後の行。ありのときだけ。CSS の .dt.pass）。
+//   CPU（ふつう・つよい）は、取れる四角も安全な線も無く、どの線を引いても次の人に2点以上渡るときにパスする。よわいはそのときに半分だけパスする。
+//   つよいの「最後の2つを譲る」は、ほかの人にパスが残っている間は使わない（譲ったあと相手がパスで返せるため）。
 // 盤の大きさ（四角の数）は詳細設定で選ぶ。「おまかせ」は 2人 4×4・3人 5×5・4人 6×6（Claude の判断。人が多いほど1人あたりの四角が減るため）。
 //
 // 線の番号: 横線が先で (段 0〜h) × (列 0〜w-1) → 段*w+列。そのあとに縦線 (段 0〜h-1) × (列 0〜w) → 横線の数 + 段*(w+1)+列。
@@ -52,6 +58,8 @@ function boxesOf(s, i) {
 }
 
 const drawn = (s, b) => sides(s, b).filter((x) => s.lines[x] !== null).length;
+export const PASS = -1; // パスの手（詳細設定 pass）
+const canPass = (s) => !!s.passes && s.passes[s.turn] > 0 && s.count < s.lines.length;
 export const SKULL = -2; // どくろの四角の点
 const valueOf = (s, b) => (s.gold?.includes(b) ? 2 : s.skull?.includes(b) ? SKULL : 1); // 金の四角は2点・どくろの四角は −2点
 
@@ -136,7 +144,8 @@ function dotsCpu(s, rules) {
   // 線 i を引いて閉じる四角の点の合計（どくろがあるときだけ使う）
   const gain = (i) => boxesOf(s, i).filter((b) => drawn(s, b) === 3).reduce((a, b) => a + valueOf(s, b), 0);
   const take = free.filter((i) => boxesOf(s, i).some((b) => drawn(s, b) === 3) && (!s.skull || gain(i) > 0));
-  if (lv.deal && s.n === 2 && !s.swap && !s.skull && take.length === 1) {
+  const othersPass = !!s.passes?.some((v, p) => v > 0 && p !== s.turn);
+  if (lv.deal && s.n === 2 && !s.swap && !s.skull && !othersPass && take.length === 1) {
     const m = handout(s, take[0]);
     if (m !== null) return m;
   }
@@ -154,6 +163,8 @@ function dotsCpu(s, rules) {
     const g = giveaway(s, i) - (s.skull ? gain(i) : 0);
     if (g < best) { best = g; top = [i]; } else if (g === best) top.push(i);
   }
+  // パス（詳細設定 pass）: どの線でも2点以上渡すなら、残っていればパスする（よわいは半分）
+  if (best >= 2 && s.passes?.[s.turn] > 0 && (!lv.miss || Math.random() < 0.5)) return PASS;
   return pick(top);
 }
 
@@ -172,6 +183,7 @@ export default {
     { key: 'swap', label: '四角を取っても交代', desc: '四角を取っても続けて引けず、次の人の番になる', def: false },
     { key: 'gold', label: '金の四角', desc: '取ると2点になる金の四角が、盤のどこかに数個ある（場所は毎回変わる）。点の多い人の勝ち', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     { key: 'skull', label: 'どくろの四角', desc: '閉じると −2点になるどくろの四角が、盤のどこかに数個ある（場所は毎回変わる）。閉じたあとの番はふつうの四角と同じ。点の多い人の勝ち', def: false, choices: [[false, 'なし'], [true, 'あり']] },
+    { key: 'pass', label: 'パス', desc: '1人1回、線を引かずに次の人へ番を回せる（四角を渡したくないときに）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
     TAP_PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -186,16 +198,22 @@ export default {
     if (rules.skull) s.skull = makeSkull(k, seed, s.gold);
     s.lines = Array(hCount(s) + s.h * (s.w + 1)).fill(null);
     s.boxes = Array(k * k).fill(null);
+    if (rules.pass) { s.passes = Array(n).fill(1); s.passed = null; }
     return s;
   },
 
   turn(s) { return s.turn; },
 
-  sound() { return 'line'; }, // 線を引く（四角を取った手も同じ音）
+  sound(a, b, m) { return m === PASS ? 'pop' : 'line'; }, // 線を引く（四角を取った手も同じ音）。パスは軽い音
 
   apply(s0, i) {
+    if (i === PASS) {
+      if (!canPass(s0)) return null;
+      return { ...s0, passes: s0.passes.map((v, p) => (p === s0.turn ? v - 1 : v)), passed: s0.turn, last: null, turn: (s0.turn + 1) % s0.n };
+    }
     if (!Number.isInteger(i) || i < 0 || i >= s0.lines.length || s0.lines[i] !== null) return null;
     const s = { ...s0, lines: s0.lines.slice(), boxes: s0.boxes.slice(), last: i, count: s0.count + 1 };
+    if (s0.passes) s.passed = null;
     s.lines[i] = s0.turn;
     let got = false;
     for (const b of boxesOf(s, i)) {
@@ -277,6 +295,26 @@ export default {
         }
         root.append(e);
       }
+    }
+    // パス（詳細設定 pass）: 盤の格子の最後の行。自分の番で残っていればボタン、それ以外は全員の残りと直前のパス
+    if (s.passes) {
+      root.classList.add('pass');
+      const row = document.createElement('div');
+      row.className = 'dt-pass';
+      const who = (p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`;
+      const note = s.passed !== null && s.passed !== undefined && !res ? `${who(s.passed)}がパスした　` : '';
+      if (o.canMove && canPass(s)) {
+        row.innerHTML = note;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn secondary dt-pass-btn';
+        b.textContent = `🙅 パス（あと${s.passes[s.turn]}回）`;
+        b.onclick = () => o.onMove(PASS);
+        row.append(b);
+      } else {
+        row.innerHTML = note + 'パスの残り: ' + s.passes.map((v, p) => `${who(p)} ${v}`).join('・');
+      }
+      root.append(row);
     }
     const els = [...root.querySelectorAll('.dt-box')]; // 四角の番号の順
     if (!s.boxes.some((q) => q !== null)) { held.fill(0); heldGen++; }
