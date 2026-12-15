@@ -269,7 +269,7 @@ export default {
     wrap.className = 'kj-wrap';
     wrap.append(chips);
     root.append(wrap);
-    ui = { mount, wrap, chips, s };
+    ui = { mount, wrap, chips, s, paint: () => {} }; // 決着の画面は描き足す物が無い（無いと、決着のあとの描き直しで ui.paint が無くて止まった。2026-12-15 の Codex の点検）
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
     const card = document.createElement('div');
     card.className = 'kj-card';

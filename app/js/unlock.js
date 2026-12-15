@@ -121,15 +121,19 @@ export function changed() { watchers.forEach((fn) => fn()); }
 // 裏から戻ったときも日付を見直す（端末の時計を進めて戻ると、予約した待ち時間のままでは知らせが遅れ、ホームの「今日の遊び」が前の曜日のままになる。2026-12-08 の Codex の点検）
 if (gate && typeof setTimeout !== 'undefined') {
   let lastDay = dayKey(new Date());
+  let timer = 0;
   const tick = () => {
+    clearTimeout(timer);
     const now = new Date();
     const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
-    setTimeout(() => { lastDay = dayKey(new Date()); changed(); tick(); }, Math.min(next - now, 2 ** 31 - 1));
+    timer = setTimeout(() => { lastDay = dayKey(new Date()); changed(); tick(); }, Math.min(next - now, 2 ** 31 - 1));
   };
   tick();
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden || dayKey(new Date()) === lastDay) return;
+      if (document.hidden) return;
+      tick(); // 次の0時の予約も、戻った時刻から数え直す（端末の時計が変わっていると、前の予約の待ち時間のままだった。2026-12-15 の Codex の点検）
+      if (dayKey(new Date()) === lastDay) return;
       lastDay = dayKey(new Date());
       changed();
     });

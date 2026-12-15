@@ -464,9 +464,9 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .res-chip b { color: var(--ink); }
 .res-chip.head { border-color: transparent; background: none; padding: 2px 2px; }
 .res-chip.me { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
-/* 結果に名場面（2026-11-12。main.js の appendScenes）: 判子のあとに1行ずつ出す。描き直しでは動かさない（.still） */
+/* 結果に名場面（2026-11-12。main.js の appendScenes）: 判子のあとに1行ずつ出す。描き直しでは最初に出した時刻からの続きで動かす（--past）。動きを減らす設定では動かさない（.still） */
 .scenes { display: grid; gap: 4px; width: min(100%, 380px); margin: 8px auto 0; text-align: left; }
-.scene { display: flex; gap: 8px; align-items: baseline; background: var(--hi, #fff6dc); border-radius: 10px; padding: 5px 10px; font-size: .86rem; animation: scene-in .45s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.9s + var(--hold, 0ms) + var(--i, 0) * .25s); }
+.scene { display: flex; gap: 8px; align-items: baseline; background: var(--hi, #fff6dc); border-radius: 10px; padding: 5px 10px; font-size: .86rem; animation: scene-in .45s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.9s + var(--hold, 0ms) + var(--i, 0) * .25s - var(--past, 0ms)); }
 .scene .sc-who { font-weight: 700; white-space: nowrap; }
 .scene .sc-txt { min-width: 0; }
 .scenes.still .scene { animation: none; }
@@ -1126,6 +1126,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .lobby-list.team-cols > li[data-team="2"] { grid-column: 3; --team: #2f6fb3; }
 .lobby-list.team-cols > li:not([data-team]) { grid-column: 1 / -1; }
 .lobby-list.team-cols > li[data-team]:not(.team-head) { box-shadow: inset 4px 0 0 var(--team); padding-left: 12px; overflow-wrap: anywhere; min-width: 0; }
+.lobby-list.team-cols > li[data-team].face-self:not(.team-head) { box-shadow: inset 4px 0 0 var(--team), 0 0 0 2px var(--accent); } /* 自分の札はチームの線と朱の枠の両方（2026-12-15 の Codex の点検。前はチームの線が朱の枠を消した） */
 .lobby-list.team-cols > li.team-head { background: color-mix(in srgb, var(--team) 14%, transparent); border: 0; border-bottom: 2px solid var(--team); border-radius: 8px 8px 0 0; text-align: center; padding: 3px 6px; font-size: .85rem; }
 .lobby-list.team-swapping > li[data-team]:not(.team-head) { cursor: pointer; }
 .lobby-list li.team-pick { outline: 2px solid var(--accent); outline-offset: 1px; }

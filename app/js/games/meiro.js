@@ -158,6 +158,10 @@ export function doorPath(maze, n, door) {
   const b = bfs(maze, n, door.e).way[n * n - 1];
   return a + 'W' + b;
 }
+// 鍵を拾ってから扉を通ってゴールまでの道（CPU が使う）
+export function keyDoorPath(maze, n, key, door) {
+  return bfs(maze, n, 0).way[key] + bfs(maze, n, key).way[door.d] + 'W' + bfs(maze, n, door.e).way[n * n - 1];
+}
 // q 問目の鍵と扉: { key: 鍵のマス, door: { d: 扉のマス, e: 出口のマス } }
 //   この迷路はスタートからゴールまでの道がほぼ一直線（縦横の差の合計に近い）なので、壁を開ける近道ではほとんど縮まない（2026-12-14 に測った）。
 //   そこで扉は「入るとゴールの近くの出口へ出る」1つの扉にする。出口はゴールまで 2〜15% の所、扉はスタートから 25〜50% の所で道から外れたマス、
@@ -299,7 +303,7 @@ export default {
     if (m.t === 'pass') { const s = clone(s0); s.step += 1; s.passed[m.p] = true; return s; }
     if (m.t === 'key') { // 近道の鍵を拾った（持ち主は ms の小さい人。持ち主がもうゴールしていたら変えない）
       if (!keyMode(s0) || typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > limitOf(s0) + 500 || s0.holder === m.p) return null;
-      if (s0.holder !== null && (doneOf(s0, s0.holder) || m.ms >= s0.holdMs)) return null;
+      if (s0.holder !== null && (s0.solved[s0.holder] !== null || m.ms >= s0.holdMs)) return null; // 持ち主がゴールしたあとは変えない（あきらめただけなら、小さい ms の人が取れる。2026-12-15 の Codex の点検）
       if (walk(s0.qs[s0.q], s0.size, m.seq) !== s0.kd[s0.q].key) return null;
       return { ...clone(s0), step: s0.step + 1, holder: m.p, holdMs: Math.round(m.ms) };
     }
@@ -336,7 +340,8 @@ export default {
     if (plan.done || t < plan.at * (door ? 0.8 : 1)) return null;
     plan.done = true;
     if (!plan.ok) return { t: 'pass', q: s.q };
-    const path = door ? doorPath(s.qs[s.q], s.size, door) : solve(s.qs[s.q], s.size);
+    // 鍵を持った CPU の道は、鍵を拾いに行った寄り道から数える（歩数の順位で、人だけ寄り道を数えていた。2026-12-15 の Codex の点検）
+    const path = door ? keyDoorPath(s.qs[s.q], s.size, s.kd[s.q].key, door) : solve(s.qs[s.q], s.size);
     const seq = s.walks && !door ? detour(s.qs[s.q], s.size, path, Math.round(path.length * (0.05 + Math.random() * 0.25)), Math.random) : path;
     return { t: 'done', q: s.q, seq, ms: Math.round(t) };
   },
@@ -408,11 +413,12 @@ export default {
     // 近道の鍵: 自分の画面で扉を通ったあとで、小さい ms の人に鍵を取られたら、扉のマスまで戻す
     const kd = keyMode(s) ? s.kd[s.q] : null;
     const myDoor = me !== null ? doorFor(s, me) : null;
-    if (kd && loc.doorAt !== null && !myDoor && !loc.sent) {
+    if (kd && loc.doorAt !== null && !myDoor && (!loc.sent || s.solved[me] === null)) {
       loc.seq = loc.seq.slice(0, loc.doorAt);
       loc.c = walk(maze, n, loc.seq);
       loc.doorAt = null;
       loc.lostKey = true;
+      loc.sent = false; // 扉を通って送ったゴールは弾かれたので、続きから歩けるようにする（2026-12-15 の Codex の点検。前は送った印が残って動けなかった）
     }
     const playing = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && !loc.sent;
     const cv = document.createElement('canvas');
@@ -546,6 +552,7 @@ export default {
       loc.c = t;
       loc.seq += d;
       loc.trail.add(t);
+      if (kd && t === kd.key) grab(); // なぞって鍵のマスを通り過ぎても拾う（前は止まったマスでだけ見ていた。2026-12-15 の Codex の点検）
       if (myDoor && t === myDoor.d) { // 鍵を持って扉のマスに入ったら、出口へ出る
         if (loc.doorAt === null) loc.doorAt = loc.seq.length;
         loc.c = myDoor.e;
@@ -555,8 +562,11 @@ export default {
       return true;
     };
     // 近道の鍵: 鍵のマスに着いたら拾う手を送る（局面で持ち主にならなければ 0.7秒ごとに送り直す。小さい ms の人がいれば弾かれる）
+    // 送った鍵の手がまだ効いていない（だれも持っていない、またはゴールしていない人が自分より遅い ms で持っている）。
+    //   後の人が持ち主になっても送り直しを止めない（先に拾った自分の手がホストに届かなかったとき。2026-12-15 の Codex の点検）
+    const keyLost = (st) => !!(st && loc.keySent && st.holder !== me && (st.holder === null || (st.solved[st.holder] === null && loc.keySent.ms < st.holdMs)));
     const again = () => {
-      if (!cv.isConnected || ui?.s?.holder !== null || !loc.keySent || loc.key !== key) return;
+      if (!cv.isConnected || !keyLost(ui?.s) || loc.key !== key) return;
       if (performance.now() - loc.keyAt > 700) { loc.keyAt = performance.now(); o.onMove(loc.keySent); }
       setTimeout(again, 350);
     };
@@ -567,7 +577,7 @@ export default {
       o.onMove(loc.keySent);
       setTimeout(again, 350);
     };
-    if (kd && playing && loc.keySent && s.holder === null) setTimeout(again, 350);
+    if (kd && playing && keyLost(s)) setTimeout(again, 350);
     const finish = () => {
       if (loc.c !== goal || loc.sent) return;
       const ms = Math.round(since(key));

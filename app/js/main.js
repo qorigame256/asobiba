@@ -588,6 +588,8 @@ document.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clie
 document.addEventListener('pointerup', pressEnd, true);
 document.addEventListener('pointercancel', pressEnd, true);
 document.addEventListener('click', (e) => { if (Date.now() < pressSwallow) { pressSwallow = 0; e.preventDefault(); e.stopPropagation(); } }, true);
+// 次の押しが始まったら、前の押しのクリックを捨てる予約は消す（大きく出したあと指をずらしてクリックが来なかったとき、次に押したボタンが効かなかった。2026-12-15 の Codex の点検）
+document.addEventListener('pointerdown', () => { pressSwallow = 0; }, true);
 document.addEventListener('contextmenu', (e) => { if (press || peek) e.preventDefault(); }, true); // 長押しで出るブラウザのメニューを止める
 
 /* ---------- ゲームの札を長押しすると遊び方の図をのぞける（2026-12-10 本人の選択。room.md「UI・UX の30回目」の2） ---------- */
@@ -950,7 +952,17 @@ function lobbyChime(before, wasLobby = true) {
   const came = S.members.some((id) => !before.includes(id));
   const went = before.some((id) => !S.members.includes(id));
   if (came && !went) play('join');
-  else if (went && !came) play('leave');
+  else if (went && !came) {
+    play('leave');
+    // 準備OK を押していない人が出て、残った人の準備がそろったときも、ホストにそろった音（setReady と同じ。2026-12-15 の Codex の点検）
+    if (S.isHost) {
+      const now = S.members;
+      S.members = before;
+      const was = allReady();
+      S.members = now;
+      if (!was && allReady()) { toast('✋ 全員の準備ができました！'); play('allready'); }
+    }
+  }
 }
 // 「始める」を画面の下に固定（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: 待合室で、ホストの「始める」・ゲストの「準備OK」を
 // 画面の下に留める（#dock は position: sticky。スマホでは「始める」が詳細設定の下、2画面ほど下にあった）。準備OK の人数も一緒に出す（待つ人がいるときだけ）。
@@ -1278,7 +1290,7 @@ function finishDraw() {
 }
 function drawnToast(g, tie) {
   if (g === DRAW_OTHER) toast(`🔄 「ほかの遊び」に決まったので、引き直しました${tie ? '（同じ票の中からくじ）' : ''}`);
-  else { toast(`🎰 ${GAMES[g].name} に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); play('drawn'); } // 待合室の音（lobbyChime の上）
+  else { toast(`🎰 ${GAMES[g].name} に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); if (!S.order) play('drawn'); } // 待合室の音（lobbyChime の上）。対局が先に始まっていたら鳴らさない（2026-12-15 の Codex の点検）
 }
 function onDrawn(msg) {
   if (S.isHost || !S.members.length || msg.from !== S.members[0]) return;
@@ -1441,6 +1453,7 @@ function lobbyGameCard(game) {
     if (S.lobbyGame) S.lobbyGameAt = Date.now();
     S.lobbyGame = game.id;
     S.lobbyFigAt = Date.now(); // 遊び方の図をめくる（lobbyFigs）を1枚目から
+    S.lobbyDescOpen = null; // ゲームが替わったら説明を畳む（前は開いたゲームの id が残り、そのゲームへ戻すと勝手に開いた。2026-12-15 の Codex の点検）
   }
   const box = document.createElement('div');
   box.className = 'lobby-game';
@@ -1510,7 +1523,7 @@ function openDrawMenu(anchor) {
     b.append(label);
     if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); }
     b.disabled = !ok;
-    b.onclick = () => { closeProfile(); fn(); };
+    b.onclick = () => { closeProfile(); if (S?.draw || S?.order) return; fn(); }; // 開いている間にほかの人が抽選を始めた・対局が始まったら何もしない（古いメニューで抽選を引き直さないように。2026-12-15 の Codex の点検）
     acts.append(b);
   };
   add('👥', 'みんなで選ぶ', `${DRAW_PICK}つから`, drawOpts().length > 0, askDraw);
@@ -1696,7 +1709,7 @@ function readLens() {
 function noteLength(game) {
   const sec = timeSec();
   if (sec === null || game.live || (S.mode === 'online' && !(myPlayer() >= 0))) return;
-  const key = `${S.code ?? 'local'}:${resultKey()}`;
+  const key = resultKey(); // 部屋コードは入れない（部屋を出たあとも端末に残るため。種で対局は見分けられる。2026-12-15 の Codex の点検）
   const r = readLens();
   if (r.last === key) return;
   const list = Array.isArray(r.g?.[S.gameId]) ? r.g[S.gameId].filter((x) => Number.isInteger(x) && x >= 0) : [];
@@ -3568,7 +3581,8 @@ let boardKeep = null;
 // 色の組（data-skin）と html の class（字の大きさ・色に形・ひかえめ）・画面の大きさも入れる（canvas に色を写すゲーム・大きさを測って描くゲームがあるため）
 function boardSig(key, opts) {
   const html = document.documentElement;
-  return JSON.stringify([key, S.moves.length, S.undo ?? 0, { ...opts, fresh: undefined, gaveNow: undefined }, html.dataset.skin ?? '', html.className, innerWidth, innerHeight]);
+  // 最後の手の中身も入れる（同じ手の数のまま、ホストの一覧に合わせて決着の手が差し替わったとき、盤を描き直すように。2026-12-15 の Codex の点検）
+  return JSON.stringify([key, S.moves.length, S.undo ?? 0, S.moves[S.moves.length - 1] ?? null, { ...opts, fresh: undefined, gaveNow: undefined }, html.dataset.skin ?? '', html.className, innerWidth, innerHeight]);
 }
 
 function render() {
@@ -5093,7 +5107,7 @@ function judgeTurnNote(game, k) {
 // ゲームの scenes(steps, 席の数) → 席ごとの一言（文字。名前は付けない）| null。steps = [{ before, after, move }]（手の一覧を最初から当て直したもの）。
 // Claude の判断: scenes の無い盤のゲームは、考えた時間（tickClock の S.clock）から「いちばん長く考えた手」（3秒以上のときだけ。CPU の席は出さない）。
 // 出せる人が1人もいなければ出さない。同じ対局の結果では作り直さない。判子のあとに1行ずつ出す（style.css の .scenes。2回目からの描き直しでは動かさない。動きを減らす設定ではすぐ）
-let sceneMemo = { key: null, lines: null, shown: false };
+let sceneMemo = { key: null, lines: null, shown: false, at: 0 };
 function thinkScenes(n) {
   const c = S.clock;
   if (!c || c.key !== S.gameId + ':' + S.round) return null;
@@ -5113,7 +5127,7 @@ function appendScenes(game, st, res, status) {
       try { lines = game.scenes(steps, n); } catch { lines = null; }
     }
     if (!Array.isArray(lines) && !game.multi) lines = thinkScenes(n);
-    sceneMemo = { key, lines: Array.isArray(lines) ? lines.slice(0, n) : null, shown: false };
+    sceneMemo = { key, lines: Array.isArray(lines) ? lines.slice(0, n) : null, shown: false, at: 0 };
   }
   const lines = sceneMemo.lines;
   if (!lines?.some((t) => typeof t === 'string' && t)) return;
@@ -5125,7 +5139,10 @@ function appendScenes(game, st, res, status) {
     return mark + esc(p === me ? 'あなた' : nameOf(roundOrder()[p]));
   };
   const box = document.createElement('div');
-  box.className = 'scenes' + (sceneMemo.shown || lessMotion() ? ' still' : '');
+  // 描き直しでは、最初に出した時刻からの続きで動かす（--past。前は描き直すと動きを止めてすぐ出し、決着の盤を残したときに判子より先に出た。2026-12-15 の Codex の点検）
+  if (!sceneMemo.shown) sceneMemo.at = Date.now();
+  box.className = 'scenes' + (lessMotion() ? ' still' : '');
+  box.style.setProperty('--past', `${Date.now() - sceneMemo.at}ms`);
   let i = 0;
   lines.forEach((t, p) => {
     if (typeof t !== 'string' || !t) return;
@@ -7680,7 +7697,7 @@ function enterPlay() {
   S.undo ??= 0;
   Object.assign(S, {
     conn: S.mode === 'online' ? 'connecting' : 'local', seen: {}, full: false, hostLeft: false,
-    shownKey: null, shownLen: 0, lostKey: '', lostSig: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
+    shownKey: null, shownLen: 0, lostKey: null, lostSig: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
   });
   showScreen('play');
   armBack();
@@ -9052,6 +9069,7 @@ function onMessage(msg) {
         sendState();
       } else if (!S.isHost && msg.from === S.members[0]) {
         S.hostLeft = true;
+        if (S.mode === 'online' && !S.order) play('leave'); // 待合室の音: 部屋を作った人が出たときも「出た」を鳴らす（2026-12-15 の Codex の点検）
         showHostLeft();
       }
       break;
@@ -9377,7 +9395,8 @@ setInterval(() => {
   // 通信の棒の段（sigKey）は待合室の名前の札にしか出さないので、段が変わっただけで描き直すのは待合室の間だけ（2026-12-08 本人の選択「直す」）。
   //   対局に入ると sigKey が空になり、前は始まって最初のこの見回りで盤を作り直して、そのとき動いていた演出（光線の鏡の光・「先」の印 など）が最後の形へ飛んでいた
   const sig = sigKey();
-  const redraw = lostKey !== S.lostKey || (sig !== S.lostSig && inLobby());
+  // 部屋に入って最初の見回りは覚えるだけ（前は空の印と比べて、何も変わっていないのに盤を描き直した。2026-12-15 の Codex の点検）
+  const redraw = (S.lostKey !== null && S.lostKey !== undefined && lostKey !== S.lostKey) || (sig !== S.lostSig && inLobby());
   S.lostKey = lostKey;
   S.lostSig = sig;
   if (redraw) render(); else renderRoomBar();
@@ -9905,7 +9924,7 @@ el('join-code').addEventListener('input', () => {
   // ウェブ版にアプリの部屋の招待リンク（&app=1）を貼ったら、開いたときと同じく入らずに知らせる（同じコードのウェブの部屋は別の部屋。2026-12-04 の Codex の点検）
   if (!IS_APP && v && /[?&]room=/.test(raw) && /[?&]app=1(?![^&#])/.test(raw)) { box.value = ''; showCodeBoxes(); appRoomNotice(v); return; }
   showCodeBoxes();
-  if (v.length === CODE_LEN) joinTimer = setTimeout(() => { if (el('join-code').value === v && !el('screen-home').hidden) joinRoom(v); }, JOIN_WAIT_MS);
+  if (v.length === CODE_LEN) joinTimer = setTimeout(() => { if (el('join-code').value === v && !el('screen-home').hidden && el('join-fold').classList.contains('open')) joinRoom(v); }, JOIN_WAIT_MS); // 欄を閉じたら入らない（2026-12-15 の Codex の点検）
 });
 el('join-code').addEventListener('focus', showCodeBoxes);
 el('join-code').addEventListener('blur', showCodeBoxes);
@@ -10038,6 +10057,8 @@ onRecords((before, after) => {
     if (!(before.games?.[id]?.p > 0) && GAMES[id]) { freshPlayed.add(id); continue; }
     if (!freshPlayed.has(id)) for (const d of document.querySelectorAll(`:is(#game-list, #game-maybe) .tile[data-id="${CSS.escape(id)}"] .tile-new`)) d.remove();
   }
+  // 持ち主でない端末のホームは遊んだゲームの札だけなので、はじめて遊んだゲームが出たら、その列を作り直す（前は読み込み直すまで出なかった。2026-12-15 の Codex の点検）
+  if (!canHost() && Object.keys(after.games ?? {}).some((id) => GAMES[id] && after.games[id]?.p > 0 && !(before.games?.[id]?.p > 0))) { const list = el('game-list'); list.innerHTML = ''; playedShelf(list); }
   playFresh(); // ホームが出ているときだけ動く（対局の画面にいる間は、ホームへ戻ったときに showScreen が呼ぶ）
 });
 initAds({ muted: silent() });

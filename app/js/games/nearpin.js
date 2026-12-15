@@ -103,7 +103,7 @@ export function cpuSeqGuess(i, ans) {
     v = near + (v >= near ? 1 : -1);
   }
   v = Math.max(0, Math.min(v, 10 ** MAXLEN - 1));
-  for (let d = 0; said.includes(v); d++) v = Math.max(0, v + (d % 2 ? -d : d)); // 言われた数ならとなりへ
+  for (let d = 0; said.includes(v); d++) v = Math.max(0, Math.min(10 ** MAXLEN - 1, v + (d % 2 ? -d : d))); // 言われた数ならとなりへ（上限の桁を超えない。2026-12-15 の Codex の点検。超えると apply が弾き、CPU がその番を時間切れにした）
   return v;
 }
 

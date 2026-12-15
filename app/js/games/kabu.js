@@ -24,6 +24,9 @@ export const TICK_MS = 500;
 export const CASH0 = 1000;
 const READY_MS = 3000;
 const GRACE_MS = 1500; // 時間切れのあと、ゲストの最後の手が届くのを待つ
+const PRESS_MAX = 6; // 直近1秒に押せる回数・1回に送り直す数の上限（下の press）
+const KEEP_MS = 5000; // 局面に入った自分の手を、ホストの一覧で消えないか見張る長さ（送り直し）
+const sentAtOf = new WeakMap(); // 送り直しを待つ手 → 最後に送った時刻（手そのものに時刻を足すと送る中身に入るため、別に覚える）
 const TIME_CHOICES = [[60, '60秒'], [90, '90秒'], [180, '3分']];
 const timeOf = (r) => (TIME_CHOICES.some(([v]) => v === Number(r.time)) ? Number(r.time) : 90);
 export const ticksOf = (r) => (timeOf(r) * 1000) / TICK_MS;
@@ -89,7 +92,11 @@ export function withEvents(px, ev) {
   const out = px.map((a) => a.slice());
   for (const e of ev) {
     const a = out[e.c];
-    for (let k = e.k; k < a.length; k++) a[k] = Math.max(1, Math.round((a[k] * (e.up ? 100 + e.pct : 100 - e.pct)) / 100));
+    // 決算の目盛りの値段を、その前の目盛りの値段から pct% 上か下にし、そのあとの値段も同じ割合で動かす
+    //   （2026-12-15 の Codex の点検。前はその目盛りの値段に掛けていて、同じ目盛りのふつうの値飛びと重なると、上げの決算でも値段が下がりえた）
+    const to = Math.max(1, Math.round((a[e.k - 1] * (e.up ? 100 + e.pct : 100 - e.pct)) / 100));
+    const f = to / a[e.k];
+    for (let k = e.k; k < a.length; k++) a[k] = Math.max(1, Math.round(a[k] * f));
   }
   return out;
 }
@@ -164,7 +171,8 @@ const KABU = {
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'go' } };
-    if (s.phase === 'open') return { key: 'open', ms: s.nt * TICK_MS + GRACE_MS, move: { t: 'close' } };
+    // 締め切りまでは画面の時計（elapsed）の残り。読み込み直したホストで、画面の残りと締め切りが別々に進まないように（2026-12-15 の Codex の点検。前は読み込み直すと1局の長さを丸ごと待った）
+    if (s.phase === 'open') return { key: 'open', ms: Math.max(0, Math.round(s.nt * TICK_MS - elapsed(s))) + GRACE_MS, move: { t: 'close' } };
     return null;
   },
 
@@ -227,6 +235,8 @@ const KABU = {
     if (ui?.mount === mount && ui.root === root && root.isConnected && root.contains(ui.box)) {
       ui.s = s;
       ui.o = o;
+      // 空いた席にほかの人が入ったら、札の名前も替える（2026-12-15 の Codex の点検）
+      ui.nameEls?.forEach((el, p) => { const t = p === me ? 'あなた' : o.names[p]; if (el.textContent !== t) el.textContent = t; });
       return;
     }
     const keep = ui?.seed === s.seed && ui?.nt === s.nt ? ui : null; // 同じ対局なら、送り直しを待っている手と、印の出た時刻を引き継ぐ
@@ -248,6 +258,7 @@ const KABU = {
       const name = document.createElement('div');
       name.className = 'cc-opp-name kbu-name';
       name.textContent = p === me ? 'あなた' : o.names[p];
+      (ui.nameEls ??= []).push(name);
       const val = document.createElement('div');
       val.className = 'pt-score';
       const ex = document.createElement('div');
@@ -329,9 +340,16 @@ const KABU = {
           const px = cur.px[c][k];
           if (t === 'buy' ? mine.cash < px : mine.hold[c] < 1) return;
           if (t === 'buy' && cur.rules.limit && leftOf(cur, c, me, mine) < 1) return;
+          // 押す速さは直近1秒に6回まで（手は確実に届く送り方 qos 1 で送るので、連打すると中継サーバーの1秒10通を超えて捨てられる。
+          //   CLAUDE.md の中継サーバーの項。2026-12-15 の Codex の点検のあと本人が推奨を承認）
+          const t0 = performance.now();
+          ui.pressAt = (ui.pressAt ?? []).filter((x) => t0 - x < 1000);
+          if (ui.pressAt.length >= PRESS_MAX) return;
+          ui.pressAt.push(t0);
           const m = { t, c, k, n };
           ui.pending.push(m);
           ui.sentAt = performance.now();
+          sentAtOf.set(m, ui.sentAt);
           play('chip');
           ui.o.onMove(m);
           paint(true);
@@ -362,20 +380,22 @@ const KABU = {
       for (let i = 0; i < cur.trades.length; i++) if (!ui.seenAt.has(i)) ui.seenAt.set(i, cur.phase === 'end' ? 0 : now);
       // 送り直し（上の「壊しやすい所」）
       if (me !== null) {
-        ui.pending = ui.pending.filter((m) => m.n >= cur.cnt[me]);
+        // 自分の一覧には送った時に手が入るので、局面に入った手も KEEP_MS のあいだは覚えておき、ホストの一覧に合わせて消えたら送り直す
+        //   （2026-12-15 の Codex の点検。前は局面に入った時点で覚えを捨てていて、ホストに届かなかった手を送り直せなかった）
+        const held = ui.pending.filter((m) => m.n < cur.cnt[me] && now - (sentAtOf.get(m) ?? 0) < KEEP_MS);
         // dropDead: 局面に当てると弾かれる手（株の数に限りで、最後の1株をほかの人に先に取られた など）から後ろは送り直さない
         let t = cur;
         const live = [];
-        for (const m of ui.pending) {
+        for (const m of ui.pending.filter((x) => x.n >= cur.cnt[me])) {
           const nx = KABU.apply(t, { ...m, p: me });
           if (!nx) break;
           live.push(m);
           t = nx;
         }
-        ui.pending = live;
-        if (ui.pending.length && cur.phase === 'open' && now - ui.sentAt > 700) {
+        ui.pending = [...held, ...live];
+        if (live.length && cur.phase === 'open' && now - ui.sentAt > 700) {
           ui.sentAt = now;
-          for (const m of ui.pending) ui.o.onMove(m);
+          for (const m of live.slice(0, PRESS_MAX)) ui.o.onMove(m); // 送り直しも1回に6通まで（残りは次の回。ホストは n の順に受け付けるので前から送る）
         }
       }
       const mine = me !== null ? myView(cur, me) : null;

@@ -69,6 +69,22 @@ assert.deepEqual([G.minPlayers, G.maxPlayers], [2, 6], '消しゴム落とし: 2
   assert.equal(flick(a, 0, 5 + CD - 1, 10, 0), null, '消しゴム落とし: ためる間ははじけない');
   assert.ok(flick(a, 0, 5 + CD, 10, 0), '消しゴム落とし: ためたらまたはじける');
   assert.ok(flick(a, 1, 5, 10, 0), '消しゴム落とし: ほかの人は同時にはじける');
+  // 前の回の手が遅れて届いても、次の回では効かない（2026-12-15 の Codex の点検。手に何回戦目か rd を持たせた）
+  {
+    const r2 = go(G.apply(advTo(started(3, 11, { rounds: 3 }), SHRINK1 + 10), { p: -1, t: 'next', rd: 0 }));
+    assert.deepEqual([r2.rd, r2.phase, r2.e[0].f], [1, 'play', 0], '消しゴム落とし: 2回戦の始めは何回目かが 0');
+    assert.equal(G.apply(r2, { p: 0, t: 'f', rd: 0, n: 0, k: 5, x: 10, y: 0 }), null, '消しゴム落とし: 前の回のはじきは次の回で弾く');
+    assert.ok(G.apply(r2, { p: 0, t: 'f', rd: 1, n: 0, k: 5, x: 10, y: 0 }), '消しゴム落とし: いまの回のはじきは通る');
+    assert.ok(flick(r2, 0, 5, 10, 0), '消しゴム落とし: rd の無い前の版の手は通す');
+    const tn = started(2, 5, { turn: 'on' });
+    assert.equal(G.apply(tn, { p: tn.cur, t: 'f', rd: tn.rd + 1, n: 0, k: tn.t, x: 0, y: -20 }), null, '消しゴム落とし（順番）: 違う回のはじきは弾く');
+    assert.ok(G.apply(tn, { p: tn.cur, t: 'f', rd: tn.rd, n: 0, k: tn.t, x: 0, y: -20 }), '消しゴム落とし（順番）: いまの回のはじきは通る');
+    // 時間切れで飛ばされた番のはじき（q が前の番の局面の k）は、次の自分の番で弾く
+    assert.equal(G.apply(tn, { p: tn.cur, t: 'f', rd: tn.rd, n: 0, k: tn.t, x: 0, y: -20, q: tn.k - 1 }), null, '消しゴム落とし（順番）: 前の番の局面で狙ったはじきは弾く');
+    assert.ok(G.apply(tn, { p: tn.cur, t: 'f', rd: tn.rd, n: 0, k: tn.t, x: 0, y: -20, q: tn.k }), '消しゴム落とし（順番）: いまの番の局面で狙ったはじきは通る');
+    const cm = G.cpu(tn, tn.cur);
+    assert.ok(cm && cm.q === tn.k && G.apply(tn, { ...cm, p: tn.cur }), '消しゴム落とし（順番）: CPU の手にも q を入れ、通る');
+  }
   // 遅れて届いた手は、局面の時計より前には効かせない。先の時計は AHEAD までに詰める
   const b = advTo(s, 300);
   assert.equal(flick(b, 0, 100, 10, 0).pend[0].at, 300, '消しゴム落とし: 遅れて届いた手はいまの時計で効く');

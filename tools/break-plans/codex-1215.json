@@ -1,0 +1,45 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/keshigomu-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/keshigomu-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "消しゴム落とし: 前の回のはじきを弾かない（rd を見ない）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "    if (m.rd !== undefined && m.rd !== s0.rd) return null;",
+      "new": ""
+    },
+    {
+      "name": "消しゴム落とし（順番）: 前の番の局面で狙ったはじきを弾かない（q を見ない）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "      if (m.q !== undefined && m.q !== s0.k) return null;",
+      "new": ""
+    },
+    {
+      "name": "消しゴム落とし（順番）: CPU の手に q を入れない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "k: s.t, x: v[0], y: v[1], q: s.k }",
+      "new": "k: s.t, x: v[0], y: v[1] }"
+    }
+  ]
+}

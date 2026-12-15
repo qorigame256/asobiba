@@ -13828,8 +13828,9 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
         for (const e of s0.ev) {
           assert.ok(e.k >= LEAD + 6 && e.k <= s0.nt - 10 && e.pct >= 20 && e.pct <= 40, `株: 決算の時刻と幅 ${JSON.stringify(e)}`);
           for (let k = 0; k < e.k; k++) assert.equal(s0.px[e.c][k], base[e.c][k], '株: 決算の前の値段は変わらない');
-          const r = s0.px[e.c][e.k] / base[e.c][e.k];
-          assert.ok(e.up ? r > 1.15 : r < 0.85, `株: 決算で跳ぶ向き ${r}`);
+          // 決算の目盛りは、前の目盛りの値段から pct% 上か下（2026-12-15 の Codex の点検で、その目盛りのふつうの値飛びと重なっても向きが変わらないようにした）
+          const prev = s0.px[e.c][e.k - 1];
+          assert.equal(s0.px[e.c][e.k], Math.max(1, Math.round((prev * (e.up ? 100 + e.pct : 100 - e.pct)) / 100)), `株: 決算で跳ぶ向きと幅 ${prev}→${s0.px[e.c][e.k]} ${JSON.stringify(e)}`);
           const trend = base[e.c][e.k - 1] - base[e.c][Math.max(0, e.k - 21)];
           all++;
           if ((trend >= 0) === e.up) same++;

@@ -700,7 +700,7 @@ function draw(now) {
       g.stroke();
     }
   }
-  if (s.phase === 'end' && doneOf(s)) drawEndMarks(g, k, s, poses); // 流し直しの覚えが無いとき（開き直した画面・動きを減らす設定）
+  if (s.phase === 'end') drawEndMarks(g, k, s, poses); // 流し直しの覚えが無いとき（開き直した画面・動きを減らす設定・時間切れの決着。時間切れは 2026-12-15 の Codex の点検で足した）
   drawHud(g, k, now, s, st);
 }
 
@@ -850,6 +850,9 @@ function sendHold(now) {
   const tg = ui.tg;
   if (ui.me === null || !tg || s.phase !== 'play' || tg.key !== s.seed) return;
   const f = s.c[ui.me].f;
+  // 読み込み直したときに覚えていた手がホストに届かず、局面の数が覚えより前へ戻ったら、局面から数え直す（2026-12-15 の Codex の点検。
+  //   前は f < base のまま、そのレースの間は押しても送らず、自分の画面の先回りも止まった）。届かなかった押した・離したは捨て、次の描き替えの noteHold が今の指に合わせて足す
+  if (f < tg.base) { tg.base = f; tg.ks = []; tg.sentTotal = f; tg.sentAt = -1e9; return; }
   const total = tg.base + tg.ks.length;
   if (f >= total || f < tg.base) return;
   const fresh = total > tg.sentTotal;
@@ -898,7 +901,7 @@ function bindKeys() {
     ui.space = true;
   });
   document.addEventListener('keyup', (e) => { if (e.code === 'Space' && ui) ui.space = false; });
-  const up = (e) => { ui?.hold.delete(e.pointerId); };
+  const up = (e) => { if (!ui) return; ui.hold.delete(e.pointerId); if (ui.canvas.isConnected) noteHold(); };
   document.addEventListener('pointerup', up);
   document.addEventListener('pointercancel', up);
   window.addEventListener('blur', () => { if (ui) { ui.hold.clear(); ui.space = false; } });
@@ -1048,6 +1051,7 @@ const game = {
       if (e.target.closest?.('button, a, select, input')) return;
       e.preventDefault();
       own.hold.add(e.pointerId);
+      noteHold(); // 描き替えの間に押して離しても消えないよう、押したその場で1回足す（2026-12-15 の Codex の点検）
     });
     root.addEventListener('contextmenu', (e) => { if (ui === own) e.preventDefault(); });
     if (s.phase === 'end') frame(performance.now());

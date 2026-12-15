@@ -1,0 +1,47 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "株トレーダー: 決算をその目盛りの値段に掛ける（前の形）",
+      "file": "app/js/games/kabu.js",
+      "old": "    const to = Math.max(1, Math.round((a[e.k - 1] * (e.up ? 100 + e.pct : 100 - e.pct)) / 100));\n    const f = to / a[e.k];\n    for (let k = e.k; k < a.length; k++) a[k] = Math.max(1, Math.round(a[k] * f));",
+      "new": "    for (let k = e.k; k < a.length; k++) a[k] = Math.max(1, Math.round((a[k] * (e.up ? 100 + e.pct : 100 - e.pct)) / 100));"
+    }
+  ]
+}

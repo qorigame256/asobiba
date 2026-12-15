@@ -18,7 +18,7 @@
 //   - CPU（弱め）: 1.7〜3.5秒おきにはじく。机のふちに近ければ 85% でまん中へ戻り、そうでなければ「ふちに近く・自分に近い」相手をねらう。
 //     ねらいは ±18° ぶれ、15% は大きく外す。強さも 8割〜1.1倍にぶれるので、外して自分が落ちることもある。
 // 通信の作り（テーブルサッカーと同じく、全員の端末が同じ計算をする。紙相撲のようにホストが動きを配る形にしない）:
-//   - 手は「はじいた」{ p, t: 'f', n: 何回目か, k: はじいた人の画面の時計, x, y: 速さ（整数） } だけ。apply は動きを進めず、
+//   - 手は「はじいた」{ p, t: 'f', rd: 何回戦目か, n: 何回目か, k: はじいた人の画面の時計, x, y: 速さ（整数） } だけ。apply は動きを進めず、
 //     k ＋ DELAY（0.2秒後）に効く「はじき」を局面の pend に積むだけ（届くまでの間にほかの人の画面へ届き、ほかの画面で消しゴムが飛ばないように）。
 //     はじいた時刻はその人の画面の時計で決める（通信の遅れで、はじいた人が不利にならないように。ホストの時計で決め直さないこと）。
 //     n が今の回数と同じで、前のはじきの k から CD たっているときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
@@ -36,7 +36,7 @@
 //   - 机は時間でなく周回で狭くなる: はじめの2周は広いまま、3周目から1周ごとに 1/6 ずつ狭くなり、8周目に入るときになくなる（deskLap）。
 //     周は「回の最初にはじいた人の席を番がまたいだら1つ進む」（その人が落ちていても数える）。狭くなるのは番が替わる瞬間。
 //   - ありのときだけ局面に turn・cur（いまの番）・st0（回の最初の人）・lap（何周目。0から）・roll（転がっている間）・shot（その回のはじいた数）を持つ（なしでは局面が前と全く同じ）。
-//   - はじく手は今までと同じ形 { t: 'f', n, k, x, y }。順番ではすぐ効かせる（時計は止まっているので、ほかの画面へ届くまで待たなくてよい）。k は見ない。
+//   - はじく手は今までと同じ形 { t: 'f', rd, n, k, x, y, q: 狙っていた番の局面の k }。順番ではすぐ効かせる（時計は止まっているので、ほかの画面へ届くまで待たなくてよい）。k は見ない。
 //     時計は転がっている間だけ 'adv' で進み、全部止まったら（落ちた消しゴムは数えない）その目盛りで番を回す。
 //     画面の時計は、はじいた局面を初めて見たときから数え直す（nowTick の鍵に shot を入れる。入れないと、狙っている間に進んだ時計のぶん一瞬で転がり終わる）。
 //   - CPU は自分の番が来てから 0.9〜1.8秒で、止まった机をねらってはじく（ねらいとぶれ方は同時のときと同じ）。
@@ -46,7 +46,7 @@
 //     ほかの大きな字（机がせまくなる・あなたの番）が出ている間は1段下に出す。回が決まった最後の1つは、下のスローで見せる。
 //   - 尾: 1目盛りに 5 より速く動いている間、描いた位置（ui.track）の直近 0.2秒を持ち主の色の線でつなぐ。
 //   - 決着のスロー: 回が決まったら 0.35秒は落ちていく動きのまま見せ、机を暗くして、決めたはじき（ぶつけた人のはじき・順番では止まっていた最後の目盛り）から
-//     落ちて 0.24秒あとまでを 0.5倍で流し直す（落ちる前はいちばん長くて 1.2秒）。通り道を残し、最後に残った人を金の輪で囲んで「◯◯が残った！」。
+//     落ちて 0.24秒あとまでを 0.5倍で流し直す（落ちる前はいちばん長くて 1.2秒）。通り道を残し、決めた人（分からなければ最後に残った人）を金の輪で囲んで「◯◯が残った！」。
 //     流すのは各画面が描いた位置（ui.track）で、局面からは作らない（テーブルサッカーと同じ）。動きの無い決着（机が狭くなって落ちた）・動きを減らす設定では流さない。押すと飛ばせる。
 //     そのぶん回の終わりを見せる時間（NEXT_MS）を 3.2秒から 5.2秒にした（いちばん長い流し方で字が出るまで約3.5秒。字は 1.7秒以上見える）。
 //   - 順番にはじくで、ほかの人が狙っている矢印: 番の人の画面が引っぱっている向きと強さを 0.2秒おきに送りっぱなしにし（o.stream。1秒に5通まで）、
@@ -95,6 +95,7 @@ const REP_PER = 2 * TICK; // 流し直すときの1目盛り（0.5倍）
 const REP_BEFORE = 60; // 落ちる前をいちばん長くてここまで流す（目盛り）
 const REP_AFTER = 12; // 落ちたあとをここまで流す（目盛り）
 const AIM_SEND_MS = 200; // 順番にはじく: 狙っている矢印を送る間隔
+const AIM_KEEP_MS = 900; // 同じ狙いのままでも送り直す間隔（受け手が矢印を消す 1.5秒より短く）
 export const ROUNDS = 3;
 const ROUND_CHOICES = [[3, '3回戦'], [1, '1回勝負'], [5, '5回戦']];
 export const roundsOf = (rules) => (ROUND_CHOICES.some(([v]) => v === Number(rules?.rounds)) ? Number(rules.rounds) : ROUNDS);
@@ -627,8 +628,8 @@ function drawOthersAim(g, k, now, s, st, posOf, aim) {
     const sp = Math.hypot(c.fin[0], c.fin[1]) * (0.25 + 0.75 * e);
     v = [Math.cos(ang) * sp, Math.sin(ang) * sp];
   } else {
-    const a = ui.aimSeen;
-    if (!a || a.p !== aim || a.sh !== st.shot || a.rd !== st.rd || a.sd !== s.seed || !a.v || now - a.at > 1500) { ui.aimShow = null; return; }
+    const a = ui.aimSeen?.[aim];
+    if (!a || a.sh !== st.shot || a.rd !== st.rd || a.sd !== s.seed || !a.v || now - a.at > 1500) { ui.aimShow = null; return; }
     const cur = ui.aimShow ?? a.v.slice();
     cur[0] += (a.v[0] - cur[0]) * 0.25;
     cur[1] += (a.v[1] - cur[1]) * 0.25;
@@ -649,7 +650,8 @@ function sendAim(now) {
   const v = pv ? toVel(pv.vx, pv.vy) : null;
   const val = v && (v[0] || v[1]) ? v : null;
   const key = `${st.shot}:${val ? val.join(',') : '-'}`;
-  if (ui.aimSent?.key === key || (ui.aimSent && now - ui.aimSent.at < AIM_SEND_MS)) return;
+  // 同じ狙いでも AIM_KEEP_MS ごとに送り直す（受け手は 1.5秒届かなければ矢印を消すので、引いたまま止めていると消えた。2026-12-15 の Codex の点検）
+  if ((ui.aimSent?.key === key && now - ui.aimSent.at < AIM_KEEP_MS) || (ui.aimSent && now - ui.aimSent.at < AIM_SEND_MS)) return;
   if (!ui.aimSent && !val) return; // まだ引いていない
   ui.aimSent = { key, at: now };
   ui.cur.o.stream({ a: val, sh: st.shot, rd: st.rd, sd: s.seed });
@@ -684,7 +686,7 @@ function planReplay(now, s) {
     if (pts.length >= 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) > 30) moved.push(p);
   }
   if (!moved.length) return null;
-  return { at: now, from: frames[0].t, to: fallT + REP_AFTER, fallT, frames, moved, skip: false, done: false };
+  return { at: now, from: frames[0].t, to: fallT + REP_AFTER, fallT, frames, moved, by, skip: false, done: false };
 }
 
 // 決着のスローを描く。描いたら true（まだ流さない間・流さない決着は false）
@@ -742,10 +744,12 @@ function drawReplay(g, k, now, s) {
   if (left > 0) return true;
   r.done = true;
   const u = r.skip ? 1 : Math.min(1, -left / 300);
-  // 残った人を金の輪で囲む
+  // 決めた人（最後に落ちた人へ最後にぶつけた人）を金の輪で囲む。決めた人が分からない（自分で落ちた・机が狭くなって落ちた）ときは残った人
+  //   （2026-12-15 の Codex の点検のあと本人が推奨を承認。rules は「決めた人を金の輪で囲む」で、前は残った人を囲んでいた）
+  const ringed = (p) => (r.by !== null && at(r.by) ? p === r.by : s.place[p] === 1);
   for (const p of order) {
     const q = at(p);
-    if (!q || s.place[p] !== 1) continue;
+    if (!q || !ringed(p)) continue;
     g.save();
     g.globalAlpha = u;
     g.strokeStyle = '#ffd34d';
@@ -899,11 +903,15 @@ function resend(now) {
   const sent = ui.sent;
   if (!sent || ui.me === null) return;
   const s = ui.cur.s;
-  if (s.phase !== 'play' || s.rd !== sent.rd || s.seed !== sent.seed || s.e[ui.me].f > sent.n) { ui.sent = null; return; }
+  if (s.phase !== 'play' || s.rd !== sent.rd || s.seed !== sent.seed) { ui.sent = null; return; }
+  // 自分の一覧には送った時に手が入るので、局面に入っている間は待つ。ホストの一覧に合わせて手が消えたら（ホストに届いていなかったら）送り直す
+  //   （2026-12-15 の Codex の点検。前は局面に入った時点で覚えを捨てていて、届かなかった手を送り直せなかった）
+  if (s.e[ui.me].f > sent.n) { sent.at = now; return; } // 消えてから 0.5秒待つ（その間にホストが足し直した一覧が届けば送らない）
+  if (s.e[ui.me].f < sent.n) { ui.sent = null; return; }
   if (now - sent.at >= 500 && sent.tries < 5) {
     sent.at = now;
     sent.tries += 1;
-    ui.cur.o.onMove({ t: 'f', n: sent.n, k: sent.k, x: sent.x, y: sent.y });
+    ui.cur.o.onMove({ t: 'f', rd: sent.rd, n: sent.n, k: sent.k, x: sent.x, y: sent.y, ...(sent.q !== undefined ? { q: sent.q } : {}) });
   }
 }
 
@@ -922,7 +930,7 @@ function frame(now) {
 
 function sendFlick(x, y) {
   const s = ui.cur.s;
-  const mv = { t: 'f', n: s.e[ui.me].f, k: s.turn ? s.t : nowTick(s), x, y };
+  const mv = { t: 'f', rd: s.rd, n: s.e[ui.me].f, k: s.turn ? s.t : nowTick(s), x, y, ...(s.turn ? { q: s.k } : {}) };
   ui.sent = { ...mv, at: performance.now(), tries: 0, rd: s.rd, seed: s.seed };
   ui.cur.o.onMove(mv);
 }
@@ -956,7 +964,7 @@ function fire() {
   if (T < s.e[me].lk + CD) { ui.deny = performance.now(); return; }
   const [x, y] = toVel(pv.vx, pv.vy);
   if (!x && !y) return;
-  const mv = { t: 'f', n: s.e[me].f, k: T, x, y };
+  const mv = { t: 'f', rd: s.rd, n: s.e[me].f, k: T, x, y };
   ui.sent = { ...mv, at: performance.now(), tries: 0, rd: s.rd, seed: s.seed };
   play('flip');
   o.onMove(mv);
@@ -1078,10 +1086,14 @@ const game = {
     if (!Number.isInteger(p) || p < 0 || p >= s0.n) return null;
     const e = s0.e[p];
     if (!e.alive || m.n !== e.f) return null;
+    // 前の回の手が遅れて届いても、次の回では効かせない（rd。2026-12-15 の Codex の点検。前の版の rd の無い手は通す）
+    if (m.rd !== undefined && m.rd !== s0.rd) return null;
     if (![m.k, m.x, m.y].every(Number.isInteger) || (m.x === 0 && m.y === 0) || m.x * m.x + m.y * m.y > MAXV * MAXV) return null;
     if (s0.turn) {
       // 順番にはじく: 狙っている番の人だけ。止まっている机で、すぐ動き出す
       if (s0.roll || p !== s0.cur) return null;
+      // 狙っていた番の局面の手の数 q と合う手だけ（時間切れで飛ばされた番のはじきが遅れて届き、次の自分の番で効かないように。2026-12-15 の Codex の点検。q の無い前の版の手は通す）
+      if (m.q !== undefined && m.q !== s0.k) return null;
       const s = clone(s0);
       s.e[p].f += 1;
       s.e[p].vx = m.x;
@@ -1116,12 +1128,12 @@ const game = {
     if (s.turn) {
       if (!game.canAct(s, p)) return null;
       const v = cpuAim(s, p, s.t);
-      return v ? { t: 'f', n: e.f, k: s.t, x: v[0], y: v[1] } : null;
+      return v ? { t: 'f', rd: s.rd, n: e.f, k: s.t, x: v[0], y: v[1], q: s.k } : null;
     }
     const T = nowTick(s);
     if (T < e.lk + CD) return null;
     const v = cpuAim(s, p, T);
-    return v ? { t: 'f', n: e.f, k: T, x: v[0], y: v[1] } : null;
+    return v ? { t: 'f', rd: s.rd, n: e.f, k: T, x: v[0], y: v[1] } : null;
   },
 
   // 順番にはじく: ほかの人が狙っている矢印（見た目だけ。送りっぱなしで届く。ファイルの先頭）
@@ -1129,7 +1141,8 @@ const game = {
     if (!ui || !d || !Number.isInteger(from) || from < 0) return;
     const okV = d.a === null || (Array.isArray(d.a) && d.a.length === 2 && d.a.every(Number.isInteger) && d.a[0] * d.a[0] + d.a[1] * d.a[1] <= MAXV * MAXV);
     if (!okV || !Number.isInteger(d.sh) || !Number.isInteger(d.rd)) return;
-    ui.aimSeen = { p: from, v: d.a, sh: d.sh, rd: d.rd, sd: d.sd, at: performance.now() };
+    // 人ごとに覚える（前の番の人の狙いが遅れて届いても、いまの番の人の矢印を消さないように。2026-12-15 の Codex の点検）
+    ui.aimSeen = { ...ui.aimSeen, [from]: { v: d.a, sh: d.sh, rd: d.rd, sd: d.sd, at: performance.now() } };
   },
 
   render(root, s, o) {

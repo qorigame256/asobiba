@@ -423,8 +423,8 @@ function draw() {
   // 棒が傾いた分（次の人がなぞり始めるまで）
   const tm = ui.tilt;
   if (tm && tm.k === s.k && !fa && !ui.drag && !ui.rep && !ui.ghost && s.phase !== 'end') {
-    const d = Math.round(deg(thBase) - deg(tm.th));
-    if (Math.abs(d) >= 1) drawTilt(ctx, tm, dir, thBase, bz, d, [b0x, b0y]);
+    const raw = deg(thBase) - deg(tm.th);
+    if (Math.abs(raw) >= 1) drawTilt(ctx, tm, dir, thBase, bz, Math.round(raw), [b0x, b0y]); // 1°に満たない差は出さない（丸める前で比べる。2026-12-15 の Codex の点検）
   }
   // 影（光と反対の右奥へ、砂の上をなぞって落ちる）
   ctx.strokeStyle = `rgba(80,50,15,${(0.22 * Math.max(0, Math.cos(th))).toFixed(3)})`; ctx.lineWidth = 3.5; // 寝るほど影は棒の下に隠れる
@@ -812,6 +812,8 @@ export default {
     if (!ui || !d || from === ui.me || from < 0) return;
     const s = ui.cur.s;
     if (d.k !== s.k || s.turn !== from || s.phase !== 'play' || ui.rep) return;
+    // 前の様子より短い（先に送られた）様子が後から届いたら使わない（見ている山が巻き戻らないように。2026-12-15 の Codex の点検）
+    if (ui.ghost && ui.ghost.k === s.k && d.d.length < ui.ghost.d.length && ui.ghost.d.startsWith(d.d)) return;
     const pts = decodePts(d.d);
     if (!pts) return;
     // 毎回最初から削り直し、前の様子より先の所の崩れからだけ砂つぶを出す（2026-12-11 本人の決定「直す」。前は様子では砂つぶを出さず、
@@ -939,7 +941,7 @@ function hook(canvas) {
     const d = ui.drag;
     if (!d) return;
     const s = ui.cur.s;
-    if (!d.g.fell && d.g.taken < limOf(s).min) { d.up = true; sendLive(true); return; } // 下限に届いていない: もう一度なぞれる
+    if (!d.g.fell && d.g.taken < limOf(s).min) { d.up = true; sendLate(); return; } // 下限に届いていない: もう一度なぞれる
     const m = { t: 'dig', k: s.k, d: encodePts(d.pts) };
     ui.sentK = s.k;
     ui.held = d.g;
@@ -954,12 +956,30 @@ function hook(canvas) {
     ui.lastSend = now();
     ui.send({ k: ui.cur.s.k, d: encodePts(d.pts) });
   };
+  // 指を離したところまでを、送る間隔（0.2秒）を守って送る（2026-12-15 の Codex の点検。前は離すたびに間隔を飛ばして送り、短く押して離すのを続けると
+  //   1秒に8通を超えた。CLAUDE.md の中継サーバーの項）。間隔の中なら、残りの時間のあとに1回だけ送る
+  const sendLate = () => {
+    clearTimeout(ui.liveT);
+    const d = ui.drag;
+    const wait = 200 - (now() - ui.lastSend);
+    if (wait <= 0) { sendLive(true); return; }
+    ui.liveT = setTimeout(() => { if (ui.drag === d) sendLive(true); }, wait);
+  };
+  const draft = (id) => { const s = ui.cur.s; return { id, pts: [], g: digger(s.h, s.hb, s.s0, limOf(s).max, slideFx), hand: null, up: false }; };
   const add = (e, start) => {
     const d = ui.drag;
     const [x, y] = toWorld(e);
     const lp = d.pts[d.pts.length - 1];
     if (!start && lp && lp[0] === x && lp[1] === y) return;
-    if (d.pts.length >= MAX_PTS) { finish(); return; }
+    if (d.pts.length >= MAX_PTS) {
+      if (d.g.fell || d.g.taken >= limOf(ui.cur.s).min) { finish(); return; }
+      // 点の数の上限まで来ても下限に届かない: なぞった分を捨てて、はじめからなぞり直す（前は番が止まった。2026-12-15 の Codex の点検のあと本人が推奨を承認）
+      clearTimeout(ui.liveT);
+      ui.drag = draft(d.id);
+      updGauge();
+      add(e, true);
+      return;
+    }
     d.pts.push([x, y, start]);
     const before = d.g.taken;
     d.g.point(x, y, start);
@@ -972,10 +992,7 @@ function hook(canvas) {
   canvas.addEventListener('pointerdown', (e) => {
     if (!ready()) return;
     if (ui.drag && !ui.drag.up) return;
-    if (!ui.drag) {
-      const s = ui.cur.s;
-      ui.drag = { id: e.pointerId, pts: [], g: digger(s.h, s.hb, s.s0, limOf(s).max, slideFx), hand: null, up: false };
-    }
+    if (!ui.drag) ui.drag = draft(e.pointerId);
     ui.drag.id = e.pointerId; ui.drag.up = false;
     try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
     add(e, true);
