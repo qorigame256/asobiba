@@ -13961,6 +13961,39 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
       if (rules.limit) for (let c = 0; c < COMPANIES.length; c++) assert.ok(heldAll(end, c) <= LIMIT, '株: CPU も限りを超えない');
     }
   }
+  // 演出（2026-12-17 の UI・UX の33回目）: 買った値段の平均・チャートの横幅・ふりかえりの線
+  {
+    const { costAvg, chartSpan, worthSeries, ZOOM_TICKS, LEAD } = await import('../app/js/games/kabu.js');
+    assert.equal(costAvg([]), null, '株の演出: 持っていなければ買った値段なし');
+    assert.equal(costAvg([[true, 60], [true, 50]]), 55, '株の演出: 買った値段は平均');
+    assert.equal(costAvg([[true, 60], [true, 50], [false, 80]]), 55, '株の演出: 売っても平均は変わらない');
+    assert.equal(costAvg([[true, 60], [false, 70], [true, 40]]), 40, '株の演出: 全部売ったら数え直し');
+    const o = G.apply(G.init(2, 5, { rules: { time: 180 } }), { p: -1, t: 'go' });
+    assert.equal(chartSpan(o, 10), ZOOM_TICKS, '株の演出: はじめは30秒ぶんの横幅');
+    assert.equal(chartSpan(o, 100), 125, '株の演出: 30秒を越えたら いま×1.25');
+    assert.equal(chartSpan(o, 350), o.nt, '株の演出: 局の長さを超えない');
+    assert.equal(chartSpan({ ...o, phase: 'end' }, 10), o.nt, '株の演出: 終わったら局の全部');
+    const ev = { ...o, ev: [{ c: 0, k: 62, up: true, pct: 30 }] };
+    assert.equal(chartSpan(ev, 62 - LEAD - 1), ZOOM_TICKS, '株の演出: 知らせの前の決算は横幅に入れない');
+    assert.equal(chartSpan(ev, 62 - LEAD), 68, '株の演出: 知らせの出た決算の時刻は横幅に入れる');
+    let w = G.apply(G.init(2, 6, { rules: { time: 60 } }), { p: -1, t: 'go' });
+    w = G.apply(w, { p: 0, t: 'buy', c: 1, k: 5, n: 0 });
+    w = G.apply(w, { p: 1, t: 'buy', c: 2, k: 7, n: 0 });
+    w = G.apply(w, { p: 0, t: 'sell', c: 1, k: 30, n: 1 });
+    w = G.apply(w, { p: 0, t: 'buy', c: 0, k: 40, n: 2 });
+    const ws = worthSeries(w);
+    // 目盛り k までの売り買いだけを当て直した局面（その時点の持ち金と持ち株）
+    const onlyUpTo = (st, k) => {
+      let x = G.apply(G.init(2, 6, { rules: { time: 60 } }), { p: -1, t: 'go' });
+      const cnt = [0, 0];
+      for (const t of st.trades) if (t.k <= k) x = G.apply(x, { p: t.p, t: t.b ? 'buy' : 'sell', c: t.c, k: t.k, n: cnt[t.p]++ });
+      return x;
+    };
+    for (let p = 0; p < 2; p++) {
+      assert.equal(ws[p].length, w.nt + 1, '株の演出: ふりかえりの線は目盛りの数だけ');
+      for (const k of [0, 6, 31, 50, w.nt]) assert.equal(ws[p][k], worthOf(onlyUpTo(w, k), p, k), `株の演出: ふりかえりの線はその目盛りの時価（席 ${p}・目盛り ${k}）`);
+    }
+  }
   console.log('kabu OK');
 }
 

@@ -30,6 +30,11 @@
 //     そのため、ありでは投げた手で合計（total）を足さず、締め切り（close）でその投目の回数を足す（res の n は、そのとき届いている手で数えた仮の回数）。
 //   - 自分の画面では、ほかの人に先に取られた葉っぱは薄くなって消え、そこに着水したら「🍃 取られた」（+1 にならない）。
 //   - 遊び方なので、おまかせでは抽選する（main.js の KEEP_KEYS に入れない）。なしでは局面と合計の足し方が前と全く同じ（tools/test-logic.mjs が見ている）。
+// 演出（2026-12-17 の UI・UX の33回目。本人の答え「おすすめ8つを作る」のうち2つ。action-games.md の「水切りの演出」）。Claude の判断:
+//   - 跳ねた所の番号: 自分の石が着水して数が決まるたび（着水の lt 秒後）、水面の下にその時点の合計（葉っぱは +2）を白い丸の番号で残す（隣と重ならないよう上下に互い違い）。
+//     石が止まって数が決まったら、右上の「◯回」の箱を、はんこのように大きく押した札に替える。
+//   - みんなの石の道: 結果を見せる間（shown）は、川を引いて投目の全部（いちばん遠い石＋5m）が入るように縮め、届いている全員の通り道を席の色の線で
+//     1.2秒かけて一斉に引き直す。いちばん跳ねた人（同じなら全員）を太く、止まった所に「名前 ◯回」の札（いちばんの人は 👑 と金の地）。縮めた分、縦の倍率は少し上げる。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', q: 何投目, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き）, at: 始まってから離すまでの ms, k: [離してから押した ms, …] }
 
@@ -337,7 +342,7 @@ export default {
       ui.s = s;
       return;
     }
-    ui = { mount, chips, s, o, aim: null, cam: -3 };
+    ui = { mount, chips, s, o, aim: null, cam: -3, view: VW, born: performance.now() };
     root.innerHTML = '';
     root.className = 'board mzk';
     root.append(chips);
@@ -463,16 +468,26 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hc * dpr); cv.style.width = W + 'px'; cv.style.height = Hc + 'px'; }
   const g = cv.getContext('2d');
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const S = W / VW;
   const Y0 = Hc * 0.62;
   const now = performance.now();
   const Topen = since(key) / 1000; // 始まってからの秒（流れてくる物の位置）
+  // 結果を見せる間は、全員の石の道が入るように川を引いて縮める（演出の節）
+  const shown = s.phase === 'shown';
+  if (shown && ui.allStep !== s.step) {
+    ui.allStep = s.step;
+    ui.all = s.res.map((r, p) => (r ? { p, sim: simulate(r, lay), n: r.n } : null)).filter(Boolean);
+  }
+  const all = shown ? ui.all : [];
+  const viewWant = shown ? Math.max(VW, ...all.map((a) => a.sim.dist + 5)) : VW;
+  ui.view += (viewWant - ui.view) * 0.12;
+  const S = W / ui.view;
+  const yk = YK * Math.pow(ui.view / VW, 0.6);
   // 自分の石の位置と、カメラ
-  const myPos = sim ? stoneAt(sim, T) : (s.res[me] && s.phase === 'shown' ? { x: s.res[me].dist, y: 0, gone: true } : null);
-  const want = myPos ? Math.max(-3, myPos.x - VW * 0.32) : -3;
+  const myPos = sim ? stoneAt(sim, T) : (s.res[me] && shown ? { x: s.res[me].dist, y: 0, gone: true } : null);
+  const want = shown ? -2 : myPos ? Math.max(-3, myPos.x - VW * 0.32) : -3;
   ui.cam += (want - ui.cam) * 0.15;
   const cam = ui.cam;
-  const sx = (x) => (x - cam) * S, sy = (y) => Y0 - y * S * YK;
+  const sx = (x) => (x - cam) * S, sy = (y) => Y0 - y * S * yk;
 
   // 空と向こう岸
   const sky = g.createLinearGradient(0, 0, 0, Y0);
@@ -542,7 +557,7 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
   // ほかの人の石（手が届いたときから頭から流す。半透明）
   const ghosts = [];
   s.res.forEach((r, p) => {
-    if (!r || p === me) return;
+    if (!r || p === me || shown) return;
     const gk = key + ':' + p;
     if (!ghostAt.has(gk)) { ghostAt.set(gk, s.phase === 'open' ? now : now - 1e6); if (ghostAt.size > 300) ghostAt.delete(ghostAt.keys().next().value); }
     const gs = simulate(r, lay);
@@ -557,8 +572,45 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
     g.globalAlpha = 1;
   }
 
+  // みんなの石の道（結果を見せる間。演出の節）
+  if (shown && all.length) {
+    const u = Math.min(1, (now - ui.born) / 1200);
+    const best = Math.max(...all.map((a) => a.n));
+    g.lineJoin = 'round';
+    for (const a of [...all].sort((x, y) => (x.n === best) - (y.n === best))) {
+      const top = a.n === best;
+      g.strokeStyle = SEAT_COLORS[a.p % SEAT_COLORS.length];
+      g.lineWidth = top ? 3.5 : 2;
+      g.globalAlpha = top ? 1 : 0.8;
+      g.beginPath();
+      const endT = a.sim.end * u;
+      for (let i = 0; i <= 160; i++) {
+        const tt = (endT * i) / 160;
+        const q = stoneAt(a.sim, Math.min(tt, a.sim.end - 1e-6));
+        if (i) g.lineTo(sx(q.x), sy(q.y)); else g.moveTo(sx(q.x), sy(q.y));
+      }
+      g.stroke();
+      g.globalAlpha = 1;
+    }
+    if (u >= 1) {
+      g.font = 'bold 12px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+      [...all].sort((x, y) => x.sim.dist - y.sim.dist).forEach((a, i) => {
+        const top = a.n === best;
+        const nm = a.p === me ? 'あなた' : [...String(o.names?.[a.p] ?? '')].slice(0, 6).join('');
+        const t = `${top ? '👑' : ''}${nm} ${a.n}回`;
+        const w = g.measureText(t).width + 12;
+        const lx = Math.max(2, Math.min(W - w - 2, sx(a.sim.dist) - w / 2));
+        const y = Y0 + 12 + (i % 2) * 22;
+        g.fillStyle = top ? '#fff3c4' : 'rgba(255,255,255,.92)';
+        g.beginPath(); g.roundRect(lx, y, w, 19, 7); g.fill();
+        g.strokeStyle = SEAT_COLORS[a.p % SEAT_COLORS.length]; g.lineWidth = top ? 2.5 : 1.5; g.stroke();
+        g.fillStyle = '#2d2a26'; g.textAlign = 'center'; g.fillText(t, lx + w / 2, y + 14);
+      });
+    }
+  }
+
   // 自分の石
-  if (sim) {
+  if (sim && !shown) {
     drawSplashes(g, sim, T, sx, Y0, S, 1);
     // 次に水に着く所の輪（近づくほど小さくなる）
     const next = sim.ev.find((e) => e.t > T && e.kind !== 'rock');
@@ -584,12 +636,44 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
       g.fillText(word, sx(e.x), Y0 - 22 - age * 30);
       g.globalAlpha = 1;
     }
+    // 跳ねた所の番号（数が決まった着水ごと。演出の節）
+    let cum = 0, nth = 0;
+    g.font = 'bold 11px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+    g.textBaseline = 'middle';
+    for (const e of sim.ev) {
+      if (e.kind !== 'skip') continue;
+      cum += e.leaf >= 0 && !lost.has(e.leaf) ? 2 : 1;
+      const age = T - e.t - e.lt;
+      if (age < 0) break;
+      const sc = age < 0.2 ? 0.5 + (age / 0.2) * 0.5 : 1;
+      const X = sx(e.x), Yn = Y0 + 14 + (nth++ % 2) * 15;
+      if (X < -12 || X > W + 12) continue;
+      g.save(); g.translate(X, Yn); g.scale(sc, sc);
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();
+      g.fillStyle = e.leaf >= 0 && !lost.has(e.leaf) ? '#1f7a1f' : '#1d5f8f'; g.fillText(String(cum), 0, 0.5);
+      g.restore();
+    }
+    g.textBaseline = 'alphabetic';
     const n = myCount(sim, lost, T);
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(W - 92, 26, 86, 34);
-    g.fillStyle = '#fff'; g.font = 'bold 22px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'right';
-    g.fillText(`${n}回`, W - 12, 52);
+    const doneAt = sim.end + LATE / 1000 + 0.2; // 数が決まった時刻（止まったあと押しても数えない間を過ぎたら）
+    if (T < doneAt) {
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(W - 92, 26, 86, 34);
+      g.fillStyle = '#fff'; g.font = 'bold 22px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'right';
+      g.fillText(`${n}回`, W - 12, 52);
+    } else {
+      // 決まった数を、はんこのように押す
+      const a = T - doneAt;
+      const sc = a < 0.25 ? 1.7 - (a / 0.25) * 0.7 : 1;
+      g.save(); g.translate(W - 62, 46); g.scale(sc, sc); g.rotate(-0.08);
+      g.globalAlpha = Math.min(1, a / 0.12);
+      g.fillStyle = '#fff8dc'; g.beginPath(); g.roundRect(-48, -22, 96, 42, 10); g.fill();
+      g.lineWidth = 3.5; g.strokeStyle = '#d4570c'; g.stroke();
+      g.fillStyle = '#d4570c'; g.font = 'bold 26px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center';
+      g.fillText(`${n}回`, 0, 9);
+      g.restore();
+    }
     g.textAlign = 'center';
-  } else if (myPos) {
+  } else if (myPos && !shown) {
     drawStone(g, sx(myPos.x), sy(0) - 3, '#555', true);
   } else if (me !== null && s.phase === 'open') {
     // 手の中の石と、引っぱっている間の狙い

@@ -3442,6 +3442,15 @@ button.rank-none-chip:active { transform: scale(.95); }
 .board button.kd-choice:disabled { opacity: .35; cursor: default; }
 .kd-ban { font-size: .72rem; font-weight: 700; color: var(--muted); text-align: center; }
 .kd-ban.now { color: #c0392b; }
+/* 予告の ✕ のはんこ（2026-12-17 の UI・UX の33回目。kaidan.js の先頭） */
+.kd-bans { display: flex; justify-content: center; align-items: center; gap: 2px; margin-top: 2px; }
+.kd-h { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.7em; height: 1.7em; font-size: 1.15rem; line-height: 1; }
+.kd-h.ban > span { opacity: .3; font-size: .85em; }
+.kd-xmark { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-8deg); overflow: visible; }
+.kd-xmark path { fill: none; stroke: #c62d1f; stroke-width: 3.4; stroke-linecap: round; }
+.kd-bans.stamp .kd-xmark { animation: kd-stamp .22s var(--d, 0s) cubic-bezier(.3, 1.4, .5, 1) both; }
+@keyframes kd-stamp { from { transform: rotate(-8deg) scale(2.3); opacity: 0; } to { transform: rotate(-8deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kd-bans.stamp .kd-xmark { animation: none; } }
 /* 椅子取りゲーム */
 .it-field {
   position: relative; width: 100%; aspect-ratio: 1; max-height: 70vh; min-height: 260px; margin: 6px auto 0;
@@ -5665,10 +5674,16 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .kbu-down { color: #d24a3c; font-weight: 700; }
 .kbu-co-body { display: flex; gap: 8px; align-items: stretch; }
 .kbu-chart { display: block; flex: 1; min-width: 0; height: 92px; color: var(--ink); touch-action: manipulation; }
-.kbu-side { display: flex; flex-direction: column; justify-content: center; gap: 5px; width: 5.4em; flex: none; text-align: center; }
+.kbu-side { display: flex; flex-direction: column; justify-content: center; gap: 3px; width: 5.4em; flex: none; text-align: center; }
 .kbu-held { font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .kbu-held b { color: var(--ink); font-size: 1.05rem; }
-.board button.kbu-buy, .board button.kbu-sell { width: 100%; padding: 7px 0; touch-action: manipulation; }
+.board button.kbu-buy, .board button.kbu-sell { width: 100%; padding: 5px 0; touch-action: manipulation; }
+/* 「売ると ±◯円」（2026-12-17 の UI・UX の33回目）。持っていない会社でも行の高さを取っておく（持つたびに札の高さが変わらないように） */
+.kbu-gain { font-size: .72rem; color: var(--muted); white-space: nowrap; min-height: 1.3em; line-height: 1.3; }
+.kbu-gain b { font-size: .85rem; }
+.kbu-gain.up b { color: #2e9a52; }
+.kbu-gain.down b { color: #d24a3c; }
+.kbu-worth { display: block; width: 100%; height: 150px; color: var(--ink); margin: 4px 0 6px; }
 .board button.kbu-buy:disabled, .board button.kbu-sell:disabled { opacity: .45; cursor: default; }
 .kbu .mk-review li > span:nth-child(3) { font-weight: 800; margin-left: auto; }
 /* 決算（59回目の案）と株の数に限り */

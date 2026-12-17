@@ -1,0 +1,67 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs",
+    "tools/probes/beach-logic.mjs",
+    "tools/probes/mizukiri-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "株: 売ったら平均を数え直す（平均を変えない決まりを壊す）",
+      "file": "app/js/games/kabu.js",
+      "old": "} else if (n > 0) { cost -= cost / n; n -= 1; }",
+      "new": "} else if (n > 0) { cost -= px; n -= 1; }"
+    },
+    {
+      "name": "株: 30秒の横幅を外す",
+      "file": "app/js/games/kabu.js",
+      "old": "let span = Math.max(ZOOM_TICKS, Math.ceil(k * 1.25));",
+      "new": "let span = Math.max(1, Math.ceil(k * 1.25));"
+    },
+    {
+      "name": "株: 決算の時刻を横幅に入れない",
+      "file": "app/js/games/kabu.js",
+      "old": "for (const e of s.ev ?? []) if (k >= e.k - LEAD) span = Math.max(span, e.k + 6);",
+      "new": ""
+    },
+    {
+      "name": "株: ふりかえりの線で売ったお金を持ち金に足さない",
+      "file": "app/js/games/kabu.js",
+      "old": "cash += t.b ? -px : px;",
+      "new": "cash += t.b ? -px : 0;"
+    }
+  ]
+}

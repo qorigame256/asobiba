@@ -22,6 +22,10 @@
 //   - 全員の予告がそろったかは bans が全部埋まっているかで見る（予告の間 = bans に null が残っている）。
 //   - CPU は予告も手も適当に選ぶ（手は予告した手を除いた2つから）。
 //   - 遊び方なので、おまかせでは抽選する（main.js の KEEP_KEYS に入れない）。
+// 予告の ✕ のはんこ（2026-12-17 の UI・UX の33回目。本人の答え「おすすめ8つを作る」のうち1つ。extra-games.md）。Claude の判断:
+//   - 予告がそろってじゃんけんしている間は、全員の札（自分も）の下に3つの手を並べ、出さない手を薄くして赤い ✕ を重ね、残りの2つを大きく出す
+//     （前は「出さない: ✊」の小さな字）。予告の間は前の回の予告を今までどおり小さな字で出す。
+//   - ✕ がぽんと押される動きは、その回の予告がそろったのをこの画面で初めて描いたときだけ（札ごとに 0.12秒ずつずらす）。描き直しでは動かし直さない。
 
 import { jankenWinner } from './acchi.js';
 import { SEAT_COLORS, replaySteps, restartReplay, seen } from './party.js';
@@ -34,6 +38,8 @@ export const STEPS = { g: IS_APP ? 'グレコ' : 'グリコ', c: 'チヨコレ�
 const GOALS = [[20, '20段'], [30, '30段'], [50, '50段']];
 const MAX_ROUNDS = 300;
 
+const stamped = new Set(); // ✕ のはんこを押す動きを見せた回（描き直しで動かし直さない）
+const X_MARK = '<svg class="kd-xmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19" /></svg>';
 const goalOf = (s) => (GOALS.some(([v]) => v === s.rules.goal) ? s.rules.goal : 30);
 const clone = (s) => ({ ...s, pos: s.pos.slice(), picks: s.picks.slice(), ...(s.bans ? { bans: s.bans.slice() } : {}) });
 const ended = (s) => s.pos.some((v) => v >= goalOf(s)) || s.r > MAX_ROUNDS;
@@ -247,6 +253,10 @@ export default {
     const grid = document.createElement('div');
     grid.className = 'ys-players';
     const seats = me === null ? [...Array(s.n).keys()] : [...Array(s.n).keys()].map((k) => (me + k) % s.n);
+    // 予告がそろったのを、この画面で初めて描くときだけ ✕ を押す動きを見せる
+    const stampKey = s.bans && !ban ? `${s.n}:${s.r}:${s.pos.join()}:${s.bans.join()}` : null;
+    const stampNow = !!stampKey && !stamped.has(stampKey);
+    if (stampNow) { stamped.add(stampKey); if (stamped.size > 100) stamped.delete(stamped.values().next().value); }
     for (const p of seats) {
       const box = document.createElement('div');
       box.className = 'ys-player' + (p === me ? ' mine' : '') + (L && L.win !== null && L.picks[p] === L.win ? ' parent' : '');
@@ -269,7 +279,17 @@ export default {
       show.className = 'ys-thumbs' + (anim ? ' pop' : '');
       show.textContent = L ? HANDS[L.picks[p]] : '❔';
       box.append(head, show);
-      // 出さない手（予告あり）: じゃんけんの間はこの回の予告、予告の間は前の回の予告を小さく出す
+      // 出さない手（予告あり）: じゃんけんの間はこの回の予告を ✕ のはんこで、予告の間は前の回の予告を小さく出す
+      if (s.bans && !ban && s.bans[p] && !res) {
+        const row = document.createElement('div');
+        row.className = 'kd-bans' + (stampNow ? ' stamp' : '');
+        row.style.setProperty('--d', `${seats.indexOf(p) * 0.12}s`);
+        row.title = `出さない: ${HAND_NAME[s.bans[p]]}`;
+        row.innerHTML = Object.keys(HANDS).map((v) => (v === s.bans[p] ? `<span class="kd-h ban"><span>${HANDS[v]}</span>${X_MARK}</span>` : `<span class="kd-h"><span>${HANDS[v]}</span></span>`)).join('');
+        box.append(row);
+        grid.append(box);
+        continue;
+      }
       const shownBan = s.bans && !ban ? s.bans[p] : L?.bans?.[p];
       if (shownBan) {
         const b = document.createElement('div');

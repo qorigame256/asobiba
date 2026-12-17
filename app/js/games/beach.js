@@ -21,6 +21,11 @@
 //   - CPU は弱め: 笛から 0.33〜0.83秒で起き（5%でフライングして1秒遅れる）、着く時刻に少しくじを混ぜて旗を選ぶ（4回に1回は適当に選ぶ）。
 //     走っている旗をほかの人に取られたら、自分の方が速く着くとき以外は向きを変える。はじき出されたら 0.4〜0.7秒で起きて走り直す。
 //   - 音は今ある効果音だけ（笛は call、飛びこみは place、取られたは wrong、体当たりは punch を小さく）。
+// 演出（2026-12-17 の UI・UX の33回目。本人の答え「おすすめ8つを作る」のうち2つ。action-games.md の「ビーチフラッグスの演出」）。Claude の判断:
+//   - 回の結果（次の回の始まりまでと、終わったあと）は、その回の砂浜をそのまま見せる: 旗は取った人の色、旗の下に「名前 ◯.◯◯秒」の札（隣と重ならないよう x の順に上下へ互い違い）、
+//     取った人は旗に飛びこんだ姿、取れなかった人は回が終わったときにいた所に立ち、下に「✕ 名前 取れず」（抜ける形で抜けた人は「脱落」）。上の海の帯に1行の見出し。
+//     旗の位置はその回の種と走った人から layout で作り直す（全員同じ）。取れなかった人の位置は自分の画面で回が変わる直前に覚えたもの（ui.snap）。読み込み直して覚えが無ければ並ぶ線。
+//   - 人の丸の中に名前の1文字目（CPU の 🤖 は外す）を白で入れ、丸の下の名前は自分（あなた）だけ（旗に集まると名前の字が重なって読めなかったため）。
 // 通信（雪合戦と同じ考え方）:
 //   - 自分の位置と姿勢（うつぶせ・走る・飛びこんだ）は見た目だけの中身として 0.2秒ごとに送りっぱなしにする（o.stream / onStream）。CPU の分はホストがまとめて送る。
 //   - 旗に飛びこんだかは、飛びこんだ人の画面で決めて手 { t: 'grab', r, f, ms } にする。局面に入るまで0.6秒ごとに送り直す（同じ手の2回目は tried で弾かれる）。
@@ -306,6 +311,8 @@ function step() {
 }
 
 const FONT = '"Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+// 丸に入れる名前の1文字目（CPU の 🤖・初心者の 🔰 は外す）
+export const initialOf = (name) => [...String(name ?? '').replace(/🤖|🔰/gu, '').trim()][0] ?? '';
 
 function drawFlag(ctx, k, fl, color, taken) {
   const x = fl.x * k; const y = fl.y * k;
@@ -341,8 +348,17 @@ function drawRunner(ctx, k, p, q, isMe, name) {
   ctx.lineWidth = isMe ? 3 : 1.5;
   ctx.strokeStyle = isMe ? '#222' : 'rgba(0, 0, 0, .35)';
   ctx.stroke();
-  ctx.font = `${isMe ? 'bold ' : ''}${Math.max(10, k * 0.03)}px ${FONT}`;
   ctx.textAlign = 'center';
+  if (!isMe) {
+    // ほかの人は丸の中に名前の1文字目（演出の節）
+    ctx.font = `bold ${Math.max(9, PR * k * (q.st === 1 ? 1.15 : 0.95))}px ${FONT}`;
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(initialOf(name), x, y + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    return;
+  }
+  ctx.font = `bold ${Math.max(10, k * 0.03)}px ${FONT}`;
   ctx.fillStyle = '#3d3020';
   ctx.fillText(name, x, y + (PR + 0.034) * k);
 }
@@ -379,8 +395,10 @@ function draw() {
   ctx.stroke();
   ctx.setLineDash([]);
   const me = ui.me;
-  const name = (p) => (p === me ? 'あなた' : String(o.names?.[p] ?? '').slice(0, 6));
+  const name = (p) => (p === me ? 'あなた' : [...String(o.names?.[p] ?? '')].slice(0, 6).join(''));
   const run = s.phase === 'run';
+  // 前の回の結果（次の回が始まるまでと、終わったあと）は、その回の砂浜で見せる（演出の節）
+  if (s.last && (s.phase === 'end' || since(keyOf(s)) < timing(s).intro)) { drawLast(ctx, k, s, s.last, name); return; }
   // 旗（取られた旗は取った人の色）
   if (run) ui.flags.forEach((fl, f) => { const w = ownerOf(s, f); drawFlag(ctx, k, fl, w >= 0 ? SEAT_COLORS[w % SEAT_COLORS.length] : '#ff6a13', w >= 0); });
   // 指の先（走っている間）
@@ -431,36 +449,85 @@ function draw() {
     ctx.fillStyle = '#3d3020';
     ctx.fillText(msg, k / 2, 0.84 * k);
   }
-  // 前の回の結果（次の回が始まるまでと、終わったあと）
-  if (s.last && (s.phase === 'end' || t < tm.intro)) drawResult(ctx, k, s, s.last, name);
 }
 
-function drawResult(ctx, k, s, L, name) {
-  const rows = L.runners.slice().map((p) => ({ p, f: L.own.findIndex((x) => x?.p === p) }))
-    .sort((a, b) => (a.f < 0) - (b.f < 0) || (a.f >= 0 ? L.own[a.f].ms - L.own[b.f].ms : a.p - b.p));
-  const lh = 0.052;
-  const h = 0.09 + rows.length * lh;
-  const y0 = Math.min(0.14, H - h - 0.02); // 上に寄せる（まん中は「のこり◯人」が出るため）
-  ctx.fillStyle = 'rgba(255, 255, 255, .93)';
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(0.06 * k, y0 * k, 0.88 * k, h * k, 12);
-  else ctx.rect(0.06 * k, y0 * k, 0.88 * k, h * k);
-  ctx.fill();
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#222';
-  ctx.font = `bold ${Math.max(13, k * 0.042)}px ${FONT}`;
-  const head = `${L.r}回目` + (s.mode === 'count' ? '' : L.redo ? ' … だれも取れず、やり直し' : ` … ${L.out.map(name).join('・')}が取れなかった`);
-  ctx.fillText(head.length > 26 ? head.slice(0, 25) + '…' : head, k / 2, (y0 + 0.055) * k);
-  ctx.font = `${Math.max(12, k * 0.038)}px ${FONT}`;
-  rows.forEach(({ p, f }, i) => {
-    const y = (y0 + 0.055 + (i + 1) * lh) * k;
-    ctx.fillStyle = L.out.includes(p) ? '#b03030' : '#333';
-    ctx.textAlign = 'left';
-    ctx.fillText(name(p), 0.12 * k, y);
-    ctx.textAlign = 'right';
-    const v = f >= 0 ? `🚩 ${(L.own[f].ms / 1000).toFixed(2)}秒` : L.out.includes(p) ? '取れず・脱落' : '取れず';
-    ctx.fillText(v + (s.mode === 'count' ? `（計${s.pts[p]}本）` : ''), 0.88 * k, y);
+// 前の回の砂浜（旗・取った人・取れなかった人・見出し）
+function drawLast(ctx, k, s, L, name) {
+  const sL = { ...s, r: L.r, alive: Array.from({ length: s.n }, (_, p) => L.runners.includes(p)) };
+  const { lanes, flags } = layout(sL);
+  const snap = ui.snap?.seed === s.seed && ui.snap.r === L.r ? ui.snap.pos : null;
+  const small = Math.max(10, k * 0.03);
+  const short = (p) => [...name(p).replace(/🤖/gu, '')].slice(0, 5).join(''); // 札の名前（🤖 を外して5文字まで）
+  const boxes = []; // 描いた札（重なったら下へずらす）
+  const tag = (text, x, y0, color, fill, edge = null) => {
+    ctx.font = `bold ${small}px ${FONT}`;
+    const w = ctx.measureText(text).width + small * 0.8;
+    const h = small * 1.5;
+    const lx = clamp(x - w / 2, 2, k - w - 2);
+    let y = y0;
+    for (let i = 0; i < 8 && boxes.some((b) => lx < b.x + b.w && b.x < lx + w && y - h / 2 < b.y + b.h / 2 && b.y - b.h / 2 < y + h / 2); i++) y += h + 2;
+    boxes.push({ x: lx, y, w, h });
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(lx, y - h / 2, w, h, h / 2); else ctx.rect(lx, y - h / 2, w, h);
+    ctx.fill();
+    if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = 2; ctx.stroke(); } // 取った人の色の縁（下へずれても、どの旗の札か分かるように）
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, lx + w / 2, y + 0.5);
+    ctx.textBaseline = 'alphabetic';
+  };
+  // 旗と、取った人（飛びこんだ姿）
+  flags.forEach((fl, f) => {
+    const w = L.own[f]?.p ?? -1;
+    drawFlag(ctx, k, fl, w >= 0 ? SEAT_COLORS[w % SEAT_COLORS.length] : '#ff6a13', false);
+    if (w >= 0) {
+      drawRunner(ctx, k, w, { x: fl.x, y: fl.y + PR * 0.6, st: 2 }, w === ui.me, name(w));
+      boxes.push({ x: (fl.x - PR * 1.4) * k, y: (fl.y + PR * 0.6) * k, w: PR * 2.8 * k, h: PR * 1.5 * k }); // 札で隠さない
+    }
   });
+  // 取れなかった人（回が終わったときにいた所）
+  const lost = L.runners.filter((p) => !L.own.some((x) => x?.p === p));
+  for (const p of lost) {
+    const q = snap?.get(p) ?? lanes[p];
+    if (!q) continue;
+    drawRunner(ctx, k, p, { x: q.x, y: q.y, st: 1 }, p === ui.me, name(p));
+    tag(`✕ ${short(p)} ${L.out.includes(p) ? '脱落' : '取れず'}`, q.x * k, (q.y - PR - 0.03) * k, '#b42318', 'rgba(255, 255, 255, .92)');
+  }
+  // 旗の下の札（取った人の丸の下。重なったら下へずらす）
+  flags.map((fl, f) => ({ fl, f })).filter(({ f }) => L.own[f]).sort((a, b) => a.fl.y - b.fl.y || a.fl.x - b.fl.x).forEach(({ fl, f }) => {
+    const o = L.own[f];
+    tag(`${short(o.p)} ${(o.ms / 1000).toFixed(2)}秒`, fl.x * k, (fl.y + 0.065) * k, '#3d3020', 'rgba(255, 253, 245, .9)', SEAT_COLORS[o.p % SEAT_COLORS.length]);
+  });
+  // 見出し（海の帯の上に1行）
+  const head = `${L.r}回目` + (s.mode === 'count' ? '' : L.redo ? ' … だれも取れず、やり直し' : ` … ${L.out.map(name).join('・')}が取れなかった`);
+  ctx.font = `bold ${Math.max(12, k * 0.038)}px ${FONT}`;
+  const text = head.length > 26 ? head.slice(0, 25) + '…' : head;
+  const w = Math.min(k * 0.94, ctx.measureText(text).width + k * 0.06);
+  ctx.fillStyle = 'rgba(255, 255, 255, .95)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect((k - w) / 2, 0.012 * k, w, 0.06 * k, 0.03 * k); else ctx.rect((k - w) / 2, 0.012 * k, w, 0.06 * k);
+  ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, k / 2, 0.043 * k);
+  ctx.textBaseline = 'alphabetic';
+}
+
+// 回が変わる直前に、その回の全員の位置を覚える（結果の砂浜で、取れなかった人を止まった所に立たせるため）
+function snapRound(prev) {
+  const { o } = ui.cur;
+  const pos = new Map();
+  for (const p of runnersOf(prev)) {
+    let q = null;
+    if (p === ui.me && ui.self) q = ui.self;
+    else if (prev.phase === 'run' && simulated(prev, o, p)) q = planPos(cpuPlans.get(planKey(prev, p)), whistleOfState(prev));
+    else q = ui.ghosts?.get(p) ?? null;
+    if (q) pos.set(p, { x: q.dx ?? q.x, y: q.dy ?? q.y });
+  }
+  ui.snap = { seed: prev.seed, r: prev.r, pos };
 }
 
 function loop(token) {
@@ -624,7 +691,7 @@ export default {
       const chips = chipsOf(s, o);
       ui.chips.replaceWith(chips);
       ui.chips = chips;
-      if (s.r !== prev.r || s.phase !== prev.phase) resetRound(s);
+      if (s.r !== prev.r || s.phase !== prev.phase) { if (prev.phase === 'run') snapRound(prev); resetRound(s); }
       else if (ui.self && ui.sent && triedFlag(s, me, ui.sent.f) && ownerOf(s, ui.sent.f) !== me) {
         // 飛びこんだ旗を取られた（先に取られていた・あとから速い手が届いた）: 起き上がって走り直す
         const who = ownerOf(s, ui.sent.f);

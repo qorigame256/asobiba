@@ -107,6 +107,49 @@ export const heldAll = (s, c) => s.hold.reduce((a, h) => a + h[c], 0);
 export const worthOf = (s, p, k) => s.cash[p] + s.hold[p].reduce((a, h, c) => a + h * s.px[c][Math.min(k, s.nt)], 0);
 const clone = (s) => ({ ...s, cash: s.cash.slice(), hold: s.hold.map((h) => h.slice()), cnt: s.cnt.slice(), lastK: s.lastK.slice() });
 
+// ---------- 演出（2026-12-17 の UI・UX の33回目。本人の答え「おすすめ8つを作る」のうち3つ。party-games.md の「株トレーダーの演出」） ----------
+// Claude の判断:
+//   - 買った値段は平均（買うたびに足し、売っても平均は変えない＝持っている株の平均の値段）。持ち株の下に「売ると ±◯円」（いまの値段で全部売ったときの、買った値段との差）。
+//     チャートには自分の色の点線と「買った ◯円」。持っていない会社には出さない。まだ届いていない自分の手も数える（押した瞬間に出るように）。
+//   - チャートの横幅は、始まってから ZOOM_TICKS（30秒）までは30秒ぶん、越えたら「いまの目盛り × 1.25」（右に2割の余白）で、局の長さを超えない。
+//     決算の知らせが出ていれば、その時刻＋3秒までは入れる（縦の点線が右へ外れないように）。3つの会社のチャートは同じ横幅にそろえる。終わったら局の全部。
+//   - ふりかえりの線は、全員の「持ち金＋株の時価」を目盛りごとに数え直したもの（局面に足さない。trades と px から作る）。勝った人（同じなら全員）を太く。
+export const ZOOM_TICKS = 60;
+// 買った値段の平均。list は [買ったか, 値段] の並び（その会社の、自分の売り買いの順）。持っていなければ null
+export function costAvg(list) {
+  let n = 0, cost = 0;
+  for (const [b, px] of list) {
+    if (b) { n += 1; cost += px; } else if (n > 0) { cost -= cost / n; n -= 1; }
+  }
+  return n > 0 ? cost / n : null;
+}
+// チャートの横幅（目盛りの数）。k = いまの目盛り
+export function chartSpan(s, k) {
+  if (s.phase === 'end') return s.nt;
+  let span = Math.max(ZOOM_TICKS, Math.ceil(k * 1.25));
+  for (const e of s.ev ?? []) if (k >= e.k - LEAD) span = Math.max(span, e.k + 6);
+  return Math.min(s.nt, span);
+}
+// 全員の「持ち金＋株の時価」の目盛りごとの並び（長さ nt + 1）
+export function worthSeries(s) {
+  return Array.from({ length: s.n }, (_, p) => {
+    const mine = s.trades.filter((t) => t.p === p);
+    let cash = CASH0, j = 0;
+    const hold = COMPANIES.map(() => 0);
+    const out = [];
+    for (let i = 0; i <= s.nt; i++) {
+      while (j < mine.length && mine[j].k <= i) {
+        const t = mine[j++];
+        const px = s.px[t.c][t.k];
+        cash += t.b ? -px : px;
+        hold[t.c] += t.b ? 1 : -1;
+      }
+      out.push(cash + hold.reduce((a, h, c) => a + h * s.px[c][i], 0));
+    }
+    return out;
+  });
+}
+
 // 画面の時計: 取引が始まったのを見た時刻から数える。読み込み直したときは、局面の中でいちばん新しい売り買いの目盛りから続ける
 // （0 から数え直すと、自分の前の手より前の目盛りになって手が弾かれるため）
 const clocks = new Map();
@@ -317,6 +360,9 @@ const KABU = {
       const held = document.createElement('span');
       held.className = 'kbu-held';
       row.append(held);
+      const gain = document.createElement('span');
+      gain.className = 'kbu-gain';
+      if (me !== null) row.append(gain);
       body.append(cv, row);
       let buy = null, sell = null;
       if (me !== null && s.phase !== 'end') {
@@ -362,7 +408,7 @@ const KABU = {
       }
       panel.append(head, body);
       box.append(panel);
-      ui.panels.push({ c, price, diff, evEl, cv, held, buy, sell, was: '' });
+      ui.panels.push({ c, price, diff, evEl, cv, held, gain, buy, sell, was: '' });
     }
 
     const note = document.createElement('p');
@@ -431,6 +477,14 @@ const KABU = {
         const leftTxt = room === null ? '' : `<span class="kbu-left-n${room < 1 ? ' none' : ''}">残り ${room}株</span>`;
         if (mine) pn.held.innerHTML = `持ち株 <b>${mine.hold[pn.c]}</b>${leftTxt}`;
         else pn.held.innerHTML = leftTxt;
+        // 買った値段と「売ると ±◯円」（演出の節）
+        const avg = mine && mine.hold[pn.c] > 0 ? myAvg(cur, me, pn.c) : null;
+        if (mine) {
+          const g = avg === null ? null : Math.round((now0 - avg) * mine.hold[pn.c]);
+          const gt = g === null ? '' : `売ると <b>${g > 0 ? '+' : g < 0 ? '−' : '±'}${Math.abs(g)}円</b>`;
+          if (pn.gain.innerHTML !== gt) pn.gain.innerHTML = gt;
+          pn.gain.className = 'kbu-gain' + (g > 0 ? ' up' : g < 0 ? ' down' : '');
+        }
         // 決算の知らせ（知らせてから跳ぶまで: 残り秒・跳んでから4秒: 向きと幅・そのあと: 小さく残す）
         const ev = (cur.ev ?? []).find((e) => e.c === pn.c && k >= e.k - LEAD);
         const evTxt = !ev ? '' : k < ev.k ? `📣 決算まで ${Math.ceil(((ev.k - k) * TICK_MS) / 1000)}秒` : `${k < ev.k + 8 ? '💥' : '決算'} ${ev.up ? '+' : '−'}${ev.pct}%`;
@@ -445,7 +499,7 @@ const KABU = {
           pn.buy.disabled = !can || mine.cash < now0 || room === 0;
           pn.sell.disabled = !can || mine.hold[pn.c] < 1;
         }
-        drawChart(pn.cv, cur, pn.c, k, me, ui.o.names, ui.seenAt, ui.pending, now);
+        drawChart(pn.cv, cur, pn.c, k, me, ui.o.names, ui.seenAt, ui.pending, now, avg);
       }
       // いちばん新しい売り買いの一言
       const last = cur.trades[cur.trades.length - 1];
@@ -496,7 +550,16 @@ const KABU = {
       li.insertAdjacentHTML('beforeend', `<span>${w}円</span><span class="${d > 0 ? 'kbu-up' : d < 0 ? 'kbu-down' : ''}">${d > 0 ? '+' : ''}${d}</span><span>売り買い ${n}回</span>`);
       list.append(li);
     }
-    box.append(sum, list);
+    // 全員の「持ち金＋株の時価」の移り変わりの線（演出の節）
+    const wcv = document.createElement('canvas');
+    wcv.className = 'kbu-worth';
+    wcv.setAttribute('aria-label', '持ち金と株の時価の移り変わり');
+    const lines = worthSeries(s);
+    const names = Array.from({ length: s.n }, (_, p) => (p === me ? 'あなた' : o.names[p]));
+    const drawW = () => { if (wcv.isConnected) drawWorth(wcv, s, lines, names); };
+    requestAnimationFrame(drawW);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(drawW).observe(wcv);
+    box.append(sum, wcv, list);
     if (s.ev?.length) {
       const evs = document.createElement('p');
       evs.className = 'kbu-review-ev';
@@ -515,6 +578,98 @@ function leftOf(s, c, me, mine) {
   return Math.max(0, LIMIT - others - mineNow);
 }
 
+// ふりかえりの線を描く（左に目盛りの点線、右に名前と金額。勝った人を太く）
+function drawWorth(cv, s, lines, names) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.max(160, Math.round(cv.clientWidth * dpr));
+  const H = Math.max(80, Math.round(cv.clientHeight * dpr));
+  if (cv.width !== W) cv.width = W;
+  if (cv.height !== H) cv.height = H;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const ink = getComputedStyle(cv).color;
+  const bg = getComputedStyle(cv.closest('.kj-review') ?? cv).backgroundColor;
+  let lo = CASH0, hi = CASH0;
+  for (const l of lines) for (const v of l) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const pad = Math.max(10, (hi - lo) * 0.08);
+  lo -= pad;
+  hi += pad;
+  g.font = `bold ${11 * dpr}px sans-serif`;
+  const finals = lines.map((l) => l[s.nt]);
+  const labels = finals.map((v, p) => `${names[p]} ${v}`);
+  const padR = Math.min(W * 0.42, Math.max(...labels.map((t) => g.measureText(t).width)) + 26 * dpr); // 26: 👑 と余白
+  const padL = 4 * dpr, padT = 8 * dpr, padB = 14 * dpr;
+  const X = (i) => padL + ((W - padL - padR - 6 * dpr) * i) / s.nt;
+  const Y = (v) => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
+  // 最初の持ち金の点線
+  g.strokeStyle = ink;
+  g.globalAlpha = 0.3;
+  g.setLineDash([4 * dpr, 4 * dpr]);
+  g.lineWidth = 1 * dpr;
+  g.beginPath();
+  g.moveTo(padL, Y(CASH0));
+  g.lineTo(X(s.nt), Y(CASH0));
+  g.stroke();
+  g.globalAlpha = 1;
+  // 決算の時刻
+  g.textBaseline = 'bottom';
+  for (const e of s.ev ?? []) {
+    g.strokeStyle = '#e0a020';
+    g.setLineDash([3 * dpr, 3 * dpr]);
+    g.lineWidth = 1.5 * dpr;
+    g.beginPath();
+    g.moveTo(X(e.k), padT);
+    g.lineTo(X(e.k), H - padB);
+    g.stroke();
+    g.fillStyle = '#c88a10';
+    g.font = `bold ${10 * dpr}px sans-serif`;
+    const t = `決算 ${COMPANIES[e.c].icon}${e.up ? '+' : '−'}${e.pct}%`;
+    g.fillText(t, Math.min(X(e.k) + 2 * dpr, X(s.nt) - g.measureText(t).width), H);
+  }
+  g.setLineDash([]);
+  // 線（勝った人を最後に太く）
+  const won = new Set(leaders(finals));
+  const order = [...lines.keys()].sort((a, b) => won.has(a) - won.has(b));
+  g.lineJoin = 'round';
+  for (const p of order) {
+    g.strokeStyle = SEAT_COLORS[p % SEAT_COLORS.length];
+    g.lineWidth = (won.has(p) ? 3.5 : 1.8) * dpr;
+    g.globalAlpha = won.has(p) ? 1 : 0.8;
+    g.beginPath();
+    lines[p].forEach((v, i) => (i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))));
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  // 右の名前（重ならないように下へずらし、はみ出したら上へ戻す）
+  const lh = 13 * dpr;
+  const ys = finals.map((v, p) => ({ p, y: Y(v) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ys.length; i++) ys[i].y = Math.max(ys[i].y, ys[i - 1].y + lh);
+  const over = ys.length ? ys[ys.length - 1].y - (H - 2 * dpr) : 0;
+  if (over > 0) for (const it of ys) it.y = Math.max(lh / 2, it.y - over);
+  g.font = `bold ${11 * dpr}px sans-serif`;
+  g.textBaseline = 'middle';
+  for (const { p, y } of ys) {
+    const t = (won.has(p) ? '👑' : '') + labels[p];
+    g.lineWidth = 3 * dpr;
+    g.strokeStyle = bg;
+    g.strokeText(t, W - padR, y);
+    g.fillStyle = SEAT_COLORS[p % SEAT_COLORS.length];
+    g.fillText(t, W - padR, y);
+  }
+}
+
+// 自分の、会社 c の買った値段の平均（局面に、まだ届いていない自分の手を足したもの。演出の節の costAvg）
+function myAvg(s, me, c) {
+  const list = s.trades.filter((t) => t.p === me && t.c === c).map((t) => [t.b === 1, s.px[c][t.k]]);
+  let n = s.cnt[me];
+  for (const m of ui?.pending ?? []) {
+    if (m.n !== n) continue;
+    n += 1;
+    if (m.c === c) list.push([m.t === 'buy', s.px[c][m.k]]);
+  }
+  return costAvg(list);
+}
+
 // 自分の画面での持ち金と持ち株（局面に、まだ届いていない自分の手を足したもの）
 function myView(s, me) {
   const v = { cash: s.cash[me], hold: s.hold[me].slice(), cnt: s.cnt[me], lastK: s.lastK[me] };
@@ -529,7 +684,7 @@ function myView(s, me) {
 }
 
 // チャートを描く。横はその局の全部の目盛り、縦はここまでの値段の幅
-function drawChart(cv, s, c, k, me, names, seenAt, pending, now) {
+function drawChart(cv, s, c, k, me, names, seenAt, pending, now, avg = null) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const W = Math.max(100, Math.round(cv.clientWidth * dpr));
   const H = Math.max(60, Math.round(cv.clientHeight * dpr));
@@ -545,7 +700,8 @@ function drawChart(cv, s, c, k, me, names, seenAt, pending, now) {
   lo = Math.max(0, lo - pad);
   hi += pad;
   const padL = 4 * dpr, padR = 4 * dpr, padT = 14 * dpr, padB = 6 * dpr;
-  const X = (i) => padL + ((W - padL - padR) * i) / s.nt;
+  const span = chartSpan(s, upto); // 横幅（演出の節）
+  const X = (i) => padL + ((W - padL - padR) * i) / span;
   const Y = (v) => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
   const ink = getComputedStyle(cv).color;
   // 最初の値段の点線
@@ -577,6 +733,32 @@ function drawChart(cv, s, c, k, me, names, seenAt, pending, now) {
     const tw = g.measureText('決算').width;
     g.fillText('決算', Math.min(W - padR - tw, X(e.k) + 2 * dpr), 1 * dpr);
     g.globalAlpha = 1;
+  }
+  // 買った値段の点線と「買った ◯円」（自分の色。演出の節）
+  if (avg !== null && me !== null) {
+    const col = SEAT_COLORS[me % SEAT_COLORS.length];
+    const y = Y(avg);
+    g.strokeStyle = col;
+    g.globalAlpha = 0.95;
+    g.setLineDash([5 * dpr, 4 * dpr]);
+    g.lineWidth = 1.6 * dpr;
+    g.beginPath();
+    g.moveTo(padL, y);
+    g.lineTo(W - padR, y);
+    g.stroke();
+    g.setLineDash([]);
+    g.globalAlpha = 1;
+    const label = `買った ${Math.round(avg)}円`;
+    g.font = `bold ${10 * dpr}px sans-serif`;
+    const tw = g.measureText(label).width + 8 * dpr, th = 14 * dpr;
+    const ly = y - th - 2 * dpr < 0 ? y + 2 * dpr : y - th - 2 * dpr;
+    g.fillStyle = col;
+    g.beginPath();
+    g.roundRect(W - padR - tw, ly, tw, th, 4 * dpr);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.textBaseline = 'middle';
+    g.fillText(label, W - padR - tw + 4 * dpr, ly + th / 2 + 0.5 * dpr);
   }
   // 値段の線（最初の値段より上は緑、下は赤）
   g.lineWidth = 2 * dpr;
