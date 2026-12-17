@@ -1,0 +1,95 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1217.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1217.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "待合室: 出た人でそろっても、そろった音を鳴らさない",
+      "file": "app/js/main.js",
+      "old": "      S.members = before;\n      const was = allReady();",
+      "new": "      S.members = now;\n      const was = allReady();",
+      "expect": ["chime-leave"]
+    },
+    {
+      "name": "待合室: 部屋を作った人が出ても、ゲストに出た音を鳴らさない",
+      "file": "app/js/main.js",
+      "old": "if (S.mode === 'online' && !S.order) play('leave'); // 待合室の音: 部屋を作った人が出たとき",
+      "new": "if (S.mode === 'online' && !S.order) void 0; // 待合室の音: 部屋を作った人が出たとき",
+      "expect": ["chime-leave"]
+    },
+    {
+      "name": "コードの欄を閉じても入る",
+      "file": "app/js/main.js",
+      "old": " && !el('screen-home').hidden && el('join-fold').classList.contains('open')) joinRoom(v);",
+      "new": " && !el('screen-home').hidden) joinRoom(v);",
+      "expect": ["join-fold"]
+    },
+    {
+      "name": "古い抽選のメニューで引き直す",
+      "file": "app/js/main.js",
+      "old": "b.onclick = () => { closeProfile(); if (S?.draw || S?.order) return; fn(); };",
+      "new": "b.onclick = () => { closeProfile(); fn(); };",
+      "expect": ["draw-stale"]
+    },
+    {
+      "name": "チーム戦の自分の札に朱の枠を付けない",
+      "file": "app/css/style.css",
+      "old": "box-shadow: inset 4px 0 0 var(--team), 0 0 0 2px var(--accent); }",
+      "new": "box-shadow: inset 4px 0 0 var(--team); }",
+      "expect": ["team-frame"]
+    },
+    {
+      "name": "株: 連打を止めない",
+      "file": "app/js/games/kabu.js",
+      "old": "if (ui.pressAt.length >= PRESS_MAX) return;",
+      "new": "if (ui.pressAt.length >= 99) return;",
+      "expect": ["kabu-press-sit"]
+    },
+    {
+      "name": "株: 空いた席に入った人の札の名前を替えない",
+      "file": "app/js/games/kabu.js",
+      "old": "if (el.textContent !== t) el.textContent = t;",
+      "new": "if (false) el.textContent = t;",
+      "expect": ["kabu-press-sit"]
+    },
+    {
+      "name": "数字タッチ: 取り合いの決着の画面に paint を置かない",
+      "file": "app/js/games/numtouch.js",
+      "old": "ui = { mount, wrap, chips, s, paint: () => {} };",
+      "new": "ui = { mount, wrap, chips, s };",
+      "expect": ["numtouch-end"]
+    },
+    {
+      "name": "持ち主でない端末のホームを作り直さない",
+      "file": "app/js/main.js",
+      "old": "  if (!canHost() && Object.keys(after.games ?? {})",
+      "new": "  if (false && Object.keys(after.games ?? {})",
+      "expect": ["numtouch-end"]
+    }
+  ]
+}
