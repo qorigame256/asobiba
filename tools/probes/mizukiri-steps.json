@@ -1,0 +1,20 @@
+[
+  {"wait": 2600},
+  {"waitFor": ".mzk-canvas"},
+  {"shot": "1-before"},
+  {"eval": "(() => { const cv = document.querySelector('.mzk-canvas'); const r = cv.getBoundingClientRect(); const x0 = r.left + r.width * 0.6, y0 = r.top + r.height * 0.4; window.__mz = { cv, x0, y0, W: r.width }; const ev = (t, x, y) => cv.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' })); ev('pointerdown', x0, y0); ev('pointermove', x0 - r.width * 0.3, y0 + r.width * 0.08); return [Math.round(r.width), Math.round(r.height)]; })()", "as": "canvas"},
+  {"wait": 300},
+  {"shot": "2-aim"},
+  {"eval": "(async () => { const { simulate } = await import(new URL('js/games/mizukiri.js', location.href).href); const m = window.__mz; const ev = (t, x, y) => m.cv.dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' })); ev('pointerup', m.x0 - m.W * 0.3, m.y0 + m.W * 0.08); const t0 = performance.now(); const th = { x: -300, y: 80, at: 0, k: [] }; const none = { leaves: [], rocks: [] }; for (let i = 0; i < 40; i++) { const imp = simulate(th, none).ev; if (i >= imp.length) break; th.k.push(Math.round(imp[i].t * 1000 + (i % 3 === 2 ? 70 : 10))); } window.__mzPlan = th.k; th.k.forEach((p) => setTimeout(() => ev('pointerdown', m.x0, m.y0), Math.max(0, t0 + p - performance.now()))); return th.k.length; })()", "as": "presses"},
+  {"wait": 900},
+  {"shot": "3-fly-a"},
+  {"wait": 900},
+  {"shot": "4-fly-b"},
+  {"wait": 4500},
+  {"shot": "5-landed"},
+  {"eval": "document.querySelector('#board .cc-log')?.textContent", "as": "note"},
+  {"wait": 9000},
+  {"shot": "6-shown"},
+  {"eval": "[...document.querySelectorAll('#board .cc-opp')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())", "as": "chips"},
+  {"eval": "document.querySelector('#board .cc-log')?.textContent", "as": "noteShown"}
+]

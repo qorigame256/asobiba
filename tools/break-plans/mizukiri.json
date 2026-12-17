@@ -1,0 +1,180 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/mizukiri-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/mizukiri-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "押す瞬間を見ない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "    const k = kOf(d);",
+      "new": "    const k = kOf(null);",
+      "expect": [
+        "水切り: 当たる瞬間に押すほどよく跳ねる"
+      ]
+    },
+    {
+      "name": "2回押しても数える",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (pi - first === 1) {",
+      "new": "if (pi - first >= 1) {",
+      "expect": [
+        "水切り: 1回の跳ねで2回押したら数えない"
+      ]
+    },
+    {
+      "name": "あとに押してよい間を縮めない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "const lt = Math.min(LATE / 1000, (HOP * vx * (i === 0 ? 0.7 * 0.55 : 0.7)) / G);",
+      "new": "const lt = LATE / 1000;",
+      "expect": [
+        "水切り: ぴったり押した着水のずれは0"
+      ]
+    },
+    {
+      "name": "深く入っても沈まない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (r >= STEEP) {",
+      "new": "if (r >= 99) {",
+      "expect": [
+        "水切り: 深く入ると1回目で沈む"
+      ]
+    },
+    {
+      "name": "入る角度で勢いが変わらない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "nvx = vx * k * (0.55 + 0.45 * entryEff(r));",
+      "new": "nvx = vx * k;",
+      "expect": [
+        "水切り: 強く平らに投げるより、少し上向きの方がよく跳ねる"
+      ]
+    },
+    {
+      "name": "葉っぱのおまけが無い",
+      "file": "app/js/games/mizukiri.js",
+      "old": "out.n += leaf >= 0 ? 2 : 1;",
+      "new": "out.n += 1;",
+      "expect": [
+        "水切り: 葉っぱの上に跳ねると1回おまけ"
+      ]
+    },
+    {
+      "name": "同じ葉っぱで何回もおまけ",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (leaf >= 0) used.add(leaf);",
+      "new": "if (leaf >= 99) used.add(leaf);",
+      "expect": [
+        "水切り: 同じ葉っぱのおまけは1回"
+      ]
+    },
+    {
+      "name": "岩で止まらない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (lay.rocks.some((rx) =>",
+      "new": "if (false && lay.rocks.some((rx) =>",
+      "expect": [
+        "水切り: 岩の上に落ちたら止まる"
+      ]
+    },
+    {
+      "name": "葉っぱと岩が流れない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "export const driftX = (x0, T) => x0 - DRIFT * T;",
+      "new": "export const driftX = (x0, T) => x0 + 0 * T;",
+      "expect": [
+        "水切り: 葉っぱは流れてくる（離す時刻で位置が変わる）"
+      ]
+    },
+    {
+      "name": "送られた回数をそのまま使う",
+      "file": "app/js/games/mizukiri.js",
+      "old": "const sim = simulate(th, layoutOf(s0.seed, s0.q));",
+      "new": "const sim = m.n !== undefined ? { n: m.n, dist: 0, why: 'none' } : simulate(th, layoutOf(s0.seed, s0.q));",
+      "expect": [
+        "水切り: 跳ねた回数は受け取った側が数え直す"
+      ]
+    },
+    {
+      "name": "投げる回数を見ない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (s.q + 1 >= roundsOf(s.rules)) {",
+      "new": "if (s.q + 1 >= 3) {",
+      "expect": [
+        "水切り: 決めた回数を投げて終わる"
+      ]
+    },
+    {
+      "name": "並びに Math.random",
+      "file": "app/js/games/mizukiri.js",
+      "old": "const rnd = mulberry32((seed * 211 + q * 7907 + 29) >>> 0);",
+      "new": "const rnd = Math.random;",
+      "expect": [
+        "水切り: 同じ種と投目なら同じ葉っぱと岩"
+      ]
+    },
+    {
+      "name": "同じ投目を2回投げられる",
+      "file": "app/js/games/mizukiri.js",
+      "old": "m.p >= s0.n || s0.res[m.p]) return null;",
+      "new": "m.p >= s0.n) return null;",
+      "expect": [
+        "水切り: 1投目を2回は投げられない"
+      ]
+    },
+    {
+      "name": "締めたあとの手を受け付ける",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (m.t !== 'throw' || s0.phase !== 'open' || m.q",
+      "new": "if (m.t !== 'throw' || m.q",
+      "expect": [
+        "水切り: 締めたあとの手は弾く"
+      ]
+    },
+    {
+      "name": "全員投げても待ち続ける",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (s.res.every((r) => r)) return { key: 'all'",
+      "new": "if (false) return { key: 'all'",
+      "expect": [
+        "水切り: 全員投げたら少し待って締める"
+      ]
+    },
+    {
+      "name": "CPU が上手すぎる",
+      "file": "app/js/games/mizukiri.js",
+      "old": "const CPU_NOISE = 300;",
+      "new": "const CPU_NOISE = 20;",
+      "expect": [
+        "水切り: CPU の1投はおよそ 6.5〜12.5回"
+      ]
+    },
+    {
+      "name": "投げられる時間を見ない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "m.at < 0 || m.at > THROW_MS)",
+      "new": "m.at < 0)",
+      "expect": [
+        "水切り: 投げられる時間のあとの手は弾く"
+      ]
+    }
+  ]
+}

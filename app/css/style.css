@@ -5676,3 +5676,6 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* ビーチフラッグス（2026-12-15）: 名前の札の頭に、砂浜の上の人と同じ色の丸 */
 .board.bfl .mq-players { margin-bottom: 6px; }
 .bfl-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; align-self: center; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+/* 水切り（2026-12-17）: 川の絵。引っぱって投げる・押すので、ページを動かさない */
+.board.mzk .mq-players { margin-bottom: 6px; }
+.mzk-canvas { display: block; margin: 6px auto 0; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
