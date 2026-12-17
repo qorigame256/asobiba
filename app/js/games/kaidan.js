@@ -12,6 +12,16 @@
 //   - CPU はどの手も適当に選ぶ。
 // 手: { p, t: 'pick', r: 何回目か, v: 'g' | 'c' | 'p' }
 //   r と「この回はもう選んだか」で、同じ手が2回来ても2回目は反則になる。
+// 詳細設定「出さない手の予告」（2026-12-17 の61回目の案。本人が選んだ。鍵は yokoku。なし（最初）・あり）:
+//   毎回、まず全員が「出さない手」を1つこっそり選び、全員が選んだら一斉に見せる。そのあと残りの2つの手からじゃんけんする。
+//   Claude の判断:
+//   - あいこでやり直す回も、予告からやり直す（回 r が進むたびに予告する。読み合いを毎回させるため）。
+//   - 手は { p, t: 'ban', r, v }（出さない手）と { p, t: 'pick', r, v }（予告した手は出せない）。予告の間は pick を、じゃんけんの間は ban を弾く。
+//   - ありのときだけ局面に bans（席ごとの出さない手。全員そろうまでは選んだ人の分だけ入る）を持ち、前の回の結果 last にも bans を残す。
+//     なしでは局面の形が前と全く同じ（tools/test-logic.mjs が見ている）。
+//   - 全員の予告がそろったかは bans が全部埋まっているかで見る（予告の間 = bans に null が残っている）。
+//   - CPU は予告も手も適当に選ぶ（手は予告した手を除いた2つから）。
+//   - 遊び方なので、おまかせでは抽選する（main.js の KEEP_KEYS に入れない）。
 
 import { jankenWinner } from './acchi.js';
 import { SEAT_COLORS, replaySteps, restartReplay, seen } from './party.js';
@@ -25,8 +35,11 @@ const GOALS = [[20, '20段'], [30, '30段'], [50, '50段']];
 const MAX_ROUNDS = 300;
 
 const goalOf = (s) => (GOALS.some(([v]) => v === s.rules.goal) ? s.rules.goal : 30);
-const clone = (s) => ({ ...s, pos: s.pos.slice(), picks: s.picks.slice() });
+const clone = (s) => ({ ...s, pos: s.pos.slice(), picks: s.picks.slice(), ...(s.bans ? { bans: s.bans.slice() } : {}) });
 const ended = (s) => s.pos.some((v) => v >= goalOf(s)) || s.r > MAX_ROUNDS;
+// 出さない手の予告の間か（予告ありで、まだ予告していない人がいる）
+const banning = (s) => !!s.bans && s.bans.some((x) => x === null);
+const YOKOKU = [[false, 'なし'], [true, 'あり']];
 // 席ごとの順位（1 から。上った段の多い順、同じ段は同じ順位。ゴールした人はみな goal 段として数える）
 const placesOf = (s) => {
   const v = s.pos.map((x) => Math.min(x, goalOf(s)));
@@ -47,14 +60,17 @@ export default {
   maxPlayers: 6,
   settings: [
     { key: 'goal', label: '階段の数', desc: '先にこの段まで上った人の勝ち', def: 30, choices: GOALS },
+    { key: 'yokoku', label: '出さない手の予告', desc: '毎回まず全員が「出さない手」を1つ見せ合い、残りの2つの手でじゃんけんする', def: false, choices: YOKOKU },
   ],
 
   init(n, seed, { rules = {} } = {}) {
-    return { n, rules: { goal: 30, ...rules }, r: 1, picks: Array(n).fill(null), pos: Array(n).fill(0), last: null, step: 0 };
+    const s = { n, rules: { goal: 30, ...rules }, r: 1, picks: Array(n).fill(null), pos: Array(n).fill(0), last: null, step: 0 };
+    if (s.rules.yokoku) s.bans = Array(n).fill(null);
+    return s;
   },
 
   turn() { return null; },
-  canAct(s, p) { return !ended(s) && s.picks[p] === null; },
+  canAct(s, p) { return !ended(s) && (banning(s) ? s.bans[p] === null : s.picks[p] === null); },
   result(s) {
     if (!ended(s)) return null;
     const place = placesOf(s);
@@ -72,16 +88,24 @@ export default {
     return `${res.winners.map((p) => (p === me ? 'あなた' : pn(p))).join('・')}が同時にゴール！`;
   },
   phaseText(s, me) {
+    if (banning(s)) {
+      const nb = s.bans.filter((x) => x !== null).length;
+      if (me >= 0 && s.bans[me] !== null) return `出さない手の予告… ほかの人を待っています（${nb}/${s.n}人）`;
+      return `<b>出さない手の予告…</b> 出さない手を1つ選んでください（${nb}/${s.n}人が選んだ）`;
+    }
     const done = s.picks.filter((x) => x !== null).length;
     if (me >= 0 && s.picks[me] !== null) return `じゃんけん… ほかの人を待っています（${done}/${s.n}人）`;
     return `<b>じゃんけん…</b> 選んでください（${done}/${s.n}人が選んだ）`;
   },
 
   apply(s0, m) {
-    if (!m || m.t !== 'pick' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n) return null;
+    if (!m || (m.t !== 'pick' && m.t !== 'ban') || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n) return null;
     if (!this.canAct(s0, m.p) || m.r !== s0.r || !Object.hasOwn(HANDS, m.v)) return null;
+    if ((m.t === 'ban') !== banning(s0)) return null; // 予告の間は予告だけ、じゃんけんの間はじゃんけんだけ
+    if (m.t === 'pick' && s0.bans && s0.bans[m.p] === m.v) return null; // 予告した手は出せない
     const s = clone(s0);
     s.step += 1;
+    if (m.t === 'ban') { s.bans[m.p] = m.v; return s; }
     s.picks[m.p] = m.v;
     if (!s.picks.every((x) => x !== null)) return s;
     // 全員そろったので開く
@@ -90,26 +114,31 @@ export default {
     const from = s.pos.slice();
     if (win !== null) picks.forEach((h, p) => { if (h === win) s.pos[p] += STEPS[win].length; });
     s.last = { r: s.r, picks, win, from };
+    if (s.bans) { s.last.bans = s.bans; s.bans = Array(s.n).fill(null); }
     s.r += 1;
     s.picks = Array(s.n).fill(null);
     return s;
   },
 
-  // CPU: どれも適当に選ぶ
-  cpu(s) {
-    const list = Object.keys(HANDS);
+  // CPU: どれも適当に選ぶ（予告ありでは、予告も適当・手は予告した手を除いた2つから）
+  cpu(s, p) {
+    const all = Object.keys(HANDS);
+    if (banning(s)) return { t: 'ban', r: s.r, v: all[Math.floor(Math.random() * all.length)] };
+    const list = s.bans ? all.filter((v) => v !== s.bans[p]) : all;
     return { t: 'pick', r: s.r, v: list[Math.floor(Math.random() * list.length)] };
   },
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
-    const key = `${s.n}:${s.r}`;
+    const ban = banning(s);
+    const key = `${s.n}:${s.r}:${ban}`;
     if (sel.key !== key) sel = { key, v: null };
     const res = this.result(s);
     const L = s.last;
     const goal = goalOf(s);
-    const anim = o.fresh && s.picks.every((x) => x === null);
+    // 一斉に開いた直後だけ動かす（予告ありでは、予告がそろった・予告を選んだ描き直しで動かし直さない）
+    const anim = o.fresh && s.picks.every((x) => x === null) && (!s.bans || s.bans.every((x) => x === null));
     root.innerHTML = '';
     root.className = 'board ys ac kd';
 
@@ -226,6 +255,7 @@ export default {
       head.textContent = nameP(p);
       const tags = [];
       if (res) { tags.push(res.place[p] === 1 ? ['rank', '1位'] : ['last', `${res.place[p]}位`]); }
+      else if (ban) tags.push(s.bans[p] !== null ? ['ok', '予告した✓'] : ['away', '考え中…']);
       else tags.push(s.picks[p] !== null ? ['ok', '選んだ✓'] : ['away', '考え中…']);
       if (o.away[p]) tags.push(['away', '応答なし']);
       else if (o.sub?.[p]) tags.push(['away', 'CPU が代わりに']);
@@ -239,6 +269,14 @@ export default {
       show.className = 'ys-thumbs' + (anim ? ' pop' : '');
       show.textContent = L ? HANDS[L.picks[p]] : '❔';
       box.append(head, show);
+      // 出さない手（予告あり）: じゃんけんの間はこの回の予告、予告の間は前の回の予告を小さく出す
+      const shownBan = s.bans && !ban ? s.bans[p] : L?.bans?.[p];
+      if (shownBan) {
+        const b = document.createElement('div');
+        b.className = 'kd-ban' + (s.bans && !ban ? ' now' : '');
+        b.textContent = `出さない: ${HANDS[shownBan]}`;
+        box.append(b);
+      }
       grid.append(box);
     }
     root.append(grid);
@@ -246,23 +284,28 @@ export default {
     const note = (t) => { const x = document.createElement('p'); x.className = 'cc-log'; x.textContent = t; root.append(x); };
     if (res) return;
     if (me === null) { note(`観戦中（${goal}段でゴール）`); return; }
-    if (!o.canMove) { note(`${HAND_NAME[s.picks[me]]}で決めました。ほかの人を待っています…`); return; }
+    if (!o.canMove) {
+      note(ban ? `${HAND_NAME[s.bans[me]]}を出さないと予告しました。ほかの人を待っています…` : `${HAND_NAME[s.picks[me]]}で決めました。ほかの人を待っています…`);
+      return;
+    }
 
     const box = document.createElement('div');
     box.className = 'ys-pick';
     const h = document.createElement('div');
     h.className = 'cc-hand-head';
-    h.textContent = `じゃんけん…（${goal}段でゴール）`;
+    h.textContent = ban ? `出さない手を1つ予告…（${goal}段でゴール）` : `じゃんけん…（${goal}段でゴール）`;
     const row = document.createElement('div');
     row.className = 'ys-choices ac-choices';
     for (const v of Object.keys(HANDS)) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'ys-choice ac-choice kd-choice' + (sel.v === v ? ' on' : '');
-      b.innerHTML = `<span>${HANDS[v]}</span><small>${STEPS[v].length}段</small>`;
-      b.title = `${HAND_NAME[v]}（${STEPS[v]}）`;
+      const off = !ban && s.bans?.[me] === v; // 予告した手は出せない
+      b.className = 'ys-choice ac-choice kd-choice' + (ban ? ' kd-x' : '') + (sel.v === v ? ' on' : '');
+      b.innerHTML = ban ? `<span>${HANDS[v]}</span><small>出さない</small>` : `<span>${HANDS[v]}</span><small>${off ? '予告した' : `${STEPS[v].length}段`}</small>`;
+      b.title = ban ? `${HAND_NAME[v]}を出さない` : `${HAND_NAME[v]}（${STEPS[v]}）`;
       b.setAttribute('aria-label', b.title);
-      b.onclick = () => { sel.v = v; o.onMove({ t: 'pick', r: s.r, v }); };
+      if (off) b.disabled = true;
+      else b.onclick = () => { sel.v = v; o.onMove({ t: ban ? 'ban' : 'pick', r: s.r, v }); };
       row.append(b);
     }
     box.append(h, row);

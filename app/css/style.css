@@ -3436,6 +3436,12 @@ button.rank-none-chip:active { transform: scale(.95); }
 @media (prefers-reduced-motion: reduce) { .kd-piece { transition: none; } .kd-piece.hop, .kd-chant span { animation: none; } }
 .board button.kd-choice { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 72px; }
 .kd-choice small { font-size: .72rem; font-weight: 700; }
+/* 出さない手の予告（kaidan.js の yokoku）: 予告のボタンは赤い字・予告した手のボタンは薄く・名前の札の下に出さない手 */
+.board button.kd-choice.kd-x small { color: #c0392b; }
+.board button.kd-choice.kd-x.on small { color: #fff; }
+.board button.kd-choice:disabled { opacity: .35; cursor: default; }
+.kd-ban { font-size: .72rem; font-weight: 700; color: var(--muted); text-align: center; }
+.kd-ban.now { color: #c0392b; }
 /* 椅子取りゲーム */
 .it-field {
   position: relative; width: 100%; aspect-ratio: 1; max-height: 70vh; min-height: 260px; margin: 6px auto 0;

@@ -1,0 +1,109 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs",
+    "tools/probes/beach-logic.mjs",
+    "tools/probes/mizukiri-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "階段予告: 予告なしでも局面に bans を持つ",
+      "file": "app/js/games/kaidan.js",
+      "old": "    if (s.rules.yokoku) s.bans = Array(n).fill(null);",
+      "new": "    s.bans = Array(n).fill(null);"
+    },
+    {
+      "name": "階段予告: 予告の間もじゃんけんできる",
+      "file": "app/js/games/kaidan.js",
+      "old": "    if ((m.t === 'ban') !== banning(s0)) return null;",
+      "new": "    if (m.t === 'ban' && !banning(s0)) return null;"
+    },
+    {
+      "name": "階段予告: 予告した手も出せる",
+      "file": "app/js/games/kaidan.js",
+      "old": "    if (m.t === 'pick' && s0.bans && s0.bans[m.p] === m.v) return null; // 予告した手は出せない",
+      "new": ""
+    },
+    {
+      "name": "階段予告: 回が進んでも予告をやり直さない",
+      "file": "app/js/games/kaidan.js",
+      "old": "if (s.bans) { s.last.bans = s.bans; s.bans = Array(s.n).fill(null); }",
+      "new": "if (s.bans) { s.last.bans = s.bans; }"
+    },
+    {
+      "name": "階段予告: CPU が予告した手を出す",
+      "file": "app/js/games/kaidan.js",
+      "old": "const list = s.bans ? all.filter((v) => v !== s.bans[p]) : all;",
+      "new": "const list = all;"
+    },
+    {
+      "name": "水切り早い者勝ち: 遅い人もおまけをもらう",
+      "file": "app/js/games/mizukiri.js",
+      "old": "a + (e.kind !== 'skip' ? 0 : e.leaf >= 0 && takes.get(e.leaf)?.p === p ? 2 : 1)",
+      "new": "a + (e.kind !== 'skip' ? 0 : e.leaf >= 0 ? 2 : 1)"
+    },
+    {
+      "name": "水切り早い者勝ち: 届いた順で決める",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (!o || T < o.T || (T === o.T && p < o.p)) own.set(e.leaf, { p, T });",
+      "new": "if (!o) own.set(e.leaf, { p, T });"
+    },
+    {
+      "name": "水切り早い者勝ち: 同じ時刻なら席の大きい人",
+      "file": "app/js/games/mizukiri.js",
+      "old": "(T === o.T && p < o.p)",
+      "new": "(T === o.T && p > o.p)"
+    },
+    {
+      "name": "水切り早い者勝ち: 投げた手で合計も足す",
+      "file": "app/js/games/mizukiri.js",
+      "old": "    if (!s.rules.grab) { s.total[m.p] += sim.n; return s; }",
+      "new": "    s.total[m.p] += sim.n;\n    if (!s.rules.grab) return s;"
+    },
+    {
+      "name": "水切り早い者勝ち: 締め切りで合計を足さない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "        if (s.rules.grab) s.res.forEach((r, p) => { if (r) s.total[p] += r.n; });",
+      "new": ""
+    },
+    {
+      "name": "水切り早い者勝ち: あとから届いた手で数え直さない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "    s.res = s.res.map((r, p) => (r ? { ...r, n: grabCount(simulate(r, lay), p, takes) } : r));",
+      "new": "    s.res[m.p] = { ...s.res[m.p], n: grabCount(sim, m.p, takes) };"
+    }
+  ]
+}

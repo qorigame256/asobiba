@@ -21,6 +21,15 @@
 //   - 投げる回数は 1・3（最初）・5投（rounds。KEEP_KEYS の rounds なので、おまかせで抽選しない）。同じ合計の人は同じ順位。
 //   - CPU は始まってから 1.5〜5秒で投げる。強さと角度をばらつかせ、着水ごとに ±CPU_NOISE ms ずれて押し、ときどき（CPU_MISS）押し忘れる（`cpuThrow`）。手は石が止まる時刻まで待って送る。
 //   - 音は今ある効果音だけ（投げる chip・跳ねる pop・ぴったり hit・沈む drop・岩 wall・葉っぱ correct）。
+// 詳細設定「葉っぱは早い者勝ち」（2026-12-17 の61回目の案。本人が選んだ。鍵は grab。なし（最初）・あり）:
+//   葉っぱのおまけ（+1回）をもらえるのは、その葉っぱにいちばん早く着水した1人だけ。早く投げるほど取りやすいが、狙いを詰める時間は減る。
+//   Claude の判断:
+//   - 「早い」は、その投目が始まってからの時刻（離した時刻 at ＋ 離してから着水までの時間）で比べる。手が届いた順では比べない（通信の遅れで不利にならないように）。
+//     同じ時刻なら席の番号の小さい人。取られた葉っぱに着水しても、ふつうの1回は数える（石の動きは葉っぱに左右されない）。
+//   - だれがどの葉っぱを取ったか（`leafTakes`）は、届いている全員の投げ方から毎回数え直す。あとから届いた手のほうが早ければ、葉っぱはその人へ移る。
+//     そのため、ありでは投げた手で合計（total）を足さず、締め切り（close）でその投目の回数を足す（res の n は、そのとき届いている手で数えた仮の回数）。
+//   - 自分の画面では、ほかの人に先に取られた葉っぱは薄くなって消え、そこに着水したら「🍃 取られた」（+1 にならない）。
+//   - 遊び方なので、おまかせでは抽選する（main.js の KEEP_KEYS に入れない）。なしでは局面と合計の足し方が前と全く同じ（tools/test-logic.mjs が見ている）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', q: 何投目, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き）, at: 始まってから離すまでの ms, k: [離してから押した ms, …] }
 
@@ -157,6 +166,25 @@ export function simulate(th, lay) {
   Object.assign(out, { end: t, dist: x, why: 'cap' });
   return out;
 }
+// 葉っぱは早い者勝ち: 届いている投げ方（res。席ごと、無い席は null）から、葉っぱごとに取った人 { p, T }（T = 投目が始まってからの秒）を出す
+export function leafTakes(res, lay) {
+  const own = new Map();
+  res.forEach((r, p) => {
+    if (!r) return;
+    const sim = simulate(r, lay);
+    for (const e of sim.ev) {
+      if (e.kind !== 'skip' || e.leaf < 0) continue;
+      const T = r.at / 1000 + e.t;
+      const o = own.get(e.leaf);
+      if (!o || T < o.T || (T === o.T && p < o.p)) own.set(e.leaf, { p, T });
+    }
+  });
+  return own;
+}
+// 1人の石の回数（葉っぱは早い者勝ち）: 自分より早くほかの人に取られた葉っぱは +1 にしない
+export function grabCount(sim, p, takes) {
+  return sim.ev.reduce((a, e) => a + (e.kind !== 'skip' ? 0 : e.leaf >= 0 && takes.get(e.leaf)?.p === p ? 2 : 1), 0);
+}
 // 時刻 T（離してからの秒）の石の位置 { x, y, gone }。gone = 沈んだ・止まったあと
 export function stoneAt(sim, T) {
   if (!sim.hops.length) return { x: 0, y: H0, gone: false };
@@ -209,6 +237,7 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'rounds', label: '投げる回数', desc: '1回の対局で投げる数。跳ねた回数の合計で勝負', def: 3, choices: ROUND_CHOICES },
+    { key: 'grab', label: '葉っぱは早い者勝ち', desc: '葉っぱのおまけ（+1回）は、その葉っぱにいちばん早く着いた1人だけ。早く投げるほど取りやすい', def: false, choices: [[false, 'なし'], [true, 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -252,6 +281,7 @@ export default {
         const s = clone(s0);
         s.step += 1;
         s.phase = 'shown';
+        if (s.rules.grab) s.res.forEach((r, p) => { if (r) s.total[p] += r.n; }); // 早い者勝ちは締め切りで足す（あとから届いた早い手で葉っぱが移るため）
         s.log = [...s0.log, s.res.map((r) => (r ? { n: r.n, dist: r.dist, why: r.why } : null))];
         return s;
       }
@@ -262,11 +292,15 @@ export default {
     if (!Array.isArray(m.k) || m.k.length > 60 || !m.k.every((v, i) => Number.isInteger(v) && v >= 0 && v <= 20000 && (i === 0 || v > m.k[i - 1]))) return null;
     if (!launchOf(m.x, m.y)) return null;
     const th = { x: m.x, y: m.y, at: m.at, k: m.k.slice() };
-    const sim = simulate(th, layoutOf(s0.seed, s0.q));
+    const lay = layoutOf(s0.seed, s0.q);
+    const sim = simulate(th, lay);
     const s = clone(s0);
     s.step += 1;
     s.res[m.p] = { ...th, n: sim.n, dist: Math.round(sim.dist * 10) / 10, why: sim.why };
-    s.total[m.p] += sim.n;
+    if (!s.rules.grab) { s.total[m.p] += sim.n; return s; }
+    // 葉っぱは早い者勝ち: 届いている全員の回数を数え直す（合計は締め切りで足す）
+    const takes = leafTakes(s.res, lay);
+    s.res = s.res.map((r, p) => (r ? { ...r, n: grabCount(simulate(r, lay), p, takes) } : r));
     return s;
   },
 
@@ -371,10 +405,12 @@ export default {
       if (f) {
         sim = simulate(f.th, lay);
         T = (performance.now() - f.t0) / 1000;
+        const lost = lostLeaves(cur, lay, me, sim, f.th.at);
         // 鳴らす音（着水ごと。押し方が決まる LATE のあとで鳴らす）
         while (f.said < sim.ev.length && sim.ev[f.said].t + sim.ev[f.said].lt <= T) {
           const e = sim.ev[f.said++];
-          if (e.kind === 'skip') play(e.leaf >= 0 ? 'correct' : e.d !== null && e.d <= 40 ? 'hit' : 'pop', e.leaf >= 0 ? 0.6 : 0.5);
+          const leaf = e.leaf >= 0 && !lost.has(e.leaf);
+          if (e.kind === 'skip') play(leaf ? 'correct' : e.d !== null && e.d <= 40 ? 'hit' : 'pop', leaf ? 0.6 : 0.5);
           else play(e.kind === 'rock' ? 'wall' : 'drop', 0.7);
         }
         // 止まったら送る。局面に入っていなければ 0.5秒ごとに送り直す（手の一覧とすれ違って消えたときのため。同じ手が2回届いても2回目は弾かれる）
@@ -386,7 +422,7 @@ export default {
       draw(cv, ui, cur, lay, me, key, sim, T, o);
       if (me === null) note.textContent = '観戦中';
       else if (s.phase === 'shown') note.textContent = cur.res[me] ? `${cur.res[me].n}回 跳ねた（${whyText(cur.res[me].why)}）` : '投げなかった…';
-      else if (f) note.textContent = T < sim.end + 0.3 ? '水に当たる瞬間に押す！（PC はスペースキー）' : `${sim.n}回 跳ねた！（${whyText(sim.why)}）`;
+      else if (f) note.textContent = T < sim.end + 0.3 ? '水に当たる瞬間に押す！（PC はスペースキー）' : `${myCount(sim, lostLeaves(cur, lay, me, sim, f.th.at))}回 跳ねた！（${whyText(sim.why)}）`;
       else if (cur.res[me]) note.textContent = `${cur.res[me].n}回 跳ねた。ほかの人を待っています`;
       else if (since(key) >= THROW_MS) note.textContent = '時間切れ…';
       else note.textContent = ui.aim ? '離すと投げる（下へ引くほど上向き）' : '盤を押して、うしろへ引っぱって離すと投げる';
@@ -395,6 +431,27 @@ export default {
     requestAnimationFrame(loop);
   },
 };
+
+// 葉っぱは早い者勝ち: 自分の石（sim・離した時刻 at）より先に、ほかの人に取られた葉っぱの番号（なしでは空）
+function lostLeaves(s, lay, me, sim, at) {
+  const out = new Set();
+  if (!s.rules.grab) return out;
+  const takes = leafTakes(s.res.map((r, p) => (p === me ? null : r)), lay);
+  for (const e of sim.ev) {
+    if (e.kind !== 'skip' || e.leaf < 0) continue;
+    const o = takes.get(e.leaf);
+    const T = at / 1000 + e.t;
+    if (o && (o.T < T || (o.T === T && o.p < me))) out.add(e.leaf);
+  }
+  return out;
+}
+// 自分の石の回数（取られた葉っぱは +1 にしない）
+const myCount = (sim, lost, upTo = Infinity) => sim.ev.filter((e) => e.kind === 'skip' && e.t + e.lt <= upTo).reduce((a, e) => a + (e.leaf >= 0 && !lost.has(e.leaf) ? 2 : 1), 0);
+// 葉っぱは早い者勝ち: ほかの人が取った葉っぱと、取った時刻（投目が始まってからの秒）
+function othersTakes(s, lay, me) {
+  if (!s.rules.grab) return new Map();
+  return leafTakes(s.res.map((r, p) => (p === me ? null : r)), lay);
+}
 
 const whyText = (w) => ({ sink: '沈んだ', steep: '深く入って沈んだ', rock: '岩に当たった', cap: 'どこまでも', none: '' }[w] ?? '');
 
@@ -461,9 +518,12 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
   // 葉っぱと岩（自分の石が飛んでいる間は、その時刻の位置。石が止まったらそこで止める）
   const Tl = sim ? Math.min(T, sim.end) + fly.th.at / 1000 : Topen;
   const usedLeaves = new Set((sim?.ev ?? []).filter((e) => e.kind === 'skip' && e.leaf >= 0 && e.t <= T).map((e) => e.leaf));
+  const lost = sim ? lostLeaves(s, lay, me, sim, fly.th.at) : new Set();
+  // 早い者勝ちで、ほかの人に取られた葉っぱ（取られた時刻を過ぎたら消す。自分が先に取った葉っぱは自分の石のとおり）
+  const gone = new Set([...othersTakes(s, lay, me)].filter(([j, o]) => o.T <= Tl && !(usedLeaves.has(j) && !lost.has(j))).map(([j]) => j));
   lay.leaves.forEach((lx, j) => {
     const x = sx(driftX(lx, Tl));
-    if (x < -20 || x > W + 20) return;
+    if (x < -20 || x > W + 20 || gone.has(j)) return;
     g.save(); g.translate(x, Y0 + 1); g.rotate(-0.15);
     g.fillStyle = usedLeaves.has(j) ? 'rgba(120,170,80,.45)' : '#5fae3e';
     g.beginPath(); g.ellipse(0, 0, LEAF_W * S, 4, 0, 0, Math.PI * 2); g.fill();
@@ -516,15 +576,15 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
     const said = sim.ev.filter((e) => e.kind === 'skip' && T - e.t - e.lt >= 0 && T - e.t - e.lt <= 0.8);
     for (const e of said.slice(-1)) {
       const age = T - e.t - e.lt;
-      const word = e.leaf >= 0 ? '🍃 +1' : e.twice ? '2回押した' : e.d !== null && e.d <= 40 ? 'ぴったり！' : e.d !== null && e.d <= 110 ? 'いいね' : e.sd === null ? '' : e.sd < 0 ? 'はやい' : 'おそい';
+      const word = e.leaf >= 0 ? (lost.has(e.leaf) ? '🍃 取られた' : '🍃 +1') : e.twice ? '2回押した' : e.d !== null && e.d <= 40 ? 'ぴったり！' : e.d !== null && e.d <= 110 ? 'いいね' : e.sd === null ? '' : e.sd < 0 ? 'はやい' : 'おそい';
       if (!word) continue;
       g.globalAlpha = 1 - age / 0.8;
-      g.fillStyle = e.leaf >= 0 ? '#1f7a1f' : e.d <= 40 ? '#d4570c' : '#fff';
+      g.fillStyle = e.leaf >= 0 ? (lost.has(e.leaf) ? '#555' : '#1f7a1f') : e.d <= 40 ? '#d4570c' : '#fff';
       g.font = 'bold 14px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
       g.fillText(word, sx(e.x), Y0 - 22 - age * 30);
       g.globalAlpha = 1;
     }
-    const n = sim.ev.filter((e) => e.kind === 'skip' && e.t + e.lt <= T).reduce((a, e) => a + (e.leaf >= 0 ? 2 : 1), 0);
+    const n = myCount(sim, lost, T);
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(W - 92, 26, 86, 34);
     g.fillStyle = '#fff'; g.font = 'bold 22px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'right';
     g.fillText(`${n}回`, W - 12, 52);
@@ -559,7 +619,7 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
   const mx = (x) => 10 + ((W - 20) * Math.max(0, Math.min(MAP_M, x))) / MAP_M;
   g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(4, 4, W - 8, 16);
   g.strokeStyle = '#4a9fd0'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx(0), 12); g.lineTo(mx(MAP_M), 12); g.stroke();
-  for (const lx of lay.leaves) { g.fillStyle = '#5fae3e'; g.fillRect(mx(driftX(lx, Tl)) - 2, 10, 4, 4); }
+  lay.leaves.forEach((lx, j) => { if (!gone.has(j)) { g.fillStyle = '#5fae3e'; g.fillRect(mx(driftX(lx, Tl)) - 2, 10, 4, 4); } });
   for (const rx of lay.rocks) { g.fillStyle = '#6b6d70'; g.beginPath(); g.moveTo(mx(driftX(rx, Tl)) - 4, 16); g.lineTo(mx(driftX(rx, Tl)), 7); g.lineTo(mx(driftX(rx, Tl)) + 4, 16); g.fill(); }
   for (const gh of ghosts) { g.fillStyle = SEAT_COLORS[gh.p % SEAT_COLORS.length]; g.beginPath(); g.arc(mx(gh.pos.x), 12, 3.5, 0, Math.PI * 2); g.fill(); }
   if (myPos) { g.fillStyle = me !== null ? SEAT_COLORS[me % SEAT_COLORS.length] : '#555'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(mx(myPos.x), 12, 5, 0, Math.PI * 2); g.fill(); g.stroke(); }

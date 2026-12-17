@@ -8848,6 +8848,40 @@ await heavy('切り紙あて', 7.6, async () => {
   for (const rules of [{}, { goal: 20 }, { goal: 50 }]) {
     for (let seed = 0; seed < 4; seed++) assert.ok(K.result(runCpus(K, 4, seed, rules, 100, 5000)), `階段: CPU どうしで最後まで ${JSON.stringify(rules)}`);
   }
+  // 出さない手の予告（yokoku）: なしでは局面に bans を持たない・予告がそろうまではじゃんけんできない・予告した手は出せない・回ごと（あいこも）に予告し直す
+  assert.ok(!('bans' in K.init(3, 1, { rules: {} })) && !('bans' in K.init(3, 1, { rules: { yokoku: false } })), '階段: 予告なしでは局面に bans を持たない');
+  assert.ok(!('bans' in pick(K.init(3, 1, { rules: {} }), ['g', 'c', 'c'])), '階段: 予告なしでは回が進んでも bans を持たない');
+  const ban = (s, hands) => hands.reduce((x, v, p) => K.apply(x, { p, t: 'ban', r: x.r, v }), s);
+  let y = K.init(3, 1, { rules: { yokoku: true } });
+  assert.deepEqual(y.bans, [null, null, null]);
+  assert.equal(K.apply(y, { p: 0, t: 'pick', r: y.r, v: 'g' }), null, '階段: 予告の間はじゃんけんできない');
+  assert.equal(K.apply(K.init(3, 1, { rules: {} }), { p: 0, t: 'ban', r: 1, v: 'g' }), null, '階段: 予告なしでは予告できない');
+  const y1 = K.apply(y, { p: 0, t: 'ban', r: y.r, v: 'g' });
+  assert.equal(K.apply(y1, { p: 0, t: 'ban', r: y.r, v: 'c' }), null, '階段: 予告は1回だけ');
+  assert.ok(K.canAct(y1, 1) && !K.canAct(y1, 0));
+  y = ban(y, ['g', 'c', 'p']);
+  assert.deepEqual(y.bans, ['g', 'c', 'p'], '階段: 全員の予告がそろう');
+  assert.equal(y.r, 1, '階段: 予告では回が進まない');
+  assert.equal(K.apply(y, { p: 1, t: 'ban', r: y.r, v: 'g' }), null, '階段: じゃんけんの間は予告できない');
+  assert.equal(K.apply(y, { p: 0, t: 'pick', r: y.r, v: 'g' }), null, '階段: 予告した手は出せない');
+  y = pick(y, ['c', 'p', 'g']);
+  assert.equal(y.last.win, null, '階段: 予告ありでも3種類ならあいこ');
+  assert.deepEqual(y.last.bans, ['g', 'c', 'p'], '階段: 前の回の予告を残す');
+  assert.deepEqual(y.bans, [null, null, null], '階段: あいこでも予告からやり直す');
+  y = pick(ban(y, ['p', 'p', 'c']), ['c', 'c', 'p']);
+  assert.deepEqual(y.pos, [6, 6, 0], '階段: 予告のあとのじゃんけんで勝った人が進む');
+  assert.deepEqual(y.bans, [null, null, null]);
+  // CPU: 予告の間は予告・じゃんけんでは予告した手を出さない
+  let yc = K.init(2, 1, { rules: { yokoku: true } });
+  assert.equal(K.cpu(yc, 0).t, 'ban', '階段: CPU は予告の間に予告する');
+  yc = ban(yc, ['g', 'p']);
+  for (let i = 0; i < 200; i++) {
+    const m0 = K.cpu(yc, 0), m1 = K.cpu(yc, 1);
+    assert.ok(m0.t === 'pick' && m0.v !== 'g' && m1.v !== 'p', '階段: CPU は予告した手を出さない');
+  }
+  for (const rules of [{ yokoku: true }, { yokoku: true, goal: 20 }]) {
+    for (let seed = 0; seed < 4; seed++) assert.ok(K.result(runCpus(K, 4, seed, rules, 100, 8000)), `階段: CPU どうしで最後まで ${JSON.stringify(rules)}`);
+  }
   console.log('kaidan OK');
 }
 
