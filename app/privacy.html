@@ -11,117 +11,14 @@
   送る情報・端末に残す情報・外部のサービスを足したり変えたりしたら、ここも直して末尾の最終更新日を進める。
   【要決定：氏名】は App Store の審査に出す直前に本名へ替える（本人の決定）。
 -->
-<style>
-  :root {
-    --bg: #F6F6F4;
-    --fg: #17171B;
-    --muted: #5A5A63;
-    --accent: #2B4C8C;
-    --tint: #EDF1F8;
-    --line: #DCDCD6;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #17171B;
-      --fg: #F2F2EF;
-      --muted: #ACACB4;
-      --accent: #9DB4E0;
-      --tint: #22242C;
-      --line: #35363E;
-    }
-  }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    padding: env(safe-area-inset-top) 16px 64px;
-    background: var(--bg);
-    color: var(--fg);
-    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
-    font-size: 16px;
-    line-height: 1.9;
-    word-break: normal;
-    overflow-wrap: anywhere;
-    line-break: strict;
-  }
-  main { max-width: 720px; margin: 0 auto; }
-  .back { display: inline-block; margin: 16px 0 0; padding: 8px 0; font-weight: 700; text-decoration: none; }
-  h1 {
-    font-size: 1.6rem;
-    line-height: 1.5;
-    margin: 24px 0 24px;
-    padding-bottom: 16px;
-    border-bottom: 2px solid var(--accent);
-  }
-  h2 {
-    font-size: 1.2rem;
-    line-height: 1.5;
-    margin: 48px 0 8px;
-    padding: 8px 12px;
-    background: var(--tint);
-    border-left: 4px solid var(--accent);
-    border-radius: 2px;
-  }
-  h3 {
-    font-size: 1.05rem;
-    line-height: 1.6;
-    margin: 32px 0 4px;
-    color: var(--accent);
-  }
-  p { margin: 12px 0; }
-  strong { font-weight: 700; }
-  a { color: var(--accent); }
-  nav {
-    margin: 32px 0;
-    padding: 16px 20px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  nav p { margin: 0 0 8px; font-weight: 700; }
-  nav ul { margin: 0; padding-left: 1.2em; }
-  nav li { margin: 4px 0; }
-  ol, ul { margin: 12px 0; padding-left: 1.6em; }
-  li { margin: 8px 0; }
-  li ul { margin: 4px 0; }
-  .table-wrap { overflow-x: auto; }
-  table {
-    width: 100%;
-    margin: 16px 0;
-    border-collapse: collapse;
-    font-size: 0.95rem;
-    line-height: 1.7;
-  }
-  th, td {
-    padding: 8px 10px;
-    border: 1px solid var(--line);
-    text-align: left;
-    vertical-align: top;
-  }
-  th { background: var(--tint); }
-  .app-only {
-    display: inline-block;
-    padding: 0 6px;
-    border: 1px solid var(--accent);
-    border-radius: 4px;
-    color: var(--accent);
-    font-size: 0.8rem;
-    font-weight: 700;
-    line-height: 1.6;
-    white-space: nowrap;
-  }
-  .dates {
-    margin: 48px 0 0;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-    color: var(--muted);
-    font-size: 0.95rem;
-  }
-</style>
+<script src="js/skin-early.js"></script>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/doc.css">
 </head>
 <body>
 <main>
 
-<a class="back" href="./">← ゲームに戻る</a>
+<a class="btn ghost back" href="./">← ゲームに戻る</a>
 
 <h1>プライバシーポリシー</h1>
 <p>みんなの遊び場（以下「本アプリ」といいます）で、利用者の情報をどう扱うかを定めます。 本アプリには、ブラウザで遊ぶ<strong>ウェブ版</strong>と、iPhone の<strong>アプリ版</strong>があります。 このポリシーは両方に共通です。<span class="app-only">アプリ版だけ</span>の印がある所は、アプリ版にだけ当てはまります。</p>
@@ -315,7 +212,7 @@
 <p class="dates">制定日：2026年10月21日<br>
 最終更新日：2026年12月10日</p>
 
-<a class="back" href="./">← ゲームに戻る</a>
+<a class="btn ghost back" href="./">← ゲームに戻る</a>
 
 </main>
 </body>

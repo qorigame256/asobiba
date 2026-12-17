@@ -173,6 +173,21 @@ p { margin: 0; }
 .mark-btn:first-child { font-size: .85rem; }
 .mark-btn.on { border-color: var(--accent, #d9643a); box-shadow: 0 0 0 2px var(--accent, #d9643a) inset; }
 
+/* PC の広い画面ではホームを2列に（2026-12-17。UI・UX の34回目の10）: 左に頭（マーク・コードで入る・道具・検索・人数と仲間の札。index.html の .home-side）を留め、右にゲームの札を広げる。
+   境の幅は待合室の2列と同じ 980px。スマホでは .home-side は display: contents で、検索の帯が今までどおり画面の上に残る */
+.home-side { display: contents; }
+@media (min-width: 980px) {
+  main:has(> #screen-home:not([hidden])) { max-width: 1240px; }
+  #screen-home:not([hidden]) { display: grid; grid-template-columns: 320px minmax(0, 1fr); column-gap: 32px; align-items: start; }
+  #screen-home > .home-side { display: block; grid-column: 1; grid-row: 1 / span 5; position: sticky; top: calc(8px + env(safe-area-inset-top)); max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: thin; }
+  #screen-home > :not(.home-side) { grid-column: 2; }
+  .home-side .home-find { position: static; margin: 12px 0 0; padding: 0; background: none; }
+  .home-side .home-find::before { content: none; }
+  .home-side .game-cats { flex-wrap: wrap; overflow: visible; }
+  #screen-home .cat-h { scroll-margin-top: 16px; }
+  #screen-home .tiles:not(.recent) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #screen-home .tiles.recent .tile { flex-basis: calc((100% - 40px) / 6); }
+}
 /* ホームの一覧（2026-11-06。main.js の renderHome・openGameSheet）: 上の帯（検索の欄と仲間へ飛ぶボタン）は画面の上に残り、
    仲間ごとの見出しの下に、絵と名前だけの小さな札を3列（広い画面は5列）で並べる。札を押すと説明とボタンが下から出る */
 .home-find { position: sticky; top: env(safe-area-inset-top); z-index: 5; display: grid; gap: 8px; margin: 0 -16px; padding: 6px 16px 8px; background: var(--bg); } /* 左右は main の余白ぶん広げて画面の端まで届かせる（2026-11-17 見た目の点検） */
@@ -235,6 +250,13 @@ p { margin: 0; }
 .sheet-head h3 { margin: 0; flex: 1; min-width: 0; font-size: 1.2rem; }
 .sheet-ic { font-size: 2.3rem; line-height: 1; flex: none; }
 .sheet-desc { color: var(--muted); font-size: .92rem; }
+/* 畳んだ説明（2026-12-17。UI・UX の34回目の5）: 「？」は待合室の .lg-q と同じ形。畳んでいる間は小窓の行の間（gap 10px）を詰める */
+.sheet-head h3 { display: flex; align-items: center; gap: 8px; }
+.game-sheet .sheet-q { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: none; color: var(--muted); font: 800 .74rem/1 system-ui, sans-serif; cursor: pointer; position: relative; }
+.game-sheet .sheet-q::after { content: ""; position: absolute; inset: -11px; }
+.game-sheet .sheet-q[aria-expanded="true"] { background: var(--chip); border-color: var(--chip); color: var(--chip-ink); }
+.game-sheet .sheet-fold { margin-top: -10px; }
+.game-sheet .sheet-fold .sheet-desc { margin: 10px 0 0; }
 /* ホームのゲームの小窓に自分の記録（2026-12-10。UI・UX の30回目の8。main.js の sheetRecord）。自己ベストの札は薄い金（どの色の組でも同じ見た目なので字の色も直に書く） */
 .sheet-rec { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 -4px; }
 .sheet-rec span { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--field); font-size: .8rem; font-weight: 700; white-space: nowrap; }
@@ -2901,7 +2923,7 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .rank-sum b { font-size: 1.2rem; }
 .rank-head { font-weight: 700; font-size: .92rem; margin: 14px 0 6px; }
 /* 遊んだ日の暦（2026-12-04。main.js の dayGrid）: 7列×5週。濃さは lv1〜3、今日は枠、先の日は点線 */
-.day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; max-width: 220px; }
+.day-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; } /* 2026-12-17 から欄の横幅いっぱい（UI・UX の34回目の3。前は max-width 220px で右が空いていた） */
 .day-grid > b { font-size: .68rem; font-weight: 400; color: var(--muted); text-align: center; }
 .day-cell { position: relative; aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, var(--line) 55%, transparent); }
 .day-cell.lv1 { background: color-mix(in srgb, var(--accent) 35%, var(--field)); }
@@ -2960,7 +2982,11 @@ button.rank-none-chip:active { transform: scale(.95); }
 @media (prefers-reduced-motion: reduce) { .zk-in { transition: none; } }
 /* まだの札の影の絵と、集めた数の帯・色「ロボ」の見本（2026-12-10。UI・UX の30回目の5） */
 .zukan-card:not(.got) { justify-content: flex-start; min-height: 92px; }
-.zukan-card .zk-sil { font-size: 2.1rem; line-height: 1.5; filter: brightness(0) invert(.55); opacity: .22; } /* 灰色1色の影（明るい組・暗い組のどちらの地でも見える） */
+.zukan-card .zk-sil { color: var(--ink); opacity: .2; } /* 灰色1色の影（明るい組・暗い組のどちらの地でも見える）。2026-12-17 から CPU ごとの輪郭（robo.js） */
+.zukan-face .robo-svg { display: block; width: 46px; height: 40px; margin: 2px auto; }
+/* CPU の顔（2026-12-17。UI・UX の34回目の1。main.js の faceCpus が名前の 🤖 を置き換える） */
+.robo { display: inline-block; width: 1.4em; height: 1.2em; vertical-align: -.25em; margin-right: .04em; }
+.robo .robo-svg { display: block; width: 100%; height: 100%; }
 .zk-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .zk-bar { flex: 1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
 .zk-bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
@@ -4202,7 +4228,8 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 
 /* 見やすさの小窓（2026-11-11。main.js の openView） */
 .view-box { max-width: 380px; text-align: left; }
-.view-box .invite-actions { position: sticky; bottom: 0; margin: 14px -16px -18px; padding: 10px 16px 18px; background: var(--panel); border-radius: 0 0 var(--radius) var(--radius); } /* 「閉じる」はいつも見える所に（2026-11-16） */
+.view-box .invite-actions, .skin-box .invite-actions { position: sticky; bottom: 0; margin: 14px -16px -18px; padding: 10px 16px 18px; background: var(--panel); border-radius: 0 0 var(--radius) var(--radius); } /* 「閉じる」はいつも見える所に（2026-11-16） */
+.skin-box .invite-actions { bottom: -18px; } /* 色の小窓は自分が送り枠（overflow-y: auto）なので、下の余白ぶん下げて地の下に字が透けないように（2026-12-17） */
 .view-box .invite-title, .view-box > .invite-note { text-align: center; }
 .view-seg { display: flex; gap: 6px; }
 .view-opt { flex: 1; font: inherit; font-weight: 700; padding: 8px 6px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -5369,6 +5396,9 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sig i { width: 3px; border-radius: 1px; background: var(--line); }
 .sig i:nth-child(1) { height: 4px; } .sig i:nth-child(2) { height: 8px; } .sig i:nth-child(3) { height: 12px; }
 .sig3 i { background: #2e9a52; }
+/* 部屋の帯の遅れの棒（2026-12-17。UI・UX の34回目の7。main.js の部屋の帯の「通信の具合」）: 押すと遅れの秒。押せる広さは上下左右に広げる */
+button.pres-sig { margin: 0 6px 0 0; padding: 0; border: 0; background: none; cursor: pointer; position: relative; font: inherit; }
+button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .sig2 i:nth-child(-n + 2) { background: #d4a017; }
 .sig1 i:nth-child(1) { background: #c8412b; }
 /* 観戦の列（カードなどの待合室）・CPU が席をゆずる */

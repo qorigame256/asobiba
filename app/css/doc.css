@@ -1,0 +1,66 @@
+/* プライバシーポリシー・特定商取引法に基づく表記の見た目（2つで共通）。
+   2026-12-17 からアプリと同じ地・字体・選んだ色（ダークモードも）にそろえた（room.md「UI・UX の34回目」の2）。
+   色は style.css の :root と :root[data-skin] の変数を使うので、ページでは style.css → このファイルの順に読む（js/skin-early.js が色を当てる）。 */
+body {
+  font-size: 16px;
+  line-height: 1.9;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+main { max-width: 720px; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+.back { display: inline-block; margin: 0 0 0 -10px; text-decoration: none; font-weight: 700; }
+h1 {
+  font-size: 1.6rem;
+  line-height: 1.5;
+  margin: 20px 0 24px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--accent);
+}
+h2 {
+  font-size: 1.15rem;
+  line-height: 1.5;
+  margin: 44px 0 8px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+h3 { font-size: 1.05rem; line-height: 1.6; margin: 32px 0 4px; color: var(--accent); }
+p { margin: 12px 0; }
+strong { font-weight: 700; }
+a { color: var(--accent); }
+nav {
+  margin: 32px 0;
+  padding: 16px 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+nav p { margin: 0 0 8px; font-weight: 700; }
+nav ul { margin: 0; padding-left: 1.2em; }
+nav li { margin: 4px 0; }
+ol, ul { margin: 12px 0; padding-left: 1.6em; }
+li { margin: 8px 0; }
+li ul { margin: 4px 0; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; margin: 16px 0; border-collapse: collapse; font-size: .95rem; line-height: 1.7; background: var(--panel); }
+th, td { padding: 8px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.app-only {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: .8rem;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.dates { margin: 48px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .95rem; }
+/* 項目名を上・中身を下に積む（特商法の表記。表にすると、狭い画面で項目名の欄が1〜2文字ずつ折れたため） */
+.law { margin: 16px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); }
+.law dt { margin: 0; padding: 8px 12px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); border-top: 1px solid var(--line); font-weight: 700; }
+.law dt:first-child { border-top: none; }
+.law dd { margin: 0; padding: 8px 12px 12px; }

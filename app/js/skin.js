@@ -1,6 +1,6 @@
 // スキン（アプリ全体の色。2026-10-22 本人の決定。.claude/rules/room.md の「本人が決めたこと」の「ランキング・スキン」）。色の値は css/style.css の :root[data-skin="…"]。
 // - はじめから選べる色・遊んで解放する色（records.js の記録で決める）・アプリ版で買う色（1色ずつの買い切り。ウェブ版には出さない）
-// - 選んだ色は localStorage の bg-skin（端末ごと。部屋の人には送らない）。index.html の頭の小さな台本が、画面を描く前に同じ値を当てる（ちらつかないように）。
+// - 選んだ色は localStorage の bg-skin（端末ごと。部屋の人には送らない）。js/skin-early.js（index.html などの頭で読む小さな台本）が、画面を描く前に同じ値を当てる（ちらつかないように）。
 //   ダークモード（bg-dark・bg-skin-dark）は下の「ダークモード」の節
 // - 買う色を選んでいても、買った記録が iPhone に無いと分かったら（返金など）いつもの色に戻す。聞けるまでは戻さない
 // 人ごとの色（--p0〜--p3）は替えない（友だちと「オレンジの方」と話すとき画面ごとに違うと困るため）。
@@ -74,7 +74,7 @@ export function currentSkin() {
 
 // ダークモード（2026-12-02 本人の決定。.claude/rules/room.md の「ダークモード」）: オフ・オン・端末に合わせる の3つで、最初はオフ。
 // 暗くしている間は「暗いときの色」（暗い色の組 = dark: true の中から選ぶ。最初は夜）を当て、いつもの色（bg-skin）はそのまま覚えておく。
-// - 形は localStorage の bg-dark（'on'・'auto'。無ければオフ）、暗いときの色は bg-skin-dark。index.html の頭の小さな台本も同じ決め方で当てる（変えるなら両方）
+// - 形は localStorage の bg-dark（'on'・'auto'。無ければオフ）、暗いときの色は bg-skin-dark。js/skin-early.js（index.html などの頭で読む小さな台本）も同じ決め方で当てる（変えるなら両方）
 // - 端末に合わせるときは、端末の明るい・暗いの設定が変わったらすぐ当て直し、onSkinChange に渡した関数を呼ぶ
 const DARK_KEY = 'bg-dark';
 const DARK_SKIN_KEY = 'bg-skin-dark';

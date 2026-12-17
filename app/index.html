@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-title" content="みんなの遊び場">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#f7f2e9">
-  <!-- スキン（アプリ全体の色）を画面を描く前に当てる（ちらつかないように）。ダークモードの決め方は js/skin.js の「ダークモード」と同じにする。使えるかの確かめは js/skin.js の checkSkin -->
-  <script>try { var sk = localStorage.getItem('bg-skin'), dm = localStorage.getItem('bg-dark'); if (dm === 'on' || (dm === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) sk = localStorage.getItem('bg-skin-dark') || 'yoru'; if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}</script>
+  <!-- スキン（アプリ全体の色）を画面を描く前に当てる（ちらつかないように）。中身は js/skin-early.js（規約の2枚も読む） -->
+  <script src="js/skin-early.js"></script>
   <link rel="stylesheet" href="css/style.css">
   <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script type="module" src="js/main.js"></script>
@@ -23,6 +23,8 @@
 <body>
   <main>
     <section id="screen-home" class="screen">
+      <!-- PC の広い画面では左の列に留める頭（2026-12-17。UI・UX の34回目の10。style.css の .home-side。スマホでは display: contents で今までどおり） -->
+      <div class="home-side">
       <header class="home-header">
         <div class="home-top">
           <h1>みんなの遊び場</h1>
@@ -51,11 +53,12 @@
         </div></div>
       </div>
 
-      <h2 id="game-list-title">ゲームを選ぶ</h2>
+      <h2 id="game-list-title" class="sr-only">ゲームを選ぶ</h2>
       <div id="game-find" class="home-find">
         <input id="game-search" class="game-search" type="search" placeholder="🔍 ゲームを探す（例: しょうぎ・カード）" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="ゲームを探す">
         <div id="game-people" class="game-people" role="group" aria-label="人数で絞る"></div>
         <nav id="game-cats" class="game-cats" aria-label="ゲームの仲間へ移る"></nav>
+      </div>
       </div>
       <p id="game-search-none" class="game-search-none" hidden>見つかりませんでした</p>
       <div id="game-maybe" class="game-maybe" hidden></div>

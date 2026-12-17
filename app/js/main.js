@@ -45,6 +45,7 @@ import { initAds, setAdsMuted, setBanner, countFinished, beforeLeaveResult, canB
 import { gated, isOpen, openList, todayGames, adOpened, adLeft, addAdOpen, picks, pickLeft, addPick, nextDayOf, dayIndexOf, onOpenChange, changed as openChanged, AD_OPEN, PICK_MAX, WEEKDAYS, weekday } from './unlock.js';
 import { initNative, haptic, canHaptic, hapticsOn, setHapticsOn, canAchieve, openAchievements, notePlayed, noteResult, noteRoomSize, canShare, shareScreen, canRank, loadBoard } from './native.js';
 import { nearTable, nearPick } from './near.js';
+import { roboSvg } from './robo.js';
 import { readRecords, noteGame, recordKey, rulesText, allBoards, initRecords, onRecords, recentGames as playedLately } from './records.js';
 import { SKINS, shownSkins, needText, usable, currentSkin, setSkin, checkSkin, newlyUnlocked, productOf, DARK_MODES, darkMode, setDarkMode, darkSkins, currentDarkSkin, setDarkSkin, onSkinChange } from './skin.js';
 
@@ -280,6 +281,49 @@ function cpuBaseName(id) {
   const n = Number(id.slice(3)) || 1;
   if (!S?.seed) return null;
   return CPU_NAMES[((S.seed % CPU_NAMES.length) + (n - 1) * 5) % CPU_NAMES.length];
+}
+
+// CPU の顔（2026-12-17。room.md「UI・UX の34回目」の1。顔の絵は robo.js）: 名前は文字のまま各ゲームへ渡しているので、画面に出た文字の「🤖」＋CPU の名前を見つけて、🤖 を顔に置き換える。
+// Claude の判断: ゲームのファイルを触らずに全部の画面（対局・結果・成績表・知らせ）にそろえるため、body の見張りで行う。🤖 だけ（待合室の席の丸）と「CPU1」は置き換えない。
+// 選ぶ欄・入力欄・SVG の中の字は置き換えない（絵を入れられないため）。
+const CPU_FACE_RE = new RegExp('🤖(' + [...CPU_NAMES].sort((a, b) => b.length - a.length).join('|') + ')', 'g');
+const NO_FACE = new Set(['OPTION', 'TEXTAREA', 'SCRIPT', 'STYLE', 'TITLE', 'INPUT', 'SELECT']);
+function faceText(t) {
+  const s = t.data;
+  if (!s.includes('🤖')) return;
+  const p = t.parentNode;
+  if (!p || p.nodeType !== 1 || NO_FACE.has(p.nodeName) || p.closest('svg, select')) return;
+  CPU_FACE_RE.lastIndex = 0;
+  if (!CPU_FACE_RE.test(s)) return;
+  CPU_FACE_RE.lastIndex = 0;
+  const frag = document.createDocumentFragment();
+  let last = 0;
+  for (let m; (m = CPU_FACE_RE.exec(s));) {
+    if (m.index > last) frag.append(s.slice(last, m.index));
+    const f = document.createElement('span');
+    f.className = 'robo';
+    f.innerHTML = roboSvg(CPU_NAMES.indexOf(m[1]));
+    frag.append(f, m[1]);
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) frag.append(s.slice(last));
+  p.replaceChild(frag, t);
+}
+function faceCpus(n) {
+  if (n.nodeType === 3) { faceText(n); return; }
+  if (n.nodeType !== 1 || NO_FACE.has(n.nodeName) || !n.textContent.includes('🤖')) return;
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+  const list = [];
+  while (w.nextNode()) if (w.currentNode.data.includes('🤖')) list.push(w.currentNode);
+  for (const t of list) faceText(t);
+}
+if (typeof document !== 'undefined') {
+  new MutationObserver((recs) => {
+    for (const r of recs) {
+      if (r.type === 'characterData') faceText(r.target);
+      else for (const n of r.addedNodes) faceCpus(n);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
 function nameOf(id) {
@@ -2043,14 +2087,23 @@ function lineup(game) {
 
 /* ---------- 画面 ---------- */
 
+// ホームへ戻ったら、出る前に見ていた位置へ（2026-12-17 本人の選択。room.md「UI・UX の34回目」の9。前はいつもいちばん上へ戻った）。
+// Claude の判断: 位置はホームを出る瞬間（描き直しの前）に読んで覚える。読み込み直したときは覚えていないので上から。戻した直後にホームの一覧が描き直されて縮んでも、次の描画でもう一度合わせる
+let homeY = 0;
+// 部屋を出るとき、うっかり閉じない確認の目印の履歴を戻す（history.back）。ブラウザがその履歴の位置（上）へ送り直して、戻した位置が消えていたので、送り直しは止める
+// （2026-12-17。画面の位置はこのファイルが決めている）
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function showScreen(name) {
+  if (!el('screen-home').hidden && name !== 'home') homeY = window.scrollY;
   for (const s of document.querySelectorAll('.screen')) {
     const on = s.id === 'screen-' + name;
     const enter = on && s.hidden;
     s.hidden = !on;
     if (enter) enterFx(s, ENTER_KF); // 画面の切り替え（2026-11-06）: 隠れていた画面を出すときだけ、ふわっと
   }
-  window.scrollTo(0, 0);
+  const toY = name === 'home' ? homeY : 0;
+  window.scrollTo(0, toY);
+  if (toY) requestAnimationFrame(() => { if (!el('screen-home').hidden && Math.abs(window.scrollY - toY) > 2) window.scrollTo(0, toY); });
   keepAwake(name === 'play');
   if (name !== 'play') renderNetBanner();
   resultUp = false;
@@ -2644,7 +2697,7 @@ function renderHome() {
   el('home-lead').hidden = owner;
   el('btn-join-open').hidden = !owner;
   setJoinFold(!owner || el('join-fold').classList.contains('open'));
-  el('game-list-title').hidden = !owner;
+  el('game-list-title').hidden = !owner; // 見出しは画面に出さない（2026-12-17。room.md「UI・UX の34回目」の6。読み上げのために sr-only で残す）
   renderOwnerBox(owner);
   const list = el('game-list');
   const cats = el('game-cats');
@@ -2795,7 +2848,12 @@ function openGameSheet(id, { room = false } = {}) {
   pop.setAttribute('aria-label', g.name);
   const box = document.createElement('div');
   box.className = 'invite-box game-sheet';
-  box.innerHTML = `<div class="sheet-head"><span class="sheet-ic" aria-hidden="true">${g.icon}</span><h3>${g.name}</h3></div>${room ? '' : sheetRecord(id)}<p class="sheet-desc">${g.desc}</p>`;
+  // 説明の文を畳む（2026-12-17 本人の選択。room.md「UI・UX の34回目」の5）: 遊び方の図があるゲームは、名前の横の「？」を押したときだけ文を出す（待合室の30回目の10と同じ形）。図の無いゲームは今までどおり
+  const fold = !!(g.desc && g.howtoFigs?.length);
+  box.innerHTML = `<div class="sheet-head"><span class="sheet-ic" aria-hidden="true">${g.icon}</span><h3>${g.name}${fold ? `<button type="button" class="lg-q sheet-q" aria-expanded="false" aria-label="${esc(g.name)}の説明">?</button>` : ''}</h3></div>${room ? '' : sheetRecord(id)}`
+    + (fold ? `<div class="lg-desc sheet-fold"><div><p class="sheet-desc">${g.desc}</p></div></div>` : `<p class="sheet-desc">${g.desc}</p>`);
+  const sq = box.querySelector('.sheet-q');
+  if (sq) sq.onclick = () => { const on = sq.getAttribute('aria-expanded') !== 'true'; sq.setAttribute('aria-expanded', String(on)); box.querySelector('.sheet-fold').classList.toggle('open', on); };
   // ホームのゲームの小窓で遊び方の図がめくれる（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 待合室と同じ図を、小窓を開いた時刻から1枚目でめくる
   if (g.howtoFigs?.length) {
     const figs = lobbyFigs(g.howtoFigs);
@@ -3155,16 +3213,29 @@ function renderRoomBar() {
     cls = 'on'; text = others.length === 1 ? '相手と接続中' : `あなたを入れて${others.length + 1}人が接続中`;
   }
   // 通信の具合（2026-10-07 の18回目の案）: 自分の合図が中継サーバーから戻るまでの時間（遅れ）を添える。遅いときは黄色
+  // 2026-12-17 から遅れは字でなく、点の横の3本の棒（名前の札の sigBars と同じ形）。押すと遅れの秒をお知らせで出す（room.md「UI・UX の34回目」の7。
+  // 前は「（遅れ 0.3秒）」の字が出たり消えたりして2行に折れ、部屋の帯から下が上下していた）
   let note = '';
+  let lv = 0;
   if (S.conn === 'ready' && S.rtt != null) {
     const stuck = netStuck();
     if ((stuck || S.rtt > SLOW_MS) && cls === 'on') { cls = 'wait'; text = '通信が遅れています'; }
-    note = stuck ? '（合図が戻ってきません）' : `（遅れ ${(S.rtt / 1000).toFixed(1)}秒）`;
+    note = stuck ? '合図が戻ってきません' : `遅れ ${(S.rtt / 1000).toFixed(1)}秒`;
+    lv = stuck ? 1 : S.rtt > SLOW_MS ? 2 : 3;
   }
   el('presence-dot').className = 'dot ' + cls;
   el('presence-text').textContent = text;
-  if (note) { const n = document.createElement('span'); n.className = 'nowrap'; n.textContent = note; el('presence-text').append(n); } // かっこの中で折り返さない（2026-11-17 見た目の点検）
-  text += note;
+  if (note) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `sig sig${lv} pres-sig`;
+    b.innerHTML = '<i></i><i></i><i></i>';
+    b.title = note;
+    b.setAttribute('aria-label', `通信の${note}`);
+    b.onclick = () => toast(`📶 通信の${note}`);
+    el('presence-text').prepend(b);
+    text += `（${note}）`;
+  }
   el('btn-room-fold').innerHTML = roomFolded() ? `🔑 部屋 <span class="dot ${cls}" aria-hidden="true"></span>` : '▲ たたむ'; // cls は上の決まった言葉だけ
   el('btn-room-fold').title = roomFolded() ? `部屋コード・${text}` : '';
   renderNetBanner();
@@ -8329,14 +8400,14 @@ function openZukan() {
   const cards = CPU_NAMES.map((n, i) => {
     const c = cpus[n];
     const no = String(i + 1).padStart(2, '0');
-    // まだの札は番号と薄い影の 🤖 だけ（2026-12-10 本人の選択。room.md「UI・UX の30回目」の5。前は「❔ ？？？ まだ」）
-    if (!c) return `<li class="zukan-card" aria-label="No.${no} まだ"><span class="zukan-no">No.${no}</span><span class="zukan-face zk-sil" aria-hidden="true">🤖</span></li>`;
+    // まだの札は番号と薄い影だけ（2026-12-10 本人の選択。room.md「UI・UX の30回目」の5。前は「❔ ？？？ まだ」）。2026-12-17 から影はその CPU の顔の輪郭（34回目の1。robo.js）
+    if (!c) return `<li class="zukan-card" aria-label="No.${no} まだ"><span class="zukan-no">No.${no}</span><span class="zukan-face zk-sil" aria-hidden="true">${roboSvg(i, true)}</span></li>`;
     // CPU 図鑑の札を押すと裏返る（2026-12-03 本人の選択。room.md「UI・UX の21回目」）: 裏に倒したゲームの絵（新しい順）とはじめて倒した日（records.js の g・d）。
     // それより前に倒した分は記録が無いので「—」。Claude の判断: もう一度押すと表に戻る。動きを減らす設定の端末では回さずに入れ替える
     const icons = (c.g ?? []).filter((g) => GAMES[g]).map((g) => `<span title="${esc(GAMES[g].name)}">${GAMES[g].icon}</span>`).join('');
     const day = c.d ? `${Number(c.d.slice(5, 7))}/${Number(c.d.slice(8, 10))}` : '—';
     return `<li class="zukan-card got zk-flip"><button type="button" class="zk-in" aria-pressed="false" aria-label="${esc(n)}の札を裏返す">
-      <span class="zk-face"><span class="zukan-no">No.${no}</span><span class="zukan-face">🤖</span><b>${esc(n)}${c.hard ? ' ⭐' : ''}</b><span class="zukan-n">${c.n}回 倒した</span></span>
+      <span class="zk-face"><span class="zukan-no">No.${no}</span><span class="zukan-face">${roboSvg(i)}</span><b>${esc(n)}${c.hard ? ' ⭐' : ''}</b><span class="zukan-n">${c.n}回 倒した</span></span>
       <span class="zk-back"><b>${esc(n)}</b><span class="zk-games">${icons || '—'}</span><span class="zukan-n">はじめて ${day}</span></span></button></li>`;
   }).join('');
   // 見出しの下に集めた数の帯と、そろうと使える色「ロボ」の小さな見本（2026-12-10。30回目の5）。説明の文は見出しの「？」へ畳む（titleNote）。
@@ -8419,7 +8490,7 @@ function openSkins() {
     const rec = readRecords();
     const cur = currentSkin().id;
     const list = shownSkins();
-    box.innerHTML = '<div class="invite-title">🎨 色を選ぶ</div><p class="invite-note">アプリ全体の色が変わります（自分の画面だけ）。</p>';
+    box.innerHTML = '<div class="invite-title">🎨 色を選ぶ</div>'; // 説明の一文（アプリ全体の色が変わります…）は 2026-12-17 にやめた（room.md「UI・UX の34回目」の8。押すとすぐ変わるため）
     // ダークモード（2026-12-02。skin.js の「ダークモード」）: オフ・オン・端末に合わせる と、暗いときの色（暗い色の組から）。下の一覧はいつもの色のまま
     const mode = darkMode();
     box.insertAdjacentHTML('beforeend', '<div class="rank-head">🌙 ダークモード</div>');
