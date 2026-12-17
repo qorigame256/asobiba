@@ -71,7 +71,8 @@ export default {
 
   init(n, seed, { rules = {} } = {}) {
     const s = { n, rules: { goal: 30, ...rules }, r: 1, picks: Array(n).fill(null), pos: Array(n).fill(0), last: null, step: 0 };
-    if (s.rules.yokoku) s.bans = Array(n).fill(null);
+    // seed: 予告の ✕ を押す動きを見せたかの鍵（render の stampKey）を対局ごとに分けるため（2026-12-17 の Codex の点検）。予告なしでは局面の形を前と同じに保つ
+    if (s.rules.yokoku) { s.bans = Array(n).fill(null); s.seed = seed; }
     return s;
   },
 
@@ -254,7 +255,7 @@ export default {
     grid.className = 'ys-players';
     const seats = me === null ? [...Array(s.n).keys()] : [...Array(s.n).keys()].map((k) => (me + k) % s.n);
     // 予告がそろったのを、この画面で初めて描くときだけ ✕ を押す動きを見せる
-    const stampKey = s.bans && !ban ? `${s.n}:${s.r}:${s.pos.join()}:${s.bans.join()}` : null;
+    const stampKey = s.bans && !ban ? `${s.seed}:${s.n}:${s.r}:${s.pos.join()}:${s.bans.join()}` : null;
     const stampNow = !!stampKey && !stamped.has(stampKey);
     if (stampNow) { stamped.add(stampKey); if (stamped.size > 100) stamped.delete(stamped.values().next().value); }
     for (const p of seats) {

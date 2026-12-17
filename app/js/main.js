@@ -1513,13 +1513,15 @@ function lobbyGameCard(game) {
   box.innerHTML = `<div class="lobby-game-head"><span class="lobby-game-icon" aria-hidden="true">${game.icon ?? ''}</span>`
     + `<div><small>いま選んでいるゲーム</small><div class="lg-name"><b class="lobby-game-name">${esc(game.name)}</b>`
     + (fold ? `<button type="button" class="lg-q" aria-expanded="${open}" aria-label="${esc(game.name)}の説明">?</button>` : '') + '</div>'
-    + (fold ? `<div class="lg-desc${open ? ' open' : ''}"><div>${desc}</div></div>` : desc) + '</div></div>';
+    + (fold ? `<div class="lg-desc${open ? ' open' : ''}"${open ? '' : ' aria-hidden="true"'}><div>${desc}</div></div>` : desc) + '</div></div>'; // 畳んでいる間は読み上げない（2026-12-17 の Codex の点検）
   const q = box.querySelector('.lg-q');
   if (q) q.onclick = () => {
     S.lobbyDescOpen = S.lobbyDescOpen === game.id ? null : game.id;
     const on = S.lobbyDescOpen === game.id;
     q.setAttribute('aria-expanded', String(on));
-    box.querySelector('.lg-desc').classList.toggle('open', on);
+    const d = box.querySelector('.lg-desc');
+    d.classList.toggle('open', on);
+    d.toggleAttribute('aria-hidden', !on);
   };
   if (game.howtoFigs?.length) box.append(lobbyFigs(game.howtoFigs));
   const acts = lobbyPickRow();
@@ -2094,14 +2096,16 @@ let homeY = 0;
 // （2026-12-17。画面の位置はこのファイルが決めている）
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 function showScreen(name) {
-  if (!el('screen-home').hidden && name !== 'home') homeY = window.scrollY;
+  const wasHome = !el('screen-home').hidden;
+  if (wasHome && name !== 'home') homeY = window.scrollY;
   for (const s of document.querySelectorAll('.screen')) {
     const on = s.id === 'screen-' + name;
     const enter = on && s.hidden;
     s.hidden = !on;
     if (enter) enterFx(s, ENTER_KF); // 画面の切り替え（2026-11-06）: 隠れていた画面を出すときだけ、ふわっと
   }
-  const toY = name === 'home' ? homeY : 0;
+  // もうホームにいるときは動かさない（部屋コードで入るときの名前の小窓の前の showScreen('home') で、覚えた古い位置へ飛んでいた。2026-12-17 の Codex の点検）
+  const toY = name === 'home' ? (wasHome ? window.scrollY : homeY) : 0;
   window.scrollTo(0, toY);
   if (toY) requestAnimationFrame(() => { if (!el('screen-home').hidden && Math.abs(window.scrollY - toY) > 2) window.scrollTo(0, toY); });
   keepAwake(name === 'play');
@@ -2851,9 +2855,15 @@ function openGameSheet(id, { room = false } = {}) {
   // 説明の文を畳む（2026-12-17 本人の選択。room.md「UI・UX の34回目」の5）: 遊び方の図があるゲームは、名前の横の「？」を押したときだけ文を出す（待合室の30回目の10と同じ形）。図の無いゲームは今までどおり
   const fold = !!(g.desc && g.howtoFigs?.length);
   box.innerHTML = `<div class="sheet-head"><span class="sheet-ic" aria-hidden="true">${g.icon}</span><h3>${g.name}${fold ? `<button type="button" class="lg-q sheet-q" aria-expanded="false" aria-label="${esc(g.name)}の説明">?</button>` : ''}</h3></div>${room ? '' : sheetRecord(id)}`
-    + (fold ? `<div class="lg-desc sheet-fold"><div><p class="sheet-desc">${g.desc}</p></div></div>` : `<p class="sheet-desc">${g.desc}</p>`);
+    + (fold ? `<div class="lg-desc sheet-fold" aria-hidden="true"><div><p class="sheet-desc">${g.desc}</p></div></div>` : `<p class="sheet-desc">${g.desc}</p>`); // 畳んでいる間は読み上げない（2026-12-17 の Codex の点検）
   const sq = box.querySelector('.sheet-q');
-  if (sq) sq.onclick = () => { const on = sq.getAttribute('aria-expanded') !== 'true'; sq.setAttribute('aria-expanded', String(on)); box.querySelector('.sheet-fold').classList.toggle('open', on); };
+  if (sq) sq.onclick = () => {
+    const on = sq.getAttribute('aria-expanded') !== 'true';
+    sq.setAttribute('aria-expanded', String(on));
+    const d = box.querySelector('.sheet-fold');
+    d.classList.toggle('open', on);
+    d.toggleAttribute('aria-hidden', !on);
+  };
   // ホームのゲームの小窓で遊び方の図がめくれる（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: 待合室と同じ図を、小窓を開いた時刻から1枚目でめくる
   if (g.howtoFigs?.length) {
     const figs = lobbyFigs(g.howtoFigs);
@@ -3217,8 +3227,9 @@ function renderRoomBar() {
   // 前は「（遅れ 0.3秒）」の字が出たり消えたりして2行に折れ、部屋の帯から下が上下していた）
   let note = '';
   let lv = 0;
-  if (S.conn === 'ready' && S.rtt != null) {
-    const stuck = netStuck();
+  // 最初の合図から戻らないとき（S.rtt がまだ無い）も、12秒たったら棒1本を出す（2026-12-17 の Codex の点検）
+  const stuck = S.conn === 'ready' && netStuck();
+  if (S.conn === 'ready' && (S.rtt != null || stuck)) {
     if ((stuck || S.rtt > SLOW_MS) && cls === 'on') { cls = 'wait'; text = '通信が遅れています'; }
     note = stuck ? '合図が戻ってきません' : `遅れ ${(S.rtt / 1000).toFixed(1)}秒`;
     lv = stuck ? 1 : S.rtt > SLOW_MS ? 2 : 3;

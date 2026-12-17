@@ -607,10 +607,15 @@ export default {
       }
       if (any) moved();
     };
+    // なぞっている指は loc に覚え、盤を作り直しても（鍵の持ち主が替わると mount が変わる）指を離すまでなぞり続ける
+    //   （2026-12-17 の Codex の点検。前は鍵を拾った・ほかの人が拾った瞬間に、新しい盤が dragging = false から始まり、押し直すまで止まった）
     let dragging = false;
-    cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture?.(e.pointerId); toward(e); });
-    cv.addEventListener('pointermove', (e) => { if (dragging) toward(e); });
-    const stop = () => { dragging = false; };
+    cv.addEventListener('pointerdown', (e) => { dragging = true; loc.drag = e.pointerId; cv.setPointerCapture?.(e.pointerId); toward(e); });
+    cv.addEventListener('pointermove', (e) => {
+      if (!dragging && loc.drag === e.pointerId && e.buttons) { dragging = true; try { cv.setPointerCapture(e.pointerId); } catch { /* 指がもう離れていたとき */ } }
+      if (dragging) toward(e);
+    });
+    const stop = () => { dragging = false; loc.drag = null; };
     cv.addEventListener('pointerup', stop);
     cv.addEventListener('pointercancel', stop);
     wrap.append(cv, note);

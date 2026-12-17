@@ -1,0 +1,55 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/fonts",
+    "app/voice",
+    "app/sounds",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/probes/uiux13-logic.mjs",
+    "tools/probes/uiux14-logic.mjs",
+    "tools/probes/uiux24-logic.mjs",
+    "tools/probes/tsoccer-logic.mjs",
+    "tools/probes/keshigomu-logic.mjs",
+    "tools/probes/sunayama-logic.mjs",
+    "tools/probes/rules57-logic.mjs",
+    "tools/probes/slotcar-logic.mjs",
+    "tools/probes/beach-logic.mjs",
+    "tools/probes/mizukiri-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "消しゴム落とし: 順番にはじくの CPU の手から rd を外す",
+      "file": "app/js/games/keshigomu.js",
+      "old": "return v ? { t: 'f', rd: s.rd, n: e.f, k: s.t, x: v[0], y: v[1], q: s.k } : null;",
+      "new": "return v ? { t: 'f', n: e.f, k: s.t, x: v[0], y: v[1], q: s.k } : null;"
+    },
+    {
+      "name": "消しゴム落とし: 同時にはじくの CPU の手から rd を外す",
+      "file": "app/js/games/keshigomu.js",
+      "old": "return v ? { t: 'f', rd: s.rd, n: e.f, k: T, x: v[0], y: v[1] } : null;",
+      "new": "return v ? { t: 'f', n: e.f, k: T, x: v[0], y: v[1] } : null;"
+    }
+  ]
+}

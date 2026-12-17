@@ -5,6 +5,9 @@ paths:
   - "app/js/sound.js"
   - "app/js/records.js"
   - "app/js/skin.js"
+  - "app/js/skin-early.js"
+  - "app/js/robo.js"
+  - "app/css/doc.css"
 ---
 
 # 部屋と対局画面の機能（本人が決めたことと壊しやすい所）

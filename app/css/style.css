@@ -347,6 +347,9 @@ p { margin: 0; }
     display: grid; grid-template-columns: var(--board) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 16px; align-items: start;
   }
   #screen-play.land-board > #board { grid-column: 1; grid-row: 1 / -1; margin: 0; width: var(--board); box-sizing: border-box; } /* 広いマルバツ・スーパーマルバツ・点と線は自分の幅（min(92vw, 460px) など）を持つので、ここで上書きする */
+  /* 点と線のパスあり（下にパスの行 40px）: 横向きでは高さを盤の枠（--board）に収め、幅をパスの行の分だけ狭めて四角を正方形に保つ（2026-12-17 の Codex の点検。
+     前は高さが縦向きの幅 min(92vw, 420px) から決まり、四角が縦長になって画面の下にはみ出した） */
+  #screen-play.land-board > #board.dt.pass { width: calc(var(--board) - 40px); height: var(--board); }
   #screen-play.land-board > :not(#board) { grid-column: 2; min-width: 0; }
   #screen-play.land-board > #controls { margin-top: 10px; }
   #screen-play.land-board > #dock { position: static; margin: 10px 0 0; padding: 0; background: none; backdrop-filter: none; border: 0; } /* 結果の画面の「✅ もう一回」の段（2026-12-10）: 横向きでは右の列の下の段の下にそのまま並べる */

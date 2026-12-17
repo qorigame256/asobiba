@@ -214,7 +214,7 @@ function press(e) {
   const { s, o } = ui.cur;
   if (!ui.self || s.phase !== 'run' || !o.canMove || ui.me === null || !s.alive[ui.me]) return;
   const b = toBoard(ui.canvas, e);
-  ui.ptr = { x: b.x, y: b.y, down: true };
+  ui.ptr = { x: b.x, y: b.y, down: true, id: e.pointerId }; // id: あとから触れた指に持ち替え、その指だけを見る（ボウリングなどと同じ）
   const now = performance.now();
   const tm = timing(s);
   if (since(keyOf(s)) < tm.intro) return; // 前の回の結果を見せている間
@@ -730,12 +730,13 @@ export default {
       press(e);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!ui.ptr?.down) return;
+      if (!ui.ptr?.down || ui.ptr.id !== e.pointerId) return;
       const b = toBoard(canvas, e);
       ui.ptr.x = b.x;
       ui.ptr.y = b.y;
     });
-    const up = () => { if (ui.ptr) ui.ptr.down = false; };
+    // 持っている指を離したときだけ止まる（2026-12-17 の Codex の点検。前はほかの指を離しても止まった）
+    const up = (e) => { if (ui.ptr && ui.ptr.id === e.pointerId) ui.ptr.down = false; };
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
     loop(ui);

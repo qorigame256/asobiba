@@ -386,21 +386,22 @@ export default {
       if (mine()) { ui.press(); return; }
       if (!canThrow()) return;
       cv.setPointerCapture?.(e.pointerId);
-      ui.aim = { sx: e.clientX, sy: e.clientY, x: 0, y: 0 };
+      // id: あとから触れた指に持ち替え、その指を離したときだけ投げる（2026-12-17 の Codex の点検。前はほかの指を離しても投げた。ボウリングなどと同じ形）
+      ui.aim = { sx: e.clientX, sy: e.clientY, x: 0, y: 0, id: e.pointerId };
     });
     cv.addEventListener('pointermove', (e) => {
-      if (!ui.aim) return;
+      if (!ui.aim || ui.aim.id !== e.pointerId) return;
       [ui.aim.x, ui.aim.y] = pull(e);
     });
     cv.addEventListener('pointerup', (e) => {
-      if (!ui.aim) return;
+      if (!ui.aim || ui.aim.id !== e.pointerId) return;
       const [x, y] = pull(e).map(Math.round);
       ui.aim = null;
       if (!canThrow() || !launchOf(x, y)) return;
       fly = { key, th: { x, y, at: Math.round(since(key)), k: [] }, t0: performance.now(), sentAt: 0, said: 0, q: s.q };
       play('chip', 0.7);
     });
-    cv.addEventListener('pointercancel', () => { ui.aim = null; });
+    cv.addEventListener('pointercancel', (e) => { if (ui.aim?.id === e.pointerId) ui.aim = null; });
 
     const loop = () => {
       if (!cv.isConnected) return;
@@ -594,13 +595,25 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
     }
     if (u >= 1) {
       g.font = 'bold 12px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
-      [...all].sort((x, y) => x.sim.dist - y.sim.dist).forEach((a, i) => {
+      // 札は左から順に、前の札と重ならないいちばん上の段に置く（2026-12-17 の Codex の点検のあと本人が推奨を承認。前は2段を交互に使い、
+      //   同じ所で止まった3人目の札が1人目に重なった）。段は水面の下に入るだけ（幅 355px で3段）。
+      //   どの段も止まった所では重なるときは、その段の前の札の右へずらす（ずれがいちばん小さい段）。右の端からもはみ出すときだけ重ねる
+      const rows = Math.max(1, Math.floor((Hc - Y0 - 12 - 19) / 22) + 1);
+      const rowEnd = Array(rows).fill(-Infinity);
+      [...all].sort((x, y) => x.sim.dist - y.sim.dist).forEach((a) => {
         const top = a.n === best;
         const nm = a.p === me ? 'あなた' : [...String(o.names?.[a.p] ?? '')].slice(0, 6).join('');
         const t = `${top ? '👑' : ''}${nm} ${a.n}回`;
         const w = g.measureText(t).width + 12;
-        const lx = Math.max(2, Math.min(W - w - 2, sx(a.sim.dist) - w / 2));
-        const y = Y0 + 12 + (i % 2) * 22;
+        const want = Math.max(2, Math.min(W - w - 2, sx(a.sim.dist) - w / 2));
+        let r = -1, lx = want;
+        rowEnd.forEach((e, k) => {
+          const x = Math.max(want, e + 4);
+          if (x + w <= W - 2 && (r < 0 || x < lx)) { r = k; lx = x; }
+        });
+        if (r < 0) { r = rowEnd.indexOf(Math.min(...rowEnd)); lx = want; }
+        rowEnd[r] = lx + w;
+        const y = Y0 + 12 + r * 22;
         g.fillStyle = top ? '#fff3c4' : 'rgba(255,255,255,.92)';
         g.beginPath(); g.roundRect(lx, y, w, 19, 7); g.fill();
         g.strokeStyle = SEAT_COLORS[a.p % SEAT_COLORS.length]; g.lineWidth = top ? 2.5 : 1.5; g.stroke();

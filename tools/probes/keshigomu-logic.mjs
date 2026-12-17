@@ -84,6 +84,10 @@ assert.deepEqual([G.minPlayers, G.maxPlayers], [2, 6], '消しゴム落とし: 2
     assert.ok(G.apply(tn, { p: tn.cur, t: 'f', rd: tn.rd, n: 0, k: tn.t, x: 0, y: -20, q: tn.k }), '消しゴム落とし（順番）: いまの番の局面で狙ったはじきは通る');
     const cm = G.cpu(tn, tn.cur);
     assert.ok(cm && cm.q === tn.k && G.apply(tn, { ...cm, p: tn.cur }), '消しゴム落とし（順番）: CPU の手にも q を入れ、通る');
+    // CPU の手の何回戦目か（rd が無いと前の版の手として通ってしまうので、上の「通る」では見えない。2026-12-17 の Codex の点検）
+    assert.equal(cm.rd, tn.rd, '消しゴム落とし（順番）: CPU の手にも rd を入れる');
+    const cf = G.cpu(r2, 0);
+    assert.ok(cf && cf.rd === r2.rd, '消しゴム落とし: CPU の手にも rd を入れる');
   }
   // 遅れて届いた手は、局面の時計より前には効かせない。先の時計は AHEAD までに詰める
   const b = advTo(s, 300);
