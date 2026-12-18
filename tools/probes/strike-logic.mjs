@@ -1,9 +1,10 @@
 // ストラックアウト（2026-12-18）の、画面に頼らない部分の確認（node tools/probes/strike-logic.mjs。数秒。tools/test-logic.mjs からも流す）。
 //   引いた量 → 届く所・届く所 → 引く量・板の当たり・抜けた所のすり抜け・枠・2枚抜き・的の外・手の受け付け（何球目・投げ終え・パーフェクト）・
-//   当たりは受け取った側が数え直す・球の数の形・同じ手の一覧から同じ局面・進行（締め切り）・CPU の腕前。
+//   当たりは受け取った側が数え直す・球の数の形・同じ手の一覧から同じ局面・進行（締め切り）・CPU の腕前・
+//   みんなで1つの的（投げた時刻で先を決める・届いた順によらない・ほかの人の板はすり抜け・9枚で締める・1人ずつの局面は変わらない）。
 import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
-import { aimOf, pullFor, hitAt, shotOf, panelRect, cpuThrow, countOut, ballsOf, C, B, HALF, OUTER, DB, PULL_MIN, PULL_MAX } from '../../app/js/games/strike.js';
+import { aimOf, pullFor, hitAt, shotOf, panelRect, cpuThrow, countOut, ballsOf, durMs, C, B, HALF, OUTER, DB, PULL_MIN, PULL_MAX } from '../../app/js/games/strike.js';
 import { mulberry32 } from '../../app/js/games/util.js';
 
 const G = GAMES.strike;
@@ -109,5 +110,52 @@ assert.equal(ballsOf({ rounds: 99 }), 12, 'ストラックアウト: 知らな�
   const avg = sum / N;
   assert.ok(avg >= 3 && avg <= 6, `ストラックアウト: CPU は12球で3〜6枚（${avg.toFixed(2)}）`);
   if (!process.env.QUIET) console.log(`strike: CPU の平均 ${avg.toFixed(2)}枚 / 12球（${N}回）`);
+}
+// みんなで1つの的（2026-12-18 の62回目の案）
+{
+  assert.equal('throws' in G.init(2, 1, { rules: {} }), false, 'ストラックアウト: 1人ずつの的では局面に throws を持たない');
+  const a = go(G.init(3, 5, { rules: { share: true } }), { p: -1, t: 'next' });
+  assert.deepEqual(a.board, Array(9).fill(-1));
+  const aim4 = pullFor(...center(4));
+  assert.equal(G.apply(a, { p: 0, t: 'throw', b: 0, ...aim4 }), null, 'ストラックアウト（みんなで1つ）: 投げた時刻のない手は弾く');
+  assert.equal(G.apply(a, { p: 0, t: 'throw', b: 0, ...aim4, ms: -1 }), null, 'ストラックアウト（みんなで1つ）: 時刻が負の手は弾く');
+  // 同じ板を2人がねらう: 早く投げた人の板（届いた順によらない）
+  const late = { p: 0, t: 'throw', b: 0, ...aim4, ms: 3000 };
+  const early = { p: 1, t: 'throw', b: 0, ...aim4, ms: 2000 };
+  const x1 = go(go(a, late), early), x2 = go(go(a, early), late);
+  assert.equal(x1.board[4], 1, 'ストラックアウト（みんなで1つ）: あとから届いても早く投げた人の板');
+  assert.deepEqual(x1.board, x2.board, 'ストラックアウト（みんなで1つ）: 届いた順によらず同じ板');
+  assert.deepEqual(x1.out, x2.out);
+  assert.equal(x1.shots[0][0].k, 'hole', 'ストラックアウト（みんなで1つ）: 先を越された球はすり抜け');
+  assert.deepEqual(G.result(go(x1, { p: -1, t: 'close' })).scores, [0, 1, 0], 'ストラックアウト（みんなで1つ）: 取った枚数が点');
+  // 着く時刻は投げた時刻＋飛ぶ時間で比べる（同じ時刻に投げても、低い球のほうが遅く着く）
+  assert.ok(durMs(aim4.x, aim4.y) > 0);
+  // 2枚抜きのあと、片方をねらってもすり抜け
+  const vMid2 = -HALF + C + B / 2;
+  const d = go(a, { p: 2, t: 'throw', b: 0, ...pullFor(vMid2, center(0)[1]), ms: 1000 });
+  assert.equal(d.shots[2][0].k, 'double', 'ストラックアウト（みんなで1つ）: 2枚抜き');
+  const d2 = go(d, { p: 0, t: 'throw', b: 0, ...pullFor(...center(1)), ms: 4000 });
+  assert.equal(d2.shots[0][0].k, 'hole', 'ストラックアウト（みんなで1つ）: ほかの人の抜いた板はすり抜け');
+  assert.equal(countOut(d2.out[2]), 2);
+  // 9枚とも抜けたら全員が投げ終えたことにして締める
+  let f = a;
+  for (let i = 0; i < 9; i++) f = go(f, { p: i % 2, t: 'throw', b: Math.floor(i / 2), ...pullFor(...center(i)), ms: 1000 + i * 900 });
+  assert.deepEqual(f.board, [0, 1, 0, 1, 0, 1, 0, 1, 0]);
+  assert.equal(G.canAct(f, 2), false, 'ストラックアウト（みんなで1つ）: 板が無くなったら投げられない');
+  assert.equal(G.referee(f).move.t, 'close', 'ストラックアウト（みんなで1つ）: 板が無くなったら締める');
+  assert.equal(G.referee(f).key, 'all');
+  // 同じ手の一覧から同じ局面・届いた順を入れ替えても同じ板
+  const rnd = mulberry32(42);
+  const ms = [];
+  const used = [0, 0, 0];
+  for (let k = 0; k < 18; k++) { const p = k % 3; ms.push({ p, t: 'throw', b: used[p]++, x: Math.round((rnd() - 0.5) * 300), y: Math.round(120 + rnd() * 260), ms: Math.round(rnd() * 20000) }); }
+  const run = (list) => list.reduce((s, m) => G.apply(s, m) ?? s, a);
+  assert.equal(JSON.stringify(run(ms)), JSON.stringify(run(ms)), 'ストラックアウト（みんなで1つ）: 同じ手から同じ局面');
+  // 席ごとの何球目の順は保ったまま、席の間の届く順を入れ替える
+  const byP = [0, 1, 2].map((p) => ms.filter((m) => m.p === p));
+  const swapped = [...byP[2], ...byP[0], ...byP[1]];
+  assert.equal(run(ms).throws.length, 18, 'ストラックアウト（みんなで1つ）: 確かめの球が全部受け付けられている');
+  assert.equal(run(swapped).throws.length, 18);
+  assert.deepEqual(run(swapped).board, run(ms).board, 'ストラックアウト（みんなで1つ）: 届いた順を入れ替えても同じ板');
 }
 console.log('strike-logic OK');

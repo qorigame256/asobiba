@@ -1,0 +1,59 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/strike-logic.mjs",
+    "tools/probes/suika-logic.mjs",
+    "tools/break-plans/rules62-run.mjs"
+  ],
+  "cwd": "copy",
+  "env": { "QUICK": "1", "QUIET": "1" },
+  "test": ["node", "tools/break-plans/rules62-run.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "ストラックアウトのみんなで1つの的: 着いた順に並べ直さない（届いた順のまま）",
+      "file": "app/js/games/strike.js",
+      "old": "order.sort((a, b) => a.land - b.land || a.p - b.p || a.b - b.b);",
+      "new": "order.sort(() => 0);",
+      "expect": ["ストラックアウト（みんなで1つ）: あとから届いても早く投げた人の板"]
+    },
+    {
+      "name": "ストラックアウトのみんなで1つの的: 板が無くなっても投げ終えにしない",
+      "file": "app/js/games/strike.js",
+      "old": "countOut(shared(s) ? boardOut(s) : s.out[p]) >= 9;",
+      "new": "countOut(s.out[p]) >= 9;",
+      "expect": ["ストラックアウト（みんなで1つ）: 板が無くなったら投げられない"]
+    },
+    {
+      "name": "ストラックアウトのみんなで1つの的: 投げた時刻を見ない",
+      "file": "app/js/games/strike.js",
+      "old": "if (!Number.isInteger(m.ms) || m.ms < 0 || m.ms > LIMIT + 5000) return null;",
+      "new": "if (false) return null;",
+      "expect": ["ストラックアウト（みんなで1つ）: 投げた時刻のない手は弾く"]
+    },
+    {
+      "name": "スイカ割りのうそつき: 割れたらうそつきにも声の点",
+      "file": "app/js/games/suika.js",
+      "old": "(c > 0 && p !== b && p !== liar ? p : -1)",
+      "new": "(c > 0 && p !== b ? p : -1)",
+      "expect": ["スイカ割り: 割れたら、うそつきには声の点が入らない"]
+    },
+    {
+      "name": "スイカ割りのうそつき: 黙っていても点",
+      "file": "app/js/games/suika.js",
+      "old": "const lp = pts < 6 && s.vc[liar] > 0 ? LIAR_PTS : 0;",
+      "new": "const lp = pts < 6 ? LIAR_PTS : 0;",
+      "expect": ["スイカ割り: 1回も声をかけていないうそつきには点が入らない"]
+    },
+    {
+      "name": "スイカ割りのうそつき: 2人でもうそつきがいる",
+      "file": "app/js/games/suika.js",
+      "old": "if (!s.rules?.liar || s.n < 3 || r < 0) return -1;",
+      "new": "if (!s.rules?.liar || r < 0) return -1;",
+      "expect": ["スイカ割り: 2人ではうそつきはいない"]
+    }
+  ]
+}

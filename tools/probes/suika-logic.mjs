@@ -1,9 +1,10 @@
 // スイカ割り（2026-12-18）の、画面に頼らない部分の確認（node tools/probes/suika-logic.mjs。数秒。tools/test-logic.mjs からも流す）。
 //   スイカの位置と回された向き・打つ所・点の段・進行（回す → 歩く → 振る／時間切れ → 結果 → 次の人 → 終わり）・声の受け付け（何回目・割る人は言えない・上限）・
-//   振った手の受け付け（割る人だけ・1回だけ・打つ所の長さ）・割れたら声の人に点・回数の形・同じ手の一覧から同じ局面・CPU の道と声。
+//   振った手の受け付け（割る人だけ・1回だけ・打つ所の長さ）・割れたら声の人に点・回数の形・同じ手の一覧から同じ局面・CPU の道と声・
+//   うそつき（選ばれ方・割れたらうそつきに声の点なし・割れなければ声をかけたうそつきに点・時間切れ・なしの局面は変わらない）。
 import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
-import { layoutOf, ptsOf, strikeAt, relAngle, cpuPath, breakerOf, roundsOf, REACH, VOICE_PTS } from '../../app/js/games/suika.js';
+import { layoutOf, ptsOf, strikeAt, relAngle, cpuPath, breakerOf, roundsOf, liarOf, REACH, VOICE_PTS, LIAR_PTS } from '../../app/js/games/suika.js';
 
 const G = GAMES.suika;
 const go = (s, m) => { const t = G.apply(s, m); assert.ok(t, 'スイカ割り: 受け付けるはずの手 ' + JSON.stringify(m)); return t; };
@@ -104,5 +105,46 @@ assert.equal(e2.phase, 'spin'); assert.equal(breakerOf(e2), 2, 'スイカ割り:
   assert.ok(near >= 140, `スイカ割り: CPU はたいていスイカの近くまで行く（${near}/200）`);
   assert.ok(broke >= 10 && broke <= 120, `スイカ割り: CPU はときどき割る（${broke}/200）`);
   if (!process.env.QUIET) console.log(`suika: CPU が割った ${broke}/200・近くまで ${near}/200`);
+}
+// うそつき（2026-12-18 の62回目の案）
+{
+  assert.equal(liarOf(go(G.init(3, 1, { rules: {} }), { p: -1, t: 'next' })), -1, 'スイカ割り: うそつきなしでは、うそつきはいない');
+  assert.equal(liarOf(go(G.init(2, 1, { rules: { liar: true } }), { p: -1, t: 'next' })), -1, 'スイカ割り: 2人ではうそつきはいない');
+  const seen = new Set();
+  for (let seed = 0; seed < 60; seed++) {
+    const st = go(G.init(4, seed, { rules: { liar: true } }), { p: -1, t: 'next' });
+    const lr = liarOf(st);
+    assert.ok(lr >= 0 && lr < 4 && lr !== breakerOf(st), 'スイカ割り: うそつきは見ている人の中から');
+    assert.equal(liarOf(st), lr, 'スイカ割り: 同じ局面なら同じうそつき');
+    seen.add(lr);
+  }
+  assert.equal(seen.size, 3, 'スイカ割り: 見ている人のだれでもうそつきになる');
+  const base = go(go(G.init(4, 8, { rules: { liar: true } }), { p: -1, t: 'next' }), { p: -1, t: 'go' });
+  const lr = liarOf(base), b = breakerOf(base);
+  const others = [0, 1, 2, 3].filter((p) => p !== b && p !== lr);
+  let v = base;
+  for (const p of [lr, ...others]) v = go(v, { p, t: 'voice', r: 0, n: 0, v: 'F' });
+  const lay = layoutOf(8, 0);
+  // 割れた: 声の点はうそつき以外へ
+  const broke = go(v, { p: b, t: 'swing', r: 0, ...aimAt(lay) });
+  const want = [0, 0, 0, 0]; want[b] = 10; for (const p of others) want[p] = VOICE_PTS;
+  assert.deepEqual(broke.total, want, 'スイカ割り: 割れたら、うそつきには声の点が入らない');
+  assert.equal(broke.log.at(-1).liar, lr); assert.equal(broke.log.at(-1).lp, 0);
+  assert.ok(!broke.log.at(-1).helpers.includes(lr), 'スイカ割り: うそつきは声の人に数えない');
+  // 割れなかった: 声をかけたうそつきに点
+  const miss = go(v, { p: b, t: 'swing', r: 0, ...aimAt(lay, 40) });
+  const want2 = [0, 0, 0, 0]; want2[b] = 2; want2[lr] = LIAR_PTS;
+  assert.deepEqual(miss.total, want2, 'スイカ割り: 割れなければ、声をかけたうそつきに点');
+  // 黙っていたうそつきには入らない
+  let quiet = base;
+  for (const p of others) quiet = go(quiet, { p, t: 'voice', r: 0, n: 0, v: 'F' });
+  const miss2 = go(quiet, { p: b, t: 'swing', r: 0, ...aimAt(lay, 40) });
+  assert.equal(miss2.total[lr], 0, 'スイカ割り: 1回も声をかけていないうそつきには点が入らない');
+  // 時間切れも割れなかったのと同じ
+  const to2 = go(v, { p: -1, t: 'close' });
+  assert.equal(to2.total[lr], LIAR_PTS, 'スイカ割り: 時間切れでも、声をかけたうそつきに点');
+  // なしでは記録に liar を持たない
+  const plain = go(go(go(G.init(4, 8, { rules: {} }), { p: -1, t: 'next' }), { p: -1, t: 'go' }), { p: -1, t: 'close' });
+  assert.equal('liar' in plain.log[0], false, 'スイカ割り: うそつきなしでは記録が変わらない');
 }
 console.log('suika-logic OK');

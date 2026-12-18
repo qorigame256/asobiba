@@ -20,6 +20,14 @@
 //     CPU が見ている人のとき: 2〜3.5秒に1回、割る人から見た正しい向きを言う。ときどき（CPU_WRONG）違う向きを言う。
 //   - 声は VOICEVOX の声のファイル（VOICE_TEXTS。2026-12-18 本人の答え「声にする」）。届いた声を、言った人ごとに鍵を分けて言う（重なっても止めない）。
 //     ほかは今ある効果音（回される question・振る smack・真っ二つ boom・割れた correct・かすった hit・空振り wrong）。
+// 詳細設定「うそつき」（鍵 liar。なし（最初）・あり。2026-12-18 の62回目の案。本人が選んだ。分かれ目は Claude の判断）:
+//   - 3人以上のとき、毎回、見ている人の中の1人がこっそりうそつきになる（liarOf。種と何人目かで決まり、局面には持たない。2人では見ている人が1人なので、いない）。
+//     うそつきの画面にだけ「あなたはうそつき」と出る（ほかの端末も知っている簡易の隠し方）。声のボタンはほかの人と同じで、うそを言うかどうかも本人しだい。
+//   - 割れた（6点以上）ら、声をかけた人みんなに VOICE_PTS 点。ただしうそつきには入らない。
+//     割れなかった（かすった・空振り・時間切れ）ら、うそつきに LIAR_PTS 点。ただしその番に1回でも声をかけていたときだけ（黙っているだけで点が入らないように）。
+//   - 結果の場面で、だれがうそつきだったかを全員に見せる。ふりかえりにも出す。
+//   - CPU のうそつきは、言うたびに LIAR_LIE の割合でうその向き（正しい向きでないどれか）を言う（いつもうそだとすぐ見抜かれるため）。
+//   - ありのときだけ結果の記録（log）に liar・lp（うそつきに入った点）を持つ（なしでは今までと全く同じ局面）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → spin → go → walk → (swing | close) → shown → next … → end
 // 手: { p: -1, t: 'next' | 'go' | 'close' } / { p, t: 'voice', r: 何番目, n: その人のこの番の何回目の声（0から）, v: 'L'|'F'|'R'|'B'|'S' } /
 //     { p, t: 'swing', r, x, y, h: 振ったときの位置（cm）と向き（度）, px, py: 打った所（cm） }
@@ -35,6 +43,8 @@ export const TURN = 110; // 向きを変える速さ（度/秒）
 export const WALK = 90; // 歩く速さ（cm/秒）
 export const FIELD = 650; // 歩ける広さ（±cm）
 export const VOICE_PTS = 3;
+export const LIAR_PTS = 4;
+const LIAR_LIE = 0.6;
 export const LIMIT = 30000;
 export const SPIN_MS = 2600;
 const READY_MS = 3000;
@@ -64,6 +74,27 @@ export function layoutOf(seed, r) {
   return { mx, my, h0 };
 }
 export const breakerOf = (s, r = s.r) => r % s.n;
+// r 番目のうそつきの席（うそつきなし・2人のときは -1）。見ている人の中から種で選ぶ
+export function liarOf(s, r = s.r) {
+  if (!s.rules?.liar || s.n < 3 || r < 0) return -1;
+  const b = breakerOf(s, r);
+  const watchers = Array.from({ length: s.n }, (_, p) => p).filter((p) => p !== b);
+  const rnd = mulberry32((s.seed * 977 + r * 31337 + 3) >>> 0);
+  return watchers[Math.floor(rnd() * watchers.length)];
+}
+// 1回の番の終わりに、うそつきの点を足して記録を残す（割れた: 声の人へ。割れなかった: 声をかけたうそつきへ）
+function settle(s, b, pts, d) {
+  const liar = liarOf(s);
+  const helpers = pts >= 6 ? s.vc.map((c, p) => (c > 0 && p !== b && p !== liar ? p : -1)).filter((p) => p >= 0) : [];
+  for (const p of helpers) s.total[p] += VOICE_PTS;
+  const entry = { b, pts, d, helpers };
+  if (liar >= 0) {
+    const lp = pts < 6 && s.vc[liar] > 0 ? LIAR_PTS : 0;
+    s.total[liar] += lp;
+    Object.assign(entry, { liar, lp });
+  }
+  s.log.push(entry);
+}
 const rad = (h) => (h * Math.PI) / 180;
 const norm = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 // 向き h で (x, y) から REACH 先の打つ所
@@ -107,6 +138,7 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'rounds', label: '回数', desc: '1人が割る人になる回数', def: 1, choices: ROUND_CHOICES },
+    { key: 'liar', label: 'うそつき', desc: '3人以上で、毎回見ている人の中の1人がこっそりうそつきになる。割れなかったら、声をかけたうそつきに点（割れたら声の点はうそつきに入らない）', def: false, choices: [[false, 'なし'], [true, 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -158,7 +190,7 @@ export default {
         s.step += 1;
         s.phase = 'shown';
         s.hit = { pts: 0, d: null, timeout: true };
-        s.log.push({ b: breakerOf(s), pts: 0, d: null, helpers: [] });
+        settle(s, breakerOf(s), 0, null);
         return s;
       }
       return null;
@@ -183,11 +215,9 @@ export default {
     const s = clone(s0);
     s.step += 1;
     s.phase = 'shown';
-    const helpers = pts >= 6 ? s.vc.map((c, p) => (c > 0 && p !== b ? p : -1)).filter((p) => p >= 0) : [];
     s.total[b] += pts;
-    for (const p of helpers) s.total[p] += VOICE_PTS;
     s.hit = { pts, d: Math.round(d), x: m.x, y: m.y, h: m.h, px: m.px, py: m.py };
-    s.log.push({ b, pts, d: Math.round(d), helpers });
+    settle(s, b, pts, Math.round(d));
     return s;
   },
 
@@ -209,7 +239,7 @@ export default {
     let plan = cpuPlan.get(key);
     if (!plan) {
       const prev = cpuPlan.get(`${tKey(s)}:${p}:${s.vc[p] - 1}`)?.at ?? 0;
-      plan = { at: prev + 2 + Math.random() * 1.5, wrong: Math.random() < CPU_WRONG ? VOICE_KEYS[Math.floor(Math.random() * 5)] : null };
+      plan = { at: prev + 2 + Math.random() * 1.5, wrong: Math.random() < CPU_WRONG ? VOICE_KEYS[Math.floor(Math.random() * 5)] : null, lie: p === liarOf(s) && Math.random() < LIAR_LIE, pick: Math.random() };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
@@ -217,7 +247,9 @@ export default {
     const pos = cpuSeats[b] ? cpuPath(s.seed, s.r, t) : live?.key === tKey(s) ? live : walker?.key === tKey(s) ? walker : null;
     if (!pos) return null;
     const lay = layoutOf(s.seed, s.r);
-    return { t: 'voice', r: s.r, n: s.vc[p], v: plan.wrong ?? rightWord(pos, lay) };
+    const right = rightWord(pos, lay);
+    if (plan.lie) { const no = VOICE_KEYS.filter((v) => v !== right); return { t: 'voice', r: s.r, n: s.vc[p], v: no[Math.floor(plan.pick * no.length)] }; }
+    return { t: 'voice', r: s.r, n: s.vc[p], v: plan.wrong ?? right };
   },
 
   onStream(d, from) {
@@ -237,7 +269,9 @@ export default {
       if (p === b && s.phase !== 'ready') return '<span class="pt-ok">🙈 割る番</span>';
       if (s.phase === 'shown' && s.hit) {
         if (p === b) return '';
-        return s.log.at(-1)?.helpers.includes(p) ? `<span class="pt-ok">+${VOICE_PTS}</span>` : '';
+        const lg = s.log.at(-1);
+        if (lg?.liar === p) return `<span class="pt-ng">🤫うそつき${lg.lp ? ` +${lg.lp}` : ''}</span>`;
+        return lg?.helpers.includes(p) ? `<span class="pt-ok">+${VOICE_PTS}</span>` : '';
       }
       return s.vc[p] ? `<span class="pt-ok">📣${s.vc[p]}</span>` : '';
     };
@@ -375,6 +409,7 @@ export default {
       const pos = breakerPos(cur, oo, key, now);
       if (ui.blind) drawBlind(cv, cur, oo, now, key);
       else drawBeach(cv, cur, oo, me, lay, pos, now, key);
+      if (!ui.blind && me !== null && cur.phase !== 'shown' && liarOf(cur) === me) liarBadge(cv);
       note.textContent = noteOf(cur, me, b, oo);
       requestAnimationFrame(loop);
     };
@@ -413,17 +448,37 @@ function breakerPos(s, o, key, now) {
 }
 
 function noteOf(s, me, b, o) {
-  if (s.phase === 'spin') return me === b ? 'ぐるぐる… 目が回る…' : 'ぐるぐる回して、向きを分からなくしています';
+  const liar = liarOf(s);
+  const liarNote = liar >= 0 ? '（声の中に1人、うそつきがいます）' : '';
+  if (s.phase === 'spin') return me === b ? `ぐるぐる… 目が回る…${liarNote}` : me !== null && liar === me ? '🤫 あなたはうそつき。うその声で割る人を外させよう' : 'ぐるぐる回して、向きを分からなくしています';
   if (s.phase === 'shown') {
     const h = s.hit;
-    if (!h || h.timeout) return '時間切れ… 振れなかった';
+    const lg = s.log.at(-1);
+    const who = lg?.liar >= 0 ? `・うそつきは${lg.liar === me ? 'あなた' : String(o.names?.[lg.liar] ?? '')}${lg.lp ? `（+${lg.lp}点）` : ''}` : '';
+    if (!h || h.timeout) return `時間切れ… 振れなかった${who}`;
     const w = ptsOf(h.d).word;
-    const helpers = s.log.at(-1)?.helpers ?? [];
-    return `${w}（${h.d}cm）${h.pts ? ` +${h.pts}点` : ''}${helpers.length ? `・声をかけた人に +${VOICE_PTS}点` : ''}`;
+    const helpers = lg?.helpers ?? [];
+    return `${w}（${h.d}cm）${h.pts ? ` +${h.pts}点` : ''}${helpers.length ? `・声をかけた人に +${VOICE_PTS}点` : ''}${who}`;
   }
   if (me === null) return '観戦中';
-  if (me === b) return walker?.swung ? '振りおろした！' : '声をたよりに歩いて、スイカの前で振りおろす（PC は ←→↑ とスペース）';
-  return 'ボタンで声をかけて、割る人をスイカへ連れていこう（向きは割る人から見て）';
+  if (me === b) return walker?.swung ? '振りおろした！' : `声をたよりに歩いて、スイカの前で振りおろす（PC は ←→↑ とスペース）${liarNote}`;
+  if (liar === me) return `🤫 あなたはうそつき。割れなかったら +${LIAR_PTS}点（1回は声をかけること）`;
+  return `ボタンで声をかけて、割る人をスイカへ連れていこう（向きは割る人から見て）${liarNote}`;
+}
+
+// うそつきの画面にだけ出す札（砂浜の左上）
+function liarBadge(cv) {
+  const g = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.font = 'bold 15px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
+  const label = '🤫 あなたはうそつき';
+  const w = g.measureText(label).width + 20;
+  g.fillStyle = 'rgba(70,30,90,.88)';
+  g.beginPath(); g.roundRect(8, 8, w, 30, 10); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText(label, 18, 24);
+  g.textBaseline = 'alphabetic';
 }
 
 // 割る人の画面: 真っ暗で、足もとの砂だけ。届いた声をばらばらな所に出す
@@ -609,7 +664,8 @@ function review(s, o, me) {
     c.textContent = x.d === null ? '時間切れ' : `${ptsOf(x.d).word}（${x.d}cm）+${x.pts}`;
     const d = document.createElement('span');
     d.className = 'mk-rv-who';
-    d.textContent = x.helpers.length ? `声 +${VOICE_PTS}: ${x.helpers.length}人` : '';
+    const lw = x.liar >= 0 ? `🤫 ${x.liar === me ? 'あなた' : String(o.names?.[x.liar] ?? '')}${x.lp ? ` +${x.lp}` : ''}` : '';
+    d.textContent = [x.helpers.length ? `声 +${VOICE_PTS}: ${x.helpers.length}人` : '', lw].filter(Boolean).join('・');
     li.append(a, c, d);
     list.append(li);
   });

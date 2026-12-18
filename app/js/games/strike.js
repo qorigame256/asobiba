@@ -14,8 +14,16 @@
 //   - 当たった所は投げた人の端末で計算するが、手には引いた量（整数）だけを入れ、受け取った側も同じ計算（四則と平方根だけ）で当て直す（水切りと同じ考え方）。
 //   - CPU は 2.2〜4秒に1球、残っている板のどれかの真ん中を狙い、上下左右にばらつかせて投げる（`cpuThrow`。12球でおよそ5枚。tools/probes/strike-logic.mjs が測る）。
 //   - 音は今ある効果音だけ（投げる smack・抜けた hit・2枚抜き pins・枠 wall・はずれ drop・パーフェクト correct）。
+// 詳細設定「的」（鍵 share。1人ずつ（最初）・みんなで1つ。2026-12-18 の62回目の案。本人が選んだ。分かれ目は Claude の判断）:
+//   - みんなで1つでは、全員が同じ9枚の板をねらい、先に当てた人の板になる。取った枚数で勝負（1人ずつと同じく s.out[席] がその人の取った板）。
+//   - 「先に」は届いた順で比べない（通信の遅れでゲストが不利になるため）。手に、その人の画面で投げてからの時刻 ms（since）を入れ、
+//     ms ＋ 飛ぶ時間（durMs。引いた量から決まる）で着いた順に並べ直して、毎回はじめから当て直す（derive。同じ時刻なら席の番号・何球目の順）。
+//     あとから届いた早い球に板が移ることがある（そのときは遅かった球は「すり抜け」か「枠」になる）。
+//   - 9枚とも抜けたら全員が投げ終えたことにして締める。ほかの人の的は小さく映さない（同じ的なので）。抜けた板は取った人の席の色で倒れる。
+//   - CPU も同じ的の残っている板をねらう。
+//   - ありのときだけ局面に throws（届いた球の一覧 { p, b, x, y, ms }）と board（板ごとの取った席。-1 は立っている）を持つ（1人ずつでは今までと全く同じ局面）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → play → close → end
-// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', b: 何球目（0から）, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き。下へ引くと y が +） }
+// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', b: 何球目（0から）, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き。下へ引くと y が +）, ms: 投げた時刻（みんなで1つのときだけ） }
 
 import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
 import { play } from '../sound.js';
@@ -88,7 +96,29 @@ export function shotOf(x, y, out) {
   return a ? { ...a, ...hitAt(a.X, a.Y, out) } : null;
 }
 export const countOut = (out) => out.reduce((a, v) => a + (v ? 1 : 0), 0);
-const doneOf = (s, p) => s.used[p] >= ballsOf(s.rules) || countOut(s.out[p]) >= 9;
+// みんなで1つの的: 抜けている板（長さ9の 0/1）
+export const boardOut = (s) => s.board.map((o) => (o >= 0 ? 1 : 0));
+const shared = (s) => !!s.rules.share;
+const doneOf = (s, p) => s.used[p] >= ballsOf(s.rules) || countOut(shared(s) ? boardOut(s) : s.out[p]) >= 9;
+// 飛ぶ時間（ms）。画面の玉の動きと、みんなで1つの的の着いた順に使う
+export function durMs(x, y) {
+  const a = aimOf(x, y);
+  return a ? Math.round((0.42 + 0.22 * (1 - a.f)) * 1000) : 0;
+}
+// みんなで1つの的: 届いた球を着いた順に並べ直して、はじめから当て直す（届いた順によらず同じ局面になる）
+export function derive(s) {
+  const order = s.throws.map((t) => ({ ...t, land: t.ms + durMs(t.x, t.y) }));
+  order.sort((a, b) => a.land - b.land || a.p - b.p || a.b - b.b);
+  s.board = Array(9).fill(-1);
+  s.out = Array.from({ length: s.n }, () => Array(9).fill(0));
+  s.shots = Array.from({ length: s.n }, () => []);
+  for (const t of order) {
+    const sh = shotOf(t.x, t.y, boardOut(s));
+    for (const i of sh.hits) { s.board[i] = t.p; s.out[t.p][i] = 1; }
+    s.shots[t.p][t.b] = { X: sh.X, Y: sh.Y, k: sh.kind };
+  }
+  return s;
+}
 
 // CPU の1球（rnd = 0〜1 の乱数）: 残っている板のどれかの真ん中を狙い、ばらつかせる
 export function cpuThrow(out, rnd = Math.random) {
@@ -100,7 +130,11 @@ export function cpuThrow(out, rnd = Math.random) {
 }
 
 const gKey = (s) => `strike:${s.seed}`;
-const clone = (s) => ({ ...s, out: s.out.map((o) => o.slice()), used: s.used.slice(), shots: s.shots.map((x) => x.slice()) });
+const clone = (s) => {
+  const c = { ...s, out: s.out.map((o) => o.slice()), used: s.used.slice(), shots: s.shots.map((x) => x.slice()) };
+  if (s.throws) { c.throws = s.throws.slice(); c.board = s.board.slice(); }
+  return c;
+};
 const cpuPlan = new Map();
 const seenOut = new Map(); // 席 → 前に描いた抜けた板（ほかの人の小さな的で、新しく抜けた板を光らせる）
 let loc = null; // この端末で投げた球 { key, moves: [{ x, y }], fly: [{ b, shot, t0, dur }], sentAt }
@@ -118,11 +152,14 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'rounds', label: '球の数', desc: '1人が投げられる球の数。抜いた板の枚数で勝負', def: 12, choices: BALL_CHOICES },
+    { key: 'share', label: '的', desc: 'みんなで1つにすると、全員が同じ9枚の板をねらい、先に当てた人の板になる（取った枚数で勝負）', def: false, choices: [[false, '1人ずつ'], [true, 'みんなで1つ']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { rounds: 12, ...rules };
-    return { n, seed, rules: r, phase: 'ready', out: Array.from({ length: n }, () => Array(9).fill(0)), used: Array(n).fill(0), shots: Array.from({ length: n }, () => []), step: 0 };
+    const s = { n, seed, rules: r, phase: 'ready', out: Array.from({ length: n }, () => Array(9).fill(0)), used: Array(n).fill(0), shots: Array.from({ length: n }, () => []), step: 0 };
+    if (shared(s)) Object.assign(s, { throws: [], board: Array(9).fill(-1) });
+    return s;
   },
 
   turn() { return null; },
@@ -134,7 +171,7 @@ export default {
   },
   sound(a, b, m) { return m.p === -1 && m.t === 'next' && b.phase === 'play' ? 'question' : null; },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
-  phaseText(s) { return s.phase === 'ready' ? 'まもなく始まります…' : `${ballsOf(s.rules)}球で何枚抜けるか`; },
+  phaseText(s) { return s.phase === 'ready' ? 'まもなく始まります…' : shared(s) ? `${ballsOf(s.rules)}球で、みんなで9枚を取り合う` : `${ballsOf(s.rules)}球で何枚抜けるか`; },
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
@@ -159,6 +196,11 @@ export default {
     const s = clone(s0);
     s.step += 1;
     s.used[m.p] += 1;
+    if (shared(s0)) {
+      if (!Number.isInteger(m.ms) || m.ms < 0 || m.ms > LIMIT + 5000) return null;
+      s.throws.push({ p: m.p, b: m.b, x: m.x, y: m.y, ms: m.ms });
+      return derive(s);
+    }
     for (const i of sh.hits) s.out[m.p][i] = 1;
     s.shots[m.p].push({ X: sh.X, Y: sh.Y, k: sh.kind });
     return s;
@@ -172,12 +214,12 @@ export default {
     let plan = cpuPlan.get(key);
     if (!plan) {
       const prev = cpuPlan.get(`${gKey(s)}:${p}:${b - 1}`)?.at ?? -600;
-      plan = { at: prev + 2200 + Math.random() * 1800, ...cpuThrow(s.out[p]) };
+      plan = { at: prev + 2200 + Math.random() * 1800, ...cpuThrow(shared(s) ? boardOut(s) : s.out[p]) };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     if (since(gKey(s)) < plan.at) return null;
-    return { t: 'throw', b, x: plan.x, y: plan.y };
+    return shared(s) ? { t: 'throw', b, x: plan.x, y: plan.y, ms: Math.round(since(gKey(s))) } : { t: 'throw', b, x: plan.x, y: plan.y };
   },
 
   render(root, s, o) {
@@ -193,7 +235,9 @@ export default {
     const chips = scoreChips(o, scores, { won, extra, steady: true });
     chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
     chips.querySelectorAll('.pt-score small').forEach((e) => { e.textContent = '枚'; });
-    const minis = miniBoards(s, me, o);
+    const share = shared(s);
+    const minis = share ? document.createElement('div') : miniBoards(s, me, o);
+    if (share) sharedFalls(s, me);
     // 同じ場面のうちは札と小さな的だけ差し替え、自分の的は作り直さない（ほかの人の手が届くたびに作り直すと、引っぱっている途中の指が切れる）
     const mount = `${s.seed}:${s.phase}:${me}`;
     if (ui?.mount === mount && root.contains(ui.chips)) {
@@ -207,7 +251,7 @@ export default {
     root.className = 'board sko';
     root.append(chips, minis);
     if (s.phase === 'ready') {
-      root.insertAdjacentHTML('beforeend', `<p class="cp-head">よーい… ${balls}球で9枚の板を何枚抜けるか</p>`);
+      root.insertAdjacentHTML('beforeend', `<p class="cp-head">よーい… ${share ? `${balls}球で、みんなで1つの的の9枚を取り合う` : `${balls}球で9枚の板を何枚抜けるか`}</p>`);
       return;
     }
     const key = gKey(s);
@@ -229,7 +273,7 @@ export default {
     const localOut = () => {
       if (me === null) return Array(9).fill(0);
       const cur = ui.s;
-      const out = cur.out[me].slice();
+      const out = share ? boardOut(cur) : cur.out[me].slice();
       for (let b = cur.used[me]; b < loc.moves.length; b++) {
         const sh = shotOf(loc.moves[b].x, loc.moves[b].y, out);
         if (sh) for (const i of sh.hits) out[i] = 1;
@@ -261,12 +305,12 @@ export default {
       const sh = shotOf(x, y, localOut());
       if (!sh) return;
       const b = thrown();
-      loc.moves[b] = { x, y };
-      loc.fly.push({ b, shot: sh, t0: performance.now(), dur: 0.42 + 0.22 * (1 - sh.f), said: false });
+      loc.moves[b] = share ? { x, y, ms: Math.round(since(key)) } : { x, y };
+      loc.fly.push({ b, shot: sh, t0: performance.now(), dur: durMs(x, y) / 1000, said: false });
       if (loc.fly.length > 4) loc.fly.shift();
       play('smack', 0.6);
       loc.sentAt = performance.now();
-      o.onMove({ t: 'throw', b, x, y });
+      o.onMove({ t: 'throw', b, ...loc.moves[b] });
     });
     cv.addEventListener('pointercancel', (e) => { if (ui.aim?.id === e.pointerId) ui.aim = null; });
 
@@ -291,14 +335,14 @@ export default {
         else if (k === 'hit') play('hit', 0.7);
         else if (k === 'frame') play('wall', 0.6);
         else play('drop', 0.5);
-        if (k === 'hit' || k === 'double') { if (countOut(localOut()) >= 9) setTimeout(() => play('correct', 0.8), 350); }
+        if ((k === 'hit' || k === 'double') && !share) { if (countOut(localOut()) >= 9) setTimeout(() => play('correct', 0.8), 350); }
       }
       draw(cv, ui, cur, me, localOut(), now);
       const last = loc.fly.at(-1);
       const out9 = countOut(localOut());
       if (me === null) note.textContent = '観戦中';
       else if (cur.phase === 'end') note.textContent = `${scores[me]}枚 抜いた`;
-      else if (out9 >= 9) note.textContent = 'パーフェクト！ ほかの人を待っています';
+      else if (out9 >= 9) note.textContent = share ? `板がぜんぶ抜けた！（あなたは${countOut(cur.out[me])}枚）` : 'パーフェクト！ ほかの人を待っています';
       else if (last && !last.said) note.textContent = '…';
       else if (last && now - last.t0 < last.dur * 1000 + 1200) note.textContent = WORD[last.shot.kind](last.shot.hits);
       else if (thrown() >= balls) note.textContent = `投げ終えました（${out9}枚）。ほかの人を待っています`;
@@ -319,6 +363,20 @@ const WORD = {
   low: () => '届かなかった…',
   wide: () => 'はずれ…',
 };
+
+// みんなで1つの的: ほかの人が新しく取った板を倒し始める（自分の球の板は、球が着いたときに倒す）
+function sharedFalls(s, me) {
+  const k = `${s.seed}:board`;
+  const before = seenOut.get(k);
+  seenOut.set(k, s.board.slice());
+  if (!before || !loc || loc.key !== gKey(s)) return;
+  const now = performance.now();
+  let any = false;
+  s.board.forEach((o, i) => {
+    if (o >= 0 && before[i] < 0 && o !== me && !loc.fall.has(i)) { loc.fall.set(i, now); any = true; }
+  });
+  if (any) play('hit', 0.35);
+}
 
 // ほかの人の小さな的（画面の端に並べる）
 function miniBoards(s, me, o) {
@@ -383,12 +441,13 @@ function draw(cv, ui, s, me, out, now) {
   for (let i = 0; i < 9; i++) {
     const r = panelRect(i);
     const fallAt = loc?.fall.get(i);
-    const fa = pending.has(i) ? -1 : fallAt ? (now - fallAt) / 380 : out[i] ? 2 : -1; // 0〜1 で倒れていく
+    const fa = pending.has(i) || !out[i] ? -1 : fallAt ? (now - fallAt) / 380 : 2; // 0〜1 で倒れていく
     if (fa >= 1) continue;
     const w = C * S, h0 = C * S;
     const k = fa >= 0 ? 1 - fa : 1; // 縦に縮んで向こうへ倒れる
     const x = bx(r.l), yb = by(r.b), h = h0 * k;
-    g.fillStyle = fa >= 0 ? '#f3c24a' : '#f7f2e6';
+    const owner = s.board ? (s.board[i] >= 0 ? s.board[i] : me) : null; // みんなで1つの的では、取った人の色で倒れる
+    g.fillStyle = fa >= 0 ? (owner !== null && owner >= 0 ? SEAT_COLORS[owner % SEAT_COLORS.length] : '#f3c24a') : '#f7f2e6';
     g.fillRect(x, yb - h, w, h);
     g.strokeStyle = '#c9b98f'; g.lineWidth = 2; g.strokeRect(x + 2, yb - h + 2, w - 4, h - 4);
     if (k > 0.35) {
@@ -452,7 +511,7 @@ function draw(cv, ui, s, me, out, now) {
     for (let i = 0; i < left; i++) ball(g, W - 14 - (i % 8) * 14, Hc - 14 - Math.floor(i / 8) * 14, 5);
   }
   // パーフェクト
-  if (countOut(out) >= 9 && me !== null) {
+  if (countOut(out) >= 9 && me !== null && !s.board) {
     g.save(); g.translate(W / 2, CY); g.rotate(-0.08);
     g.fillStyle = '#fff8dc'; g.beginPath(); g.roundRect(-110, -28, 220, 52, 12); g.fill();
     g.lineWidth = 4; g.strokeStyle = '#d4570c'; g.stroke();
