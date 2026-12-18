@@ -4,7 +4,7 @@
 //   うそつき（選ばれ方・割れたらうそつきに声の点なし・割れなければ声をかけたうそつきに点・時間切れ・なしの局面は変わらない）。
 import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
-import { layoutOf, ptsOf, strikeAt, relAngle, cpuPath, breakerOf, roundsOf, liarOf, REACH, VOICE_PTS, LIAR_PTS } from '../../app/js/games/suika.js';
+import { layoutOf, ptsOf, strikeAt, relAngle, cpuPath, breakerOf, roundsOf, liarOf, voiceOk, REACH, VOICE_PTS, LIAR_PTS } from '../../app/js/games/suika.js';
 
 const G = GAMES.suika;
 const go = (s, m) => { const t = G.apply(s, m); assert.ok(t, 'スイカ割り: 受け付けるはずの手 ' + JSON.stringify(m)); return t; };
@@ -147,4 +147,18 @@ assert.equal(e2.phase, 'spin'); assert.equal(breakerOf(e2), 2, 'スイカ割り:
   const plain = go(go(go(G.init(4, 8, { rules: {} }), { p: -1, t: 'next' }), { p: -1, t: 'go' }), { p: -1, t: 'close' });
   assert.equal('liar' in plain.log[0], false, 'スイカ割り: うそつきなしでは記録が変わらない');
 }
+// 結果の場面の声の ○✕（UI・UX の35回目。見た目だけ）: スイカがまっすぐ前 4m・右前・真後ろ・振れば当たる所のとき
+{
+  const lay = { mx: 0, my: 400 };
+  const ok = (pos) => ['L', 'F', 'R', 'B', 'S'].filter((v) => voiceOk(v, pos, lay)).join('');
+  assert.equal(ok({ x: 0, y: 0, h: 0 }), 'F', 'スイカ割り: 前にあるときは「まえ」だけが合う');
+  assert.equal(ok({ x: 0, y: 0, h: 270 }), 'R', 'スイカ割り: 左を向いているときは「みぎ」だけが合う');
+  assert.equal(ok({ x: 0, y: 0, h: 180 }), 'B', 'スイカ割り: 後ろにあるときは「うしろ」だけが合う');
+  assert.equal(ok({ x: 0, y: 0, h: 310 }), 'R', 'スイカ割り: 右へ 50° なら「まえ」は違う（±45° まで）');
+  assert.equal(ok({ x: 0, y: 0, h: 130 }), 'LB', 'スイカ割り: 左後ろ 130° なら「ひだり」も「うしろ」も合う（うしろは 110° から）');
+  assert.equal(ok({ x: 0, y: 0, h: 30 }), 'LF', 'スイカ割り: 少し左にあるときは「まえ」も「ひだり」も合う');
+  assert.equal(ok({ x: 0, y: 400 - REACH, h: 0 }), 'FS', 'スイカ割り: 振れば当たる所なら「そこ！」も合う');
+  assert.equal(ok({ x: 0, y: 400 - REACH - 60, h: 0 }), 'F', 'スイカ割り: 50cm より遠ければ「そこ！」は違う');
+}
 console.log('suika-logic OK');
+

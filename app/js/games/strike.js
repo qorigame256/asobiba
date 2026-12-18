@@ -22,11 +22,17 @@
 //   - 9枚とも抜けたら全員が投げ終えたことにして締める。ほかの人の的は小さく映さない（同じ的なので）。抜けた板は取った人の席の色で倒れる。
 //   - CPU も同じ的の残っている板をねらう。
 //   - ありのときだけ局面に throws（届いた球の一覧 { p, b, x, y, ms }）と board（板ごとの取った席。-1 は立っている）を持つ（1人ずつでは今までと全く同じ局面）。
+// 演出（2026-12-18 の UI・UX の35回目。本人が選んだ。分かれ目は Claude の判断。どれも画面だけで、局面と手は変えない）:
+//   - 当たった跡は何球目かの番号の丸（いちばん新しい跡だけ大きく、ほかは薄く）。上を越えた球は画面の上の端に寄せて ↑、横に外れた球は左右の端に寄せて ← →、
+//     手前に落ちた球は砂の上のその場所（手の中の玉に隠れる所なら玉の上に寄せて ↓）。抜けた板の穴には薄く番号（2枚抜きは2枚とも。みんなで1つの的では穴に取った人の字があるので出さない）。
+//   - 引いている間だけ、この端末で投げた1つ前の球の向きを薄い点線と「前の球」の札で、強さを目盛りの「前」の線で出す（届く所は今までどおり見せない。開き直すと前の球は忘れる）。
+//   - みんなで1つの的では、倒れ終わった穴を取った人の席の色で薄く塗り、名前の1文字目を入れる（結果の場面も同じ盤のまま）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → play → close → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', b: 何球目（0から）, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き。下へ引くと y が +）, ms: 投げた時刻（みんなで1つのときだけ） }
 
 import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
 import { play } from '../sound.js';
+import { initialOf } from './beach.js';
 
 const BALL_CHOICES = [[9, '9球'], [12, '12球'], [15, '15球']];
 export const ballsOf = (r) => (BALL_CHOICES.some(([v]) => v === Number(r?.rounds)) ? Number(r.rounds) : 12);
@@ -243,10 +249,10 @@ export default {
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.minis.replaceWith(minis);
-      Object.assign(ui, { chips, minis, s });
+      Object.assign(ui, { chips, minis, s, names: o.names });
       return;
     }
-    ui = { mount, chips, minis, s, aim: null };
+    ui = { mount, chips, minis, s, aim: null, names: o.names };
     root.innerHTML = '';
     root.className = 'board sko';
     root.append(chips, minis);
@@ -457,26 +463,65 @@ function draw(cv, ui, s, me, out, now) {
       g.restore();
     }
   }
-  // 当たった跡（自分の球。局面の分と、この端末で着いた分）
+  const font = (px) => `bold ${px}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+  // みんなで1つの的: 倒れ終わった穴を、取った人の席の色で薄く塗り、名前の1文字目を入れる（結果の場面も同じ盤のまま）
+  if (s.board) {
+    for (let i = 0; i < 9; i++) {
+      const p = s.board[i];
+      if (p < 0 || pending.has(i)) continue;
+      const fallAt = loc?.fall.get(i);
+      if (fallAt && now - fallAt < 380) continue; // まだ倒れている
+      const r = panelRect(i), col = SEAT_COLORS[p % SEAT_COLORS.length];
+      const x = bx(r.l), y = by(r.t), w = C * S;
+      g.globalAlpha = 0.38; g.fillStyle = col; g.fillRect(x, y, w, w); g.globalAlpha = 1;
+      g.strokeStyle = col; g.lineWidth = 2.5; g.strokeRect(x + 1.5, y + 1.5, w - 3, w - 3);
+      g.fillStyle = '#fff'; g.font = font(Math.round(w * 0.42)); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(initialOf(ui.names?.[p]), x + w / 2, y + w / 2 + w * 0.02);
+    }
+  }
+  // 当たった跡（自分の球。局面の分と、この端末で着いた分）。跡は何球目かの番号の丸で、いちばん新しい跡だけ大きく。
+  // 上を越えた・横に外れた球は盤の端に寄せて矢印を付け、抜けた板の穴には薄く番号（みんなで1つの的では穴に取った人の字があるので出さない）
   const marks = [];
   if (me !== null) {
     const got = s.shots[me];
     got.forEach((m, b) => {
       const f = flies.find((x) => x.b === b);
       if (f && !f.said) return; // まだ飛んでいる
-      marks.push({ ...m, at: f?.landAt ?? 0 });
+      marks.push({ ...m, b, at: f?.landAt ?? 0 });
     });
-    for (const f of flies) if (f.said && f.b >= got.length) marks.push({ X: f.shot.X, Y: f.shot.Y, k: f.shot.kind, at: f.landAt });
+    for (const f of flies) if (f.said && f.b >= got.length) marks.push({ X: f.shot.X, Y: f.shot.Y, k: f.shot.kind, b: f.b, at: f.landAt });
   }
+  const newest = marks.reduce((a, m) => Math.max(a, m.b), -1);
   for (const m of marks) {
-    if (m.k === 'high' || m.k === 'low') continue;
     const fresh = m.at && now - m.at < 600;
-    g.fillStyle = m.k === 'hit' || m.k === 'double' ? 'rgba(255,255,255,.0)' : fresh ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.4)';
-    g.beginPath(); g.arc(bx(m.X), by(m.Y), fresh ? 6 : 4, 0, Math.PI * 2); g.fill();
-    if (fresh && m.k !== 'hole') {
-      g.strokeStyle = `rgba(255,255,255,${1 - (now - m.at) / 600})`; g.lineWidth = 2;
-      g.beginPath(); g.arc(bx(m.X), by(m.Y), 6 + ((now - m.at) / 600) * 26, 0, Math.PI * 2); g.stroke();
+    if (m.k === 'hit' || m.k === 'double') {
+      if (s.board) continue;
+      for (const i of hitAt(m.X, m.Y, Array(9).fill(0)).hits) {
+        const r = panelRect(i);
+        g.fillStyle = 'rgba(255,255,255,.3)'; g.font = font(Math.round(C * S * 0.36)); g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(m.b + 1), bx((r.l + r.r) / 2), by((r.t + r.b) / 2));
+      }
+      continue;
     }
+    let x = bx(m.X), y = by(m.Y), arrow = '';
+    if (y < 14) { y = 14; arrow = '↑'; }
+    if (y > HY - 36) { y = HY - 36; arrow = '↓'; } // 手前に落ちた球は、手の中の玉に隠れないよう玉の上に寄せる
+    if (x < 14) { x = 14; arrow = '←'; } else if (x > W - 14) { x = W - 14; arrow = '→'; }
+    const big = m.b === newest, rad = big ? 11 : 8;
+    if (fresh) {
+      g.strokeStyle = `rgba(255,255,255,${1 - (now - m.at) / 600})`; g.lineWidth = 2;
+      g.beginPath(); g.arc(x, y, rad + ((now - m.at) / 600) * 24, 0, Math.PI * 2); g.stroke();
+    }
+    g.globalAlpha = big ? 1 : 0.6;
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#2d2a26'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#2d2a26'; g.font = font(big ? 13 : 10); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(m.b + 1), x, y + 1);
+    if (arrow) {
+      g.fillStyle = '#fff'; g.font = font(14);
+      if (arrow === '↑' || arrow === '↓') g.fillText(arrow, x - rad - 8, y + 1); else g.fillText(arrow, x + (arrow === '←' ? rad + 8 : -rad - 8), y + 1);
+    }
+    g.globalAlpha = 1;
   }
   // 飛んでいる球（手から的まで。遠くへ行くほど小さく）
   for (const f of loc?.fly ?? []) {
@@ -497,13 +542,36 @@ function draw(cv, ui, s, me, out, now) {
     let x = HX, y = HY;
     if (ui.aim) { const r = cv.getBoundingClientRect(); x = HX + (ui.aim.x / 1000) * r.width * 0.35; y = HY + Math.min(22, (ui.aim.y / 1000) * r.width * 0.35); }
     ball(g, x, y, 16);
+    // 向きの点線（len は強さで伸びる）の先
+    const tip = (q) => { const len = 40 + q.f * 90, sn = q.X / KX; return [HX + sn * len, HY - 22 - Math.sqrt(Math.max(0, 1 - sn * sn)) * len]; };
+    // 前の球の引き方（引いている間だけ。この端末で投げた1つ前の球）を薄く。届く所は見せない
+    const pm = ui.aim && loc?.moves.length ? loc.moves[loc.moves.length - 1] : null;
+    const pa = pm ? aimOf(pm.x, pm.y) : null;
+    if (pa) {
+      const [tx, ty] = tip(pa);
+      g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.setLineDash([6, 6]);
+      g.beginPath(); g.moveTo(HX, HY - 22); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.arc(tx, ty, 5, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.6)'; g.stroke();
+      const lx = tx + 52 > W - 4 ? tx - 52 : tx + 8; // 右の端からはみ出すときは左へ
+      g.fillStyle = 'rgba(45,42,38,.7)'; g.beginPath(); g.roundRect(lx, ty - 9, 44, 18, 6); g.fill();
+      g.fillStyle = '#fff'; g.font = 'bold 11px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('前の球', lx + 22, ty + 1);
+    }
     if (a) {
-      const len = 40 + a.f * 90, sn = a.X / KX;
+      const [tx, ty] = tip(a);
       g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; g.setLineDash([6, 6]);
-      g.beginPath(); g.moveTo(HX, HY - 22); g.lineTo(HX + sn * len, HY - 22 - Math.sqrt(Math.max(0, 1 - sn * sn)) * len); g.stroke(); g.setLineDash([]);
-      // 強さの目盛り（左の縦の棒）
+      g.beginPath(); g.moveTo(HX, HY - 22); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+    }
+    if (ui.aim) {
+      // 強さの目盛り（左の縦の棒）と、前の球の強さの「前」の線
       g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(12, Hc - 150, 12, 130);
-      g.fillStyle = a.f >= 1 ? '#e0352b' : '#ffd84a'; g.fillRect(12, Hc - 20 - 130 * a.f, 12, 130 * a.f);
+      if (a) { g.fillStyle = a.f >= 1 ? '#e0352b' : '#ffd84a'; g.fillRect(12, Hc - 20 - 130 * a.f, 12, 130 * a.f); }
+      if (pa) {
+        const ty = Hc - 20 - 130 * pa.f;
+        g.fillStyle = '#fff'; g.fillRect(9, ty - 1.5, 18, 3);
+        g.font = 'bold 11px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+        g.fillText('前', 30, ty + 1);
+      }
     }
   }
   // 残りの球（右下に並べる）

@@ -28,6 +28,12 @@
 //   - 結果の場面で、だれがうそつきだったかを全員に見せる。ふりかえりにも出す。
 //   - CPU のうそつきは、言うたびに LIAR_LIE の割合でうその向き（正しい向きでないどれか）を言う（いつもうそだとすぐ見抜かれるため）。
 //   - ありのときだけ結果の記録（log）に liar・lp（うそつきに入った点）を持つ（なしでは今までと全く同じ局面）。
+// 演出（2026-12-18 の UI・UX の35回目。本人が選んだ。分かれ目は Claude の判断。どれも画面だけで、局面と手は変えない）:
+//   - 振った結果の札（呼び名と点・真ん中からの距離）と、打った所の拡大（10点・6点・2点の輪と ✕ と距離。遠い空振りは輪の外の端に寄せる）を、地図の下（声のボタンがあった所）に出す（resultStrip）。
+//     地図の上には打った所の ✕ だけ（前は地図のまん中に札を重ねていて、スイカと打った所が隠れた）。
+//   - 見ている人の声のボタン5つを幅390の画面に収める: ボタンの上の説明を1行に・声のボタンの高さ 56→46px・見ている人の地図の高さを横幅の 0.9→0.84 倍（縮尺は横幅で決まるので変わらない）。
+//   - 1人終わるごとに、この端末で見た割る人の道を席の色の点線で引き、声をかけた所の近くに吹き出し（新しい声から、ほかと重ならない所に置ける10個まで）を並べ、届いたときの割る人の位置から見て合っていた声は ○、違った声は ✕（voiceOk）。
+//     うそつきありでは、うそつきの声に「うそつき」の札。下の文に「合っていた声 ◯・違った声 ◯」。道と声の位置はこの端末で見たもの（trace）で、局面にも手にも入れない（途中から開いた画面では出ない）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → spin → go → walk → (swing | close) → shown → next … → end
 // 手: { p: -1, t: 'next' | 'go' | 'close' } / { p, t: 'voice', r: 何番目, n: その人のこの番の何回目の声（0から）, v: 'L'|'F'|'R'|'B'|'S' } /
 //     { p, t: 'swing', r, x, y, h: 振ったときの位置（cm）と向き（度）, px, py: 打った所（cm） }
@@ -124,6 +130,7 @@ let cpuSeats = []; // ホストの画面で CPU が動かしている席（rende
 let walker = null; // この端末の割る人 { key, x, y, h, swung, sentAt, lastSend }
 let live = null; // ほかの端末の割る人の位置 { key, x, y, h }（送りっぱなしで届いたもの）
 let loc = null; // この端末の声 { key, vs: [v…], sentAt, at }
+let trace = null; // この端末で見た割る人の道と、声が届いたときの割る人の位置 { key, pts: [{ x, y }], vs: [{ p, v, x, y, h }], last }（結果の場面で並べる。見た目だけ）
 let ui = null;
 
 export default {
@@ -303,6 +310,7 @@ export default {
     // 自分の声と割る人の動きは、番が替わったら覚え直す
     if (loc?.key !== key) loc = { key, vs: [], sentAt: 0, at: 0 };
     if (walker?.key !== key) walker = { key, x: 0, y: 0, h: lay.h0, swung: null, sentAt: 0, lastSend: 0 };
+    if (trace?.key !== key) trace = { key, pts: [], vs: [], last: 0 };
     ui.seen = s.phase === 'walk' ? 0 : s.voices.length; // 歩く間は、すでに届いている声も出す
 
     if (s.phase === 'walk') {
@@ -316,6 +324,8 @@ export default {
     const note = document.createElement('p');
     note.className = 'cc-log';
     root.append(cv, note);
+    // 振った結果: 札と、打った所の拡大（地図の下、声のボタンがあった所。演出の節）
+    if (s.phase === 'shown' && s.hit) root.append(resultStrip(s, lay));
     const pad = document.createElement('div');
     pad.className = 'swr-pad';
     root.append(pad);
@@ -398,15 +408,18 @@ export default {
         loc.sentAt = now;
         o.onMove({ t: 'voice', r: cur.r, n: cur.vc[me], v: loc.vs[cur.vc[me]] });
       }
-      // 新しく届いた声を吹き出しにする
+      const pos = breakerPos(cur, oo, key, now);
+      // 割る人の道を覚える（結果の場面で引く）
+      if (cur.phase === 'walk' && now - trace.last > 120 && trace.pts.length < 600) { trace.last = now; trace.pts.push({ x: pos.x, y: pos.y }); }
+      // 新しく届いた声を吹き出しにする（そのときの割る人の位置も覚え、結果の場面で ○✕ を付けて並べる）
       while (ui.seen < cur.voices.length) {
         const [p, v] = cur.voices[ui.seen];
+        trace.vs[ui.seen] ??= { p, v, x: pos.x, y: pos.y, h: pos.h };
         ui.bubbles.push({ p, v, at: now, i: ui.seen });
         speak(WORDS[v], 'suika:' + p); // 人ごとに鍵を分け、ほかの人の声と重なっても言う（全員の声がばらばらに届く）
         ui.seen += 1;
       }
       ui.bubbles = ui.bubbles.filter((x) => now - x.at < 1600);
-      const pos = breakerPos(cur, oo, key, now);
       if (ui.blind) drawBlind(cv, cur, oo, now, key);
       else drawBeach(cv, cur, oo, me, lay, pos, now, key);
       if (!ui.blind && me !== null && cur.phase !== 'shown' && liarOf(cur) === me) liarBadge(cv);
@@ -455,15 +468,130 @@ function noteOf(s, me, b, o) {
     const h = s.hit;
     const lg = s.log.at(-1);
     const who = lg?.liar >= 0 ? `・うそつきは${lg.liar === me ? 'あなた' : String(o.names?.[lg.liar] ?? '')}${lg.lp ? `（+${lg.lp}点）` : ''}` : '';
-    if (!h || h.timeout) return `時間切れ… 振れなかった${who}`;
-    const w = ptsOf(h.d).word;
+    // 呼び名と距離は地図の下の札に出すので、ここは声の点・うそつき・声の ○✕ の数だけ
+    const t = voiceTally(s);
+    const tally = t.ok + t.ng ? `合っていた声 ${t.ok}・違った声 ${t.ng}` : '';
     const helpers = lg?.helpers ?? [];
-    return `${w}（${h.d}cm）${h.pts ? ` +${h.pts}点` : ''}${helpers.length ? `・声をかけた人に +${VOICE_PTS}点` : ''}${who}`;
+    return [helpers.length ? `声をかけた人に +${VOICE_PTS}点` : '', who.slice(1), tally].filter(Boolean).join('・');
   }
   if (me === null) return '観戦中';
   if (me === b) return walker?.swung ? '振りおろした！' : `声をたよりに歩いて、スイカの前で振りおろす（PC は ←→↑ とスペース）${liarNote}`;
-  if (liar === me) return `🤫 あなたはうそつき。割れなかったら +${LIAR_PTS}点（1回は声をかけること）`;
-  return `ボタンで声をかけて、割る人をスイカへ連れていこう（向きは割る人から見て）${liarNote}`;
+  if (liar === me) return `🤫 声をかけて、割れなかったら +${LIAR_PTS}点`; // 1行に収める（「あなたはうそつき」は地図の左上の札にある）
+  // 声のボタン5つが画面に収まるよう1行にする（演出の節）
+  return `向きは割る人から見て言おう${liar >= 0 ? '（声の中に1人うそつき）' : ''}`;
+}
+
+// 声が、届いたときの割る人の位置から見て合っていたか（見た目だけ。点には使わない）
+// そこ: 振ればかする所（50cm 以内）にスイカがある。まえ: スイカが ±45°。みぎ・ひだり: 15〜150°。うしろ: 110° より後ろ
+export function voiceOk(v, pos, lay) {
+  if (v === 'S') { const { px, py } = strikeAt(pos.x, pos.y, pos.h); return Math.sqrt((px - lay.mx) ** 2 + (py - lay.my) ** 2) <= 50; }
+  const a = relAngle(pos.x, pos.y, pos.h, lay.mx, lay.my);
+  if (v === 'F') return Math.abs(a) <= 45;
+  if (v === 'R') return a >= 15 && a <= 150;
+  if (v === 'L') return a <= -15 && a >= -150;
+  return Math.abs(a) >= 110;
+}
+// この端末で見た、今の番の声の ○✕ の数
+function voiceTally(s) {
+  const key = tKey(s);
+  if (trace?.key !== key) return { ok: 0, ng: 0 };
+  const lay = layoutOf(s.seed, s.r);
+  let ok = 0, ng = 0;
+  for (const v of trace.vs) if (v) { if (voiceOk(v.v, v, lay)) ok += 1; else ng += 1; }
+  return { ok, ng };
+}
+
+// 振った結果の札と、打った所の拡大（10点・6点・2点の輪と ✕ と距離）
+function resultStrip(s, lay) {
+  const h = s.hit;
+  const box = document.createElement('div');
+  box.className = 'swr-res';
+  const card = document.createElement('div');
+  card.className = 'swr-card' + (h.pts >= 6 ? ' broke' : '');
+  const big = document.createElement('b');
+  big.textContent = h.timeout ? '時間切れ' : `${ptsOf(h.d).word}${h.pts ? ` +${h.pts}` : ''}`;
+  const sm = document.createElement('small');
+  sm.textContent = h.timeout ? '振れなかった' : `スイカの真ん中から ${h.d}cm`;
+  card.append(big, sm);
+  const cv = document.createElement('canvas');
+  cv.className = 'swr-zoom';
+  const W = 150, H = 136, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#ecd9a8'; g.fillRect(0, 0, W, H);
+  const cx = W / 2, cy = 60, K = 1.05; // 1cm → 1.05px（50cm の輪が半径 52px）
+  [[50, '#e9d6a0'], [30, '#e2c27f'], [12, '#d8a75a']].forEach(([cm, c]) => {
+    g.fillStyle = c; g.beginPath(); g.arc(cx, cy, cm * K, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#a07a3a'; g.lineWidth = 1.2; g.stroke();
+  });
+  melon(g, cx, cy, 9, 0);
+  if (!h.timeout && h.px !== undefined) {
+    let dx = (h.px - lay.mx) * K, dy = -(h.py - lay.my) * K;
+    const d = Math.sqrt(dx * dx + dy * dy), lim = 62;
+    if (d > lim) { dx *= lim / d; dy *= lim / d; } // 遠い空振りは輪の外の端に寄せる
+    const x = cx + dx, y = cy + dy;
+    g.lineCap = 'round';
+    for (const [c, lw] of [['#fff', 6], ['#d2342c', 3]]) {
+      g.strokeStyle = c; g.lineWidth = lw;
+      g.beginPath(); g.moveTo(x - 6, y - 6); g.lineTo(x + 6, y + 6); g.moveTo(x + 6, y - 6); g.lineTo(x - 6, y + 6); g.stroke();
+    }
+    g.font = 'bold 11px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const ly = clamp(y + (y < cy ? 16 : -16), 8, H - 22), lx = clamp(x, 22, W - 22);
+    g.fillStyle = 'rgba(255,253,248,.9)'; g.beginPath(); g.roundRect(lx - 21, ly - 8, 42, 16, 5); g.fill();
+    g.fillStyle = '#2d2a26'; g.fillText(`${h.d}cm`, lx, ly + 1);
+  }
+  g.fillStyle = '#7a5a2a'; g.font = 'bold 10px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillText('輪は内側から 10・6・2点', cx, H - 6);
+  box.append(card, cv);
+  return box;
+}
+
+// 結果の場面: この端末で見た割る人の道を点線で引き、声をかけた所に吹き出しと ○✕（新しい10個まで）。うそつきの声には札
+function drawReplay(g, W, H, s, o, sx, sy, col) {
+  const lay = layoutOf(s.seed, s.r);
+  const hit = s.hit;
+  const lg = s.log.at(-1);
+  const pts = trace.pts.slice();
+  if (hit.x !== undefined) pts.push({ x: hit.x, y: hit.y });
+  if (pts.length > 1) {
+    g.strokeStyle = col; g.lineWidth = 3; g.lineCap = 'round'; g.setLineDash([2, 6]);
+    g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(sx(p.x), sy(p.y)) : g.moveTo(sx(p.x), sy(p.y)))); g.stroke(); g.setLineDash([]);
+  }
+  const font = (px) => `bold ${px}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+  // 吹き出しは、声をかけた所の左右・上下へ少しずつ離した所から、ほかの吹き出しと重ならない所を探して置く。置けない声は出さない（新しい声から置く）
+  const placed = [];
+  const spots = [];
+  for (const v of trace.vs.filter(Boolean).reverse()) {
+    if (spots.length >= 10) break;
+    const px = sx(v.x), py = sy(v.y), tall = lg?.liar === v.p ? 38 : 24;
+    for (const [dx, dy] of [[-46, -6], [46, -6], [-46, 22], [46, 22], [-46, -34], [46, -34], [-100, -6], [100, -6], [-100, 22], [100, 22], [0, -40], [0, 34]]) {
+      const bx = clamp(px + dx, 30, W - 34), by = clamp(py + dy, 22, H - 30);
+      const r = { l: bx - 30, t: by - 13, r: bx + 38, b: by - 13 + tall };
+      if (placed.some((q) => r.l < q.r && q.l < r.r && r.t < q.b && q.t < r.b)) continue;
+      placed.push(r);
+      spots.push({ v, px, py, bx, by });
+      break;
+    }
+  }
+  spots.forEach(({ v, px, py, bx, by }) => {
+    const ok = voiceOk(v.v, v, lay), pc = SEAT_COLORS[v.p % SEAT_COLORS.length];
+    g.strokeStyle = 'rgba(45,42,38,.35)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(px, py); g.lineTo(bx, by); g.stroke();
+    g.fillStyle = pc; g.beginPath(); g.arc(px, py, 3, 0, Math.PI * 2); g.fill();
+    g.font = font(12);
+    const w = Math.max(g.measureText(WORDS[v.v]).width + 14, 44);
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(bx - w / 2, by - 11, w, 22, 8); g.fill();
+    g.strokeStyle = pc; g.lineWidth = 2.5; g.stroke();
+    g.fillStyle = '#2d2a26'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(WORDS[v.v], bx, by + 1);
+    g.fillStyle = ok ? '#2e9a52' : '#c2352b'; g.beginPath(); g.arc(bx + w / 2, by - 11, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = font(10); g.fillText(ok ? '○' : '✕', bx + w / 2, by - 10);
+    if (lg?.liar === v.p) {
+      g.fillStyle = '#8a4fc0'; g.beginPath(); g.roundRect(bx - 24, by + 11, 48, 15, 5); g.fill();
+      g.fillStyle = '#fff'; g.font = font(10); g.fillText('うそつき', bx, by + 19);
+    }
+  });
+  g.textBaseline = 'alphabetic';
 }
 
 // うそつきの画面にだけ出す札（砂浜の左上）
@@ -562,7 +690,7 @@ function fit(cv, ratio) {
 
 // 見ている人の画面: 上から見た砂浜
 function drawBeach(cv, s, o, me, lay, pos, now, key) {
-  const { g, W, H } = fit(cv, 0.9);
+  const { g, W, H } = fit(cv, 0.84); // 0.9 から縮めた（見ている人の声のボタン5つが画面に収まるように。縮尺は横幅で決まるので変わらない）
   const X0 = -FIELD, X1 = FIELD, Y0 = -260, Y1 = 760; // 見せる広さ（cm）
   const k = Math.min(W / (X1 - X0), H / (Y1 - Y0));
   const sx = (x) => W / 2 + x * k, sy = (y) => H - 8 - (y - Y0) * k;
@@ -595,6 +723,7 @@ function drawBeach(cv, s, o, me, lay, pos, now, key) {
   const bx = sx(pos.x), by = sy(pos.y);
   const b = breakerOf(s);
   const col = SEAT_COLORS[b % SEAT_COLORS.length];
+  if (hit && trace?.key === key) drawReplay(g, W, H, s, o, sx, sy, col);
   g.fillStyle = 'rgba(255,255,255,.35)';
   g.beginPath(); g.moveTo(bx, by);
   g.arc(bx, by, REACH * k * 1.4, rad(pos.h) - Math.PI / 2 - 0.35, rad(pos.h) - Math.PI / 2 + 0.35); g.closePath(); g.fill();
@@ -617,19 +746,8 @@ function drawBeach(cv, s, o, me, lay, pos, now, key) {
   g.fillStyle = '#2d2a26'; g.font = 'bold 12px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center';
   const nm = b === me ? 'あなた' : [...String(o.names?.[b] ?? '')].slice(0, 6).join('');
   g.fillText(`🙈 ${nm}`, bx, by + 28);
-  drawBubbles(g, W, H, o, now, false, { x: bx, y: by });
-  // 結果の札
-  if (hit) {
-    const w = hit.timeout ? '時間切れ' : ptsOf(hit.d).word;
-    const sc = age < 250 ? 1.6 - (age / 250) * 0.6 : 1;
-    g.save(); g.translate(W / 2, H * 0.24); g.scale(sc, sc); g.rotate(-0.06);
-    g.fillStyle = '#fff8dc'; g.beginPath(); g.roundRect(-100, -26, 200, 50, 12); g.fill();
-    g.lineWidth = 4; g.strokeStyle = broke ? '#d4570c' : '#777'; g.stroke();
-    g.fillStyle = broke ? '#d4570c' : '#555'; g.font = 'bold 26px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textBaseline = 'middle';
-    g.fillText(hit.pts ? `${w} +${hit.pts}` : w, 0, 1);
-    g.restore();
-    g.textBaseline = 'alphabetic';
-  }
+  // 結果の場面では、届いた声の吹き出しは出さず、道と声を並べる（drawReplay）。結果の札は地図の下（resultStrip）
+  if (!hit) drawBubbles(g, W, H, o, now, false, { x: bx, y: by });
 }
 
 // スイカの絵（side: 0 = まるごと、-1/1 = 割れた左右）

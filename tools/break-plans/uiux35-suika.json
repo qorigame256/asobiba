@@ -1,0 +1,47 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/suika-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/suika-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "「まえ」の幅を ±45° から ±60° に広げる",
+      "file": "app/js/games/suika.js",
+      "old": "if (v === 'F') return Math.abs(a) <= 45;",
+      "new": "if (v === 'F') return Math.abs(a) <= 60;"
+    },
+    {
+      "name": "「そこ！」の距離を 50cm から 80cm にする",
+      "file": "app/js/games/suika.js",
+      "old": "return Math.sqrt((px - lay.mx) ** 2 + (py - lay.my) ** 2) <= 50; }",
+      "new": "return Math.sqrt((px - lay.mx) ** 2 + (py - lay.my) ** 2) <= 80; }"
+    },
+    {
+      "name": "「みぎ」と「ひだり」を取り違える",
+      "file": "app/js/games/suika.js",
+      "old": "if (v === 'R') return a >= 15 && a <= 150;",
+      "new": "if (v === 'R') return a <= -15 && a >= -150;"
+    },
+    {
+      "name": "「うしろ」の境を 110° から 150° にする",
+      "file": "app/js/games/suika.js",
+      "old": "  return Math.abs(a) >= 110;\n}",
+      "new": "  return Math.abs(a) >= 150;\n}"
+    }
+  ]
+}

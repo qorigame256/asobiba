@@ -5759,3 +5759,13 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .board button.btn.swr-btn.voice.vS { grid-area: 2 / 2; background: #d4570c; border-color: #d4570c; color: #fff; }
 .board button.btn.swr-btn.voice.vR { grid-area: 2 / 3; }
 .board button.btn.swr-btn.voice.vB { grid-area: 3 / 2; }
+.board button.btn.swr-btn.voice { min-height: 46px; } /* 声のボタン5つ（十字）が幅390の画面に収まるように（UI・UX の35回目） */
+.swr-pad:has(.voice) { gap: 6px; }
+.swr-res { display: flex; gap: 10px; align-items: center; justify-content: center; max-width: 480px; margin: 8px auto 0; }
+.swr-card { flex: 1; max-width: 220px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 8px; background: #fff8dc; border: 4px solid #777; border-radius: 12px; color: #555; transform: rotate(-2deg); animation: swr-pop .3s ease-out; }
+.swr-card.broke { border-color: #d4570c; color: #d4570c; }
+.swr-card b { font-size: 1.45rem; line-height: 1.2; }
+.swr-card small { font-size: .78rem; color: #6b645a; }
+.swr-zoom { flex: none; border-radius: 10px; }
+@keyframes swr-pop { 0% { transform: rotate(-2deg) scale(1.5); } 100% { transform: rotate(-2deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .swr-card { animation: none; } }
