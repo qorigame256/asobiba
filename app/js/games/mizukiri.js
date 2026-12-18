@@ -233,7 +233,7 @@ let ui = null;
 export default {
   id: 'mizukiri',
   name: '水切り',
-  icon: '🪨',
+  icon: '💦',
   desc: '川に石を投げて、水面を何回跳ねるか。当たる瞬間に押すとよく跳ねる',
   ready: true,
   multi: true,

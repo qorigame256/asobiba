@@ -574,7 +574,7 @@ const okSeat = (q, n) => Number.isInteger(q) && q >= 0 && q < n;
 export default {
   id: 'beach',
   name: 'ビーチフラッグス',
-  icon: '🚩',
+  icon: '🏃',
   desc: '笛が鳴ったら起きて走り、旗に飛びこむ。旗は人数より1本少ない',
   ready: true,
   multi: true,

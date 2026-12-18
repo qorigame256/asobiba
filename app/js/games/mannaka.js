@@ -43,7 +43,7 @@ const cpuPlan = new Map();
 export default {
   id: 'mannaka',
   name: 'まんなかの漢字',
-  icon: '🀄',
+  icon: '🖌️',
   desc: 'まわりの4つの漢字とつながって熟語になる、まんなかの1字を早く当てる',
   ready: true,
   multi: true,

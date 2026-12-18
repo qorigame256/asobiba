@@ -219,7 +219,7 @@ function logText(s, nameP) {
 export default {
   id: 'hitai',
   name: 'ひたいカード',
-  icon: '🤔',
+  icon: '🙈',
   desc: '自分の札だけ見えない。ほかの人の札を見て、勝負するか降りるかを決める（インディアンポーカー風）',
   ready: true,
   multi: true,

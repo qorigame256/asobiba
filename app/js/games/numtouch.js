@@ -99,7 +99,7 @@ const nextKey = (key, v) => `${key}:n${v}`; // 取り合い: 数 v がこの画�
 export default {
   id: 'numtouch',
   name: '数字タッチ',
-  icon: '🔢',
+  icon: '👆',
   desc: 'ばらばらの数字を 1 から順に押す。早く押し終えるほど高い点',
   ready: true,
   multi: true,

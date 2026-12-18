@@ -120,7 +120,7 @@ function dotsSvg(dots, mark) {
 export default {
   id: 'ooi',
   name: '多いのはどっち',
-  icon: '⚖️',
+  icon: '🆚',
   desc: '左右に生き物の絵が一瞬だけ出る。多かった方を早く押すほど高い点',
   ready: true,
   multi: true,

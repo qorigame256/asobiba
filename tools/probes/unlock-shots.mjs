@@ -42,6 +42,9 @@ function fakeShell({ owned, reward }) {
     PluginHeaders: [
       { name: 'NativePurchases', methods: [m('getProduct'), m('getPurchases'), m('purchaseProduct'), m('restorePurchases'), m('addListener', 'callback'), m('removeListener')] },
       { name: 'AdMob', methods: [...adMethods.map((x) => m(x)), m('addListener', 'callback')] },
+      // 振動と Game Center（2026-12-18。12-app-extras で、見やすさの小窓の振動の行・ランキングの頭の実績を見るため）
+      { name: 'Haptics', methods: [m('impact'), m('notification')] },
+      { name: 'AsobibaNative', methods: ['signIn', 'showAchievements', 'reportAchievements', 'reportScores', 'loadScores', 'shareScreen'].map((x) => m(x)) },
     ],
     nativePromise: async (plugin, method, a) => {
       if (plugin === 'NativePurchases') {
@@ -63,6 +66,13 @@ function fakeShell({ owned, reward }) {
             }, 200);
           });
         }
+        return {};
+      }
+      if (plugin === 'Haptics') { window.__haptic = (window.__haptic ?? 0) + 1; return {}; }
+      if (plugin === 'AsobibaNative') {
+        if (method === 'signIn') return { ok: true };
+        if (method === 'showAchievements') { window.__achv = (window.__achv ?? 0) + 1; return { ok: true }; }
+        if (method === 'loadScores') return { list: [] };
         return {};
       }
       throw new Error(`${plugin}.${method} は偽物に無い`);
@@ -126,6 +136,12 @@ async function scene(name, fn) {
 }
 const count = (page, sel) => page.locator(sel).count();
 const lockedInCats = '.game-cat:not([data-cat="today"]):not([data-cat="opened"]):not([data-cat="recent"]):not([data-cat="fav"]) .tile.locked';
+// 2026-12-18（UI・UX の36回目）から: 仲間の段の閉じた札は「🔒 お休み ◯本」の札（.rest-tog）に畳まれている。押す前に、盤のゲームの段を開く
+const openRest = async (page) => { await page.locator('.game-cat[data-cat="board"] .rest-tog').click(); await sleep(150); };
+// 今日の遊びの見出しの丸（📺・🛒）は字を aria-label に持つ
+const adBtn = (page) => page.locator('.unlock-bar button').first();
+const adText = (page) => adBtn(page).getAttribute('aria-label');
+const shopBtn = '.unlock-bar button[aria-label*="遊びを開ける"]';
 
 await scene('1-home', async (check) => {
   const page = await home({ owned: [], reward: 'reward' });
@@ -135,16 +151,43 @@ await scene('1-home', async (check) => {
   check(today >= 19 && today <= 20, `今日の組は19〜20本（${today}）`);
   check(locked === all - today, `仲間の段で閉じた札は全部−今日の組（${locked} = ${all} − ${today}）`);
   check(await count(page, '.game-cat[data-cat="today"] .tile.locked') === 0, '今日の組の札は閉じていない');
-  check(await count(page, '.unlock-bar button') === 2, '今日の遊びの下に広告と買うのボタン');
-  check((await page.locator('.unlock-bar button').first().textContent()).includes('あと3回'), '広告のボタンに「あと3回」');
+  check(await count(page, '.cat-h.today-h .unlock-bar button') === 2, '今日の遊びの見出しの右に広告と買うの丸');
+  check((await adText(page)).includes('あと3回') && await count(page, '.unlock-bar .ad-dots i:not(.off)') === 3, '広告の丸に「あと3回」と点3つ');
+  // お休みの札を仲間ごとに畳む（2026-12-18。main.js の foldRest）
+  const m = await page.evaluate((sel) => ({
+    shown: [...document.querySelectorAll(sel)].filter((t) => t.offsetParent).length,
+    togs: document.querySelectorAll('.rest-tog').length,
+    cats: [...document.querySelectorAll('.game-cat.foldable')].filter((c) => c.querySelector('.tile.locked')).length,
+    togText: document.querySelector('.game-cat[data-cat="board"] .rest-tog')?.textContent,
+    boardLocked: document.querySelectorAll('.game-cat[data-cat="board"] .tile.locked').length,
+    h: document.documentElement.scrollHeight,
+    noads: !document.getElementById('btn-noads').hidden,
+    headH: (() => { const c = document.querySelector('.game-cat[data-cat="today"]'); return Math.round(c.querySelector('.tile').getBoundingClientRect().top - c.querySelector('.cat-h').getBoundingClientRect().top); })(),
+  }), lockedInCats);
+  check(m.shown === 0 && m.togs === m.cats && m.togs > 0, `仲間の段の閉じた札は畳まれ、段ごとに「お休み」の札が1つ（見えている閉じた札 ${m.shown}・お休みの札 ${m.togs}/${m.cats}段）`);
+  check(m.togText === `🔒お休み ${m.boardLocked}本 ▸`, `お休みの札に本数（${m.togText}）`);
+  check(m.h < 3000, `ホームの長さ ${m.h}px（畳む前は 6,331px）`);
+  check(!m.noads, '遊びが閉じている間は、ホームの一番下に「広告を消す」を出さない（店の中）');
+  check(m.headH < 70, `今日の遊びの見出しから最初の札まで ${m.headH}px（前は 119px）`);
   await page.evaluate(() => document.querySelector('.game-cat[data-cat="board"]').scrollIntoView());
   await sleep(300);
+  await page.screenshot({ path: path.join(out, '1-home-folded.png') });
+  await openRest(page);
+  const open = await page.evaluate(() => ({ shown: [...document.querySelectorAll('.game-cat[data-cat="board"] .tile.locked')].filter((t) => t.offsetParent).length, n: document.querySelectorAll('.game-cat[data-cat="board"] .tile.locked').length, tog: document.querySelector('.game-cat[data-cat="board"] .rest-tog').textContent, last: document.querySelector('.game-cat[data-cat="board"] .tiles').lastElementChild.classList.contains('rest-tog') }));
+  check(open.shown === open.n && open.tog === '▴畳む' && open.last, `押すと閉じた札が出て、最後に「畳む」（${JSON.stringify(open)}）`);
   await page.screenshot({ path: path.join(out, '1-home-locked.png') });
+  // 検索の間は畳んだ札も探せる
+  await page.locator('.game-cat[data-cat="board"] .rest-tog').click();
+  await page.fill('#game-search', 'しょうぎ');
+  await sleep(300);
+  const s = await page.evaluate(() => ({ hit: [...document.querySelectorAll('#game-list .tile[data-id="shogi"]')].filter((t) => t.offsetParent).length, togs: [...document.querySelectorAll('.rest-tog')].filter((t) => t.offsetParent).length }));
+  check(s.hit >= 1 && s.togs === 0, `検索すると畳んだ閉じた札も出て、お休みの札は隠れる（${JSON.stringify(s)}）`);
   return page;
 });
 
 await scene('2-locked-sheet', async (check) => {
   const page = await home({ owned: [], reward: 'reward' });
+  await openRest(page);
   await page.locator(lockedInCats).first().click();
   await page.waitForSelector('.game-sheet');
   const text = await page.locator('.game-sheet').textContent();
@@ -160,7 +203,7 @@ await scene('2-locked-sheet', async (check) => {
 
 await scene('3-reward', async (check) => {
   const page = await home({ owned: [], reward: 'reward', motion: true });
-  await page.locator('.unlock-bar button').first().click();
+  await adBtn(page).click();
   await page.waitForSelector('.opened-pop .tile');
   const n = await count(page, '.opened-pop .tile');
   check(n === 5, `見終わると5つ開いた小窓（${n}）`);
@@ -174,7 +217,7 @@ await scene('3-reward', async (check) => {
   await page.locator('.opened-pop button:has-text("閉じる")').click();
   await sleep(300);
   check(await count(page, '.game-cat[data-cat="opened"] .tile') === 5, 'ホームの「開けた遊び」に5つ');
-  check((await page.locator('.unlock-bar button').first().textContent()).includes('あと2回'), '広告のボタンが「あと2回」');
+  check((await adText(page)).includes('あと2回') && await count(page, '.unlock-bar .ad-dots i.off') === 1, '広告の丸が「あと2回」・点が1つ消える');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bg-open-ad')));
   check(saved?.n === 1 && saved.ids.length === 5, '端末に見た回数と開けた遊びを覚える');
   return page;
@@ -182,11 +225,11 @@ await scene('3-reward', async (check) => {
 
 await scene('4-reward-closed', async (check) => {
   const page = await home({ owned: [], reward: 'close' });
-  await page.locator('.unlock-bar button').first().click();
+  await adBtn(page).click();
   await page.waitForFunction(() => window.__rewardShown > 0);
   await sleep(800);
   check(await count(page, '.opened-pop') === 0, '途中で閉じたら開かない');
-  check((await page.locator('.unlock-bar button').first().textContent()).includes('あと3回'), '途中で閉じたら回数は減らない');
+  check((await adText(page)).includes('あと3回'), '途中で閉じたら回数は減らない');
   check((await page.locator('body').textContent()).includes('最後まで見ると開きます'), '「最後まで見ると開きます」と出る');
   return page;
 });
@@ -194,36 +237,40 @@ await scene('4-reward-closed', async (check) => {
 await scene('5-reward-limit', async (check) => {
   const page = await home({ owned: [], reward: 'reward' });
   for (let i = 0; i < 3; i++) {
-    await page.locator('.unlock-bar button').first().click();
+    await adBtn(page).click();
     await page.waitForSelector('.opened-pop .tile');
     await page.locator('.opened-pop button:has-text("閉じる")').click();
     await sleep(300);
   }
-  const b = page.locator('.unlock-bar button').first();
-  check((await b.textContent()).includes('おしまい') && await b.isDisabled(), '3回見たら押せない');
+  const b = adBtn(page);
+  check((await b.getAttribute('aria-label')).includes('おしまい') && await b.isDisabled(), '3回見たら押せない');
   check(await count(page, '.game-cat[data-cat="opened"] .tile') === 15, '開けた遊びは15');
   return page;
 });
 
 await scene('6-shop', async (check) => {
   const page = await home({ owned: [], reward: 'reward' });
-  await page.locator('.unlock-bar button:has-text("遊びを開ける")').click();
+  await page.locator(shopBtn).click();
   await page.waitForSelector('.unlock-pop button:has-text("¥160")');
-  check(await count(page, '.unlock-item') === 3, '買い物は3つ（全部の遊び・セット・券）');
+  check(await count(page, '.unlock-item') === 4 && await count(page, '.unlock-item button:has-text("広告を消す")') === 1, '買い物は3つ（全部の遊び・セット・券）と「広告を消す」');
+  await page.locator('.unlock-item button:has-text("広告を消す")').click();
+  await page.waitForSelector('.noads-pop:not(.unlock-pop) .invite-title:has-text("広告を消す")');
+  check(true, '店の「広告を消す」を押すと、広告を消す小窓');
   return page;
 });
 
 await scene('7-shop-noads-owned', async (check) => {
   const page = await home({ owned: [ID.noads], reward: 'reward' });
-  await page.locator('.unlock-bar button:has-text("遊びを開ける")').click();
+  await page.locator(shopBtn).click();
   await page.waitForSelector('.unlock-pop button:has-text("¥160")');
   const text = await page.locator('.unlock-pop').textContent();
-  check(await count(page, '.unlock-item') === 2 && !text.includes('セット'), '「広告を消す」を買ってあればセットは出ない');
+  check(await count(page, '.unlock-item') === 2 && !text.includes('セット'), '「広告を消す」を買ってあればセットも「広告を消す」も出ない');
   return page;
 });
 
 await scene('8-pick5', async (check) => {
   const page = await home({ owned: [ID.pick5], reward: 'reward' });
+  await openRest(page);
   const tile = page.locator(lockedInCats).first();
   const id = await tile.getAttribute('data-id');
   await tile.click();
@@ -236,18 +283,23 @@ await scene('8-pick5', async (check) => {
   await page.locator('.leave-pop:not(.closing) .invite-actions button:has-text("開ける")').click();
   await page.waitForSelector('.game-sheet button:has-text("部屋を作る")');
   check(true, '券で開けると「部屋を作る」が出る');
+  // 券で開けた直後は、お知らせを出さず小窓の中で錠が外れる（2026-12-18。UI・UX の36回目の4）
+  await sleep(400);
+  const ul = await page.evaluate(() => ({ line: document.querySelector('.game-sheet .sheet-unlocked')?.textContent, toasts: [...document.querySelectorAll('.toast')].map((x) => x.textContent) }));
+  check(ul.line === '🔓いつでも遊べる' && !ul.toasts.some((x) => x.includes('いつでも遊べる')), `小窓の中に「🔓 いつでも遊べる」・お知らせは出ない（${JSON.stringify(ul)}）`);
+  await page.screenshot({ path: path.join(out, '8-pick5-unlocked.png') });
   const picks = await page.evaluate(() => JSON.parse(localStorage.getItem('bg-picks')));
   check(picks?.length === 1 && picks[0] === id, '端末に選んだ遊びを覚える');
   check(await count(page, `.game-cat[data-cat="opened"] .tile[data-id="${id}"]`) === 1, 'ホームの「開けた遊び」に出る');
   await page.locator('.game-sheet button:has-text("閉じる")').click();
-  await page.locator(lockedInCats).first().click();
+  await page.locator(lockedInCats).first().click(); // 盤のゲームの段は開いたまま（restOpen）
   check(await count(page, '.game-sheet button:has-text("券で開ける（あと4本）")') === 1, '次の遊びでは「あと4本」');
   return page;
 });
 
 await scene('9-buy-all', async (check) => {
   const page = await home({ owned: [], reward: 'reward' });
-  await page.locator('.unlock-bar button:has-text("遊びを開ける")').click();
+  await page.locator(shopBtn).click();
   await page.waitForSelector('.unlock-pop button:has-text("¥160")');
   await page.locator('.unlock-item').first().locator('button').click(); // 1つ目が「全部の遊び」
   await page.waitForSelector('.unlock-pop .invite-note:has-text("全部の遊びが開いています")');
@@ -262,6 +314,33 @@ await scene('10-set-owned', async (check) => {
   const page = await home({ owned: [ID.set], reward: 'reward' });
   check(await count(page, '.tile.locked') === 0, 'セットを買ってあれば全部開いている');
   check((await page.locator('#btn-noads').textContent()).includes('購入済み'), 'セットを買ってあれば広告も消えている');
+  return page;
+});
+
+// ホームの一番下にあった「📳 振動」「🏅 実績」の移り先（2026-12-18。UI・UX の36回目の5）: 下の段には無く、振動は 👓 見やすさの1行・実績は 🏆 ランキングの頭
+await scene('12-app-extras', async (check) => {
+  const page = await home({ owned: [], reward: 'reward' });
+  check(await count(page, '#btn-haptics, #btn-achv') === 0, 'ホームの一番下に振動・実績のボタンが無い');
+  await page.click('#btn-view');
+  await page.waitForSelector('.view-row .pv-haptics');
+  const seg = page.locator('.view-row:has(.pv-haptics) .view-opt');
+  check(await seg.count() === 2 && (await seg.first().getAttribute('aria-checked')) === 'true', '見やすさの小窓に「📳 振動」の行（最初はオン）');
+  await page.locator('.view-row:has(.pv-haptics) .view-opt:has-text("オフ")').click();
+  check((await page.evaluate(() => localStorage.getItem('bg-haptics'))) === '0', '「オフ」で端末に覚える');
+  const n0 = await page.evaluate(() => window.__haptic ?? 0);
+  await page.locator('.view-row:has(.pv-haptics) .view-opt:has-text("オン")').click();
+  check((await page.evaluate(() => localStorage.getItem('bg-haptics'))) === '1' && (await page.evaluate(() => window.__haptic ?? 0)) > n0, '「オン」で端末に覚え、1回振動する');
+  await page.locator('.view-row:has(.pv-haptics)').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(out, '12-view-haptics.png') });
+  check(await count(page, '.view-box #owner-off') === 0, 'アプリ版の見やすさには持ち主の欄が無い');
+  await page.keyboard.press('Escape');
+  await sleep(400);
+  await page.click('#btn-rank');
+  await page.waitForSelector('.rank-box .rank-achv');
+  await page.screenshot({ path: path.join(out, '12-rank-achv.png') });
+  await page.click('.rank-box .rank-achv');
+  await page.waitForFunction(() => window.__achv > 0, null, { timeout: 5000 }).catch(() => {});
+  check((await page.evaluate(() => window.__achv ?? 0)) === 1, 'ランキングの頭の「🏅 実績」で Game Center の実績の画面を開く');
   return page;
 });
 

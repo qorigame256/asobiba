@@ -222,7 +222,7 @@ function bindKeys() {
 export default {
   id: 'slide',
   name: '15パズル早解き',
-  icon: '🧩',
+  icon: '🕹️',
   desc: '札をすべらせて 1〜15 を順に並べる。早くそろえるほど高い点',
   ready: true,
   multi: true,

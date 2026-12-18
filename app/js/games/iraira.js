@@ -183,7 +183,7 @@ let lastSend = 0, sendTimer = null;
 export default {
   id: 'iraira',
   name: 'イライラ棒',
-  icon: '⚡',
+  icon: '💢',
   desc: 'くねくね道を、玉を壁にさわらせずにゴールまで運ぶ早さを競う',
   ready: true,
   multi: true,

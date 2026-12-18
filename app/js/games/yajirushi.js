@@ -175,7 +175,7 @@ function slidePath(s) {
 export default {
   id: 'yajirushi',
   name: '矢印の盤',
-  icon: '🧭',
+  icon: '↗️',
   desc: '駒は足元の矢印の向きにしか進めない。進むか、どこかの矢印を回すか。先に向かい側へ着いた人の勝ち',
   ready: true,
   flip: true, // 盤の向きを変える（⇅）ボタンを出す（main.js）

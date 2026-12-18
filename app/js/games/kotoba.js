@@ -156,7 +156,7 @@ let ui = null;
 export default {
   id: 'kotoba',
   name: 'ことばさがし',
-  icon: '🔍',
+  icon: '🗒️',
   desc: 'ひらがなの盤に隠れた言葉を、早い者勝ちで探す。長い言葉ほど高い点',
   ready: true,
   multi: true,

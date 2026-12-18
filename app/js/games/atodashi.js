@@ -42,7 +42,7 @@ const cpuPlan = new Map();
 export default {
   id: 'atodashi',
   name: '後出しじゃんけん早押し',
-  icon: '✌️',
+  icon: '✋',
   desc: '相手の手を見て「勝て」「負けろ」のとおりに、正しい手を早く押す',
   ready: true,
   multi: true,

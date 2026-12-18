@@ -103,7 +103,9 @@ async function shot(name, args, act) {
 
 let ok = true;
 ok = await shot('removeads', { prices, owned: [], skin: 'std' }, async (page) => {
-  await page.click('#btn-noads');
+  // 2026-12-18（UI・UX の36回目の5）から、遊びが閉じている間の「広告を消す」は 🛒 遊びを開ける店の品（ホームの一番下には出ない）
+  await page.click('.unlock-bar button[aria-label*="遊びを開ける"]');
+  await page.click('.unlock-item button:has-text("広告を消す")');
   await page.waitForSelector(`.noads-buy:has-text("${PRICES.removeads}")`);
 }) && ok;
 for (const id of SKINS) {
@@ -115,11 +117,11 @@ for (const id of SKINS) {
 }
 for (const id of UNLOCKS) {
   ok = await shot(id, { prices, owned: [], skin: 'std' }, async (page) => {
-    await page.click('.unlock-bar button:has-text("遊びを開ける")');
-    // 3つの商品の札が、それぞれ自分の値段を出すまで待つ
+    await page.click('.unlock-bar button[aria-label*="遊びを開ける"]');
+    // 3つの商品の札が、それぞれ自分の値段を出すまで待つ（4つ目は「広告を消す」の小窓へ進む札。2026-12-18）
     await page.waitForFunction((want) => {
       const items = [...document.querySelectorAll('.unlock-pop .unlock-item')];
-      return items.length === 3 && want.every(([name, p]) => items.some((it) => it.textContent.includes(name) && it.querySelector('button')?.textContent.includes(p)));
+      return items.length === 4 && want.every(([name, p]) => items.some((it) => it.textContent.includes(name) && it.querySelector('button')?.textContent.includes(p)));
     }, [['全部の遊び＋広告を消す', PRICES.allgamesnoads], ['券', PRICES.pick5], ['全部の遊び', PRICES.allgames]]);
   }) && ok;
 }

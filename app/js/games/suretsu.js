@@ -128,7 +128,7 @@ const cpuPlan = new Map();
 export default {
   id: 'suretsu',
   name: '数のきまり当て',
-  icon: '🔢',
+  icon: '🧐',
   desc: '並んだ数のきまりを見つけて、次の数を4つから早く選ぶ',
   ready: true,
   multi: true,

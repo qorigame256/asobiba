@@ -616,7 +616,7 @@ function draw() {
 export default {
   id: 'ousama',
   name: '王様ゲーム',
-  icon: '👑',
+  icon: '🤴',
   desc: 'くじで決まる王様が「◯番が△△に挑戦！」と命令。失敗すると顔に落書き。落書きが少ない人の勝ち',
   ready: true,
   multi: true,

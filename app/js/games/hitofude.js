@@ -150,7 +150,7 @@ const cpuPlan = new Map();
 export default {
   id: 'hitofude',
   name: '一筆書き早解き',
-  icon: '✏️',
+  icon: '➰',
   desc: '同じ線を2回通らずに、図を一筆でなぞる。早く描けた人ほど高い点',
   ready: true,
   multi: true,

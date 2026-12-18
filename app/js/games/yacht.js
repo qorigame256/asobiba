@@ -134,7 +134,7 @@ function keepFor(x, d) {
 export default {
   id: 'yacht',
   name: 'ヨット',
-  icon: '🎲',
+  icon: '⛵',
   desc: 'サイコロ5個を3回まで振って役を作る。全員同時に12回。点の合計が多い人の勝ち',
   ready: true,
   multi: true,

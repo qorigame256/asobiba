@@ -80,7 +80,7 @@ function bindKeys() {
 export default {
   id: 'nawa',
   name: '大縄とび',
-  icon: '🪢',
+  icon: '🦘',
   desc: '縄が足元に来た瞬間に押して跳ぶ。だんだん速くなる縄で、最後まで残った人の勝ち',
   ready: true,
   multi: true,

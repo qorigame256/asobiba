@@ -42,7 +42,7 @@ import { IS_APP, WEB_URL } from './platform.js';
 import { isBad, mask, BAD_TEXT_NOTE } from './filter.js';
 import { play, endSound, isMuted, setMuted, isVoice, speak, GREET, getVolume, setVolume } from './sound.js';
 import { initAds, setAdsMuted, setBanner, countFinished, beforeLeaveResult, canBuyNoAds, hasNoAds, onNoAdsChange, noAdsPrice, buyNoAds, restoreNoAds, onOwnedChange, owns, priceOf, buy, restore, canReward, showReward, ALL_GAMES_ID, PICK5_ID, SET_ID } from './ads.js';
-import { gated, isOpen, openList, todayGames, adOpened, adLeft, addAdOpen, picks, pickLeft, addPick, nextDayOf, dayIndexOf, onOpenChange, changed as openChanged, AD_OPEN, PICK_MAX, WEEKDAYS, weekday } from './unlock.js';
+import { gated, isOpen, openList, todayGames, adOpened, adLeft, addAdOpen, picks, pickLeft, addPick, nextDayOf, dayIndexOf, onOpenChange, changed as openChanged, AD_OPEN, AD_MAX, PICK_MAX, WEEKDAYS, weekday } from './unlock.js';
 import { initNative, haptic, canHaptic, hapticsOn, setHapticsOn, canAchieve, openAchievements, notePlayed, noteResult, noteRoomSize, canShare, shareScreen, canRank, loadBoard } from './native.js';
 import { nearTable, nearPick } from './near.js';
 import { roboSvg } from './robo.js';
@@ -424,8 +424,10 @@ function openView() {
     // 動き（2026-12-07 本人の選択。room.md「UI・UX の26回目」の9。calm.js）: ひかえめにすると、端末の「動きを減らす」設定と同じ扱いになる（判子・紙吹雪・スロー・帯などを動かさない）。
     // 見本は判子と紙吹雪。ふつうでは判子が押されて紙吹雪が降るのを繰り返し、ひかえめでは判子が止まって出ているだけ
     ['calm', '動き', '判子・紙吹雪・決め手のスロー・帯などの動きを止めて、すっと出すだけにします（端末の「動きを減らす」設定と同じ扱いです）', [[false, 'ふつう'], [true, 'ひかえめ']], `${['var(--p0)', 'var(--p1)', 'var(--p2)', 'var(--win)', 'var(--p3)', 'var(--p0)'].map((c, i) => `<i class="pv-conf" style="left:${8 + i * 16}%;background:${c};animation-delay:${i * 0.05}s"></i>`).join('')}<span class="pv-stamp">勝ち！</span>`],
+    // 振動（App Store 版だけ。2026-12-18 本人の選択。appstore.md・UI・UX の36回目の5）: 前はホームの一番下の「📳 振動: オン」。端末の振動の設定は native.js が持つ（viewPref には入れない）
+    ...(canHaptic() ? [['haptics', '振動', '自分の番が来たときなどに、端末を小さく振動させます', [[true, 'オン'], [false, 'オフ']], '<span class="pv-hap">📳</span>']] : []),
   ];
-  const now = (k) => (k === 'loupe' ? loupePref() : !!viewPref[k]);
+  const now = (k) => (k === 'loupe' ? loupePref() : k === 'haptics' ? hapticsOn() : !!viewPref[k]);
   box.innerHTML = '<div class="invite-title">👓 見やすさ</div>';
   const pvs = {};
   const mark = (k) => {
@@ -453,12 +455,18 @@ function openView() {
       b.dataset.v = v ? '1' : '0';
       b.setAttribute('role', 'radio');
       b.textContent = t;
-      b.onclick = () => { setView(k, v); mark(k); if (k === 'twoTap') pvClear(); };
+      b.onclick = () => {
+        if (k === 'haptics') { setHapticsOn(v); if (v) { haptic('tap'); pvs.haptics.classList.remove('buzz'); void pvs.haptics.offsetWidth; pvs.haptics.classList.add('buzz'); } } else setView(k, v);
+        mark(k);
+        if (k === 'twoTap') pvClear();
+      };
       seg.append(b);
     }
     box.append(row);
     mark(k);
   }
+  // 持ち主の端末の「この端末は持ち主として登録されています／登録を外す」（ウェブ版。2026-12-18 本人の選択。UI・UX の36回目の5。前はホームの一番下）
+  if (!IS_APP && isOwner()) box.append(ownerOffRow());
   const acts = document.createElement('div');
   acts.className = 'invite-actions';
   acts.append(makeButton('閉じる', closeInvite, 'primary'));
@@ -1532,7 +1540,7 @@ function lobbyGameCard(game) {
 // 前は待合室の下の段に「🔄 ゲームを変える」「🎲 ゲームを抽選」、真ん中に「🎰 遊びの抽選」の段があった。「🎰 抽選」は、部屋を作った人には「👥 みんなで選ぶ」（遊びの抽選）と
 // 「🎲 すぐ決める」（前のゲームを抽選）の小さな札を出し、ゲストは押すとすぐみんなで選ぶ。「🔄 ゲームを変える」は部屋を作った人と「だれでも変える」の部屋のゲストだけ。
 // Claude の判断: 抽選の間に押すと、閉じた選ぶ欄を小窓に戻す（抽選の小窓を「✕ 閉じる」で閉じた人が戻れるように）。小さな札は名前の札と同じ .profile-pop（外を押す・Esc・戻るで閉じる）。
-//   抽選の説明（前の「？」）は小さな札の下に小さく出す
+//   抽選の説明（前の「？」）は小さな札の下に小さく出す → 2026-12-18 本人の選択（room.md「UI・UX の36回目」の8）で、説明の文をやめ、ボタンの中の小さな絵にした（openDrawMenu）
 function lobbyPickRow() {
   if (S.mode !== 'online' || S.order) return null;
   const row = document.createElement('div');
@@ -1562,22 +1570,22 @@ function openDrawMenu(anchor) {
   box.setAttribute('aria-label', '抽選');
   const acts = document.createElement('div');
   acts.className = 'pf-acts';
-  const add = (icon, label, sub, ok, fn) => {
+  // ボタンの中の小さな絵（2026-12-18 本人の選択。room.md「UI・UX の36回目」の8。前はボタンの下に3行の説明の文）: みんなで選ぶ＝引いた札（DRAW_PICK 枚）と点線の「ほか」の札、
+  // うち2枚に票の印／すぐ決める＝1枚の札とさいころ。「直近◯回に遊んだゲームは出ない」は絵では伝わらない（本人に伝えたうえで選ばれた）。読み上げには説明を残す（aria-label）
+  const add = (pic, label, say, ok, fn) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = `<i aria-hidden="true">${icon}</i>`;
+    b.innerHTML = `<span class="dm-pic" aria-hidden="true">${pic}</span>`;
     b.append(label);
-    if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); }
+    b.setAttribute('aria-label', `${label}（${say}）`);
     b.disabled = !ok;
     b.onclick = () => { closeProfile(); if (S?.draw || S?.order) return; fn(); }; // 開いている間にほかの人が抽選を始めた・対局が始まったら何もしない（古いメニューで抽選を引き直さないように。2026-12-15 の Codex の点検）
     acts.append(b);
   };
-  add('👥', 'みんなで選ぶ', `${DRAW_PICK}つから`, drawOpts().length > 0, askDraw);
-  add('🎲', 'すぐ決める', '', rouletteIds().length > 0, roulette);
-  const note = document.createElement('small');
-  note.className = 'draw-menu-note';
-  note.textContent = `みんなで選ぶ: 直近${DRAW_RECENT}回に遊んだゲームを除いて${DRAW_PICK}つ引き、「ほかの遊び」と合わせた${DRAW_PICK + 1}つからみんなで選びます。すぐ決める: 部屋を作った人がくじで1つに決めます`;
-  box.append(acts, note);
+  const cards = Array.from({ length: DRAW_PICK }, (_, i) => `<i${i === 1 || i === 3 ? ' class="v"' : ''}></i>`).join('') + '<i class="o">ほか</i>';
+  add(`<span class="dm-cards">${cards}</span>`, 'みんなで選ぶ', `直近${DRAW_RECENT}回に遊んだゲームを除いて${DRAW_PICK}つ引き、「ほかの遊び」と合わせた${DRAW_PICK + 1}つからみんなで選びます`, drawOpts().length > 0, askDraw);
+  add('<span class="dm-cards"><i class="v"></i></span><span class="dm-die">🎲</span>', 'すぐ決める', '部屋を作った人がくじで1つに決めます', rouletteIds().length > 0, roulette);
+  box.append(acts);
   document.body.append(box);
   const r = anchor.getBoundingClientRect(); // 押したあとに測る（描き直しの途中ではない）
   const w = box.offsetWidth, h = box.offsetHeight;
@@ -2703,6 +2711,7 @@ function renderHome() {
   setJoinFold(!owner || el('join-fold').classList.contains('open'));
   el('game-list-title').hidden = !owner; // 見出しは画面に出さない（2026-12-17。room.md「UI・UX の34回目」の6。読み上げのために sr-only で残す）
   renderOwnerBox(owner);
+  showNoAdsBtn();
   const list = el('game-list');
   const cats = el('game-cats');
   list.innerHTML = '';
@@ -2717,7 +2726,7 @@ function renderHome() {
   const lockOn = gated();
   const today = lockOn ? GAME_ORDER.filter((id) => todayGames().includes(id)) : [];
   const opened = lockOn ? GAME_ORDER.filter((id) => !today.includes(id) && (adOpened().includes(id) || picks().includes(id))) : [];
-  const groups = [['today', `📅 今日の遊び（${WEEKDAYS[weekday(new Date())]}曜日）`, today], ['opened', '🔓 開けた遊び', opened], ['recent', '🕘 さっき遊んだ', recent], ['fav', '★ お気に入り', GAME_ORDER.filter((id) => favs.includes(id))], ...CATEGORIES.map((c) => [c.key, c.name, GAME_ORDER.filter((id) => c.ids.includes(id))])];
+  const groups = [['today', `📅 ${WEEKDAYS[weekday(new Date())]}曜日の遊び`, today], ['opened', '🔓 開けた遊び', opened], ['recent', '🕘 さっき遊んだ', recent], ['fav', '★ お気に入り', GAME_ORDER.filter((id) => favs.includes(id))], ...CATEGORIES.map((c) => [c.key, c.name, GAME_ORDER.filter((id) => c.ids.includes(id))])];
   for (const [key, name, ids] of groups) {
     if (!ids.length) continue;
     const sec = document.createElement('section');
@@ -2727,13 +2736,19 @@ function renderHome() {
     const grid = document.createElement('div');
     grid.className = 'tiles' + (key === 'recent' ? ' recent' : '');
     for (const id of ids) grid.append(gameTile(id, favs.includes(id)));
+    if (!top && lockOn) foldRest(grid, key);
     let hd;
     if (top) {
       hd = document.createElement('h3');
       hd.className = 'cat-h';
       hd.textContent = key === 'recent' ? name : `${name}（${ids.length}）`;
+      // 「今日の遊び」の見出しを1行に（2026-12-18 本人の選択。appstore.md の「日替わりの遊びと解放」・UI・UX の36回目の3）: 広告で開ける・遊びを開けるは見出しの右の丸（unlockBar）
+      if (key === 'today') {
+        hd.textContent = '';
+        hd.classList.add('today-h');
+        hd.append(Object.assign(document.createElement('span'), { textContent: name }), unlockBar());
+      }
       sec.append(hd);
-      if (key === 'today') sec.append(unlockBar());
       sec.append(grid);
     } else { // 仲間は畳める（2026-12-06。下の「仲間を畳む」）。開いているかは filterGames が決める
       sec.classList.add('foldable', 'open');
@@ -2765,6 +2780,32 @@ function renderHome() {
   filterGames();
 }
 
+// お休みの札を仲間ごとに1枚に畳む（2026-12-18 本人の選択。appstore.md の「日替わりの遊びと解放」・UI・UX の36回目の2）: 仲間の段の閉じた札（.locked）に .rest を付けて隠し、
+// 段の最後に「🔒 お休み ◯本 ▸」の札（.rest-tog）を置く。押すと閉じた札が今までの並びの場所に出て、札は「▴ 畳む」に替わる。
+// Claude の判断: 開いたかはホームを描き直しても覚えておく（restOpen。端末には残さない）。検索・人数で絞っている間（#game-list.narrow）は閉じた札も出し、畳む札は隠す（style.css）。
+// 畳む札は .tile の見た目を借りるが、絞り込み（filterGames）が数えないよう .tile は付けない
+const restOpen = new Set();
+function foldRest(grid, key) {
+  const rest = [...grid.querySelectorAll('.tile.locked')];
+  if (!rest.length) return;
+  for (const t of rest) t.classList.add('rest');
+  const tog = document.createElement('button');
+  tog.type = 'button';
+  tog.className = 'rest-tog';
+  const show = () => {
+    const open = restOpen.has(key);
+    grid.classList.toggle('rest-open', open);
+    tog.innerHTML = open ? '<span class="tile-ic" aria-hidden="true">▴</span><span class="tile-nm">畳む</span>' : `<span class="tile-ic" aria-hidden="true">🔒</span><span class="tile-nm">お休み ${rest.length}本 ▸</span>`;
+    tog.setAttribute('aria-expanded', String(open));
+    tog.setAttribute('aria-label', open ? 'お休みの遊びを畳む' : `今日お休みの遊び ${rest.length}本を出す`);
+  };
+  grid.append(tog); // 閉じている間は閉じた札が隠れているので、開いている札のあとに来る
+  tog.onclick = () => {
+    if (restOpen.has(key)) restOpen.delete(key); else restOpen.add(key);
+    show();
+  };
+  show();
+}
 // 持ち主でない端末のホームに、その端末で遊んだことのあるゲームの札（2026-12-10 本人の選択。room.md「UI・UX の32回目」の7）:
 // 部屋コードの欄の下に「🕘 遊んだゲーム（◯）」と札を並べ、札を押すと遊び方の図と自分の記録の小窓（openGameSheet の guest）。全部のゲームの一覧は今までどおり出さない。
 // Claude の判断: 並べるのは「さっき遊んだ」（新しい順）と、自分の記録（records.js の games）に遊んだ対局のあるゲーム。遊んだことが無い端末では何も出さない（今と同じ画面）
@@ -2842,7 +2883,7 @@ function sheetRecord(id) {
   const best = bests.length ? `<span class="sr-best">ベスト ${esc(fmt(Math.max(...bests)))}</span>` : '';
   return `<div class="sheet-rec">${g?.p ? `<span>${g.p}局</span><span>🏆 ${g.w}勝</span>` : ''}${best}${len ? `<span class="sr-len">⏱ 1局 ${len}</span>` : ''}</div>`;
 }
-function openGameSheet(id, { room = false } = {}) {
+function openGameSheet(id, { room = false, unlocked = false } = {}) {
   const g = GAMES[id];
   closeInvite();
   const pop = document.createElement('div');
@@ -2940,6 +2981,15 @@ function openGameSheet(id, { room = false } = {}) {
       me.onclick = () => askName('決める', () => openGameSheet(id), () => openGameSheet(id));
       box.append(me);
     }
+    // 券で開けた直後（2026-12-18 本人の選択。appstore.md の「日替わりの遊びと解放」・UI・UX の36回目の4）: 曜日の丸と開け方のボタンの代わりに、🔒 がはじけて 🔓 になる一行を
+    // 「部屋を作る」（部屋の中なら「この遊びにする」）の上に出す。Claude の判断: はじけるのは小窓が出て 0.25秒後。動きを減らす設定でははじめから 🔓
+    if (unlocked && (room ? roomOpen(id) : isOpen(id))) {
+      const u = document.createElement('p');
+      u.className = 'sheet-lock sheet-unlocked';
+      u.innerHTML = `<span class="ul-ic" aria-hidden="true">${lessMotion() ? '🔓' : '🔒'}</span>いつでも遊べる`;
+      box.append(u);
+      if (!lessMotion()) setTimeout(() => { const ic = u.querySelector('.ul-ic'); if (ic) { ic.textContent = '🔓'; ic.classList.add('pop'); } }, UNLOCK_POP_MS);
+    }
     box.append(actions);
   } else {
     tag('じゅんび中');
@@ -2981,30 +3031,39 @@ function lockedActions(id, box, actions, room) {
     // 確認の小窓はこの遊びの小窓を閉じて出るので、やめたときは遊びの小窓を開け直す
     if (!(await askYesNo({ title: `「${g.name}」を券で開けますか？`, say: 'いつでも遊べるようになります（選び直しはできません）', yes: '開ける' }))) { openGameSheet(id, { room }); return; }
     if (!addPick(id)) return;
-    toast(`🎟 ${g.name} をいつでも遊べるようにしました`);
-    openGameSheet(id, { room });
+    openGameSheet(id, { room, unlocked: true }); // お知らせは出さず、開き直した小窓の中で錠が外れる（2026-12-18。UI・UX の36回目の4。前はお知らせが次に開いた小窓のボタンに重なった）
   }));
   const ad = rewardButton(room);
   if (ad) actions.append(ad);
   if (canBuyNoAds()) actions.append(makeButton('🛒 買って開ける', openUnlockShop, 'secondary'));
 }
 // リワード広告のボタン（広告の部品が無い端末では null）。見終わったら5つ開けて、開いた遊びの小窓を出す
-function rewardButton(room = false, variant = 'secondary') {
+// round = ホームの今日の遊びの見出しの丸（字は aria-label に持ち、見た目は 📺 と残りの回数の点）
+function rewardButton(room = false, variant = 'secondary', round = false) {
   if (!canReward()) return null;
   const label = () => (adLeft() > 0 ? `📺 広告を見て${AD_OPEN}つ開ける（今日あと${adLeft()}回）` : '📺 今日の広告はおしまい');
+  const put = (text) => {
+    if (!round) { b.textContent = text; return; }
+    b.setAttribute('aria-label', text);
+    b.title = text.replace(/^📺 /, '');
+    b.innerHTML = `📺<span class="ad-dots" aria-hidden="true">${Array.from({ length: AD_MAX }, (_, i) => `<i${i < adLeft() ? '' : ' class="off"'}></i>`).join('')}</span>`;
+    b.classList.toggle('loading', text.includes('読み込んで'));
+  };
   const b = makeButton(label(), async () => {
     if (b.disabled) return;
     b.disabled = true;
-    b.textContent = '📺 広告を読み込んでいます…';
+    put('📺 広告を読み込んでいます…');
     const r = await showReward();
     if (r === 'rewarded') { openOpened(addAdOpen(), room); return; }
-    b.textContent = label();
+    put(label());
     b.disabled = adLeft() <= 0;
     toast(r === 'closed' ? '広告を最後まで見ると開きます' : '広告を出せませんでした。時間をおいてもう一度お試しください');
-  }, variant);
+  }, variant + (round ? ' round-ic' : ''));
+  put(label());
   b.disabled = adLeft() <= 0;
   return b;
 }
+const UNLOCK_POP_MS = 250; // 券で開けた小窓が出てから、錠がはじけるまで
 const OPENED_WAIT_MS = 500; // 開いた遊びの小窓が出てから、最初の錠が外れるまで
 const OPENED_STEP_MS = 260; // 錠が外れる間隔
 function openOpened(ids, room) {
@@ -3039,13 +3098,19 @@ function openOpened(ids, room) {
   document.body.append(pop);
   row.querySelector('button')?.focus({ preventScroll: true });
 }
-// ホームの今日の遊びの見出しの下のボタン
+// ホームの今日の遊びの見出しの右の丸いボタン（2026-12-18。UI・UX の36回目の3。前は見出しの下に字のボタンが2段）:
+// 📺 は広告で開ける（丸の下に今日の残りの回数を点で。押したあとは前と同じ）、🛒 は遊びを開ける店。字は読み上げ（aria-label）と長押しの title に残す
 function unlockBar() {
-  const bar = document.createElement('div');
+  const bar = document.createElement('span');
   bar.className = 'unlock-bar';
-  const ad = rewardButton(false, 'secondary small');
+  const ad = rewardButton(false, 'secondary small', true);
   if (ad) bar.append(ad);
-  if (canBuyNoAds()) bar.append(makeButton('🛒 遊びを開ける', openUnlockShop, 'secondary small'));
+  if (canBuyNoAds()) {
+    const shop = makeButton('🛒', openUnlockShop, 'secondary small round-ic');
+    shop.setAttribute('aria-label', '🛒 遊びを開ける');
+    shop.title = '遊びを開ける';
+    bar.append(shop);
+  }
   return bar;
 }
 const UNLOCK_GOODS = [
@@ -3088,6 +3153,15 @@ function openUnlockShop() {
       item.append(b);
       box.append(item);
     }
+    // 「広告を消す」も店の品に（2026-12-18 本人の選択。appstore.md・UI・UX の36回目の5。前はホームの一番下のボタン）: 押すと今までの「広告を消す」の小窓（買う・復元）を開く。
+    // Claude の判断: 買ってあれば出さない。全部の遊びが開いて今日の遊びの段（🛒）が無いあいだは、今までどおりホームの一番下にも出す（showNoAdsBtn）
+    if (canBuyNoAds() && !hasNoAds()) {
+      const item = document.createElement('div');
+      item.className = 'unlock-item';
+      item.innerHTML = '<b>広告を消す</b><span>帯の広告と、対局のあとの全画面の広告が出なくなります</span>';
+      item.append(makeButton('広告を消す ›', openNoAds, 'secondary noads-buy'));
+      box.append(item);
+    }
     const row = document.createElement('div');
     row.className = 'invite-actions';
     if (goods.length) row.append(makeButton('購入を復元', async () => {
@@ -3118,23 +3192,24 @@ onOpenChange(() => {
 });
 
 // 持ち主の合言葉を入れる所。持ち主の端末では「登録を外す」だけ出す（友だちの端末で入れたときに外せるように）
+function ownerOffRow() {
+  const p = document.createElement('p');
+  p.className = 'owner-note';
+  p.id = 'owner-off';
+  p.textContent = 'この端末は持ち主として登録されています。';
+  const off = makeButton('この端末の登録を外す', async () => {
+    if (!(await askYesNo({ title: 'この端末の登録を外しますか？', say: 'この端末では部屋を作れなくなります（合言葉を入れれば戻せます）', yes: '外す', warn: true }))) return;
+    forgetOwner();
+    renderHome();
+  }, 'ghost small');
+  p.append(' ', off);
+  return p;
+}
 function renderOwnerBox(owner) {
   const box = el('owner-box');
   box.innerHTML = '';
   if (IS_APP) return; // アプリ版には合言葉が無い
-  if (owner) {
-    const p = document.createElement('p');
-    p.className = 'owner-note';
-    p.textContent = 'この端末は持ち主として登録されています。';
-    const off = makeButton('この端末の登録を外す', async () => {
-      if (!(await askYesNo({ title: 'この端末の登録を外しますか？', say: 'この端末では部屋を作れなくなります（合言葉を入れれば戻せます）', yes: '外す', warn: true }))) return;
-      forgetOwner();
-      renderHome();
-    }, 'ghost small');
-    p.append(' ', off);
-    box.append(p);
-    return;
-  }
+  if (owner) return; // 持ち主の端末の一言と「登録を外す」は 👓 見やすさの小窓の一番下（2026-12-18。ownerOffRow）
   const det = document.createElement('details');
   det.className = 'owner-unlock';
   const sum = document.createElement('summary');
@@ -8339,6 +8414,7 @@ function openRanking() {
     : '';
   pop.innerHTML = `<div class="invite-box rank-box">
     <div class="invite-title">🏆 ランキング</div>
+    ${canAchieve() ? '<button type="button" class="btn secondary rank-achv">🏅 実績（Game Center）</button>' : ''}
     <div class="rank-sum"><div><span>遊んだ対局</span><b>${rec.played}局</b></div><div><span>人がいた対局の勝ち</span><b>${rec.hwins}勝</b></div></div>
     ${dayGrid(rec.days ?? {})}
     ${perHtml}
@@ -8353,6 +8429,9 @@ function openRanking() {
   // 記録の無いゲームの札を押すと、そのゲームのホームの小窓を開く（openGameSheet がランキングを閉じる）。
   // Claude の判断: 押せるのはホームから開いたときだけ。待合室の「🏆 自分の成績」から開いたときは札を見せるだけ（部屋の中から別の部屋を作らないように）
   for (const b of box.querySelectorAll('button.rank-none-chip')) b.onclick = () => openGameSheet(b.dataset.id);
+  // 🏅 実績（App Store 版だけ。2026-12-18 本人の選択。UI・UX の36回目の5。前はホームの一番下）: Game Center の実績の画面を開く
+  const achv = box.querySelector('.rank-achv');
+  if (achv) achv.onclick = openAchv;
   box.querySelector('.invite-actions').append(makeButton('閉じる', closeInvite, 'secondary'));
   if (canRank()) drawBoards(box.querySelector('.rank-gc'));
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
@@ -8604,7 +8683,8 @@ function openSkins() {
 // ホームの下の段のボタンから開く小窓。値段・「買う」・「購入を復元」（Apple の決まりで必須）を出す。対局の画面には出さない（本人の選択）。
 const noAdsBtn = el('btn-noads');
 function showNoAdsBtn() {
-  noAdsBtn.hidden = !canBuyNoAds();
+  const noAdsBtn = el('btn-noads'); // renderHome からも呼ぶので、下の const が決まる前でも読めるように
+  noAdsBtn.hidden = !canBuyNoAds() || gated(); // 遊びが閉じているあいだは 🛒 の店の中（2026-12-18。UI・UX の36回目の5）
   noAdsBtn.textContent = hasNoAds() ? '広告なし（購入済み）' : '広告を消す';
 }
 onNoAdsChange(showNoAdsBtn);
@@ -9877,21 +9957,11 @@ function showToolDots() {
 }
 showToolDots();
 noAdsBtn.onclick = openNoAds;
-// ホームの下の段の「📳 振動」と「🏅 実績」（App Store 版だけ。2026-10-22 本人の決定。振動の付け外しは本人の希望で足した）
-function showAppExtras() {
-  const hap = el('btn-haptics');
-  hap.hidden = !canHaptic();
-  hap.textContent = hapticsOn() ? '📳 振動: オン' : '📳 振動: オフ';
-  el('btn-achv').hidden = !canAchieve();
-}
-el('btn-haptics').onclick = () => {
-  setHapticsOn(!hapticsOn());
-  showAppExtras();
-  if (hapticsOn()) haptic('tap');
-};
-el('btn-achv').onclick = async () => {
+// 「📳 振動」と「🏅 実績」（App Store 版だけ。2026-10-22 本人の決定。振動の付け外しは本人の希望で足した）: 2026-12-18（UI・UX の36回目の5）から、
+// 振動は 👓 見やすさの小窓の1行（openView）、実績は 🏆 ランキングの小窓の頭（openRanking）。前はホームの一番下のボタン（index.html から消した）
+async function openAchv() {
   if (!(await openAchievements())) toast('Game Center にログインできませんでした（iPhone の「設定」→「Game Center」でログインできます）');
-};
+}
 // 自分のマークを選ぶボタン（ホーム画面と、名前を聞く小窓）
 /* ---------- マークの欄を畳む（2026-12-06 本人の選択。room.md「UI・UX の24回目」の1） ---------- */
 // ホームには選んだ1つだけを出し、押すと20個の列が開いて、選ぶと閉じる（説明の文は出さない）。名前を聞く小窓（askName）にも同じ列を横に送れる1行で出す
@@ -10146,7 +10216,7 @@ onRecords((before, after) => {
 });
 initAds({ muted: silent() });
 initNative({ games: Object.keys(GAMES).length });
-showAppExtras();
+
 showNoAdsBtn(); // 課金の部品があるかは initAds の始めで分かる（買ってあるかは分かりしだい onNoAdsChange で直す）
 
 // 判子・帯・技の名前の字体（style.css の「見出しの字体」）は、出すときに読み始めると1秒の動きに間に合わないので先に読んでおく

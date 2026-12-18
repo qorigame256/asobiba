@@ -197,7 +197,7 @@ function flyWeight(cell, tok, w) {
 export default {
   id: 'omosa',
   name: '重さの手番',
-  icon: '⚖️',
+  icon: '🏋️',
   flip: true, // 盤の向きを変える（⇅）ボタンを出す（main.js）
   desc: '重い駒を動かすほど自分の時計が進み、時計が遅れている人が続けて動ける。相手の王を取ったら勝ち',
   ready: true,

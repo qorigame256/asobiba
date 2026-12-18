@@ -38,7 +38,8 @@ export default async function ({ host, join, shot, sleep }) {
     await host.click('.lg-acts .lg-draw');
     await sleep(300);
     await shot(host, '3-named-q');
-    ok('11 抽選を押すと説明が出る', await q(host, () => !!document.querySelector('.draw-menu-note')));
+    // 2026-12-18 から説明の文はやめ、ボタンの中の小さな絵（UI・UX の36回目の8）。説明は読み上げ（aria-label）にだけ残す
+    ok('11 抽選を押すとボタンに絵と、読み上げに説明', await q(host, () => document.querySelectorAll('.draw-menu .dm-pic').length === 2 && /直近\d+回/.test(document.querySelector('.draw-menu button')?.getAttribute('aria-label') ?? '') && !document.querySelector('.draw-menu-note')));
     await host.click('.lg-acts .lg-draw');
   }
   await join('はなこ');

@@ -49,7 +49,7 @@ const cpuPlan = new Map();
 export default {
   id: 'goji',
   name: 'まちがい字さがし',
-  icon: '🔍',
+  icon: '📝',
   desc: '文の中に1つだけある、まちがった字を早く見つけて押す',
   ready: true,
   multi: true,

@@ -388,7 +388,7 @@ function tossMsg(s, nameP) {
 export default {
   id: 'wanage',
   name: '輪投げ',
-  icon: '⭕',
+  icon: '🛟',
   desc: '順番に輪を投げて景品の棒にかける。だれかの輪に重ねてかければ横取り',
   settings: [
     { key: 'rounds', label: '1人の輪の数', desc: '1人が投げる輪の数。多いほど横取りの取り合いが長く続く', def: 5, choices: ROUNDS },

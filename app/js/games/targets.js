@@ -210,7 +210,7 @@ function loop(token) {
 export default {
   id: 'targets',
   name: '的の早押し',
-  icon: '🎯',
+  icon: '💥',
   desc: '次々に出てくる的を早い者勝ちで押す。小さい的ほど高い点、ドクロは押すと減点',
   ready: true,
   multi: true,

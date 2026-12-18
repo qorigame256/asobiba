@@ -63,7 +63,7 @@ const cpuPlan = new Map();
 export default {
   id: 'oxquiz',
   name: '○×クイズ',
-  icon: '⭕',
+  icon: '🙆',
   desc: '出された文は正しい？まちがい？ ⭕ か ❌ を早く押した人ほど高い点',
   ready: true,
   multi: true,

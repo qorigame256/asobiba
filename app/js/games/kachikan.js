@@ -58,7 +58,7 @@ let ui = null; // { mount, wrap, chips, note, input }
 export default {
   id: 'kachikan',
   name: '価値観ならべ',
-  icon: '🔢',
+  icon: '💭',
   desc: 'ひみつの数字をお題に合わせた言葉で伝え、みんなで小さい順に出す。大きい札を早く出しすぎると失点',
   ready: true,
   multi: true,

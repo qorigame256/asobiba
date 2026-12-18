@@ -139,7 +139,7 @@ function bindKeys() {
 export default {
   id: 'nanpure',
   name: 'ナンプレ早解き',
-  icon: '🧮',
+  icon: '9️⃣',
   desc: 'たて・よこ・枠に同じ数字が入らないように埋める。早く解いた人の勝ち',
   ready: true,
   multi: true,

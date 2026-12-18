@@ -167,7 +167,7 @@ function crackLine(grid, run, f, q) {
 export default {
   id: 'utsuri',
   name: '色うつり四目',
-  icon: '🎨',
+  icon: '🦎',
   desc: '駒はだれのものでもなく、動かした駒が自分の色になる。自分の色を4つ並べたら勝ち',
   ready: true,
   keepColor: true, // 続けて遊ぶ間は、その人の色を変えない（util.js の col）

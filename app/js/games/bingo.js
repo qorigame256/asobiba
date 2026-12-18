@@ -77,7 +77,7 @@ const cpuPlan = new Map();
 export default {
   id: 'bingo',
   name: 'ビンゴ',
-  icon: '🎱',
+  icon: '🎉',
   desc: '自動で出る数字でカードに穴を開け、縦・横・ななめを1列そろえたら上がり',
   ready: true,
   multi: true,

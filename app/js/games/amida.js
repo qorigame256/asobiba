@@ -88,7 +88,7 @@ let animated = ''; // 光がたどる絵を見せ終えた回（描き直しの�
 export default {
   id: 'amida',
   name: 'あみだくじ陣取り',
-  icon: '🪜',
+  icon: '〽️',
   desc: '順番にあみだくじへ線を足して、自分のスタートから高い点の当たりへ道をつなぐ',
   ready: true,
   multi: true,

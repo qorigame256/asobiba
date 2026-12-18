@@ -7084,6 +7084,16 @@ for (const id of GAME_ORDER) {
   for (const id of GAME_ORDER) assert.equal(CATEGORIES.filter((c) => c.ids.includes(id)).length, 1, `${id} はホームの一覧の仲間のちょうど1つに入っている`);
   for (const c of CATEGORIES) for (const id of c.ids) assert.ok(GAME_ORDER.includes(id), `仲間 ${c.key} の ${id} はゲームの一覧にある`);
 }
+// ゲームの絵はほかのゲームと重ねない（2026-12-18 本人の選択。room.md「UI・UX の36回目」の1）
+{
+  const seen = new Map();
+  for (const id of GAME_ORDER) {
+    const ic = GAMES[id].icon;
+    assert.ok(ic, `${id} に絵がある`);
+    assert.ok(!seen.has(ic), `${id} の絵 ${ic} は ${seen.get(ic)} と同じ（ゲームの絵はほかのゲームと重ねない）`);
+    seen.set(ic, id);
+  }
+}
 // 日替わりの遊び（2026-12-04 本人の決定。app/js/unlock.js）: 7組に分けて1日1組・毎週まぜ直す・広告1回で5つ・1日3回まで
 {
   const U = await import('../app/js/unlock.js');

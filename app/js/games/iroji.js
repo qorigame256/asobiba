@@ -34,7 +34,7 @@ const cpuPlan = new Map();
 export default {
   id: 'iroji',
   name: '色ちがい早押し',
-  icon: '🎨',
+  icon: '🌈',
   desc: '「赤」が青い字で出たら「青」。字の色を早く押すほど高い点',
   ready: true,
   multi: true,

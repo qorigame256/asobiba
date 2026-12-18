@@ -298,11 +298,14 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     await host.click('#btn-leave');
     await waitPop(host);
     await press(host, '出る');
-    await host.waitForSelector('#owner-box button:has-text("この端末の登録を外す")', { timeout: 8000 });
-    await look('この端末の登録を外す', host, () => host.click('#owner-box button:has-text("この端末の登録を外す")'),
+    // 2026-12-18 から「この端末の登録を外す」は 👓 見やすさの小窓の一番下（UI・UX の36回目の5。前はホームの一番下の #owner-box）
+    const offBtn = '.view-box #owner-off button:has-text("この端末の登録を外す")';
+    const openOff = async () => { await host.click('#btn-view'); await host.waitForSelector(offBtn, { timeout: 8000 }); await host.click(offBtn); };
+    await host.waitForSelector('#screen-home:not([hidden])', { timeout: 8000 });
+    await look('この端末の登録を外す', host, openOff,
       { title: 'この端末の登録を外しますか？', say: 'この端末では部屋を作れなくなります（合言葉を入れれば戻せます）', btns: ['やめる:primary', '外す:warn'] }, 'owner-off',
-      async () => !!(await q(host, () => document.querySelector('#owner-box button')?.textContent.includes('登録を外す'))));
-    await host.click('#owner-box button:has-text("この端末の登録を外す")');
+      async () => !!(await q(host, () => localStorage.getItem('bg-owner')))); // 「やめる」なら持ち主のまま
+    await openOff();
     await waitPop(host);
     await press(host, '外す');
     await sleep(600);

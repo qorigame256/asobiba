@@ -285,8 +285,37 @@ p { margin: 0; }
 /* 日替わりの遊び（2026-12-04。main.js の「日替わりの遊びを開ける」と unlock.js）: 閉じた札は薄くして右下に 🔒。押せるまま（開け方の小窓が出る） */
 .tile.locked > :is(.tile-ic, .tile-nm) { opacity: .38; filter: grayscale(.7); }
 .tile-lock { position: absolute; right: 5px; bottom: 3px; font-size: .78rem; line-height: 1; }
-.unlock-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
+.unlock-bar { display: flex; gap: 8px; flex: none; }
+/* 今日の遊びの見出しを1行に（2026-12-18。main.js の unlockBar）: 見出しの右に 📺・🛒 の丸。📺 の下に今日の残りの回数の点 */
+.cat-h.today-h { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cat-h.today-h > :first-child { flex: 1; }
+.btn.round-ic { position: relative; width: 40px; height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 1.15rem; line-height: 1; }
+.btn.round-ic.loading { animation: ad-wait 1s ease-in-out infinite; }
+@keyframes ad-wait { 50% { opacity: .45; } }
+.ad-dots { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); display: flex; gap: 2px; }
+.ad-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.ad-dots i.off { background: var(--line); }
+/* お休みの札を仲間ごとに1枚に畳む（2026-12-18。main.js の foldRest）: 閉じた札（.rest）は「🔒 お休み ◯本」の札（.rest-tog）を押すまで隠す。検索・人数で絞っている間は全部出す */
+.tiles:not(.rest-open) > .tile.rest:not([hidden]) { display: none; }
+#game-list.narrow .tiles > .tile.rest:not([hidden]) { display: grid; }
+#game-list.narrow .rest-tog { display: none; }
+.rest-tog { font: inherit; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; padding: 10px 4px 8px; border-radius: 12px; border: 1.5px dashed var(--line); background: transparent; color: var(--muted); cursor: pointer; text-align: center; }
+.rest-tog .tile-ic { font-size: 1.5rem; }
+.rest-tog .tile-nm { font-size: .78rem; font-weight: 700; }
+.rest-tog:focus-visible { outline: 3px solid var(--win); outline-offset: 2px; }
 .sheet-lock { margin: 0; font-size: .88rem; font-weight: 700; color: var(--muted); }
+/* 券で開けた直後の一行（2026-12-18。main.js の openGameSheet の unlocked）: 🔒 がはじけて 🔓 */
+.sheet-unlocked { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.sheet-unlocked .ul-ic { display: inline-block; }
+.sheet-unlocked .ul-ic.pop { animation: ul-pop .5s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes ul-pop { 40% { transform: scale(1.8) rotate(-15deg); } }
+/* 見やすさの小窓の振動の見本・ランキングの頭の実績（2026-12-18。App Store 版だけ） */
+.pv-hap { font-size: 1.6rem; display: inline-block; }
+.pv.on .pv-hap.buzz, .pv-haptics.buzz .pv-hap { animation: hap-buzz .4s linear; }
+@keyframes hap-buzz { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+.rank-achv { width: 100%; margin-bottom: 8px; }
+.view-box #owner-off { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .btn.round-ic.loading, .pv-haptics.buzz .pv-hap { animation: none; } }
 /* お休みの遊びの曜日の丸（2026-12-07。main.js の lockedActions）: 今日は濃い枠・過ぎた日は斜線・遊べる曜日に差し色・もう過ぎた番は薄い塗り */
 .lock-week { display: flex; gap: 5px; margin: 2px 0 0; }
 .lock-week i { flex: 1; display: grid; justify-items: center; gap: 2px; font-style: normal; font-size: .7rem; font-weight: 700; color: var(--muted); }
@@ -1253,9 +1282,15 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .draw-menu { min-width: 220px; }
 .draw-menu .pf-acts { margin-top: 0; padding-top: 0; border-top: 0; }
 .draw-menu .pf-acts button { font-size: .85rem; color: var(--ink); }
-.draw-menu .pf-acts button small { font-size: .7rem; font-weight: 500; color: var(--muted); }
 .draw-menu .pf-acts button:disabled { opacity: .45; cursor: default; }
-.draw-menu-note { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: .7rem; line-height: 1.45; color: var(--muted); }
+/* 抽選のメニューの小さな絵（2026-12-18。main.js の openDrawMenu。前は説明の文）: 引いた札と点線の「ほか」、票の付いた札は差し色。すぐ決めるは1枚の札とさいころ */
+.draw-menu .pf-acts button { gap: 6px; padding: 8px 4px; }
+.dm-pic { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 28px; }
+.dm-cards { display: flex; gap: 2px; align-items: flex-end; }
+.draw-menu .dm-cards i { width: 14px; height: 20px; border-radius: 3px; border: 1.5px solid var(--muted); background: var(--panel); font-style: normal; font-size: .5rem; font-weight: 800; line-height: 17px; color: var(--muted); text-align: center; }
+.draw-menu .dm-cards i.v { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.draw-menu .dm-cards i.o { width: 22px; border-style: dashed; font-size: .5rem; line-height: 17px; letter-spacing: -.05em; white-space: nowrap; }
+.dm-die { font-size: 1.15rem; line-height: 1; }
 .draw-box { margin-top: 10px; padding: 10px; border: 2px solid var(--accent); border-radius: 12px; background: var(--soft, #fff1e8); }
 .draw-head { margin: 0; font-weight: 700; }
 /* 抽選の小窓（2026-11-22。main.js の syncDrawPop）: 待合室の欄と同じ中身を、真ん中の箱に出す。描き直しで中身を替えるとき（.steady）は出てくる動きをしない */
