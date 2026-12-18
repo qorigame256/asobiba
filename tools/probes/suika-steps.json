@@ -1,0 +1,76 @@
+[
+ {
+  "wait": 2600
+ },
+ {
+  "waitFor": ".swr-canvas"
+ },
+ {
+  "eval": "(() => { const log = []; window.__swLog = log; let state = 0; setInterval(() => { const w = document.querySelector('.swr-btn.walk'); const v = document.querySelector('.swr-btn.vF'); if (w && state === 0) { state = 1; log.push('walk'); w.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 5 })); setTimeout(() => { w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 5 })); log.push('stop'); setTimeout(() => { document.querySelector('.swr-btn.swing')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 7 })); log.push('swing'); }, 1500); }, 2500); } if (!w) state = 0; if (v && Math.random() < 0.3) { v.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 6 })); log.push('voice'); } }, 700); return 1; })()",
+  "as": "arm"
+ },
+ {
+  "wait": 5000
+ },
+ {
+  "shot": "1"
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "shot": "2"
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "shot": "3"
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "shot": "4"
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "shot": "5"
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "shot": "6"
+ },
+ {
+  "wait": 4000
+ },
+ {
+  "shot": "7"
+ },
+ {
+  "wait": 5000
+ },
+ {
+  "shot": "8"
+ },
+ {
+  "eval": "document.querySelector(\"#board .cc-log\")?.textContent",
+  "as": "noteEnd"
+ },
+ {
+  "eval": "window.__swLog.join(',')",
+  "as": "log"
+ },
+ {
+  "eval": "[...document.querySelectorAll('#board .cc-opp')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())",
+  "as": "chips"
+ },
+ {
+  "eval": "document.querySelector('#board .kj-review')?.textContent",
+  "as": "review"
+ }
+]

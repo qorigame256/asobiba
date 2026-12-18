@@ -1,0 +1,474 @@
+// ストラックアウト。3×3 に並んだ9枚の数字の板を、玉を投げて抜く。全員が自分の画面で同時に投げる。1〜10人・足りない分は CPU（弱め）。
+// 2026-12-18 本人の決定（Claude が出した4つの案から本人が選んだ。分かれ目は Claude の問いに本人が答えた。action-games.md の「ストラックアウト・スイカ割り」）:
+//   - 全員が自分の画面で同時に投げ、ほかの人の的は画面の端に小さく映る。
+//   - 投げ方は引っぱって離す（向きと強さの両方に腕前が出る。弱いと玉が落ちて下の板に当たる）。
+//   - 勝ち負けは抜いた枚数（推奨の「数字の合計＋列のおまけ」でなく本人の選択）。
+// Claude の判断:
+//   - 的は正面から見た 3×3。板は1辺 C、板と板の間の枠は B、まわりの枠は F（単位は的の中の長さ。真ん中が 0,0、上が +）。
+//   - 投げ方: 盤のどこかを押して下へ引っぱり、離すと玉が飛ぶ。横に引いた向き（左へ引くと右へ）で左右、引いた長さで高さが決まる
+//     （短いと低く、長いと高い。いっぱいに引くと的の上を越える）。届く所は見せない（強さの目盛りと向きの矢印だけ）。当たった所に跡が残るので、それを見て直す。
+//   - 当たり: 板の中なら抜ける（もう抜けた所はすり抜けてはずれ）。板と板の間の枠のまん中（DB の幅）に当たり、両どなりの板が残っていれば2枚とも抜ける（本物でも起きる「2枚抜き」）。
+//     ほかの枠・枠の交わる所は跳ね返ってはずれ。
+//   - 球は 9・12（最初。本物と同じ）・15球（鍵 rounds。KEEP_KEYS の rounds なので、おまかせで抽選しない）。9枚全部抜いたらそこで上がり（パーフェクト）。
+//   - 時間は全員で 90秒（LIMIT）。全員が投げ終えたら GRACE_MS で締める。同じ枚数の人は同じ順位。
+//   - 当たった所は投げた人の端末で計算するが、手には引いた量（整数）だけを入れ、受け取った側も同じ計算（四則と平方根だけ）で当て直す（水切りと同じ考え方）。
+//   - CPU は 2.2〜4秒に1球、残っている板のどれかの真ん中を狙い、上下左右にばらつかせて投げる（`cpuThrow`。12球でおよそ5枚。tools/probes/strike-logic.mjs が測る）。
+//   - 音は今ある効果音だけ（投げる smack・抜けた hit・2枚抜き pins・枠 wall・はずれ drop・パーフェクト correct）。
+// 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → play → close → end
+// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', b: 何球目（0から）, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き。下へ引くと y が +） }
+
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { play } from '../sound.js';
+
+const BALL_CHOICES = [[9, '9球'], [12, '12球'], [15, '15球']];
+export const ballsOf = (r) => (BALL_CHOICES.some(([v]) => v === Number(r?.rounds)) ? Number(r.rounds) : 12);
+export const C = 100, B = 12, F = 22; // 板・間の枠・まわりの枠
+export const HALF = (3 * C + 2 * B) / 2; // 板の並びの半分（162）
+export const OUTER = HALF + F; // 枠の外のふち（184）
+export const DB = 2.5; // 枠のまん中から ±DB に当たると2枚抜き
+export const PULL_MIN = 60, PULL_MAX = 380; // 引いた長さ（盤の横幅を 1000 として）
+export const KX = 420; // 横の向き（sin）→ 的の上の横の位置
+export const KY = 648; // 引いた長さの割合 → 的の上の高さ
+export const MID_F = 0.55; // 的のまん中に届く引いた長さの割合
+export const LIMIT = 90000;
+const READY_MS = 3000;
+const GRACE_MS = 2500;
+const NUM = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+// 引いた量 → 的の上の届く所 { X, Y, f }（上が +）。投げないときは null
+export function aimOf(x, y) {
+  const len = Math.sqrt(x * x + y * y);
+  if (!(len >= PULL_MIN) || y < 0.2 * len) return null; // 短すぎる・下へ引いていない
+  const f = Math.min(1, (len - PULL_MIN) / (PULL_MAX - PULL_MIN));
+  return { X: Math.round((-x / len) * KX), Y: Math.round((f - MID_F) * KY), f };
+}
+// 届く所 → 引く量（CPU と確認の台本が使う）
+export function pullFor(X, Y) {
+  const f = Math.max(0, Math.min(1, Y / KY + MID_F));
+  const len = PULL_MIN + f * (PULL_MAX - PULL_MIN);
+  const sn = Math.max(-0.95, Math.min(0.95, X / KX));
+  const x = -sn * len;
+  return { x: Math.round(x), y: Math.round(Math.sqrt(len * len - x * x)) };
+}
+// 板 i（0 = 左上の1、右へ、下へ）の四すみ（左・上・右・下）
+export function panelRect(i) {
+  const r = Math.floor(i / 3), c = i % 3;
+  const l = -HALF + c * (C + B), t = HALF - r * (C + B);
+  return { l, t, r: l + C, b: t - C };
+}
+// 届いた所 X, Y と、今抜けている板（長さ9の 0/1）→ { kind, hits: [抜けた板] }
+// kind: hit（1枚）・double（2枚抜き）・hole（抜けた所をすり抜け）・frame（枠）・high・low・wide（的の外）
+export function hitAt(X, Y, out) {
+  if (Y > OUTER) return { kind: 'high', hits: [] };
+  if (Y < -OUTER) return { kind: 'low', hits: [] };
+  if (Math.abs(X) > OUTER) return { kind: 'wide', hits: [] };
+  if (Math.abs(X) > HALF || Math.abs(Y) > HALF) return { kind: 'frame', hits: [] };
+  const u = X + HALF, v = HALF - Y; // 左から・上から
+  const c = Math.min(2, Math.floor(u / (C + B))), r = Math.min(2, Math.floor(v / (C + B)));
+  const wx = u - c * (C + B), wy = v - r * (C + B);
+  const onV = wx > C, onH = wy > C; // 縦の枠（c と c+1 の間）・横の枠（r と r+1 の間）
+  if (onV && onH) return { kind: 'frame', hits: [] };
+  const mid = C + B / 2;
+  if (onV) {
+    const a = r * 3 + c, b2 = a + 1;
+    if (Math.abs(wx - mid) <= DB && !out[a] && !out[b2]) return { kind: 'double', hits: [a, b2] };
+    return { kind: 'frame', hits: [] };
+  }
+  if (onH) {
+    const a = r * 3 + c, b2 = a + 3;
+    if (Math.abs(wy - mid) <= DB && !out[a] && !out[b2]) return { kind: 'double', hits: [a, b2] };
+    return { kind: 'frame', hits: [] };
+  }
+  const i = r * 3 + c;
+  return out[i] ? { kind: 'hole', hits: [] } : { kind: 'hit', hits: [i] };
+}
+// 1球を当てる: 引いた量と今の板 → { X, Y, f, kind, hits }（投げないときは null）
+export function shotOf(x, y, out) {
+  const a = aimOf(x, y);
+  return a ? { ...a, ...hitAt(a.X, a.Y, out) } : null;
+}
+export const countOut = (out) => out.reduce((a, v) => a + (v ? 1 : 0), 0);
+const doneOf = (s, p) => s.used[p] >= ballsOf(s.rules) || countOut(s.out[p]) >= 9;
+
+// CPU の1球（rnd = 0〜1 の乱数）: 残っている板のどれかの真ん中を狙い、ばらつかせる
+export function cpuThrow(out, rnd = Math.random) {
+  const left = NUM.map((_, i) => i).filter((i) => !out[i]);
+  const i = left[Math.floor(rnd() * left.length)] ?? 4;
+  const pr = panelRect(i);
+  const g = () => (rnd() + rnd() + rnd() - 1.5) * 170;
+  return pullFor((pr.l + pr.r) / 2 + g(), (pr.t + pr.b) / 2 + g());
+}
+
+const gKey = (s) => `strike:${s.seed}`;
+const clone = (s) => ({ ...s, out: s.out.map((o) => o.slice()), used: s.used.slice(), shots: s.shots.map((x) => x.slice()) });
+const cpuPlan = new Map();
+const seenOut = new Map(); // 席 → 前に描いた抜けた板（ほかの人の小さな的で、新しく抜けた板を光らせる）
+let loc = null; // この端末で投げた球 { key, moves: [{ x, y }], fly: [{ b, shot, t0, dur }], sentAt }
+let ui = null;
+
+export default {
+  id: 'strike',
+  name: 'ストラックアウト',
+  icon: '⚾',
+  desc: '玉を投げて9枚の板を抜く。全員同時に、抜いた枚数で勝負',
+  ready: true,
+  multi: true,
+  realtime: true,
+  minPlayers: 1,
+  maxPlayers: 10,
+  settings: [
+    { key: 'rounds', label: '球の数', desc: '1人が投げられる球の数。抜いた板の枚数で勝負', def: 12, choices: BALL_CHOICES },
+  ],
+
+  init(n, seed, { rules = {} } = {}) {
+    const r = { rounds: 12, ...rules };
+    return { n, seed, rules: r, phase: 'ready', out: Array.from({ length: n }, () => Array(9).fill(0)), used: Array(n).fill(0), shots: Array.from({ length: n }, () => []), step: 0 };
+  },
+
+  turn() { return null; },
+  canAct(s, p) { return s.phase === 'play' && (p === undefined || !doneOf(s, p)); },
+  result(s) {
+    if (s.phase !== 'end') return null;
+    const scores = s.out.map(countOut);
+    return { winners: leaders(scores), scores };
+  },
+  sound(a, b, m) { return m.p === -1 && m.t === 'next' && b.phase === 'play' ? 'question' : null; },
+  resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
+  phaseText(s) { return s.phase === 'ready' ? 'まもなく始まります…' : `${ballsOf(s.rules)}球で何枚抜けるか`; },
+
+  referee(s) {
+    if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
+    if (s.phase === 'play') {
+      if (s.used.every((_, p) => doneOf(s, p))) return { key: 'all', ms: GRACE_MS, move: { t: 'close' } };
+      return { key: 'play', ms: LIMIT + 1000, move: { t: 'close' } };
+    }
+    return null;
+  },
+
+  apply(s0, m) {
+    if (!m) return null;
+    if (m.p === -1) {
+      if (m.t === 'next' && s0.phase === 'ready') return { ...clone(s0), phase: 'play', step: s0.step + 1 };
+      if (m.t === 'close' && s0.phase === 'play') return { ...clone(s0), phase: 'end', step: s0.step + 1 };
+      return null;
+    }
+    if (m.t !== 'throw' || s0.phase !== 'play' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || doneOf(s0, m.p)) return null;
+    if (m.b !== s0.used[m.p] || !Number.isInteger(m.x) || !Number.isInteger(m.y) || Math.abs(m.x) > 2000 || Math.abs(m.y) > 2000) return null;
+    const sh = shotOf(m.x, m.y, s0.out[m.p]);
+    if (!sh) return null;
+    const s = clone(s0);
+    s.step += 1;
+    s.used[m.p] += 1;
+    for (const i of sh.hits) s.out[m.p][i] = 1;
+    s.shots[m.p].push({ X: sh.X, Y: sh.Y, k: sh.kind });
+    return s;
+  },
+
+  cpuDelay(s) { return s.phase === 'play' ? 250 : 500; },
+  cpu(s, p) {
+    if (s.phase !== 'play' || doneOf(s, p)) return null;
+    const b = s.used[p];
+    const key = `${gKey(s)}:${p}:${b}`;
+    let plan = cpuPlan.get(key);
+    if (!plan) {
+      const prev = cpuPlan.get(`${gKey(s)}:${p}:${b - 1}`)?.at ?? -600;
+      plan = { at: prev + 2200 + Math.random() * 1800, ...cpuThrow(s.out[p]) };
+      cpuPlan.set(key, plan);
+      if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
+    }
+    if (since(gKey(s)) < plan.at) return null;
+    return { t: 'throw', b, x: plan.x, y: plan.y };
+  },
+
+  render(root, s, o) {
+    const me = o.me >= 0 && !o.watching ? o.me : null;
+    const scores = s.out.map(countOut);
+    const won = s.phase === 'end' ? leaders(scores) : [];
+    const balls = ballsOf(s.rules);
+    const extra = (p) => {
+      if (scores[p] >= 9) return '<span class="pt-ok">パーフェクト！</span>';
+      if (s.phase !== 'play') return '';
+      return doneOf(s, p) ? '<span class="pt-ng">投げ終えた</span>' : `<span class="pt-ok">のこり${balls - s.used[p]}球</span>`;
+    };
+    const chips = scoreChips(o, scores, { won, extra, steady: true });
+    chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
+    chips.querySelectorAll('.pt-score small').forEach((e) => { e.textContent = '枚'; });
+    const minis = miniBoards(s, me, o);
+    // 同じ場面のうちは札と小さな的だけ差し替え、自分の的は作り直さない（ほかの人の手が届くたびに作り直すと、引っぱっている途中の指が切れる）
+    const mount = `${s.seed}:${s.phase}:${me}`;
+    if (ui?.mount === mount && root.contains(ui.chips)) {
+      ui.chips.replaceWith(chips);
+      ui.minis.replaceWith(minis);
+      Object.assign(ui, { chips, minis, s });
+      return;
+    }
+    ui = { mount, chips, minis, s, aim: null };
+    root.innerHTML = '';
+    root.className = 'board sko';
+    root.append(chips, minis);
+    if (s.phase === 'ready') {
+      root.insertAdjacentHTML('beforeend', `<p class="cp-head">よーい… ${balls}球で9枚の板を何枚抜けるか</p>`);
+      return;
+    }
+    const key = gKey(s);
+    since(key);
+    if (loc?.key !== key) loc = { key, moves: [], fly: [], sentAt: 0, fall: new Map() };
+    if (s.phase === 'play') {
+      const head = document.createElement('div');
+      head.className = 'kj-card sko-head';
+      head.append(timeBar(key, LIMIT));
+      root.append(head);
+    }
+    const cv = document.createElement('canvas');
+    cv.className = 'sko-canvas';
+    const note = document.createElement('p');
+    note.className = 'cc-log';
+    root.append(cv, note);
+
+    // 自分の板（届いている局面に、まだ局面に入っていない自分の球を当てたもの）
+    const localOut = () => {
+      if (me === null) return Array(9).fill(0);
+      const cur = ui.s;
+      const out = cur.out[me].slice();
+      for (let b = cur.used[me]; b < loc.moves.length; b++) {
+        const sh = shotOf(loc.moves[b].x, loc.moves[b].y, out);
+        if (sh) for (const i of sh.hits) out[i] = 1;
+      }
+      return out;
+    };
+    const thrown = () => (me === null ? 0 : Math.max(loc.moves.length, ui.s.used[me]));
+    const flying = () => loc.fly.some((f) => performance.now() - f.t0 < f.dur * 1000 + 250);
+    const canThrow = () => ui.s.phase === 'play' && me !== null && o.canMove && !flying() && thrown() < balls && countOut(localOut()) < 9 && since(key) < LIMIT;
+    const pull = (e) => {
+      const r = cv.getBoundingClientRect();
+      return [((e.clientX - ui.aim.sx) / r.width) * 1000, ((e.clientY - ui.aim.sy) / r.width) * 1000];
+    };
+    cv.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!canThrow()) return;
+      cv.setPointerCapture?.(e.pointerId);
+      ui.aim = { sx: e.clientX, sy: e.clientY, x: 0, y: 0, id: e.pointerId };
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!ui.aim || ui.aim.id !== e.pointerId) return;
+      [ui.aim.x, ui.aim.y] = pull(e);
+    });
+    cv.addEventListener('pointerup', (e) => {
+      if (!ui.aim || ui.aim.id !== e.pointerId) return;
+      const [x, y] = pull(e).map(Math.round);
+      ui.aim = null;
+      if (!canThrow()) return;
+      const sh = shotOf(x, y, localOut());
+      if (!sh) return;
+      const b = thrown();
+      loc.moves[b] = { x, y };
+      loc.fly.push({ b, shot: sh, t0: performance.now(), dur: 0.42 + 0.22 * (1 - sh.f), said: false });
+      if (loc.fly.length > 4) loc.fly.shift();
+      play('smack', 0.6);
+      loc.sentAt = performance.now();
+      o.onMove({ t: 'throw', b, x, y });
+    });
+    cv.addEventListener('pointercancel', (e) => { if (ui.aim?.id === e.pointerId) ui.aim = null; });
+
+    const loop = () => {
+      if (!cv.isConnected) return;
+      const cur = ui.s;
+      const now = performance.now();
+      // 局面に入っていない自分の球を 0.5秒ごとに送り直す（手の一覧とすれ違って消えたときのため。同じ球が2回届いても b で弾かれる）
+      if (me !== null && cur.phase === 'play' && cur.used[me] < loc.moves.length && now - loc.sentAt > 500) {
+        loc.sentAt = now;
+        const b = cur.used[me];
+        o.onMove({ t: 'throw', b, ...loc.moves[b] });
+      }
+      // 着いた球の音と、板が倒れる動き
+      for (const f of loc.fly) {
+        if (f.said || now - f.t0 < f.dur * 1000) continue;
+        f.said = true;
+        f.landAt = now;
+        for (const i of f.shot.hits) loc.fall.set(i, now);
+        const k = f.shot.kind;
+        if (k === 'double') play('pins', 0.8);
+        else if (k === 'hit') play('hit', 0.7);
+        else if (k === 'frame') play('wall', 0.6);
+        else play('drop', 0.5);
+        if (k === 'hit' || k === 'double') { if (countOut(localOut()) >= 9) setTimeout(() => play('correct', 0.8), 350); }
+      }
+      draw(cv, ui, cur, me, localOut(), now);
+      const last = loc.fly.at(-1);
+      const out9 = countOut(localOut());
+      if (me === null) note.textContent = '観戦中';
+      else if (cur.phase === 'end') note.textContent = `${scores[me]}枚 抜いた`;
+      else if (out9 >= 9) note.textContent = 'パーフェクト！ ほかの人を待っています';
+      else if (last && !last.said) note.textContent = '…';
+      else if (last && now - last.t0 < last.dur * 1000 + 1200) note.textContent = WORD[last.shot.kind](last.shot.hits);
+      else if (thrown() >= balls) note.textContent = `投げ終えました（${out9}枚）。ほかの人を待っています`;
+      else if (since(key) >= LIMIT) note.textContent = '時間切れ…';
+      else note.textContent = ui.aim ? '離すと投げる（横へ引くと反対へ・長く引くほど高い）' : `${thrown() + 1}球目: 盤を押して、下へ引っぱって離すと投げる`;
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  },
+};
+
+const WORD = {
+  hit: (h) => `${NUM[h[0]]}番 ぬけた！`,
+  double: (h) => `2枚抜き！（${NUM[h[0]]}・${NUM[h[1]]}番）`,
+  hole: () => '抜けた所をすり抜けた…',
+  frame: () => '枠に当たった…',
+  high: () => '高すぎた…',
+  low: () => '届かなかった…',
+  wide: () => 'はずれ…',
+};
+
+// ほかの人の小さな的（画面の端に並べる）
+function miniBoards(s, me, o) {
+  const box = document.createElement('div');
+  box.className = 'sko-minis';
+  s.out.forEach((out, p) => {
+    if (p === me) return;
+    const k = `${s.seed}:${p}`;
+    const before = seenOut.get(k) ?? [];
+    seenOut.set(k, out.slice());
+    if (seenOut.size > 60) seenOut.delete(seenOut.keys().next().value);
+    const m = document.createElement('div');
+    m.className = 'sko-mini';
+    m.style.borderColor = SEAT_COLORS[p % SEAT_COLORS.length];
+    const g = document.createElement('div');
+    g.className = 'sko-mini-g';
+    out.forEach((v, i) => {
+      const c = document.createElement('span');
+      c.className = v ? (before[i] ? 'off' : 'off pop') : 'on';
+      g.append(c);
+    });
+    const nm = document.createElement('div');
+    nm.className = 'sko-mini-n';
+    nm.textContent = `${[...String(o.names?.[p] ?? '')].slice(0, 5).join('')} ${countOut(out)}`;
+    m.append(g, nm);
+    box.append(m);
+  });
+  return box;
+}
+
+// 自分の的を描く
+function draw(cv, ui, s, me, out, now) {
+  const W = Math.min(460, Math.max(260, (cv.parentElement?.clientWidth || 360) - 4));
+  const Hc = Math.round(W * 1.08);
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hc * dpr); cv.style.width = W + 'px'; cv.style.height = Hc + 'px'; }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const S = (W * 0.66) / (OUTER * 2); // 的の長さ → 画面の px
+  const CX = W / 2, CY = Hc * 0.36;
+  const bx = (X) => CX + X * S, by = (Y) => CY - Y * S;
+  const HX = W / 2, HY = Hc * 0.86; // 手の中の玉
+
+  // 背景（バッティングセンターの緑の網と、地面）
+  const sky = g.createLinearGradient(0, 0, 0, Hc);
+  sky.addColorStop(0, '#2d5b3f'); sky.addColorStop(0.62, '#3f7a52'); sky.addColorStop(0.63, '#b99b6b'); sky.addColorStop(1, '#d7bd8c');
+  g.fillStyle = sky; g.fillRect(0, 0, W, Hc);
+  g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1;
+  for (let x = -Hc; x < W; x += 14) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + Hc * 0.62, Hc * 0.62); g.moveTo(x + Hc * 0.62, 0); g.lineTo(x, Hc * 0.62); g.stroke(); }
+  // 的の脚
+  g.fillStyle = '#5c5f66';
+  g.fillRect(bx(-OUTER * 0.7) - 4, by(-OUTER), 8, Hc * 0.62 - by(-OUTER) + 4);
+  g.fillRect(bx(OUTER * 0.7) - 4, by(-OUTER), 8, Hc * 0.62 - by(-OUTER) + 4);
+  // 枠
+  g.fillStyle = '#2b3a67';
+  g.fillRect(bx(-OUTER), by(OUTER), OUTER * 2 * S, OUTER * 2 * S);
+  g.fillStyle = '#0f1630';
+  g.fillRect(bx(-HALF), by(HALF), HALF * 2 * S, HALF * 2 * S); // 板の向こう（抜けた所から見える暗がり）
+  // 板（まだ着いていない球で抜ける板は、着くまで立てておく）
+  const flies = loc?.fly ?? [];
+  const pending = new Set(flies.filter((f) => !f.said).flatMap((f) => f.shot.hits));
+  for (let i = 0; i < 9; i++) {
+    const r = panelRect(i);
+    const fallAt = loc?.fall.get(i);
+    const fa = pending.has(i) ? -1 : fallAt ? (now - fallAt) / 380 : out[i] ? 2 : -1; // 0〜1 で倒れていく
+    if (fa >= 1) continue;
+    const w = C * S, h0 = C * S;
+    const k = fa >= 0 ? 1 - fa : 1; // 縦に縮んで向こうへ倒れる
+    const x = bx(r.l), yb = by(r.b), h = h0 * k;
+    g.fillStyle = fa >= 0 ? '#f3c24a' : '#f7f2e6';
+    g.fillRect(x, yb - h, w, h);
+    g.strokeStyle = '#c9b98f'; g.lineWidth = 2; g.strokeRect(x + 2, yb - h + 2, w - 4, h - 4);
+    if (k > 0.35) {
+      g.save(); g.translate(x + w / 2, yb - h / 2); g.scale(1, k);
+      g.fillStyle = '#c2352b'; g.font = `bold ${Math.round(w * 0.6)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(NUM[i]), 0, w * 0.03);
+      g.restore();
+    }
+  }
+  // 当たった跡（自分の球。局面の分と、この端末で着いた分）
+  const marks = [];
+  if (me !== null) {
+    const got = s.shots[me];
+    got.forEach((m, b) => {
+      const f = flies.find((x) => x.b === b);
+      if (f && !f.said) return; // まだ飛んでいる
+      marks.push({ ...m, at: f?.landAt ?? 0 });
+    });
+    for (const f of flies) if (f.said && f.b >= got.length) marks.push({ X: f.shot.X, Y: f.shot.Y, k: f.shot.kind, at: f.landAt });
+  }
+  for (const m of marks) {
+    if (m.k === 'high' || m.k === 'low') continue;
+    const fresh = m.at && now - m.at < 600;
+    g.fillStyle = m.k === 'hit' || m.k === 'double' ? 'rgba(255,255,255,.0)' : fresh ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.4)';
+    g.beginPath(); g.arc(bx(m.X), by(m.Y), fresh ? 6 : 4, 0, Math.PI * 2); g.fill();
+    if (fresh && m.k !== 'hole') {
+      g.strokeStyle = `rgba(255,255,255,${1 - (now - m.at) / 600})`; g.lineWidth = 2;
+      g.beginPath(); g.arc(bx(m.X), by(m.Y), 6 + ((now - m.at) / 600) * 26, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  // 飛んでいる球（手から的まで。遠くへ行くほど小さく）
+  for (const f of loc?.fly ?? []) {
+    const u = (now - f.t0) / (f.dur * 1000);
+    if (u >= 1) continue;
+    const tx = bx(Math.max(-W, Math.min(W, f.shot.X))), ty = by(Math.max(-OUTER * 1.6, Math.min(OUTER * 1.7, f.shot.Y)));
+    const x = HX + (tx - HX) * u, y = HY + (ty - HY) * u - Math.sin(u * Math.PI) * Hc * 0.12;
+    const rad = 16 * (1 - u) + 6 * u;
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, HY - (HY - Hc * 0.62) * u, rad, rad * 0.3, 0, 0, Math.PI * 2); g.fill();
+    ball(g, x, y, rad);
+  }
+  // 手の中の球と、引っぱっている間の向きと強さ
+  const playing = s.phase === 'play' && me !== null;
+  const busy = (loc?.fly ?? []).some((f) => now - f.t0 < f.dur * 1000 + 250);
+  const left = me === null ? 0 : ballsOf(s.rules) - Math.max(loc?.moves.length ?? 0, s.used[me]);
+  if (playing && !busy && left > 0 && countOut(out) < 9) {
+    const a = ui.aim ? aimOf(Math.round(ui.aim.x), Math.round(ui.aim.y)) : null;
+    let x = HX, y = HY;
+    if (ui.aim) { const r = cv.getBoundingClientRect(); x = HX + (ui.aim.x / 1000) * r.width * 0.35; y = HY + Math.min(22, (ui.aim.y / 1000) * r.width * 0.35); }
+    ball(g, x, y, 16);
+    if (a) {
+      const len = 40 + a.f * 90, sn = a.X / KX;
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; g.setLineDash([6, 6]);
+      g.beginPath(); g.moveTo(HX, HY - 22); g.lineTo(HX + sn * len, HY - 22 - Math.sqrt(Math.max(0, 1 - sn * sn)) * len); g.stroke(); g.setLineDash([]);
+      // 強さの目盛り（左の縦の棒）
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(12, Hc - 150, 12, 130);
+      g.fillStyle = a.f >= 1 ? '#e0352b' : '#ffd84a'; g.fillRect(12, Hc - 20 - 130 * a.f, 12, 130 * a.f);
+    }
+  }
+  // 残りの球（右下に並べる）
+  if (me !== null && s.phase === 'play') {
+    for (let i = 0; i < left; i++) ball(g, W - 14 - (i % 8) * 14, Hc - 14 - Math.floor(i / 8) * 14, 5);
+  }
+  // パーフェクト
+  if (countOut(out) >= 9 && me !== null) {
+    g.save(); g.translate(W / 2, CY); g.rotate(-0.08);
+    g.fillStyle = '#fff8dc'; g.beginPath(); g.roundRect(-110, -28, 220, 52, 12); g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#d4570c'; g.stroke();
+    g.fillStyle = '#d4570c'; g.font = 'bold 28px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('パーフェクト！', 0, 0);
+    g.restore();
+  }
+}
+
+function ball(g, x, y, r) {
+  g.fillStyle = '#fbfbf7';
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1; g.stroke();
+  if (r >= 8) {
+    g.strokeStyle = '#d2342c'; g.lineWidth = Math.max(1, r / 9);
+    g.beginPath(); g.arc(x - r * 1.25, y, r * 0.9, -0.6, 0.6); g.stroke();
+    g.beginPath(); g.arc(x + r * 1.25, y, r * 0.9, Math.PI - 0.6, Math.PI + 0.6); g.stroke();
+  }
+}

@@ -1,0 +1,12 @@
+[
+  {"wait": 2600},
+  {"waitFor": ".swr-canvas"},
+  {"eval": "(() => { window.__starts = []; const st = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.__starts.push(Math.round((this.buffer?.duration ?? 0) * 1000)); return st.apply(this, a); }; window.__urls = []; const f = window.fetch; window.fetch = function (u, ...r) { if (String(u).includes('voice/')) window.__urls.push(String(u)); return f.call(this, u, ...r); }; return 1; })()", "as": "spy"},
+  {"clickAt": [195, 300]},
+  {"wait": 22000},
+  {"shot": "voice"},
+  {"eval": "JSON.stringify(window.__starts)", "as": "starts"},
+  {"eval": "JSON.stringify(window.__urls.slice(0, 12))", "as": "urls"},
+  {"eval": "document.querySelector('#board .cc-log')?.textContent", "as": "note"},
+  {"eval": "[...document.querySelectorAll('#board .cc-opp')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())", "as": "chips"}
+]

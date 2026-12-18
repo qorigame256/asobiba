@@ -1,0 +1,20 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/strike-logic.mjs", "tools/probes/suika-logic.mjs"],
+  "cwd": "copy",
+  "env": { "QUICK": "1" },
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "-e", "await import('./tools/probes/strike-logic.mjs'); await import('./tools/probes/suika-logic.mjs');", "--input-type=module"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "stopEarly": true,
+  "breaks": [
+    { "name": "2枚抜きを無くす", "file": "app/js/games/strike.js", "old": "    if (Math.abs(wx - mid) <= DB && !out[a] && !out[b2]) return { kind: 'double', hits: [a, b2] };", "new": "", "expect": ["ストラックアウト: 縦の枠のまん中で2枚抜き"] },
+    { "name": "抜けた所でもまた抜ける", "file": "app/js/games/strike.js", "old": "return out[i] ? { kind: 'hole', hits: [] } : { kind: 'hit', hits: [i] };", "new": "return { kind: 'hit', hits: [i] };", "expect": ["ストラックアウト: 抜けた所はすり抜ける"] },
+    { "name": "同じ球を2回数える", "file": "app/js/games/strike.js", "old": "if (m.b !== s0.used[m.p] || ", "new": "if (", "expect": ["ストラックアウト: 同じ球が2回届いても2回目は弾く"] },
+    { "name": "声の人に点を入れない", "file": "app/js/games/suika.js", "old": "    for (const p of helpers) s.total[p] += VOICE_PTS;", "new": "", "expect": ["スイカ割り: 割れたら声をかけた人にも点（かけていない人は0）"] },
+    { "name": "割る人も声を出せる", "file": "app/js/games/suika.js", "old": "if (m.p === b || m.n !== s0.vc[m.p]", "new": "if (m.n !== s0.vc[m.p]", "expect": ["スイカ割り: 割る人は声を出せない"] },
+    { "name": "打つ所の長さを見ない", "file": "app/js/games/suika.js", "old": "    if (Math.abs(reach - REACH) > 3) return null;", "new": "", "expect": ["スイカ割り: 打つ所が REACH から離れた手は弾く"] }
+  ]
+}

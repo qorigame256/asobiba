@@ -5733,3 +5733,29 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 /* 水切り（2026-12-17）: 川の絵。引っぱって投げる・押すので、ページを動かさない */
 .board.mzk .mq-players { margin-bottom: 6px; }
 .mzk-canvas { display: block; margin: 6px auto 0; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+/* ストラックアウト（2026-12-18）: 自分の的の絵と、ほかの人の小さな的。引っぱって投げるので、ページを動かさない */
+.board.sko .mq-players { margin-bottom: 6px; }
+.sko-canvas { display: block; margin: 6px auto 0; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.sko-minis { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 2px 0 4px; }
+.sko-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 4px; border: 2px solid; border-radius: 6px; background: var(--field); }
+.sko-mini-g { display: grid; grid-template-columns: repeat(3, 9px); gap: 1px; }
+.sko-mini-g span { width: 9px; height: 9px; border-radius: 1px; }
+.sko-mini-g .on { background: #f7f2e6; box-shadow: inset 0 0 0 1px #c9b98f; }
+.sko-mini-g .off { background: #0f1630; }
+.sko-mini-g .off.pop { animation: sko-pop .6s ease-out; }
+@keyframes sko-pop { 0% { background: #f3c24a; transform: scale(1.5); } 100% { background: #0f1630; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .sko-mini-g .off.pop { animation: none; } }
+.sko-mini-n { font-size: .68rem; line-height: 1.1; white-space: nowrap; }
+/* スイカ割り（2026-12-18）: 砂浜（割る人は真っ暗）の絵と、下のボタン。押している間だけ動くので、長押しのメニューと選択を止める */
+.board.swr .mq-players { margin-bottom: 6px; }
+.swr-canvas { display: block; margin: 6px auto 0; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.swr-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 480px; margin: 8px auto 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.board button.btn.swr-btn { min-height: 56px; padding: 6px; border-radius: 12px; font-size: 1.05rem; font-weight: 800; background: var(--hi, #fff); border: 2px solid #c9b98f; color: #2d2a26; }
+.board button.btn.swr-btn:active { transform: scale(.96); }
+.board button.btn.swr-btn.swing { grid-column: 1 / -1; background: #d24a3c; border-color: #d24a3c; color: #fff; }
+/* 見ている人の声のボタンは十字に並べる（まえが上・うしろが下・そこ！がまん中） */
+.board button.btn.swr-btn.voice.vF { grid-area: 1 / 2; }
+.board button.btn.swr-btn.voice.vL { grid-area: 2 / 1; }
+.board button.btn.swr-btn.voice.vS { grid-area: 2 / 2; background: #d4570c; border-color: #d4570c; color: #fff; }
+.board button.btn.swr-btn.voice.vR { grid-area: 2 / 3; }
+.board button.btn.swr-btn.voice.vB { grid-area: 3 / 2; }

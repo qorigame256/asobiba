@@ -16398,6 +16398,9 @@ await import('./probes/slotcar-logic.mjs');
 await import('./probes/beach-logic.mjs');
 // 2026-12-17 に足した水切り（並び・投げ方・押す瞬間・2回押す・連打・沈む・葉っぱ・岩・流れ・手の受け付け・投げる回数・CPU の腕前）。中身は tools/probes/mizukiri-logic.mjs
 await import('./probes/mizukiri-logic.mjs');
+// 2026-12-18 に足したストラックアウト（届く所・板の当たり・2枚抜き・すり抜け・手の受け付け・パーフェクト・CPU の腕前）とスイカ割り（並び・打つ所と点・進行・声の受け付け・声の人の点・CPU の道）。中身は tools/probes/strike-logic.mjs・suika-logic.mjs
+await import('./probes/strike-logic.mjs');
+await import('./probes/suika-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 
