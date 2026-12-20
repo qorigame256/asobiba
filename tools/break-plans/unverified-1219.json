@@ -1,0 +1,46 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1219.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1219.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "砂山崩し: 点の数の上限で下限に届かなくても、なぞり直さずに止める（直す前の形）",
+      "file": "app/js/games/sunayama.js",
+      "old": "    if (d.pts.length >= MAX_PTS) {\n      if (d.g.fell || d.g.taken >= limOf(ui.cur.s).min) { finish(); return; }",
+      "new": "    if (d.pts.length >= MAX_PTS) {\n      { finish(); return; }",
+      "expect": ["suna-restart"]
+    },
+    {
+      "name": "迷路: なぞって鍵のマスを通り過ぎたときは拾わない（直す前の形）",
+      "file": "app/js/games/meiro.js",
+      "old": "      if (kd && t === kd.key) grab(); // なぞって鍵のマスを通り過ぎても拾う",
+      "new": "      void 0; // なぞって鍵のマスを通り過ぎても拾う",
+      "expect": ["meiro-pass"]
+    }
+  ]
+}
