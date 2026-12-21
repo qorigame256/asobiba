@@ -1,0 +1,158 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "消しゴム: 金の輪を描かない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (!q || !ringed(p)) continue;",
+      "new": "if (true) continue;",
+      "expect": [
+        "keshi-ring"
+      ]
+    },
+    {
+      "name": "消しゴム: 局面に入ったら覚えを捨てる（直す前の形）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (s.e[ui.me].f > sent.n) { sent.at = now; return; }",
+      "new": "if (s.e[ui.me].f > sent.n) { ui.sent = null; return; }",
+      "expect": [
+        "keshi-resend"
+      ]
+    },
+    {
+      "name": "消しゴム: 同じ狙いを送り直さない（直す前の形）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "const AIM_KEEP_MS = 900;",
+      "new": "const AIM_KEEP_MS = 1e9;",
+      "expect": [
+        "keshi-aim"
+      ]
+    },
+    {
+      "name": "消しゴム: 狙いを1人分だけ覚える（直す前の形）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "{ ...ui.aimSeen, [from]:",
+      "new": "{ [from]:",
+      "expect": [
+        "keshi-aim"
+      ]
+    },
+    {
+      "name": "スロットカー: 押したその場で足さない（直す前の形）",
+      "file": "app/js/games/slotcar.js",
+      "old": "      noteHold(); // 描き替えの間に押して離しても消えないよう、押したその場で1回足す（2026-12-15 の Codex の点検）",
+      "new": "",
+      "expect": [
+        "slot-tap"
+      ]
+    },
+    {
+      "name": "スロットカー: 数え直さない（直す前の形）",
+      "file": "app/js/games/slotcar.js",
+      "old": "  if (f < tg.base) { tg.base = f; tg.ks = []; tg.sentTotal = f; tg.sentAt = -1e9; return; }",
+      "new": "",
+      "expect": [
+        "slot-reload"
+      ]
+    },
+    {
+      "name": "スロットカー: 時間切れでは描かない（直す前の形）",
+      "file": "app/js/games/slotcar.js",
+      "old": "if (s.phase === 'end') drawEndMarks(",
+      "new": "if (s.phase === 'end' && doneOf(s)) drawEndMarks(",
+      "expect": [
+        "slot-timeout"
+      ]
+    },
+    {
+      "name": "砂山: 離すたびにすぐ送る（直す前の形）",
+      "file": "app/js/games/sunayama.js",
+      "old": "d.up = true; sendLate(); return;",
+      "new": "d.up = true; sendLive(true); return;",
+      "expect": [
+        "suna-stream"
+      ]
+    },
+    {
+      "name": "砂山: 予約した送りを取り消さない（12-22 に直す前の形）",
+      "file": "app/js/games/sunayama.js",
+      "old": "    clearTimeout(ui.liveT); // 離したときに予約した送り（sendLate）が、いまの送りのすぐあとに重ねて出ないように（2026-12-22 に確かめで見つけた）",
+      "new": "",
+      "expect": [
+        "suna-stream"
+      ]
+    },
+    {
+      "name": "砂山: 古い短い様子も使う（直す前の形）",
+      "file": "app/js/games/sunayama.js",
+      "old": "    if (ui.ghost && ui.ghost.k === s.k && d.d.length < ui.ghost.d.length && ui.ghost.d.startsWith(d.d)) return;",
+      "new": "",
+      "expect": [
+        "suna-stream"
+      ]
+    },
+    {
+      "name": "砂山: 丸めてから比べる（直す前の形）",
+      "file": "app/js/games/sunayama.js",
+      "old": "if (Math.abs(raw) >= 1) drawTilt(",
+      "new": "if (Math.abs(Math.round(raw)) >= 1) drawTilt(",
+      "expect": [
+        "suna-tilt"
+      ]
+    },
+    {
+      "name": "株: 局面に入った手を見張らない（直す前の形）",
+      "file": "app/js/games/kabu.js",
+      "old": "const held = ui.pending.filter((m) => m.n < cur.cnt[me] && now - (sentAtOf.get(m) ?? 0) < KEEP_MS);",
+      "new": "const held = [];",
+      "expect": [
+        "kabu-resend"
+      ]
+    },
+    {
+      "name": "迷路: 後の人が持ち主なら送り直さない（直す前の形）",
+      "file": "app/js/games/meiro.js",
+      "old": "(st.holder === null || (st.solved[st.holder] === null && loc.keySent.ms < st.holdMs))",
+      "new": "st.holder === null",
+      "expect": [
+        "meiro-late"
+      ]
+    },
+    {
+      "name": "迷路: 送った印を残す（直す前の形）",
+      "file": "app/js/games/meiro.js",
+      "old": "      loc.sent = false; // 扉を通って送ったゴールは弾かれたので、続きから歩けるようにする（2026-12-15 の Codex の点検。前は送った印が残って動けなかった）",
+      "new": "",
+      "expect": [
+        "meiro-door"
+      ]
+    }
+  ]
+}

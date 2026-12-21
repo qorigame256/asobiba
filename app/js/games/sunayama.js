@@ -953,6 +953,7 @@ function hook(canvas) {
   const sendLive = (force) => {
     const d = ui.drag;
     if (!d || !ui.send || (!force && now() - ui.lastSend < 200)) return;
+    clearTimeout(ui.liveT); // 離したときに予約した送り（sendLate）が、いまの送りのすぐあとに重ねて出ないように（2026-12-22 に確かめで見つけた）
     ui.lastSend = now();
     ui.send({ k: ui.cur.s.k, d: encodePts(d.pts) });
   };
