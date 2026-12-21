@@ -1,0 +1,78 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1221.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1221.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "名場面: 描き直した箱に判子の遅れを写さない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (sceneMemo.hold) box.style.setProperty('--hold', `${sceneMemo.hold}ms`);\n",
+      "new": "",
+      "expect": [
+        "scenes-guest"
+      ]
+    },
+    {
+      "name": "名場面: 描き直すと動きを止めてすぐ出す（12-15 の直しの前の形）",
+      "file": "app/js/main.js",
+      "old": "  box.className = 'scenes' + (lessMotion() ? ' still' : '');",
+      "new": "  box.className = 'scenes' + (sceneMemo.shown || lessMotion() ? ' still' : '');",
+      "expect": [
+        "scenes-order",
+        "scenes-guest"
+      ]
+    },
+    {
+      "name": "長押し: 次の押しで、前の押しのクリックを捨てる予約を消さない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "document.addEventListener('pointerdown', () => { pressSwallow = 0; }, true);",
+      "new": "void 0;",
+      "expect": [
+        "press-swallow"
+      ]
+    },
+    {
+      "name": "日替わり: 裏から戻ったときに次の0時の予約を数え直さない（直す前の形）",
+      "file": "app/js/unlock.js",
+      "old": "      tick(); // 次の0時の予約も",
+      "new": "      // 次の0時の予約も",
+      "expect": [
+        "unlock-midnight"
+      ]
+    },
+    {
+      "name": "株: 読み込み直したホストは締め切りまで1局の長さを丸ごと待つ（直す前の形）",
+      "file": "app/js/games/kabu.js",
+      "old": "return { key: 'open', ms: Math.max(0, Math.round(s.nt * TICK_MS - elapsed(s))) + GRACE_MS, move: { t: 'close' } };",
+      "new": "return { key: 'open', ms: s.nt * TICK_MS + GRACE_MS, move: { t: 'close' } };",
+      "expect": [
+        "kabu-reload-close"
+      ]
+    }
+  ]
+}

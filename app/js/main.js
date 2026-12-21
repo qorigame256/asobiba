@@ -4038,7 +4038,7 @@ function renderPage() {
   const hold = slow ? slowFinish(board) : 0;
   // 決着の演出を盤が見せている間（灯りの陣取りの数え上げ。2026-11-27 の UI・UX の14回目）: ゲームが盤の中の要素に data-end-hold（ms）を付けたら、勝ち負けの音・判子をその分待たせる
   const endHold = fresh && res && !hold && !lessMotion() ? Number(board.querySelector('[data-end-hold]')?.dataset.endHold) || 0 : 0;
-  if (hold || endHold) status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', (hold || endHold) + 'ms'); // 名場面は判子のあと（決め手のスローでは判子が遅れるので、その分待つ。2026-11-12 の Codex の点検）
+  if (hold || endHold) { sceneMemo.hold = hold || endHold; status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', (hold || endHold) + 'ms'); } // 名場面は判子のあと（決め手のスローでは判子が遅れるので、その分待つ。2026-11-12 の Codex の点検）
   holdEndText(status, res, endHold);
   rollNums(status); // 点の数字が回る（2026-11-10）
   rollNums(board);
@@ -5265,7 +5265,7 @@ function judgeTurnNote(game, k) {
 // ゲームの scenes(steps, 席の数) → 席ごとの一言（文字。名前は付けない）| null。steps = [{ before, after, move }]（手の一覧を最初から当て直したもの）。
 // Claude の判断: scenes の無い盤のゲームは、考えた時間（tickClock の S.clock）から「いちばん長く考えた手」（3秒以上のときだけ。CPU の席は出さない）。
 // 出せる人が1人もいなければ出さない。同じ対局の結果では作り直さない。判子のあとに1行ずつ出す（style.css の .scenes。2回目からの描き直しでは動かさない。動きを減らす設定ではすぐ）
-let sceneMemo = { key: null, lines: null, shown: false, at: 0 };
+let sceneMemo = { key: null, lines: null, shown: false, at: 0, hold: 0 }; // hold = 判子を待たせた ms（render の --hold。描き直した箱にも写す）
 function thinkScenes(n) {
   const c = S.clock;
   if (!c || c.key !== S.gameId + ':' + S.round) return null;
@@ -5285,7 +5285,7 @@ function appendScenes(game, st, res, status) {
       try { lines = game.scenes(steps, n); } catch { lines = null; }
     }
     if (!Array.isArray(lines) && !game.multi) lines = thinkScenes(n);
-    sceneMemo = { key, lines: Array.isArray(lines) ? lines.slice(0, n) : null, shown: false, at: 0 };
+    sceneMemo = { key, lines: Array.isArray(lines) ? lines.slice(0, n) : null, shown: false, at: 0, hold: 0 };
   }
   const lines = sceneMemo.lines;
   if (!lines?.some((t) => typeof t === 'string' && t)) return;
@@ -5301,6 +5301,8 @@ function appendScenes(game, st, res, status) {
   if (!sceneMemo.shown) sceneMemo.at = Date.now();
   box.className = 'scenes' + (lessMotion() ? ' still' : '');
   box.style.setProperty('--past', `${Date.now() - sceneMemo.at}ms`);
+  // 判子を待たせた分（決め手のスロー・数え上げ）も写す（前は最初の箱にだけ付き、ゲストが決着の手を打ったあとホストの知らせで描き直すと、判子より 0.3秒ほど先に出た。2026-12-21 に画面に出さないブラウザで見つけた）
+  if (sceneMemo.hold) box.style.setProperty('--hold', `${sceneMemo.hold}ms`);
   let i = 0;
   lines.forEach((t, p) => {
     if (typeof t !== 'string' || !t) return;
