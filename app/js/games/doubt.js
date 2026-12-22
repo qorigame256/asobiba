@@ -74,6 +74,7 @@ const JOIN_MS = 650;
 let joinFx = null; // { kind: 'deal' | 'toss', key, t0, who: [{ p, n }] }
 let joinEls = []; // 飛んでいる写し（描き直すたびに消して作り直す）
 let lastSeen = null; // 前に描いた局面 { seed, plays, phase }
+const reachOn = new Set(); // 「あと1枚」の印が付いている人（種:席。付いたばかりの札だけ揺らすため）
 const joinKey = (s) => `${s.seed}:${s.plays}`;
 const joinLeft = (s) => (joinFx && joinFx.key === joinKey(s) ? JOIN_MS - (Date.now() - joinFx.t0) : 0); // 動き終わるまでの残り（ms）
 function noteJoin(s, o, me) {
@@ -167,8 +168,9 @@ export default {
   },
   startSound: 'shuffle',
   // あなたの番までに起きたこと（2026-11-11。room.md「UI・UX の4回目」）: 順番の帯の札の下に出す短い言葉（出した札は言った数字で書く）
-  // あと一歩の人に印（2026-11-13。room.md「UI・UX の6回目」）: 手札が残り1枚の人の順番の帯の札に出す言葉（main.js の turnBand）
-  reach(s) { return s.phase === 'play' ? s.hands.map((h) => (h.length === 1 ? 'あと1枚' : null)) : null; },
+  // あと一歩の人に印（2026-11-13。room.md「UI・UX の6回目」）: 手札が残り1枚の人の札に出す言葉。同時に動くゲーム（realtime）には順番の帯（main.js の turnBand）が
+  // 出ないので、ダウトは自分の名前の札（render の chip）に付ける（2026-12-22。前は印がどこにも出ていなかった）。出しっぱなしにするため、ダウトを待つ間も消さない
+  reach(s) { return s.winner === null ? s.hands.map((h) => (h.length === 1 ? 'あと1枚' : null)) : null; },
   said(a, b, m) {
     if (m.t === 'play') return `「${rankLabel(b.played.num)}」を${b.played.cards.length}枚`;
     if (m.t === 'doubt') return 'ダウト！';
@@ -311,6 +313,7 @@ export default {
     // 相乗りで分けて引き取った人（押すのが速かった順）。2人以上のときだけ ①②③ を付ける
     const order = s.reveal?.takes && s.reveal.joined.length > 1 ? s.reveal.joined : [];
 
+    const reachNow = this.reach(s);
     const opps = document.createElement('div');
     opps.className = 'cc-opps';
     const seats = me === null ? Array.from({ length: s.n }, (_, p) => p) : Array.from({ length: s.n }, (_, k) => (me + k) % s.n);
@@ -333,6 +336,15 @@ export default {
       cnt.dataset.flySrc = `opp:${p}`; // 出した札が飛んでくる所（2026-11-06）
       cnt.textContent = `${s.hands[p].length}枚`;
       chip.append(name, cnt);
+      const near = reachNow?.[p];
+      if (near) {
+        const b = document.createElement('span');
+        const k = `${s.seed}:${p}`;
+        b.className = 'turn-reach' + (reachOn.has(k) ? '' : ' new'); // 落ちて揺れるのは付いたときだけ
+        b.textContent = near;
+        chip.append(b);
+        reachOn.add(k);
+      } else reachOn.delete(`${s.seed}:${p}`);
       // ダウトで札を引き取った人に「＋◯枚」（2026-10-26 本人の依頼で、増えた枚数を次のダウトの結果まで出したままにする）
       const gain = gainOf(s.reveal, p);
       if (gain) {

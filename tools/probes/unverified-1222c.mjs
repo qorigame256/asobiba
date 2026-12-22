@@ -44,10 +44,10 @@ export default kit({
 });
 
 /* ---------- 部品 ---------- */
-const seatOf = (p) => q(p, () => window.__o.me);
-const canvasBox = async (p) => { const c = p.locator('#board canvas').first(); await c.scrollIntoViewIfNeeded(); return c.boundingBox(); };
+export const seatOf = (p) => q(p, () => window.__o.me);
+export const canvasBox = async (p) => { const c = p.locator('#board canvas').first(); await c.scrollIntoViewIfNeeded(); return c.boundingBox(); };
 // 指（CDP のタッチ）
-async function fingers(p) {
+export async function fingers(p) {
   const c = await p.context().newCDPSession(p);
   const pts = new Map();
   const send = (type, list = [...pts]) => c.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([id, a]) => ({ id, x: a[0], y: a[1] })) });
@@ -110,7 +110,7 @@ async function hkArm({ pages, host, ok, sleep }) {
   }
   await host.waitForSelector('#dock button:has-text("始める")', { timeout: 15000 });
 }
-const hkStart = async (ctx) => {
+export const hkStart = async (ctx) => {
   await hkArm(ctx);
   await startGame(ctx);
   const st = await Promise.all(ctx.pages.map((p) => waitFor(p, () => globalThis.__hk?.net?.started === true, null, 25000)));
@@ -129,9 +129,9 @@ const concede = (p) => q(p, () => {
 // ほかの端末の知らせを止めてためる（seats を書けば、その席を動かしている端末のものだけ）・ためた分を渡す
 const hold = (p, seats = null) => q(p, (seats) => { window.__held = []; globalThis.__drop = (m, pass) => { if (m.type !== 'live' || (seats && !m.d?.c?.some((x) => seats.includes(x)))) return false; window.__held.push(() => pass(m)); return true; }; }, seats);
 const release = (p) => q(p, () => { globalThis.__drop = null; const h = window.__held ?? []; window.__held = []; for (const f of h) f(); return h.length; });
-const hkView = (p) => q(p, () => { const { st } = globalThis.__hk; return { lost: st.lost.slice(), rank: st.over?.rank.slice() ?? null, text: document.querySelector('#status .status-main')?.textContent, again: [...document.querySelectorAll('#board button')].some((b) => b.textContent.includes('もう一回')) }; });
+export const hkView = (p) => q(p, () => { const { st } = globalThis.__hk; return { lost: st.lost.slice(), rank: st.over?.rank.slice() ?? null, text: document.querySelector('#status .status-main')?.textContent, again: [...document.querySelectorAll('#board button')].some((b) => b.textContent.includes('もう一回')) }; });
 const lostIs = (p, want) => waitFor(p, (w) => globalThis.__hk.st.lost.join() === w, want.join(), 7000);
-const oneGoal = async (pages, p, want, sleep) => { const r = await concede(p); const all = await Promise.all(pages.map((x) => lostIs(x, want))); await sleep(1500); return { r, all }; };
+export const oneGoal = async (pages, p, want, sleep) => { const r = await concede(p); const all = await Promise.all(pages.map((x) => lostIs(x, want))); await sleep(1500); return { r, all }; };
 
 async function hkRank3(ctx) {
   const { pages, ok, sleep, shot } = ctx;

@@ -1,0 +1,169 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222d.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222d.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "将棋: 行き先のマスをまた膨らませる",
+      "file": "app/css/style.css",
+      "old": ".sg-cell.pop:not(:has([data-fly-from]))",
+      "new": ".sg-cell.pop",
+      "expect": [
+        "fly-shogi"
+      ]
+    },
+    {
+      "name": "大富豪: ほかの人の札の出どころを外す",
+      "file": "app/js/games/daifugo.js",
+      "old": "if (by !== null && by !== me) Object.assign",
+      "new": "if (false) Object.assign",
+      "expect": [
+        "fly-daifugo"
+      ]
+    },
+    {
+      "name": "的: 先に届いた人のものにする",
+      "file": "app/js/games/targets.js",
+      "old": "if (!b || m.ms < b.ms) s.best",
+      "new": "if (!b) s.best",
+      "expect": [
+        "targets-two"
+      ]
+    },
+    {
+      "name": "ダウト: 札に「あと1枚」を付けない",
+      "file": "app/js/games/doubt.js",
+      "old": "      if (near) {",
+      "new": "      if (false) {",
+      "expect": [
+        "reach-doubt"
+      ]
+    },
+    {
+      "name": "リバーシ: もう一回で色も入れ替える",
+      "file": "app/js/games/reversi.js",
+      "old": "  keepColor: true,",
+      "new": "  keepColor: false,",
+      "expect": [
+        "reversi-white"
+      ]
+    },
+    {
+      "name": "かたち描き: 時間切れで描きかけを送らない",
+      "file": "app/js/games/katachi.js",
+      "old": "if (pts && !sent) finish();",
+      "new": "",
+      "expect": [
+        "katachi-time"
+      ]
+    },
+    {
+      "name": "イライラ棒: どの指でも動かす",
+      "file": "app/js/games/iraira.js",
+      "old": "if (!loc.grab || loc.sent || e.pointerId !== loc.pid) return;",
+      "new": "if (!loc.grab || loc.sent) return;",
+      "expect": [
+        "iraira-two"
+      ]
+    },
+    {
+      "name": "エアホッケー: 順位の字を1つずらす",
+      "file": "app/js/games/hockey.js",
+      "old": "'あなたの負け…' : `あなたは${r[me]}位`;",
+      "new": "'あなたの負け…' : `あなたは${r[me] + 1}位`;",
+      "expect": [
+        "hockey4"
+      ]
+    },
+    {
+      "name": "通信の棒: 戻らない合図を見ない",
+      "file": "app/js/main.js",
+      "old": "const stuck = S.conn === 'ready' && netStuck();",
+      "new": "const stuck = false;",
+      "expect": [
+        "bars-stuck"
+      ]
+    },
+    {
+      "name": "リズム: お手本を1割ゆっくり鳴らす",
+      "file": "app/js/games/rhythm.js",
+      "old": "const wait = LEAD + v - t0;",
+      "new": "const wait = LEAD + v * 1.1 - t0;",
+      "expect": [
+        "rhythm-beat"
+      ]
+    },
+    {
+      "name": "CPU だけになっても早送りしない",
+      "file": "app/js/main.js",
+      "old": "}, cpuOnlyLeft(game, st) ? game.ffDelay",
+      "new": "}, false ? game.ffDelay",
+      "expect": [
+        "ff-daifugo"
+      ]
+    },
+    {
+      "name": "タワー: 「落とす！」まで送らない",
+      "file": "app/js/games/tower.js",
+      "old": "loc.fit = true; fitInView(card, btn);",
+      "new": "loc.fit = true;",
+      "expect": [
+        "haba-tower"
+      ]
+    },
+    {
+      "name": "あみだ: 絵の幅を決め打ちにする",
+      "file": "app/css/style.css",
+      "old": ".am-svg { width: min(100%, 420px);",
+      "new": ".am-svg { flex: none; width: 420px;",
+      "expect": [
+        "haba-amida"
+      ]
+    },
+    {
+      "name": "ならべかえ: 札を折り返さない",
+      "file": "app/css/style.css",
+      "old": ".nb-row, .nb-pool { display: flex; flex-wrap: wrap;",
+      "new": ".nb-row, .nb-pool { display: flex; flex-wrap: nowrap; min-width: 400px;",
+      "expect": [
+        "haba-narabe"
+      ]
+    },
+    {
+      "name": "英単語: 1文字目を遅く出す",
+      "file": "app/js/games/eitango.js",
+      "old": "const HINT_AT = 0.2;",
+      "new": "const HINT_AT = 0.4;",
+      "expect": [
+        "eitango-spell"
+      ]
+    }
+  ]
+}

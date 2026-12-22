@@ -191,6 +191,7 @@
 - `tools/test-logic.mjs` … ルールの自動確認（約63秒。重いまとまりを4本に分けて同時に流す。囲み方の決まりは台本の先頭）。**作業の途中は `QUICK=1` を付けた軽い流し方でよい**（最後の行が `QUICK OK`）。**コミットの前は付けずに全部を流す**（最後の行が `ALL OK`）。運で落ちたら、最初の行に出る種を `SEED=<種>` に付けて同じ乱数で流し直す（何回も流して探さない）。
 - `tools/seed-sweep.mjs` … `test-logic.mjs` を種を変えて何回も同時に流し、運で落ちる確認と落ちた種を洗い出す（使い方は先頭。24回・6本同時で約6分。`mem-limit.js` を通す）。
 - `tools/break-plans/` … 壊す確認（共通ルールの `break-check.js`）の計画。`test-logic.json` がひな形（`run-checks.mjs` で流す確かめは `run-checks.json`。`breaks` を差し替える。`env` の `QUICK` で軽く流すので、狙いの確認が CPU どうしの対局の回数に頼るときは外す）。ほかは直した回ごとの計画で、足してもここには並べない。
+- `tools/break-each.mjs` … `run-checks.mjs` の確かめを壊す確認を、壊し方ごとに狙いの確かめだけに絞って同時に流す（`node tools/break-each.mjs <計画.json>`。`mem-limit.js` を通す）。
 - `tools/check-moved-lines.mjs` … CLAUDE.md や rules を docs へ仕分けたあとの検算（整理前の全行が、整理後か移し先のどれかにそのまま残っているか。使い方は先頭）。
 - `tools/waste-compare.mjs` … 無駄探しで、このプロジェクトの会話の往復・入力・ブラウザ欄の道具・検査の回数と時間を期間ごとに並べる（共通の `time-hunt/collect.js` の書き出しを読む。使い方は先頭）。
 - `tools/dump-settings.mjs` … 全部のゲームの詳細設定を1ゲーム1行で書き出す（設定・ルールの案を出す前に、今ある設定と重ねないために読む。語を付けるとそのゲームだけを説明つきで出す。使い方は先頭）。

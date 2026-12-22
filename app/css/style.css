@@ -397,8 +397,43 @@ p { margin: 0; }
      前は高さが縦向きの幅 min(92vw, 420px) から決まり、四角が縦長になって画面の下にはみ出した） */
   #screen-play.land-board > #board.dt.pass { width: calc(var(--board) - 40px); height: var(--board); }
   #screen-play.land-board > :not(#board) { grid-column: 2; min-width: 0; }
+  /* 盤のほかに持ち駒・時計・ボタンの行などを縦に積むゲーム（2026-12-22。前は積んだ分だけ盤の下が画面の外へ切れていた）: 盤の右に細い列（--side）を作り、盤（frame・grid など。下の一覧）のほかをそこへ並べる。
+     --board を盤の縦横の比で割って、盤そのものも画面の高さに収める（--tall = 盤の高さ ÷ 幅、--over = 比で決まらない縁などの高さ）。
+     細い列の分の幅が要るので、幅 740px 以上のときだけ（iPhone SE の 667px では今までどおり縦に積む）。海戦ゲームは海が2〜3枚あるので、今までどおり縦に送って見る */
+  /* 並べるのは、いつも回すゲーム（:is の一覧）と、盤のほかに積む物があるときだけ回すもの（:has の一覧。3〜4人のマンカラ・マルバツの「かぶせる」の手元の駒・灯りの陣取りと傾ける盤の決着後の数の行と設定で出るボタン） */
+  @media (min-width: 740px) {
+    #screen-play.land-board:is([data-game="kabe"], [data-game="yajirushi"], [data-game="shio"], [data-game="kousen"], [data-game="cube4"], [data-game="omosa"], [data-game="shogi"], [data-game="hasami"]),
+    #screen-play.land-board:has(> #board > .mc-tri, > #board > .gob-hand, > #board > .ak-grid ~ :not([hidden]), > #board > .ktm-frame ~ :not([hidden])) { grid-template-columns: auto minmax(0, 1fr); --side: 132px; --tall: 1; --over: 0px; }
+    #screen-play.land-board[data-game="kousen"] { --over: 52px; }
+    #screen-play.land-board:is([data-game="omosa"], [data-game="hasami"]) { --tall: 1.08; --over: 8px; }
+    #screen-play.land-board[data-game="shogi"] { --tall: 1.05; --over: 26px; }
+    #screen-play.land-board:is([data-game="kabe"], [data-game="yajirushi"], [data-game="shio"], [data-game="kousen"], [data-game="cube4"], [data-game="omosa"], [data-game="shogi"], [data-game="hasami"]) > #board,
+    #screen-play.land-board > #board:has(> .mc-tri, > .gob-hand, > .ak-grid ~ :not([hidden]), > .ktm-frame ~ :not([hidden])) {
+      --bd: calc((min(58vw, 100dvh - 20px - var(--ad-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) - var(--over)) / var(--tall)); --board: var(--bd);
+      width: auto; display: grid; grid-template-columns: var(--bd) var(--side); grid-template-rows: repeat(8, auto) 1fr; column-gap: 10px; row-gap: 6px; align-items: start; }
+    #screen-play.land-board[data-game="hasami"] { --side: auto; }
+    #screen-play.land-board[data-game="cube4"]:has(> #board.cb-free) { --side: 0px; } /* 重力なしは段の図そのものが盤で、横に回す物が無い */
+    #screen-play.land-board > #board#board.cb-free { --over: 44px; column-gap: 0; }
+    #screen-play.land-board > #board > * { min-width: 0; }
+    #screen-play.land-board:is([data-game="kabe"], [data-game="yajirushi"], [data-game="shio"], [data-game="kousen"], [data-game="cube4"], [data-game="omosa"], [data-game="shogi"], [data-game="hasami"]) > #board > *,
+    #screen-play.land-board > #board:has(> .mc-tri, > .gob-hand, > .ak-grid ~ :not([hidden]), > .ktm-frame ~ :not([hidden])) > * { grid-column: 2; margin: 0; }
+    #screen-play.land-board > #board#board > :is(.kw-frame, .yj-frame, .sio-grid, .ksn-frame, .cb-top, .sg-grid, .sg-wrap, .sg3-board, .sg-oute, .mc-tri, .ak-grid, .ktm-frame, .ttt), #screen-play.land-board > #board#board.cb-free > .cb-layers { grid-column: 1; grid-row: 1 / -1; width: 100%; } /* #board#board は、すぐ上の「ほかは2列目」より強くするため */
+    #screen-play.land-board[data-game="shogi"] > #board.sg34 { --tall: 1.34; --over: 26px; } /* 3×4（動物の駒） */
+    #screen-play.land-board[data-game="shogi"] > #board.sg3 { --tall: 1; --over: 0px; } /* 3人・4人（1枚の絵） */
+    #screen-play.land-board[data-game="shogi"]:has(> #board.sg4) { --side: 150px; } /* 持ち駒が4段: 名前を1行に収めて低くする */
+    #screen-play.land-board > #board.sg4 .sg-hand { min-height: 0; }
+    #screen-play.land-board > #board.sg4 .sg-hand-label { font-size: .68rem; margin: 0; }
+    #screen-play.land-board > #board#board > .sg-oute { width: auto; grid-column: 1 / 2; font-size: min(4rem, calc(var(--bd) * .16)); } /* 「王手！」は盤の列のまんなかに（終わりの線まで書かないと、横の列も入れたまんなかになる） */
+    #screen-play.land-board > #board > .gob-hand { flex-wrap: wrap; align-content: center; gap: 4px 6px; min-height: 150px; padding: 0 4px; box-sizing: border-box; } /* 手元の6つを2つずつ3段に。減っても高さを変えない（相手の段が動かないように） */
+    #screen-play.land-board > #board > .ksn-pick { flex-wrap: wrap; }
+    #screen-play.land-board > #board > .ksn-pick span { width: 100%; text-align: center; }
+    #screen-play.land-board > #board:not(.cb-free) > .cb-layers { grid-template-columns: repeat(2, 1fr); }
+    #screen-play.land-board > #board > :is(.kw-bar, .yj-bar, .sio-bar) .btn { width: 100%; padding: 8px 4px; font-size: .88rem; }
+    #screen-play.land-board > #board .om-row { grid-template-columns: 1fr; gap: 2px; }
+  }
   #screen-play.land-board > #controls { margin-top: 10px; }
   #screen-play.land-board > #dock { position: static; margin: 10px 0 0; padding: 0; background: none; backdrop-filter: none; border: 0; } /* 結果の画面の「✅ もう一回」の段（2026-12-10）: 横向きでは右の列の下の段の下にそのまま並べる */
+  #screen-play.land-board > #dock.again-dock, #screen-play.land-board > #dock .again-acts { flex-wrap: wrap; } /* 右の列が狭いゲーム（持ち駒を横へ回した形）では、2つのボタンの字が入りきらず横にはみ出すので段を分ける（2026-12-22） */
 }
 /* 題名はいつもボタンの段の下に1行で出す（2026-11-17 本人の選択。room.md「本人が決めたこと」。同じ段に並べるとスマホ幅で6文字ほどしか入らず、長い名前が2〜3行に割れた） */
 .play-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
@@ -972,7 +1007,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .sg button.sg-cell { cursor: pointer; }
 .sg .sg-cell.target::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(217, 100, 58, .7); pointer-events: none; }
 .sg .sg-cell.target:has(.sg-piece)::after { width: 88%; height: 88%; background: none; border: 3px solid rgba(217, 100, 58, .85); border-radius: 6px; }
-.sg-cell.pop { animation: pop .2s ease-out; }
+.sg-cell.pop:not(:has([data-fly-from])) { animation: pop .2s ease-out; } /* 滑ってくる駒（main.js の flyPlay）のマスは膨らませない。マスごと縮むと、駒が小さく・行き先までの途中から滑り始めていた（2026-12-22） */
 .sg-piece {
   width: 86%; height: 90%; display: grid; place-items: center;
   background: linear-gradient(#fbe7b8, #efcf8c); color: #1d1a16;

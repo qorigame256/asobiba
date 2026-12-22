@@ -1,0 +1,73 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/yoko-boards.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/yoko-boards.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "横向き: 持ち駒などを横へ回さない",
+      "file": "app/css/style.css",
+      "old": "  @media (min-width: 740px) {\n    #screen-play.land-board:is([data-game=\"kabe\"]",
+      "new": "  @media (min-width: 9999px) {\n    #screen-play.land-board:is([data-game=\"kabe\"]",
+      "expect": [
+        "yoko-shogi",
+        "yoko-kabe",
+        "yoko-mancala4",
+        "yoko-gobble"
+      ]
+    },
+    {
+      "name": "横向き: 「王手！」を横の列も入れたまんなかに出す",
+      "file": "app/css/style.css",
+      "old": "width: auto; grid-column: 1 / 2; font-size",
+      "new": "width: auto; grid-column: 1; font-size",
+      "expect": [
+        "yoko-zoo"
+      ]
+    },
+    {
+      "name": "横向き: 決着後の下のボタンを折り返さない",
+      "file": "app/css/style.css",
+      "old": "#dock .again-acts { flex-wrap: wrap; }",
+      "new": "#dock .again-acts { flex-wrap: nowrap; }",
+      "expect": [
+        "yoko-omosa"
+      ]
+    },
+    {
+      "name": "横向き: 灯り・傾ける盤の段を横へ回さない",
+      "file": "app/css/style.css",
+      "old": "#screen-play.land-board > #board:has(> .mc-tri, > .gob-hand, > .ak-grid ~ :not([hidden]), > .ktm-frame ~ :not([hidden])) {\n",
+      "new": "#screen-play.land-board > #board:has(.nai):has(> .mc-tri, > .gob-hand, > .ak-grid ~ :not([hidden]), > .ktm-frame ~ :not([hidden])) {\n",
+      "expect": [
+        "yoko-akari",
+        "yoko-katapin"
+      ]
+    }
+  ]
+}

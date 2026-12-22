@@ -18,7 +18,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → start → play → end
 // 手: { p: -1, t: 'start' | 'end' } / { p, t: 'up', k, w?（10段勝負のときだけ。積んだあとの幅の千分率 1〜1000） } / { p, t: 'over', k }
 
-import { scoreChips, since, SEAT_COLORS } from './party.js';
+import { scoreChips, since, SEAT_COLORS, fitInView } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -271,6 +271,7 @@ export default {
     }
     wrap.append(note);
     ui.update();
+    if (btn && !loc.fit) { loc.fit = true; fitInView(card, btn); } // 低い画面（iPhone SE など）でも「落とす！」が見えるように（2026-12-22。対局ごとに1回）
     const resend = () => {
       if (!wrap.isConnected || ui?.wrap !== wrap) return;
       sendOwn();
