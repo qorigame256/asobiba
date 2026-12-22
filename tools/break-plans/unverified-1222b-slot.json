@@ -1,0 +1,42 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "slot-timeout"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "スロットカー: 時間切れでもゴールと出す（直す前の形）",
+      "file": "app/js/games/slotcar.js",
+      "old": "const over = !doneOf(s);",
+      "new": "const over = false;",
+      "expect": [
+        "slot-timeout"
+      ]
+    }
+  ]
+}

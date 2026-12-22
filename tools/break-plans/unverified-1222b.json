@@ -1,0 +1,79 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "near-lines,seri-pile,suika-low,anzan-low,mizu-finger,dots-ring"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222b.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "ニアピン: 10人でも2段のまま",
+      "file": "app/js/games/nearpin.js",
+      "old": "m > SEQ_TWO_ROWS ? 3 : ",
+      "new": "",
+      "expect": [
+        "near-lines"
+      ]
+    },
+    {
+      "name": "せりあい: 隠れる札の数をまん中に出す",
+      "file": "app/css/style.css",
+      "old": "place-items: start center; font-size: 1rem; line-height: 20px;",
+      "new": "place-items: center; font-size: 1rem;",
+      "expect": [
+        "seri-pile"
+      ]
+    },
+    {
+      "name": "低い画面でページを送らない",
+      "file": "app/js/games/party.js",
+      "old": "if (over > 0) window.scrollBy(",
+      "new": "if (over > 9999) window.scrollBy(",
+      "expect": [
+        "suika-low",
+        "anzan-low"
+      ]
+    },
+    {
+      "name": "水切り: どの指を離しても投げる",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (!ui.aim || ui.aim.id !== e.pointerId) return;\n      const [x, y]",
+      "new": "if (!ui.aim) return;\n      const [x, y]",
+      "expect": [
+        "mizu-finger"
+      ]
+    },
+    {
+      "name": "2回押して置く: 押した物に輪を付けない",
+      "file": "app/js/main.js",
+      "old": "if (!pairs.length && at >= 0) board",
+      "new": "if (false) board",
+      "expect": [
+        "dots-ring"
+      ]
+    }
+  ]
+}

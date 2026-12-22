@@ -1,0 +1,105 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "strike-steal,suika-liar,mizu-leaf,mizu-nums,beach-two"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222b.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "ストラックアウト: 遅く着いた球を先に当てる",
+      "file": "app/js/games/strike.js",
+      "old": "a.land - b.land",
+      "new": "b.land - a.land",
+      "expect": [
+        "strike-steal"
+      ]
+    },
+    {
+      "name": "ストラックアウト: 左へ外れた球に矢印を付けない",
+      "file": "app/js/games/strike.js",
+      "old": "x = 14; arrow = '←';",
+      "new": "x = 14; arrow = '';",
+      "expect": [
+        "strike-steal"
+      ]
+    },
+    {
+      "name": "スイカ割り: 声を一覧の何番目かで数える（直す前の形）",
+      "file": "app/js/games/suika.js",
+      "old": "if (n < (ui.seen.get(p) ?? 0)) continue;",
+      "new": "const tot = (m) => [...m.values()].reduce((a, x) => a + x, 0);\n          if (tot(nth) <= tot(ui.seen)) continue;",
+      "expect": [
+        "suika-liar"
+      ]
+    },
+    {
+      "name": "スイカ割り: うそつきの札を全員に出す",
+      "file": "app/js/games/suika.js",
+      "old": "liarOf(cur) === me) liarBadge",
+      "new": "liarOf(cur) >= 0) liarBadge",
+      "expect": [
+        "suika-liar"
+      ]
+    },
+    {
+      "name": "水切り: 取られた葉っぱを数えない",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (o && (o.T < T ||",
+      "new": "if (false && (o.T < T ||",
+      "expect": [
+        "mizu-leaf"
+      ]
+    },
+    {
+      "name": "水切り: 重なる番号も出す",
+      "file": "app/js/games/mizukiri.js",
+      "old": "if (left[row] - X < 17) continue;",
+      "new": "",
+      "expect": [
+        "mizu-nums"
+      ]
+    },
+    {
+      "name": "ビーチ: どの指を離しても止まる",
+      "file": "app/js/games/beach.js",
+      "old": "if (ui.ptr && ui.ptr.id === e.pointerId) ui.ptr.down",
+      "new": "if (ui.ptr) ui.ptr.down",
+      "expect": [
+        "beach-two"
+      ]
+    },
+    {
+      "name": "ビーチ: 取れなかった人を並ぶ線に立たせる",
+      "file": "app/js/games/beach.js",
+      "old": "snap?.get(p) ?? lanes[p]",
+      "new": "lanes[p]",
+      "expect": [
+        "beach-two"
+      ]
+    }
+  ]
+}

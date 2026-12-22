@@ -653,13 +653,21 @@ function draw(cv, ui, s, lay, me, key, sim, T, o) {
     let cum = 0, nth = 0;
     g.font = 'bold 11px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
     g.textBaseline = 'middle';
+    const nums = [];
     for (const e of sim.ev) {
       if (e.kind !== 'skip') continue;
       cum += e.leaf >= 0 && !lost.has(e.leaf) ? 2 : 1;
       const age = T - e.t - e.lt;
       if (age < 0) break;
+      nums.push({ e, age, cum, X: sx(e.x), row: nth++ % 2 });
+    }
+    // 終わり近くの短い跳ねでは丸が重なるので、新しい番号から置き、同じ段の丸に重なる古い番号は出さない（2026-12-22）
+    const left = [Infinity, Infinity];
+    for (const { e, age, cum, X, row } of nums.reverse()) {
+      if (left[row] - X < 17) continue;
+      left[row] = X;
       const sc = age < 0.2 ? 0.5 + (age / 0.2) * 0.5 : 1;
-      const X = sx(e.x), Yn = Y0 + 14 + (nth++ % 2) * 15;
+      const Yn = Y0 + 14 + row * 15;
       if (X < -12 || X > W + 12) continue;
       g.save(); g.translate(X, Yn); g.scale(sc, sc);
       g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();

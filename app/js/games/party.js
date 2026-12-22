@@ -185,6 +185,21 @@ function showGain(chip, val, p, v) {
 
 // 残り時間の帯。ms 後に空になる。帯の要素が画面から外れたら勝手に止まる
 // secs = true なら、帯の下に残りの秒数も数字で出す（2026-10-26 本人の依頼。難読漢字）。そのときは帯と数字を包んだ要素を返す
+// 低い画面（iPhone SE など）で、押す所（bottom）が画面の下にはみ出すとき、top の上の端が隠れない範囲でページを送る（2026-12-22）。
+// 収まっていれば何もしない。描き直しの途中で長さを測らない決まり（CLAUDE.md）のため、描き終わってから測る。
+// canvas の大きさは次の描き替えで決まるので、描き替えを2回待つ（すぐ測ると送り足りない）。画面が隠れて描き替えが止まっているときは 0.3秒で測る
+export function fitInView(top, bottom) {
+  let done = false;
+  const fit = () => {
+    if (done || !top.isConnected || !bottom.isConnected) return;
+    done = true;
+    const over = bottom.getBoundingClientRect().bottom + 8 - window.innerHeight;
+    if (over > 0) window.scrollBy(0, Math.min(over, Math.max(0, top.getBoundingClientRect().top - 4)));
+  };
+  requestAnimationFrame(() => requestAnimationFrame(fit));
+  setTimeout(fit, 300);
+}
+
 export function timeBar(key, limit, { secs = false } = {}) {
   const bar = document.createElement('div');
   bar.className = 'pt-timebar';

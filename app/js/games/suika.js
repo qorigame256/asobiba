@@ -39,7 +39,7 @@
 //     { p, t: 'swing', r, x, y, h: 振ったときの位置（cm）と向き（度）, px, py: 打った所（cm） }
 
 import { mulberry32 } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, fitInView, SEAT_COLORS } from './party.js';
 import { play, speak, preloadVoice } from '../sound.js';
 
 const ROUND_CHOICES = [[1, '1回ずつ'], [2, '2回ずつ']];
@@ -310,8 +310,9 @@ export default {
     // 自分の声と割る人の動きは、番が替わったら覚え直す
     if (loc?.key !== key) loc = { key, vs: [], sentAt: 0, at: 0 };
     if (walker?.key !== key) walker = { key, x: 0, y: 0, h: lay.h0, swung: null, sentAt: 0, lastSend: 0 };
-    if (trace?.key !== key) trace = { key, pts: [], vs: [], last: 0 };
-    ui.seen = s.phase === 'walk' ? 0 : s.voices.length; // 歩く間は、すでに届いている声も出す
+    if (trace?.key !== key) trace = { key, pts: [], vs: [], got: new Set(), last: 0 };
+    ui.seen = new Map(); // 席 → 出した声の数。一覧の何番目かで数えない（ほぼ同時の声は、ホストの一覧に合わせて順が入れ替わり、自分の声が2回・相手の声が0回になった。2026-12-22）
+    if (s.phase !== 'walk') for (const [p] of s.voices) ui.seen.set(p, (ui.seen.get(p) ?? 0) + 1); // 歩く間は、すでに届いている声も出す
 
     if (s.phase === 'walk') {
       const head = document.createElement('div');
@@ -367,6 +368,8 @@ export default {
       });
     }
 
+    if (s.phase === 'walk' && me !== null) fitInView(cv, pad); // 低い画面でもボタンが全部見えるように
+
     const swing = () => {
       const cur = ui.s;
       if (!ui.blind || cur.phase !== 'walk' || cur.hit || walker.swung || !ui.o.canMove) return;
@@ -412,12 +415,18 @@ export default {
       // 割る人の道を覚える（結果の場面で引く）
       if (cur.phase === 'walk' && now - trace.last > 120 && trace.pts.length < 600) { trace.last = now; trace.pts.push({ x: pos.x, y: pos.y }); }
       // 新しく届いた声を吹き出しにする（そのときの割る人の位置も覚え、結果の場面で ○✕ を付けて並べる）
-      while (ui.seen < cur.voices.length) {
-        const [p, v] = cur.voices[ui.seen];
-        trace.vs[ui.seen] ??= { p, v, x: pos.x, y: pos.y, h: pos.h };
-        ui.bubbles.push({ p, v, at: now, i: ui.seen });
-        speak(WORDS[v], 'suika:' + p); // 人ごとに鍵を分け、ほかの人の声と重なっても言う（全員の声がばらばらに届く）
-        ui.seen += 1;
+      if (ui.heard !== cur.voices) {
+        ui.heard = cur.voices;
+        const nth = new Map();
+        for (const [p, v] of cur.voices) {
+          const n = nth.get(p) ?? 0; // その人の何回目の声か
+          nth.set(p, n + 1);
+          if (n < (ui.seen.get(p) ?? 0)) continue;
+          ui.seen.set(p, n + 1);
+          if (!trace.got.has(`${p}:${n}`)) { trace.got.add(`${p}:${n}`); trace.vs.push({ p, v, x: pos.x, y: pos.y, h: pos.h }); }
+          ui.bubbles.push({ p, v, at: now, i: p * MAX_VOICES + n });
+          speak(WORDS[v], 'suika:' + p); // 人ごとに鍵を分け、ほかの人の声と重なっても言う（全員の声がばらばらに届く）
+        }
       }
       ui.bubbles = ui.bubbles.filter((x) => now - x.at < 1600);
       if (ui.blind) drawBlind(cv, cur, oo, now, key);

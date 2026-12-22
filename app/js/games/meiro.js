@@ -558,6 +558,7 @@ export default {
         loc.c = myDoor.e;
         loc.seq += 'W';
         loc.trail.add(myDoor.e);
+        loc.warped = true; // 指はまだ扉の上なので、なぞりは玉のそばに来るまで待つ（toward）
       }
       return true;
     };
@@ -593,6 +594,10 @@ export default {
       const r = cv.getBoundingClientRect();
       const tx = Math.floor(((e.clientX - r.left) / r.width) * n), ty = Math.floor(((e.clientY - r.top) / r.height) * n);
       if (tx < 0 || ty < 0 || tx >= n || ty >= n) return;
+      // 扉を通って ✨ へ出たあとは、指が玉の隣のマスまで来るか、押し直すまで動かさない
+      //   （前は、扉の上に残った指へ向かって、出口から走って戻った。2026-12-22 に指でなぞる確かめで見つけた）
+      if (loc.warped && Math.abs(tx - (loc.c % n)) + Math.abs(ty - Math.floor(loc.c / n)) > 1) return;
+      loc.warped = false;
       let any = false;
       for (let k = 0; k < 2 * n; k++) {
         const x = loc.c % n, y = Math.floor(loc.c / n);
@@ -604,13 +609,14 @@ export default {
         const d = opts.find((dd) => stepOf(maze, n, loc.c, dd) >= 0);
         if (!d || !step(d)) break;
         any = true;
+        if (loc.warped) break;
       }
       if (any) moved();
     };
     // なぞっている指は loc に覚え、盤を作り直しても（鍵の持ち主が替わると mount が変わる）指を離すまでなぞり続ける
     //   （2026-12-17 の Codex の点検。前は鍵を拾った・ほかの人が拾った瞬間に、新しい盤が dragging = false から始まり、押し直すまで止まった）
     let dragging = false;
-    cv.addEventListener('pointerdown', (e) => { dragging = true; loc.drag = e.pointerId; cv.setPointerCapture?.(e.pointerId); toward(e); });
+    cv.addEventListener('pointerdown', (e) => { dragging = true; loc.warped = false; loc.drag = e.pointerId; cv.setPointerCapture?.(e.pointerId); toward(e); });
     cv.addEventListener('pointermove', (e) => {
       if (!dragging && loc.drag === e.pointerId && e.buttons) { dragging = true; try { cv.setPointerCapture(e.pointerId); } catch { /* 指がもう離れていたとき */ } }
       if (dragging) toward(e);

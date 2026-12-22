@@ -16,7 +16,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, speedLine } from './party.js';
 
 export const LEVELS = {
   easy: { label: 'やさしい', lo: 1, hi: 9, k: 5, gap: 1000, cpu: 0.85 },
@@ -63,6 +63,7 @@ const qKey = (s, q = s.q) => `anzan:${s.seed}:${s.rules.level}:${q}`; // 難し�
 const clone = (s) => ({ ...s, scores: s.scores.slice(), ans: s.ans.slice() });
 const cpuPlan = new Map();
 const typed = new Map(); // この端末で打ちかけの答え（描き直しても消えないように問題ごとに覚える）
+let fitKey = null; // 画面の下へ送ったのはどの問題か
 let keyHandler = null; // PC のキーで打つときの受け口（いま出ている問題の分だけ）
 let keysHooked = false;
 
@@ -292,6 +293,7 @@ export default {
     tick();
     show();
     wrap.append(pad);
+    if (me !== null && fitKey !== key) { fitKey = key; fitInView(card, pad); } // 低い画面でも「答える」まで見えるように（1問に1回だけ）
     const note = document.createElement('p');
     note.className = 'cc-log';
     if (me === null) note.textContent = '観戦中';

@@ -30,7 +30,8 @@ export const startGame = async ({ host, readyAll, sleep }) => {
 };
 
 // ゲームの render を包んで、最後に描いた局面と描き方を window.__s・window.__o、ゲームを window.__G に置く。
-// 手が届いたときの動き（main.js の replayLast）で前の局面を「何もしない onMove」で描くことがあるので、それは拾わない
+// 手が届いたときの動き（main.js の replayLast）で前の局面を「何もしない onMove」で描くことがあるので、それは拾わない。
+// 画面に出ない入れ物に描いたもの（2回押して置くの1回目の薄い絵。main.js の ghostOne）も拾わない（2026-12-22）
 export const grabState = (p, id) => q(p, async (id) => {
   const { GAMES } = await import(new URL('js/games/index.js', location.href).href);
   const g = GAMES[id];
@@ -38,7 +39,7 @@ export const grabState = (p, id) => q(p, async (id) => {
   window.__G = g;
   if (g.__grab) return;
   const orig = g.render;
-  g.render = function (root, s, o) { if (!/^\(\) => \{\s*\}$/.test(String(o?.onMove))) { window.__s = s; window.__o = o; } return orig.apply(this, arguments); };
+  g.render = function (root, s, o) { if (root?.isConnected && !/^\(\) => \{\s*\}$/.test(String(o?.onMove))) { window.__s = s; window.__o = o; } return orig.apply(this, arguments); };
   g.__grab = true;
 }, id);
 

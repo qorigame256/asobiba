@@ -2701,6 +2701,7 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .sr-pile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; border: 2px dashed rgba(255, 255, 255, .35); }
 .sr-pile.big { border: 2px solid #f0c419; }
 .sr-pile .sr-point + .sr-point { margin-top: -70px; }
+.sr-pile .sr-point:not(:last-of-type) { place-items: start center; font-size: 1rem; line-height: 20px; } /* 上に重なる札に隠れない所（上の 22px）に数を出す（2026-12-22） */
 .sr-pile small { font-size: .7rem; }
 .sr-hand { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 6px; }
 .board button.sr-card { height: 52px; border-radius: 8px; background: var(--field); color: var(--ink); border: 1.5px solid var(--line); font-size: 1.2rem; font-weight: 800; cursor: pointer; }
@@ -4021,8 +4022,8 @@ button.rank-none-chip:active { transform: scale(.95); }
 .nq-oi.me span { font-weight: 800; }
 /* 順番に答えるの「答えの数の線」（nearpin.js の seqLine）。札の位置は JS が left・transform・top で決め、前の位置から transition で動かす */
 .nq-sl { --row: 2.6rem; padding: 6px 6px 4px; margin: 0 0 8px; background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--radius); }
-.nq-sl-marks { position: relative; height: calc(var(--row) + 4px); }
-.nq-sl-marks.two { height: calc(var(--row) * 2 + 4px); }
+.nq-sl-marks { position: relative; height: calc(var(--row) * var(--rows, 1) + 4px); }
+.nq-sl-marks.many .nq-sm { max-width: 80px; }
 .nq-sm { position: absolute; display: flex; flex-direction: column; align-items: center; padding: 1px 7px; border-radius: 10px; border: 2px solid var(--c); background: var(--field); line-height: 1.15; max-width: 7em; transition: left .35s ease, transform .35s ease, top .35s ease; }
 .nq-sm b { font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nq-sm span { font-size: .66rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

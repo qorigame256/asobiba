@@ -1,0 +1,51 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "meiro-finger"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222b.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "迷路: 描き直されたあと、なぞりの続きを受けない",
+      "file": "app/js/games/meiro.js",
+      "old": "if (!dragging && loc.drag === e.pointerId && e.buttons)",
+      "new": "if (false)",
+      "expect": [
+        "meiro-finger"
+      ]
+    },
+    {
+      "name": "迷路: 扉を通ったあと、扉の上の指へ走って戻る（直す前の形）",
+      "file": "app/js/games/meiro.js",
+      "old": "loc.warped = true;",
+      "new": "",
+      "expect": [
+        "meiro-finger"
+      ]
+    }
+  ]
+}

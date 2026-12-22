@@ -22,14 +22,15 @@
 //     答えを小さい順に並べた数の線を出す（正解は出さない）。分かれ目は Claude の判断（2026-12-10）:
 //     - 札は数の大きさでなく小さい順の順位で、線の左から右へ同じ間をあけて並べる（数の差で寄せると、近い答えの札が重なって読めないため。左の端に「小」、右の端に「大」）。
 //     - 新しい答えが入ると、前の札は前の位置から新しい位置へ 0.35秒で動き（押し広がる）、入った札はふくらんで出る。動きを減らす設定の端末では動かさない（style.css の .nq-sm）。
-//     - 札が4つを超えたら、上下2段に互い違いに置く（SEQ_ONE_ROW。10人でも幅390の画面で札が重ならないように）。札には答えの数と名前（自分は「あなた」）。
+//     - 札が4つを超えたら上下2段、7つを超えたら3段に互い違いに置く（SEQ_ONE_ROW・SEQ_TWO_ROWS）。札の幅は 80px まで（長い名前は…で切る）。
+//       2段では10人が7桁の数を答えたとき、幅390の画面で隣の札に 24px 重なって数が隠れた（2026-12-22 に撮って見つけた。幅360まで重ならないのを確かめた）。札には答えの数と名前（自分は「あなた」）。
 //     - 前の位置は問題ごとにこの端末で覚える（seqPos）。局面には何も足さない（見た目だけ）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end（フラッシュ暗算と同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 何問目（0 から）, v: 答え, ms: 問題が出てから答えるまで }
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, SEAT_COLORS } from './party.js';
 import { NEARPIN } from './nearpin-data.js';
 
 export const ROUNDS = 10;
@@ -73,12 +74,14 @@ export function closestOf(ans, right) {
   return got.filter((x) => x.d === best.d && x.ms === best.ms).map((x) => x.p);
 }
 
+let fitKey = null; // 画面の下へ送ったのはどの問題か
 let keyHandler = null;
 let keysHooked = false;
 const typed = new Map(); // 打ちかけの答え（描き直しで消えないように）
 const cpuPlan = new Map();
 const seqPos = new Map(); // 順番に答える: 数の線の札の位置（問題の鍵 → 席 → { at, top }）。描き直しで札を前の位置から動かすため
 const SEQ_ONE_ROW = 4; // 数の線の札がこの数までは1段、超えたら上下2段に互い違い
+const SEQ_TWO_ROWS = 7; // これも超えたら3段
 
 // CPU の答え（right の近くの切りのよい数）
 function cpuGuess(i) {
@@ -351,6 +354,7 @@ export default {
     }
     show();
     wrap.append(pad);
+    if (me !== null && fitKey !== tkey) { fitKey = tkey; fitInView(card, pad); } // 低い画面でも「答える」まで見えるように（1問に1回だけ）
     const msg = document.createElement('p');
     msg.className = 'cc-log';
     if (me === null) msg.textContent = '観戦中';
@@ -395,19 +399,21 @@ export default {
     const prev = seqPos.get(key) || null; // 前に描いたときの札の位置（席 → 左からの %）。無ければこの問題で初めて描く
     const got = s.ans.map((a, p) => (a ? { p, v: a.v } : null)).filter(Boolean).sort((a, b) => a.v - b.v || a.p - b.p);
     const m = got.length;
-    const two = m > SEQ_ONE_ROW; // 多いときは札を上下2段に互い違いに置く
+    const rows = m > SEQ_TWO_ROWS ? 3 : m > SEQ_ONE_ROW ? 2 : 1; // 多いときは札を2段・3段に互い違いに置く
+    const edge = rows > 1 ? 0 : 4; // 左右の端のあき（%）
     const box = document.createElement('div');
     box.className = 'nq-sl';
     const marks = document.createElement('div');
-    marks.className = 'nq-sl-marks' + (two ? ' two' : '');
+    marks.className = 'nq-sl-marks' + (rows > 1 ? ' many' : '');
+    marks.style.setProperty('--rows', rows);
     const axis = document.createElement('div');
     axis.className = 'nq-sl-axis';
     axis.innerHTML = '<span class="nq-sl-end l">小</span><span class="nq-sl-end r">大</span>';
     const now = new Map();
     const moves = [];
     got.forEach((x, k) => {
-      const at = m === 1 ? 50 : 4 + (92 * k) / (m - 1);
-      const top = two && k % 2 ? 1 : 0;
+      const at = m === 1 ? 50 : edge + ((100 - 2 * edge) * k) / (m - 1);
+      const top = k % rows;
       now.set(x.p, { at, top });
       const was = prev?.get(x.p);
       const c = SEAT_COLORS[x.p % SEAT_COLORS.length];
@@ -425,7 +431,7 @@ export default {
       const place = (pos) => {
         chip.style.left = pos.at + '%';
         chip.style.transform = `translateX(-${pos.at}%)`;
-        chip.style.top = pos.top ? 'var(--row)' : '0px';
+        chip.style.top = `calc(var(--row) * ${pos.top})`;
         dot.style.left = pos.at + '%';
       };
       // 前の位置から今の位置へ動かす（新しい答えが入ると、まわりの札が押し広がる）

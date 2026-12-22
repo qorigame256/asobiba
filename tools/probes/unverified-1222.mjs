@@ -6,7 +6,7 @@
 //   keshi-aim    … 順番にはじく（3人）: 引いたまま止めても、見ている人の矢印が消えない（AIM_KEEP_MS）・前の番の人の狙いが遅れて届いても消えない（onStream の人ごとの覚え）
 //   slot-tap     … スロットカー: 描き替えの間に押して離しても、押した・離したの2回が局面に入る（pointerdown の noteHold）
 //   slot-reload  … スロットカー: ホストに届かなかった手を覚えたまま読み込み直し、ホストの一覧に合わせて数が戻っても、押せばまた走れる（sendHold の数え直し）
-//   slot-timeout … スロットカー: 時間切れの決着で、1位の車に金の輪・ほかの車に「あと◯周」（draw の終わりの drawEndMarks）
+//   slot-timeout … スロットカー: 時間切れの決着で、1位の車に金の輪・ほかの車に「あと◯周」・1位の大きな字が「時間切れ！ 1位」（draw の終わりの drawEndMarks）
 //   suna-stream  … 砂山崩し: 短く押して離すのを続けても、様子の送りの間が 0.2秒より詰まらない（sendLate。2026-12-22 にこの台本で、離したときの予約が次のなぞりの送りのすぐあとに重なるのを見つけて直した）・短い古い様子が後から届いても戻らない（onStream）
 //   suna-tilt    … 砂山崩し: 1°に満たない（丸めると1°になる）傾きでは角度の字を出さず、1°以上なら出す（drawTilt の前の比べ）
 //   kabu-resend  … 株トレーダー: ホストに届かなかったゲストの「買う」が、ホストの一覧で消えたあと送り直されて届く
@@ -266,11 +266,12 @@ async function slotTimeout(ctx) {
       const done = s.c.some((c) => c.d >= s.laps * 1 && c.d > 20000);
       window.__cv = [];
       window.dispatchEvent(new Event('resize')); // 決着のあとは止まっているので、描き直させて書き留める
-      return { done, k, d: s.c.map((c) => c.d), rings: window.__cv.filter((x) => x.k === 'ring' && x.col === '#ffd54a').length, texts: [...new Set(window.__cv.filter((x) => x.k === 'text' && /^あと/.test(x.t)).map((x) => x.t))] };
+      return { done, k, d: s.c.map((c) => c.d), rings: window.__cv.filter((x) => x.k === 'ring' && x.col === '#ffd54a').length, texts: [...new Set(window.__cv.filter((x) => x.k === 'text' && /^あと/.test(x.t)).map((x) => x.t))], big: [...new Set(window.__cv.filter((x) => x.k === 'text' && /ゴール|時間切れ|位でおわり/.test(x.t)).map((x) => x.t))] };
     });
     out.push(r);
     ok(`1 ${who}の画面: 1位の車に金の輪が1つ`, r.rings === 1, r);
     ok(`2 ${who}の画面: もう1台に「あと◯周」`, r.texts.length === 1 && /^あと[\d.]+周$/.test(r.texts[0]), r);
+    ok(`3 ${who}の画面の大きな字が「ゴール」と言わない（${who === 'ホスト' ? '時間切れ！ 1位' : '2位でおわり'}）`, r.big.length === 1 && r.big[0] === (who === 'ホスト' ? '時間切れ！ 1位' : '2位でおわり'), r);
   }
   await shot(host, 'slot-timeout');
   return out;

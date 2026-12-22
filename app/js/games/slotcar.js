@@ -826,7 +826,8 @@ function drawHud(g, k, now, s, st) {
   else if (ui.banner && now - ui.banner.at < 1600) bigText(g, k, ui.banner.text, 0, 400, { size: 70, fill: '#ffe066', alpha: Math.min(1, (1600 - (now - ui.banner.at)) / 300) });
   if (s.phase === 'end' && !(ui.rep && !ui.rep.done)) {
     const w = rankOf(s)[0];
-    const text = me === null ? 'ゴール！' : w === me ? '1位でゴール！' : `${rankOf(s).indexOf(me) + 1}位でおわり`;
+    const over = !doneOf(s); // 時間切れ（だれもゴールしていない）
+    const text = me === null ? (over ? '時間切れ！' : 'ゴール！') : w === me ? (over ? '時間切れ！ 1位' : '1位でゴール！') : `${rankOf(s).indexOf(me) + 1}位でおわり`;
     bigText(g, k, text, 0, 400, { size: 78, fill: w === me ? '#ffe066' : '#fff' });
   }
 }
