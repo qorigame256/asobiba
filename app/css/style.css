@@ -5857,3 +5857,54 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .kba-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin-top: 3px; min-height: 1.2rem; }
 .kba-chip { background: var(--seat); color: #fff; font-size: .72rem; font-weight: 700; line-height: 1.2rem; padding: 0 6px; border-radius: 999px; }
 .kba-chip.me { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--seat); margin: 0 3px; }
+
+/* 闇鍋（2026-12-22）: 鍋の場面・手元の具・もう1口のボタン・回の結果。具と場面の絵は yaminabe-draw.js */
+.ynb .cc-opp { border-top: 3px solid var(--seat, var(--line)); }
+.ynb .pt-timebar { margin-top: 0; }
+.ynb .kj-wrap { gap: 7px; }
+.ynb-bank { font-weight: 700; }
+.ynb-bank.done { color: #2f8a4a; }
+.ynb-bust { color: #d0402f; font-weight: 800; }
+.ynb-stage { position: relative; width: min(100%, 460px); margin: 0 auto; border-radius: 14px; overflow: hidden; background: #241a26; }
+.ynb-stage canvas { display: block; width: 100%; }
+.ynb-info { position: absolute; left: 0; right: 0; top: 6px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+.ynb-info span { background: rgba(20, 12, 20, .72); color: #ffe9c8; font-size: .74rem; font-weight: 700; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
+.ynb-info span.out { color: #ffb3a6; }
+.ynb-note { margin: 0; }
+.ynb-note.bad { color: #d0402f; font-weight: 700; }
+.ynb-hand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 460px); margin: 0 auto; }
+.board .ynb-card { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; background: #fff6e4; color: #3a2418; border: 2px solid #d9b98a; border-radius: 12px; }
+.board .ynb-card.weird { background: #e6e1ee; border-color: #a89bbd; }
+.board .ynb-card.sel { border-color: #e0662f; box-shadow: 0 0 0 2px #e0662f; }
+.board .ynb-card:disabled { opacity: .5; }
+.board .ynb-card.sel:disabled { opacity: 1; }
+.ynb-card b { font-size: .86rem; }
+.ynb-card span { font-size: .78rem; font-weight: 700; }
+.ynb-card.weird span { color: #a8321f; }
+.ynb-hint { margin: 0; text-align: center; font-size: .78rem; color: var(--muted); }
+.ynb-go { width: min(100%, 460px); margin: 0 auto; }
+.ynb-btns { display: flex; justify-content: center; gap: 8px; width: min(100%, 460px); margin: 0 auto; }
+.ynb-btns .btn { flex: 1; display: flex; flex-direction: column; align-items: center; line-height: 1.25; padding: 9px 6px; }
+.board button.ynb-more, .board button.ynb-go { background: var(--accent); color: var(--accent-ink); }
+.board button.ynb-go:disabled, .ynb-btns .btn:disabled:not(.chosen) { opacity: .45; }
+.ynb-btns .btn b { font-size: 1.05rem; }
+.ynb-btns .btn small { font-size: .74rem; font-weight: 600; }
+.ynb-btns .btn.chosen { opacity: 1; box-shadow: 0 0 0 3px var(--accent); }
+.ynb-plate { display: flex; align-items: center; gap: 8px; width: min(100%, 460px); min-height: 44px; margin: 0 auto; padding: 3px 12px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 999px; }
+.ynb-pl { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.ynb-ate { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 1px; }
+.ynb-ate.bust, .ynb-plate.bust .ynb-ate { opacity: .45; }
+.ynb-ate.bust .ynb-pic:last-child, .ynb-plate.bust .ynb-pic:last-child { opacity: 1; }
+.ynb-table { width: min(100%, 460px); margin: 0 auto; background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; padding: 6px 10px; }
+.ynb-th { text-align: center; font-weight: 800; font-size: .9rem; }
+.ynb-row { display: flex; align-items: center; gap: 6px; min-height: 36px; border-top: 1px solid var(--line); }
+.ynb-row.me { font-weight: 800; }
+.ynb-row > b { min-width: 2.2em; text-align: right; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ynb-row > b.neg { color: #d0402f; }
+.ynb-name { width: 6.8em; flex: none; text-align: left; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 5px solid var(--seat); padding-left: 5px; }
+.ynb-more2 { display: flex; flex-direction: column; align-items: flex-end; font-size: .72rem; font-weight: 700; white-space: nowrap; }
+.ynb-more2 .plus { color: #2f8a4a; }
+.ynb-more2 .minus { color: #d0402f; }
+.ynb-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; padding: 4px 0; }
+.ynb-put { display: inline-flex; align-items: center; gap: 3px; max-width: 48%; padding: 1px 8px 1px 3px; border: 1.5px solid var(--seat); border-radius: 999px; font-size: .78rem; }
+.ynb-put span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

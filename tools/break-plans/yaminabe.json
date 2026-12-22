@@ -1,0 +1,21 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/yaminabe-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--check", "app/js/games/yaminabe.js"],
+  "test": ["node", "tools/probes/yaminabe-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*?)(?: [\\d.]+)?$",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "ゲームが足す変な物が多い", "file": "app/js/games/yaminabe.js", "old": "Math.round((9 * n) / 10);", "new": "Math.round((25 * n) / 10);", "expect": ["闇鍋: 変な物は5つに1つほど"] },
+    { "name": "2回入れられる", "file": "app/js/games/yaminabe.js", "old": "return s.puts[p] === null;", "new": "return true;", "expect": ["闇鍋: 同じ人の2回目は弾く"] },
+    { "name": "変な物を引いても点が消えない", "file": "app/js/games/yaminabe.js", "old": "          s.bank[x.p] = 0;\n", "new": "", "expect": ["闇鍋: 変な物を引いたらその回の点が消えて、その回は終わり"] },
+    { "name": "引き上げる前にアウトが分かる", "file": "app/js/games/yaminabe.js", "old": "  s.phase = 'pull';\n", "new": "  s.phase = 'pull';\n  s.bank = s.bank.map((v, p) => v + (valueOf(s.drawn.find((x) => x.p === p)?.k) ?? 0));\n", "expect": ["闇鍋: 引き上げ終わるまで、点もアウトも局面に入れない"] },
+    { "name": "自分で引いてもごほうび", "file": "app/js/games/yaminabe.js", "old": "x.by >= 0 && x.by !== x.p) s.prize", "new": "x.by >= 0) s.prize", "expect": ["闇鍋: 自分で入れた変な物を自分で引いても、ごほうびは無い"] },
+    { "name": "残っても減点しない", "file": "app/js/games/yaminabe.js", "old": "left[x.by] = LEFT;", "new": "left[x.by] = 0;", "expect": ["闇鍋: 鍋に残った変な物は、入れた人の減点"] },
+    { "name": "決めない人がもう1口になる", "file": "app/js/games/yaminabe.js", "old": "s.picks[p] !== true ?", "new": "s.picks[p] === false ?", "expect": ["闇鍋: 決めなかった人は「ごちそうさま」"] },
+    { "name": "決めたあとに変えられる", "file": "app/js/games/yaminabe.js", "old": "s.out[p] === null && s.picks[p] === null;", "new": "s.out[p] === null;", "expect": ["闇鍋: 決めたあとは変えられない"] },
+    { "name": "CPU が食べすぎる", "file": "app/js/games/yaminabe.js", "old": "return (1 - bad) * 2.6 >", "new": "return (1 - bad) * 260 >", "expect": ["闇鍋: CPU は1口でやめず、食べすぎもしない"] }
+  ]
+}

@@ -1,0 +1,396 @@
+// 闇鍋。みんなが具を1つずつこっそり入れた真っ暗な鍋から、全員いっせいに1口ずつ取る。食べ物なら点、変な物ならその回の点が全部消える。2〜10人・足りない分は CPU。
+// 2026-12-22 本人の決定（Claude が出した案から本人が選んだ。選び方は docs/出した案の一覧.md）:
+//   - 配られた3つの具から全員が1つずつ選んで鍋に入れ、残りはゲームが足す。何を入れたかは取り出されるまで秘密で、取り出されたら入れた人の名前つきで出る。
+//   - 「もう1口」か「ごちそうさま」を全員が同時に決め、いっせいに取り出す。変な物を引いたらその回の点が全部消えて、その回はそこで終わり。
+//   - 自分が入れた変な物をほかの人が引いたら +4点、だれにも引かれず鍋に残ったら −2点。
+//   - 変な物は鍋の5つに1つほど。1局は5回（最初の値）。見え方は「こたつを囲む」（絵は yaminabe-draw.js）。
+// Claude の判断:
+//   - ごほうび4点・減点2点は、変な物を入れるのがいつも得にも損にもならない所を試算で選んだ（減点が無いと、試したどの人数でも必ず得だった）。
+//     ごほうびと減点は、変な物を引いた人の「その回の点」に入れない（引いても消えない）。自分で入れた変な物を自分で引いたら、ごほうびも減点も無し。合計点は0より下がることがある。
+//   - 鍋の具は人数の7倍。ゲームが足す変な物は人数の0.9倍（四捨五入。その数は画面に出し、人が入れた分だけ分からない）。配る3つは、高い具（3〜5点）・安い具（1〜2点）・変な物が1つずつ。
+//   - 最初の1口は全員が必ず食べる（だれも食べずに終わらないように）。取り出す順は種から決まる。残りが食べる人数より少なくなったら、その回は終わり。
+//   - 具を選ぶ時間は25秒（過ぎたら、選んでいた具か高い具を入れる）。もう1口かは12秒（過ぎたら「ごちそうさま」）。
+//   - 詳細設定「回数」（鍵は rounds）: 3・5（最初）・8。長さなので、おまかせでは抽選しない（main.js の KEEP_KEYS の rounds）。
+//   - 勝ちは合計点がいちばん多い人。CPU（弱め）は、見えている数だけから危なさをぼんやり見積もる。自分のほかの人が何を入れたかは見ない。
+//   - 鍋の中身は全員の端末が知っている（手札と同じ簡易の隠し方）。引いた具と点は、引き上げる絵が終わる手（took）まで局面の点に足さない（先に足すと名前の札で中身が分かる）。
+// 進行（ホストが時間を計って p = -1 の手を足す）: put → lid → pull → took →（eat → close → pull …）→ shown → next → put … → end
+// 手: { p, t: 'put', r: 何回目, i: 手元の何番目 } / { p, t: 'eat', r, k: 何口目, go: もう1口か } / { p: -1, t: 'lid' | 'took' | 'close' | 'next' }
+
+import { mulberry32, shuffle } from './util.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { play } from '../sound.js';
+import { drawItem, drawPot, PULL_MS, REVEAL_MS, SCENE_W, SCENE_H } from './yaminabe-draw.js';
+
+// 具の一覧。v = 点（0 は変な物）
+export const FOODS = [['niku', 'お肉', 5], ['ebi', 'えび', 4], ['kani', 'かに', 4], ['tamago', 'たまご', 3], ['tsukune', 'つくね', 3],
+  ['tofu', 'とうふ', 2], ['mochi', 'おもち', 2], ['negi', 'ねぎ', 1], ['shiitake', 'しいたけ', 1], ['ninjin', 'にんじん', 1]];
+export const WEIRD = [['nagagutsu', '長靴'], ['taiya', 'タイヤ'], ['akikan', '空き缶'], ['kutsushita', 'くつ下'], ['tawashi', 'たわし'], ['tokei', '目ざまし時計']];
+const VAL = Object.fromEntries([...FOODS.map(([k, , v]) => [k, v]), ...WEIRD.map(([k]) => [k, 0])]);
+const LABEL = Object.fromEntries([...FOODS, ...WEIRD].map(([k, l]) => [k, l]));
+export const valueOf = (k) => VAL[k];
+export const labelOf = (k) => LABEL[k];
+export const isWeird = (k) => VAL[k] === 0;
+export const PER = 7; // 鍋の具は人数の7倍
+export const PRIZE = 4;
+export const LEFT = 2;
+
+const roundRnd = (seed, round, k) => mulberry32((seed ^ Math.imul(round * 4 + k + 11, 0x9e3779b1)) >>> 0);
+const pickOf = (list, rnd) => list[Math.floor(rnd() * list.length)][0];
+// ゲームが足す変な物の数
+export const baseWeird = (n) => Math.round((9 * n) / 10);
+// 1人に配る3つ: 高い具・安い具・変な物
+export function makeHands(seed, round, n) {
+  const rnd = roundRnd(seed, round, 0);
+  return Array.from({ length: n }, () => shuffle([pickOf(FOODS.slice(0, 5), rnd), pickOf(FOODS.slice(5), rnd), pickOf(WEIRD, rnd)], rnd));
+}
+// 鍋の中身（取り出される順）。by = 入れた人（ゲームは -1）
+export function makePot(seed, round, puts) {
+  const n = puts.length;
+  const rnd = roundRnd(seed, round, 1);
+  const w = baseWeird(n);
+  const pot = Array.from({ length: PER * n - n }, (_, i) => ({ k: pickOf(i < w ? WEIRD : FOODS, rnd), by: -1 }));
+  return shuffle([...pot, ...puts.map((k, by) => ({ k, by }))], rnd);
+}
+
+const PUT_MS = 25000, EAT_MS = 12000, ALL_MS = 500, SHOWN_MS = 9000;
+const ROUNDS = [[3, '3回'], [5, '5回'], [8, '8回']];
+const roundsOf = (r) => (ROUNDS.some(([v]) => v === Number(r?.rounds)) ? Number(r.rounds) : 5);
+const clone = (s) => ({ ...s, pts: s.pts.slice(), puts: s.puts.slice(), out: s.out.slice(), bank: s.bank.slice(), prize: s.prize.slice(), picks: s.picks.slice() });
+const freshRound = (seed, round, n) => ({ round, phase: 'put', hands: makeHands(seed, round, n), puts: Array(n).fill(null), pot: null, bite: 0,
+  out: Array(n).fill(null), bank: Array(n).fill(0), prize: Array(n).fill(0), picks: Array(n).fill(null), drawn: [], taken: [], last: null });
+const activeOf = (s) => s.out.map((v, p) => (v === null ? p : -1)).filter((p) => p >= 0);
+// いま食べる人が1つずつ引く
+function pull(s) {
+  const who = activeOf(s);
+  s.drawn = who.map((p, i) => ({ p, ...s.pot[s.taken.length + i] }));
+  s.bite += 1;
+  s.phase = 'pull';
+}
+// その回の終わり: 点を合計に足す
+function settle(s) {
+  const rest = s.pot.slice(s.taken.length);
+  const left = Array(s.n).fill(0);
+  for (const x of rest) if (x.by >= 0 && isWeird(x.k)) left[x.by] = LEFT;
+  const gain = s.bank.map((b, p) => b + s.prize[p] - left[p]);
+  s.pts = s.pts.map((v, p) => v + gain[p]);
+  s.last = { gain, left };
+  s.phase = s.round + 1 >= roundsOf(s.rules) ? 'end' : 'shown';
+}
+
+const cpuPlan = new Map();
+function planOf(key, make) {
+  if (!cpuPlan.has(key)) { cpuPlan.set(key, make()); if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value); }
+  return cpuPlan.get(key);
+}
+function cpuEat(s, p) {
+  const mine = s.hands[p][s.puts[p]];
+  const seen = s.taken.filter((x) => isWeird(x.k)).length;
+  const bad = Math.max(0.3, baseWeird(s.n) + (s.n - 1) * 0.45 + (isWeird(mine) ? 1 : 0) - seen) / (s.pot.length - s.taken.length);
+  return (1 - bad) * 2.6 > bad * s.bank[p] * (0.5 + Math.random());
+}
+
+/* ---------- 画面 ---------- */
+
+const picked = new Map(); // 入れる前に選んでいる具（描き直しても残す）。鍵 → 手元の何番目
+const heard = new Set(); // 鳴らした音（描き直しで2回鳴らさない）
+const once = (key, f) => { if (heard.has(key)) return; heard.add(key); if (heard.size > 200) heard.delete(heard.values().next().value); f(); };
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+function itemPic(k, size) {
+  const c = mk('canvas', 'ynb-pic');
+  const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+  c.width = c.height = Math.round(size * dpr);
+  c.style.width = c.style.height = size + 'px';
+  c.setAttribute('role', 'img');
+  c.setAttribute('aria-label', labelOf(k));
+  c.title = labelOf(k);
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  drawItem(g, k, size / 2, size / 2, size * 0.96);
+  return c;
+}
+
+export default {
+  id: 'yaminabe',
+  name: '闇鍋',
+  icon: '🍲',
+  desc: 'みんなで具をこっそり入れた鍋から1口ずつ。お肉なら得点、長靴ならその回は0点。もう1口いく？',
+  ready: true,
+  multi: true,
+  realtime: true,
+  minPlayers: 2,
+  maxPlayers: 10,
+  settings: [
+    { key: 'rounds', label: '回数', desc: '全部の回が終わったとき、合計点のいちばん多い人の勝ち', def: 5, choices: ROUNDS },
+  ],
+
+  init(n, seed, { rules = {} } = {}) {
+    return { n, seed, rules: { rounds: 5, ...rules }, pts: Array(n).fill(0), step: 0, ...freshRound(seed, 0, n) };
+  },
+
+  turn() { return null; },
+  canAct(s, p) {
+    if (s.phase === 'put') return s.puts[p] === null;
+    return s.phase === 'eat' && s.out[p] === null && s.picks[p] === null;
+  },
+  result(s) { return s.phase === 'end' ? { winners: leaders(s.pts), scores: s.pts.slice() } : null; },
+  resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
+  phaseText(s, me) {
+    const r = `${s.round + 1}回目 / ${roundsOf(s.rules)}・`;
+    if (s.phase === 'put') return `${r}鍋に何を入れる？`;
+    if (s.phase === 'pull') return `${r}${s.bite}口目…`;
+    if (s.phase === 'eat') return `${r}${me >= 0 && s.out[me] === null ? 'もう1口いく？' : 'みんなが考えています'}`;
+    if (s.phase === 'shown') return `${r}まもなく次の鍋`;
+    return '';
+  },
+  sound(a, b, m, me) {
+    if (m.p !== -1) return m.p === me ? (m.t === 'put' ? 'place' : 'chip') : null;
+    if (m.t === 'next') return 'question';
+    return null; // 引き上げた具の音は、絵に合わせて renderPot が鳴らす
+  },
+  trail(s) { return (s.phase === 'put' && s.round === 0) || s.phase === 'shown' || s.phase === 'end' ? s.pts : null; },
+
+  referee(s) {
+    const r = s.round;
+    if (s.phase === 'put') return s.puts.every((v) => v !== null) ? { key: 'put-all' + r, ms: ALL_MS + 300, move: { t: 'lid' } }
+      : { key: 'put' + r, ms: PUT_MS + 1500, move: { t: 'lid' } }; // 1.5秒は、時間が来た画面が送る具が届くまでの猶予
+    if (s.phase === 'pull') return { key: `pull${r}:${s.bite}`, ms: PULL_MS, move: { t: 'took' } };
+    if (s.phase === 'eat') return activeOf(s).every((p) => s.picks[p] !== null) ? { key: `eat-all${r}:${s.bite}`, ms: ALL_MS, move: { t: 'close' } }
+      : { key: `eat${r}:${s.bite}`, ms: EAT_MS + 1000, move: { t: 'close' } };
+    if (s.phase === 'shown') return { key: 'shown' + r, ms: SHOWN_MS, move: { t: 'next' } };
+    return null;
+  },
+
+  apply(s0, m) {
+    if (!m) return null;
+    if (m.p === -1) {
+      const s = clone(s0);
+      s.step += 1;
+      if (m.t === 'lid' && s0.phase === 'put') {
+        s.puts = s.puts.map((v, p) => v ?? s.hands[p].reduce((a, k, i) => (valueOf(k) > valueOf(s.hands[p][a]) ? i : a), 0));
+        s.pot = makePot(s.seed, s.round, s.puts.map((i, p) => s.hands[p][i]));
+        pull(s);
+        return s;
+      }
+      if (m.t === 'took' && s0.phase === 'pull') {
+        for (const x of s.drawn) {
+          if (!isWeird(x.k)) { s.bank[x.p] += valueOf(x.k); continue; }
+          s.bank[x.p] = 0;
+          s.out[x.p] = 'bust';
+          if (x.by >= 0 && x.by !== x.p) s.prize[x.by] += PRIZE;
+        }
+        s.taken = [...s0.taken, ...s.drawn];
+        s.picks = Array(s.n).fill(null);
+        const act = activeOf(s).length;
+        if (!act || s.pot.length - s.taken.length < act) settle(s);
+        else s.phase = 'eat';
+        return s;
+      }
+      if (m.t === 'close' && s0.phase === 'eat') {
+        s.out = s.out.map((v, p) => (v === null && s.picks[p] !== true ? 'stop' : v));
+        if (activeOf(s).length) pull(s);
+        else settle(s);
+        return s;
+      }
+      if (m.t === 'next' && s0.phase === 'shown') return { ...s, ...freshRound(s.seed, s.round + 1, s.n) };
+      return null;
+    }
+    if (m.r !== s0.round || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || !this.canAct(s0, m.p)) return null;
+    const s = clone(s0);
+    s.step += 1;
+    if (m.t === 'put' && s0.phase === 'put' && [0, 1, 2].includes(m.i)) { s.puts[m.p] = m.i; return s; }
+    if (m.t === 'eat' && s0.phase === 'eat' && m.k === s0.bite && typeof m.go === 'boolean') { s.picks[m.p] = m.go; return s; }
+    return null;
+  },
+
+  cpuDelay() { return 300; },
+  cpu(s, p) {
+    if (!this.canAct(s, p)) return null;
+    if (s.phase === 'put') {
+      const key = `ynb:put:${s.seed}:${s.round}`;
+      const plan = planOf(`${key}:${p}`, () => {
+        const weird = Math.random() < 0.45;
+        const can = [0, 1, 2].filter((i) => isWeird(s.hands[p][i]) === weird);
+        return { at: 1500 + Math.random() * 4000, i: can[Math.floor(Math.random() * can.length)] };
+      });
+      return since(key) >= plan.at ? { t: 'put', r: s.round, i: plan.i } : null;
+    }
+    const key = `ynb:eat:${s.seed}:${s.round}:${s.bite}`;
+    const plan = planOf(`${key}:${p}`, () => ({ at: 900 + Math.random() * 2600, go: cpuEat(s, p) }));
+    return since(key) >= plan.at ? { t: 'eat', r: s.round, k: s.bite, go: plan.go } : null;
+  },
+
+  render(root, s, o) {
+    const me = o.me >= 0 && !o.watching ? o.me : null;
+    const view = o.me >= 0 ? o.me : null; // 観戦で見ている人の皿も出す（手元の具は出さない）
+    const colors = Array.from({ length: s.n }, (_, p) => SEAT_COLORS[p % SEAT_COLORS.length]);
+    const res = this.result(s);
+    const over = s.phase === 'shown' || s.phase === 'end';
+    root.innerHTML = '';
+    root.className = 'board ynb';
+    const wrap = mk('div', 'kj-wrap');
+    root.append(wrap);
+    const extra = (p) => {
+      if (over) return '';
+      if (s.phase === 'put') return s.puts[p] !== null ? '<span class="pt-ok">✔</span>' : '';
+      if (s.out[p] === 'bust') return '<span class="ynb-bust">アウト</span>';
+      const n = `<span class="ynb-bank${s.out[p] === 'stop' ? ' done' : ''}">この回 ${s.bank[p]}</span>`;
+      return n + (s.phase === 'eat' && s.picks[p] !== null ? '<span class="pt-ok">✔</span>' : '');
+    };
+    const chips = scoreChips(o, s.pts, { won: res ? res.winners : [], extra, steady: true });
+    [...chips.children].forEach((c, p) => c.style.setProperty('--seat', colors[p]));
+    wrap.append(chips);
+    if (over) { this.renderShown(wrap, s, o, colors); return; }
+    this.renderPot(wrap, s, o, view, colors);
+    if (s.phase === 'put') this.renderPut(wrap, s, o, me);
+    else this.renderEat(wrap, s, o, me, view);
+  },
+
+  renderPot(wrap, s, o, view, colors) {
+    const stage = mk('div', 'ynb-stage');
+    const cv = mk('canvas');
+    stage.append(cv);
+    const info = mk('div', 'ynb-info');
+    const base = baseWeird(s.n);
+    if (s.pot) info.append(mk('span', '', `残り ${s.pot.length - s.taken.length - (s.phase === 'pull' ? s.drawn.length : 0)}個`));
+    else info.append(mk('span', '', `具 ${PER * s.n}個`));
+    info.append(mk('span', '', `変な物 ${base}個＋みんなの分`));
+    const seenW = s.taken.filter((x) => isWeird(x.k)).length;
+    if (seenW) info.append(mk('span', 'out', `もう出た ${seenW}個`));
+    stage.append(info);
+    wrap.append(stage);
+    const note = mk('p', 'cc-log ynb-note');
+    wrap.append(note);
+    const key = `ynb:pull:${s.seed}:${s.round}:${s.bite}`;
+    const pulling = s.phase === 'pull';
+    if (pulling) since(key);
+    const nameOf = (p) => (p === o.me && !o.watching ? 'あなた' : o.names[p]);
+    const drops = s.phase === 'put' ? s.puts.map((v, p) => { const k = `ynb:in:${s.seed}:${s.round}:${p}`; if (v === null) return null; since(k); return k; }) : [];
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tell = () => {
+      const bad = s.drawn.filter((x) => isWeird(x.k));
+      note.classList.toggle('bad', bad.length > 0);
+      note.textContent = bad.length ? `💥 ${bad.map((x) => `${nameOf(x.p)}は${labelOf(x.k)}${x.by >= 0 ? `（入れたのは${x.by === x.p ? '自分' : nameOf(x.by)}）` : ''}`).join('、')}` : 'みんなおいしく食べた！';
+      const mine = s.drawn.find((x) => x.p === view);
+      const bad1 = mine ? isWeird(mine.k) : bad.length > 0;
+      once(key, () => { if (since(key) < REVEAL_MS + 600) play(bad1 ? 'smack' : 'correct', 0.7); });
+    };
+    let told = false;
+    const seats = s.out.map((v, p) => ({ name: nameOf(p), color: colors[p], me: p === view, off: v !== null, ok: s.phase === 'put' ? s.puts[p] !== null : s.phase === 'eat' && s.picks[p] !== null }));
+    const loop = () => {
+      if (!cv.isConnected && cv.dataset.on) return;
+      cv.dataset.on = '1';
+      const W = stage.clientWidth || 360, H = Math.round((W * SCENE_H) / SCENE_W), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px'; }
+      const g = cv.getContext('2d');
+      const z = (W * dpr) / SCENE_W;
+      g.setTransform(z, 0, 0, z, 0, 0);
+      const ms = pulling ? (still ? PULL_MS : since(key)) : 0;
+      if (pulling && ms >= REVEAL_MS && !told) { told = true; tell(); }
+      drawPot(g, { t: still ? 0 : performance.now(), ms, seats, view: view ?? 0, lid: s.phase === 'put',
+        drawn: pulling ? s.drawn.map((x) => ({ ...x, weird: isWeird(x.k), text: isWeird(x.k) ? 'アウト' : `+${valueOf(x.k)}`, from: x.by >= 0 ? { name: nameOf(x.by), color: colors[x.by] } : null })) : [],
+        drops: still ? [] : drops.map((k, p) => (k ? { p, ms: since(k) } : null)).filter((x) => x && x.ms < 700) });
+      if (!still || (pulling && !told)) requestAnimationFrame(loop);
+    };
+    loop();
+    if (still) requestAnimationFrame(loop); // 止まった絵も、画面に付いて幅が決まってからもう一度描く
+  },
+
+  renderPut(wrap, s, o, me) {
+    const key = `ynb:put:${s.seed}:${s.round}`;
+    since(key);
+    wrap.append(timeBar(key, PUT_MS));
+    if (me === null) { wrap.append(mk('p', 'cc-log', 'みんなが鍋に入れる具を選んでいます')); return; }
+    const mine = s.puts[me];
+    const pk = `${key}:${me}`;
+    let sent = mine !== null;
+    const row = mk('div', 'ynb-hand');
+    const go = mk('button', 'btn ynb-go', '鍋に入れる');
+    go.type = 'button';
+    const cards = s.hands[me].map((k, i) => {
+      const b = mk('button', `ynb-card${isWeird(k) ? ' weird' : ''}`);
+      b.type = 'button';
+      b.append(itemPic(k, 64), mk('b', '', labelOf(k)), mk('span', '', isWeird(k) ? 'アウト' : `${valueOf(k)}点`));
+      b.onclick = () => { picked.set(pk, i); if (picked.size > 30) picked.delete(picked.keys().next().value); paint(); };
+      row.append(b);
+      return b;
+    });
+    const send = () => {
+      if (sent || !go.isConnected) return;
+      const i = picked.get(pk);
+      if (i === undefined) return; // 選んでいなければ、ホストの締め切りが高い具を入れる
+      sent = true;
+      o.onMove({ t: 'put', r: s.round, i });
+      paint();
+    };
+    go.onclick = send;
+    const paint = () => {
+      const now = !sent && o.canMove;
+      const sel = mine ?? picked.get(pk);
+      cards.forEach((b, i) => { b.classList.toggle('sel', i === sel); b.disabled = !now; b.setAttribute('aria-pressed', String(i === sel)); });
+      go.disabled = !now || sel === undefined;
+      go.textContent = sent ? 'みんなを待っています…' : '鍋に入れる';
+    };
+    wrap.append(row, mk('p', 'ynb-hint', `変な物は、ほかの人が引いたら +${PRIZE}点・鍋に残ったら −${LEFT}点`), go);
+    paint();
+    if (!sent) setTimeout(send, Math.max(0, PUT_MS - since(key)));
+  },
+
+  renderEat(wrap, s, o, me, view) {
+    const key = `ynb:eat:${s.seed}:${s.round}:${s.bite}`;
+    if (s.phase === 'eat') { since(key); wrap.append(timeBar(key, EAT_MS)); }
+    if (view !== null) {
+      const plate = mk('div', `ynb-plate${s.out[view] === 'bust' ? ' bust' : ''}`);
+      const mine = s.taken.filter((x) => x.p === view);
+      plate.append(mk('span', 'ynb-pl', me === null ? `${o.names[view]}の皿` : 'あなたの皿'));
+      const list = mk('span', 'ynb-ate');
+      mine.forEach((x) => list.append(itemPic(x.k, 34)));
+      plate.append(list, mk('b', '', s.out[view] === 'bust' ? 'アウト' : `${s.bank[view]}点`));
+      wrap.append(plate);
+    }
+    if (me === null) return;
+    const row = mk('div', 'ynb-btns');
+    const can = this.canAct(s, me) && o.canMove;
+    const mk2 = (cls, text, sub, go) => {
+      const b = mk('button', `btn ${cls}`);
+      b.type = 'button';
+      b.append(mk('b', '', text), mk('small', '', sub));
+      b.disabled = !can;
+      if (s.phase === 'eat' && s.picks[me] === go) b.classList.add('chosen');
+      b.onclick = () => { if (b.disabled) return; row.querySelectorAll('button').forEach((x) => { x.disabled = true; }); b.classList.add('chosen'); o.onMove({ t: 'eat', r: s.round, k: s.bite, go }); };
+      return b;
+    };
+    if (s.out[me] === null) row.append(mk2('ynb-more', 'もう1口', '変な物なら0点', true), mk2('secondary ynb-stop', 'ごちそうさま', `${s.bank[me]}点をもらう`, false));
+    else row.append(mk('p', 'cc-log', s.out[me] === 'bust' ? 'この回はここまで。みんなを見守ろう' : `ごちそうさま。${s.bank[me]}点を確保した`));
+    wrap.append(row);
+  },
+
+  renderShown(wrap, s, o, colors) {
+    const { gain, left } = s.last;
+    const box = mk('div', 'ynb-table');
+    box.append(mk('div', 'ynb-th', `${s.round + 1}回目の鍋`));
+    const order = s.pts.map((_, p) => p).sort((a, b) => gain[b] - gain[a] || a - b);
+    for (const p of order) {
+      const row = mk('div', `ynb-row${p === o.me ? ' me' : ''}`);
+      row.style.setProperty('--seat', colors[p]);
+      const ate = mk('span', `ynb-ate${s.out[p] === 'bust' ? ' bust' : ''}`);
+      s.taken.filter((x) => x.p === p).forEach((x) => ate.append(itemPic(x.k, 28)));
+      const more = mk('span', 'ynb-more2');
+      if (s.prize[p]) more.append(mk('span', 'plus', `わな +${s.prize[p]}`));
+      if (left[p]) more.append(mk('span', 'minus', `残り −${left[p]}`));
+      row.append(mk('span', 'ynb-name', p === o.me && !o.watching ? 'あなた' : o.names[p]), ate, more, mk('b', gain[p] < 0 ? 'neg' : '', gain[p] > 0 ? `+${gain[p]}` : gain[p] < 0 ? `−${-gain[p]}` : '0'));
+      box.append(row);
+    }
+    wrap.append(box);
+    const put = mk('div', 'ynb-table ynb-puts');
+    put.append(mk('div', 'ynb-th', 'みんなが入れた具'));
+    const list = mk('div', 'ynb-who');
+    s.puts.forEach((i, p) => {
+      const c = mk('span', 'ynb-put');
+      c.style.setProperty('--seat', colors[p]);
+      c.append(itemPic(s.hands[p][i], 30), mk('span', '', p === o.me && !o.watching ? 'あなた' : o.names[p]));
+      list.append(c);
+    });
+    put.append(list);
+    wrap.append(put);
+  },
+};

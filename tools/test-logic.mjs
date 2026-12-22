@@ -16413,6 +16413,8 @@ await import('./probes/strike-logic.mjs');
 await import('./probes/suika-logic.mjs');
 // 2026-12-22 に足した競馬の予想（馬とコース・当たりやすさ・倍率・賭けの受け付け・進行と点・CPU・走る絵の着順）。中身は tools/probes/keiba-logic.mjs
 await import('./probes/keiba-logic.mjs');
+// 2026-12-22 に足した闇鍋（鍋の中身・受け付け・進行と点・ごほうびと減点・CPU・変な物を入れる損得）。中身は tools/probes/yaminabe-logic.mjs
+await import('./probes/yaminabe-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 
