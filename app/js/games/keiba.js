@@ -18,6 +18,12 @@
 //   - 勝ちは最後の持ち点がいちばん多い人。同じ点は同じ順位。
 //   - CPU（弱め）は勝ちやすさをぼんやりとだけ見て1〜3頭に持ち点の2〜5割を賭ける。ほかの人の賭け方は読まない。
 //   - 着順は種から決まり、全員の端末が知っている（手札と同じ簡易の隠し方）。もらえる点は、レースが終わる手（done）まで持ち点に足さない（先に足すと点数の札で1着が分かる）。
+// 詳細設定「内緒の調子」（2026-12-22 の63回目の案。本人が選んだ。鍵 hidden。最初はなし。分かれ目は Claude の判断）:
+//   - 6頭のうち3頭の調子だけが見える（ほかは「？」）。見える3頭は人ごとに違う組み合わせで、レースごとに変わる。1番目と2番目に配る組は裏返し（2人なら、どの馬もどちらか1人だけが知っている）。
+//     得意なコースは今までどおり全員に見える。締め切ったら全部の調子を見せる。
+//   - 賭ける前に、全員が同時に「おすすめの馬」を1頭言う（うそでもよい。20秒。言わなければ「言わなかった」）。全員の分がそろってから見え、賭ける場面と賭けの一覧に名前の色の札で出る。
+//   - 観戦の人には、見ている人の分だけ見せる（だれも選んでいなければ全部「？」）。CPU は自分の3頭の調子だけを見て、ほかの馬は「ふつう」とみなす。おすすめは6割で知っている中のいちばん良い馬、残りはくじ。
+//   - ありのときだけ局面に tips（席ごとのおすすめ。まだなら null・言わなかった人は −1）を持つ。始めの場面は 'tip'。手 { p, t: 'tip', r, h: 馬 } と { p: -1, t: 'tips' } が増える。
 // 進行（ホストが時間を計って p = -1 の手を足す）: bet → close → open → run → run → done →（shown → next → bet …）→ end
 // 手: { p, t: 'bet', r: 何レース目, b: [6頭それぞれに賭ける点] } / { p: -1, t: 'close' | 'run' | 'done' | 'next' }
 
@@ -30,6 +36,7 @@ export const HORSES = 6;
 export const START = 100;
 export const BONUS = 10;
 export const BET_MS = 45000;
+export const TIP_MS = 20000;
 const ALL_MS = 700, OPEN_MS = 5000, SHOWN_MS = 8000;
 const ROUNDS = [[3, '3レース'], [5, '5レース'], [8, '8レース']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === Number(r?.rounds)) ? Number(r.rounds) : 5);
@@ -57,6 +64,14 @@ export function makeRace(seed, round) {
   return { surf: rnd() < 0.5 ? 'grass' : 'dirt', long: rnd() < 0.5, cond: Array.from({ length: HORSES }, () => Math.floor(rnd() * 5)) };
 }
 export const weightOf = (horse, race, h) => WEIGHT[race.cond[h] * 2 + (horse.surf === race.surf ? 3 : 0) + (horse.long === race.long ? 3 : 0)];
+// 内緒の調子: p に調子の見える3頭。6頭から3頭の組は20通り（裏返しの10組）で、10人までなら全員ちがう
+export function knownOf(seed, round, p) {
+  const rnd = raceRnd(seed, round, 2);
+  const pairs = [];
+  for (let a = 1; a < HORSES; a++) for (let b = a + 1; b < HORSES; b++) { const x = [0, a, b]; pairs.push([x, [0, 1, 2, 3, 4, 5].filter((h) => !x.includes(h))]); }
+  return shuffle(pairs, rnd).flatMap((v) => (rnd() < 0.5 ? v : [v[1], v[0]]))[p];
+}
+const hiddenOf = (s) => s.rules.hidden === 'on';
 // 着順（1着から）
 export function makeOrder(seed, round, horses, race) {
   const rnd = raceRnd(seed, round, 1);
@@ -80,10 +95,21 @@ export function oddsOf(bets, total) {
 export const oddsText = (o) => `${Math.floor(o / 10)}.${o % 10}倍`;
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-const clone = (s) => ({ ...s, pts: s.pts.slice(), bets: s.bets.slice() });
+const clone = (s) => ({ ...s, pts: s.pts.slice(), bets: s.bets.slice(), ...(s.tips && { tips: s.tips.slice() }) });
 const cpuPlan = new Map();
+// CPU から見た勝ちやすさ（内緒の調子では、知らない馬は「ふつう」とみなす）
+export function cpuLook(s, p) {
+  const know = hiddenOf(s) ? knownOf(s.seed, s.round, p) : null;
+  const race = know ? { ...s.race, cond: s.race.cond.map((c, h) => (know.includes(h) ? c : 2)) } : s.race;
+  return s.horses.map((x, h) => weightOf(x, race, h));
+}
+function cpuTip(s, p) {
+  const know = knownOf(s.seed, s.round, p), look = cpuLook(s, p);
+  if (Math.random() < 0.6) return know.reduce((a, h) => (look[h] > look[a] ? h : a), know[0]);
+  return Math.floor(Math.random() * HORSES);
+}
 function cpuBet(s, p) {
-  const look = s.horses.map((x, h) => weightOf(x, s.race, h) * (0.5 + Math.random()));
+  const look = cpuLook(s, p).map((v) => v * (0.5 + Math.random()));
   const pick = look.map((_, h) => h).sort((a, b) => look[b] - look[a]).slice(0, 1 + Math.floor(Math.random() * 3));
   const b = Array(HORSES).fill(0);
   const use = Math.floor(s.pts[p] * (0.2 + Math.random() * 0.3));
@@ -126,6 +152,34 @@ function courseHead(s) {
   return e;
 }
 
+// 馬の名前・調子・得意（know = 調子の見える馬の一覧。null なら全部見える）
+function horseInfo(s, h, know) {
+  const x = s.horses[h];
+  const info = mk('div', 'kba-info');
+  const top = mk('div', 'kba-name');
+  top.append(numBadge(h), mk('b', '', x.name));
+  const sub = mk('div', 'kba-sub');
+  const c = s.race.cond[h];
+  sub.append(!know || know.includes(h) ? mk('span', `kba-cond k${c}`, `${CONDS[c][0]} ${CONDS[c][1]}`) : mk('span', 'kba-cond hid', '？ ひみつ'),
+    mk('span', `kba-tag ${x.surf === s.race.surf ? 'on ' + x.surf : ''}`, surfName(x.surf)), mk('span', `kba-tag ${x.long === s.race.long ? 'on' : ''}`, distName(x.long)));
+  const past = s.log.map((r) => r.order.indexOf(h) + 1);
+  if (past.length) sub.append(mk('span', 'kba-past', `前${past.at(-1)}着`));
+  info.append(top, sub);
+  return info;
+}
+// その馬をおすすめした人の札
+function tipRow(s, h, o, colors) {
+  const row = mk('div', 'kba-tips');
+  s.tips.forEach((v, p) => {
+    if (v !== h) return;
+    const c = mk('span', 'kba-tip', `📣${p === o.me && !o.watching ? 'あなた' : o.names[p]}`);
+    c.style.setProperty('--seat', colors[p]);
+    row.append(c);
+  });
+  return row;
+}
+const knowFor = (s, view) => (hiddenOf(s) ? (view === null ? [] : knownOf(s.seed, s.round, view)) : null);
+
 export default {
   id: 'keiba',
   name: '競馬の予想',
@@ -138,18 +192,22 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'rounds', label: 'レースの数', desc: '全部のレースが終わったとき、持ち点のいちばん多い人の勝ち', def: 5, choices: ROUNDS },
+    { key: 'hidden', label: '内緒の調子', desc: '調子が見えるのは6頭のうち3頭だけ（人ごとに違う）。賭ける前に、全員がおすすめの馬を1頭言う。うそでもよい', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
-    return { n, seed, rules: { rounds: 5, ...rules }, round: 0, phase: 'bet', horses: makeHorses(seed), race: makeRace(seed, 0), pts: Array(n).fill(START), bets: Array(n).fill(null), last: null, log: [], step: 0 };
+    const r = { rounds: 5, ...rules };
+    if (r.hidden !== 'on') delete r.hidden; // なしのときは局面の形を今までと同じにする
+    return { n, seed, rules: r, round: 0, phase: r.hidden ? 'tip' : 'bet', ...(r.hidden && { tips: Array(n).fill(null) }), horses: makeHorses(seed), race: makeRace(seed, 0), pts: Array(n).fill(START), bets: Array(n).fill(null), last: null, log: [], step: 0 };
   },
 
   turn() { return null; },
-  canAct(s, p) { return s.phase === 'bet' && s.bets[p] === null; },
+  canAct(s, p) { return s.phase === 'tip' ? s.tips[p] === null : s.phase === 'bet' && s.bets[p] === null; },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.pts), scores: s.pts.slice() } : null; },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
   phaseText(s) {
     const r = `第${s.round + 1}レース / ${roundsOf(s.rules)}・`;
+    if (s.phase === 'tip') return `${r}おすすめの馬を言おう（うそでもよい）`;
     if (s.phase === 'bet') return `${r}どの馬に賭ける？`;
     if (s.phase === 'open') return `${r}まもなくスタート`;
     if (s.phase === 'run') return `${r}🏇 レース中`;
@@ -158,13 +216,14 @@ export default {
   },
   sound(a, b, m, me) {
     if (m.p !== -1) return m.p === me ? 'chip' : null;
-    if (m.t === 'close') return 'flip';
+    if (m.t === 'close' || m.t === 'tips') return 'flip';
     if (m.t === 'done') return me >= 0 && b.last.gain[me] > 0 ? 'correct' : null;
     return m.t === 'next' ? 'question' : null;
   },
-  trail(s) { return (s.phase === 'bet' && s.round === 0) || s.phase === 'shown' || s.phase === 'end' ? s.pts : null; }, // 賭けて減った途中の点は線に入れない
+  trail(s) { return ((s.phase === 'bet' || s.phase === 'tip') && s.round === 0) || s.phase === 'shown' || s.phase === 'end' ? s.pts : null; }, // 賭けて減った途中の点は線に入れない
 
   referee(s) {
+    if (s.phase === 'tip') return s.tips.every((v) => v !== null) ? { key: 'tip-all' + s.round, ms: ALL_MS, move: { t: 'tips' } } : { key: 'tip' + s.round, ms: TIP_MS + 1000, move: { t: 'tips' } };
     if (s.phase === 'bet') {
       if (s.bets.every((v) => v !== null)) return { key: 'all' + s.round, ms: ALL_MS, move: { t: 'close' } };
       return { key: 'bet' + s.round, ms: BET_MS + 1500, move: { t: 'close' } }; // 1.5秒は、時間が来た画面が送る賭け方が届くまでの猶予
@@ -180,6 +239,7 @@ export default {
     if (m.p === -1) {
       const s = clone(s0);
       s.step += 1;
+      if (m.t === 'tips' && s0.phase === 'tip') { s.tips = s.tips.map((v) => v ?? -1); s.phase = 'bet'; return s; }
       if (m.t === 'close' && s0.phase === 'bet') {
         s.bets = s.bets.map((b) => b ?? Array(HORSES).fill(0));
         const odds = oddsOf(s.bets, sum(s0.pts));
@@ -198,7 +258,8 @@ export default {
       }
       if (m.t === 'next' && s0.phase === 'shown') {
         s.round += 1;
-        s.phase = 'bet';
+        s.phase = hiddenOf(s) ? 'tip' : 'bet';
+        if (hiddenOf(s)) s.tips = Array(s.n).fill(null);
         s.race = makeRace(s.seed, s.round);
         s.pts = s.pts.map((v) => v + BONUS);
         s.bets = Array(s.n).fill(null);
@@ -207,7 +268,14 @@ export default {
       }
       return null;
     }
-    if (m.t !== 'bet' || m.r !== s0.round || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || !this.canAct(s0, m.p)) return null;
+    if (m.t === 'tip') {
+      if (s0.phase !== 'tip' || m.r !== s0.round || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.tips[m.p] !== null || !Number.isInteger(m.h) || m.h < 0 || m.h >= HORSES) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.tips[m.p] = m.h;
+      return s;
+    }
+    if (m.t !== 'bet' || s0.phase !== 'bet' || m.r !== s0.round || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || !this.canAct(s0, m.p)) return null;
     if (!Array.isArray(m.b) || m.b.length !== HORSES || !m.b.every((v) => Number.isInteger(v) && v >= 0) || sum(m.b) > s0.pts[m.p]) return null;
     const s = clone(s0);
     s.step += 1;
@@ -218,6 +286,12 @@ export default {
   cpuDelay() { return 300; },
   cpu(s, p) {
     if (!this.canAct(s, p)) return null;
+    if (s.phase === 'tip') {
+      const tk = `keiba:tip:${s.seed}:${s.round}`;
+      let t = cpuPlan.get(tk + ':' + p);
+      if (!t) { t = { at: 1500 + Math.random() * 4000, h: cpuTip(s, p) }; cpuPlan.set(tk + ':' + p, t); }
+      return since(tk) >= t.at ? { t: 'tip', r: s.round, h: t.h } : null;
+    }
     const key = `keiba:${s.seed}:${s.round}`;
     let plan = cpuPlan.get(key + ':' + p);
     if (!plan) {
@@ -239,6 +313,7 @@ export default {
     const wrap = mk('div', 'kj-wrap');
     root.append(wrap);
     const extra = (p) => {
+      if (s.phase === 'tip') return s.tips[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase === 'bet') return s.bets[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       return `<span class="kba-put">賭け ${sum(s.last.bets[p])}</span>`;
     };
@@ -246,11 +321,46 @@ export default {
     [...chips.children].forEach((c, p) => c.style.setProperty('--seat', colors[p])); // 賭けの札・▼ と同じ色の線
     wrap.append(chips);
     wrap.append(courseHead(s));
-    if (s.phase === 'bet') this.renderBet(wrap, s, o, me);
+    if (s.phase === 'tip') this.renderTip(wrap, s, o, me, view);
+    else if (s.phase === 'bet') this.renderBet(wrap, s, o, me, view, colors);
     else this.renderRace(wrap, s, o, view, colors, over);
   },
 
-  renderBet(wrap, s, o, me) {
+  // 内緒の調子: おすすめの馬を1頭言う（うそでもよい）
+  renderTip(wrap, s, o, me, view) {
+    const key = `keiba:tip:${s.seed}:${s.round}`;
+    since(key);
+    wrap.append(timeBar(key, TIP_MS));
+    const know = knowFor(s, view);
+    const can = me !== null && s.tips[me] === null && o.canMove;
+    const list = mk('div', 'kba-list');
+    let sent = false;
+    s.horses.forEach((x, h) => {
+      const row = mk('div', 'kba-row');
+      row.append(horsePic(h), horseInfo(s, h, know));
+      if (me !== null) {
+        const b = mk('button', `kba-say${s.tips[me] === h ? ' sel' : ''}`, s.tips[me] === h ? '📣 言った' : 'おすすめ');
+        b.type = 'button';
+        b.disabled = !can;
+        b.setAttribute('aria-label', `${h + 1}番をおすすめする`);
+        b.onclick = () => {
+          if (sent) return;
+          sent = true;
+          list.querySelectorAll('button').forEach((v) => { v.disabled = true; });
+          b.classList.add('sel');
+          o.onMove({ t: 'tip', r: s.round, h });
+        };
+        row.append(b);
+      }
+      list.append(row);
+    });
+    wrap.append(list);
+    if (me === null) wrap.append(mk('p', 'cc-log', 'みんながおすすめの馬を考えています'));
+    else if (s.tips[me] !== null) wrap.append(mk('p', 'cc-log', 'みんなを待っています…'));
+  },
+
+  renderBet(wrap, s, o, me, view, colors) {
+    const know = knowFor(s, view);
     const key = `keiba:${s.seed}:${s.round}`;
     since(key);
     wrap.append(timeBar(key, BET_MS));
@@ -263,16 +373,8 @@ export default {
     const amounts = [], minus = [], plus = [];
     s.horses.forEach((x, h) => {
       const row = mk('div', 'kba-row');
-      const info = mk('div', 'kba-info');
-      const top = mk('div', 'kba-name');
-      top.append(numBadge(h), mk('b', '', x.name));
-      const sub = mk('div', 'kba-sub');
-      const c = s.race.cond[h];
-      sub.append(mk('span', `kba-cond k${c}`, `${CONDS[c][0]} ${CONDS[c][1]}`),
-        mk('span', `kba-tag ${x.surf === s.race.surf ? 'on ' + x.surf : ''}`, surfName(x.surf)), mk('span', `kba-tag ${x.long === s.race.long ? 'on' : ''}`, distName(x.long)));
-      const past = s.log.map((r) => r.order.indexOf(h) + 1);
-      if (past.length) sub.append(mk('span', 'kba-past', `前${past.at(-1)}着`));
-      info.append(top, sub);
+      const info = horseInfo(s, h, know);
+      if (s.tips) info.append(tipRow(s, h, o, colors));
       row.append(horsePic(h), info);
       if (me !== null) {
         const box = mk('div', 'kba-bet');
@@ -360,7 +462,9 @@ export default {
         c.title = o.names[p];
         who.append(c);
       });
-      card.append(top, mk('div', 'kba-cn', s.horses[h].name), who);
+      card.append(top, mk('div', 'kba-cn', s.horses[h].name));
+      if (s.tips) { const c = s.race.cond[h]; card.append(mk('div', `kba-cond k${c}`, `${CONDS[c][0]} ${CONDS[c][1]}`), tipRow(s, h, o, colors)); }
+      card.append(who);
       grid.append(card);
     });
     wrap.append(grid);

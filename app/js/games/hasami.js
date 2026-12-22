@@ -17,6 +17,12 @@
 //   駒は 1番目「歩」・2番目「と」（赤）・3番目「金」（緑）。それぞれ自分の辺から盤の奥を向く。盤は自分の辺が下に来るように回して見せる。
 //   3人の CPU は読みをせず、取れる数・動いたあとにほかの人に取られる自分の駒の数で選ぶ（hasami3Cpu）。結果には順位（place）を付ける。
 //   2人のときの局面と手は前と全く同じ形（3人のときだけ np: 3）。
+// 詳細設定「かくれ大将」（2026-12-22 の63回目の案。本人が選んだ。鍵 king。分かれ目は Claude の判断）: 始めに席の順に自分の駒を1つ大将に選び（手 = { king: マス }）、
+//   大将を取られたらその場で負け（3人では脱落。駒は盤から消える）。何個取ったら勝ちかの決まりもそのまま残る。1手で2人の大将を取ったら2人とも脱落。
+//   ほかの人には、取られるか決着するまでどれが大将か見せない（全員の端末は知っている簡易の隠し方。観戦の人にも見せない）。選んだことだけが分かる。
+//   ありのときだけ局面に king（席ごとの大将のマス。まだなら null）を持つ。動かすと付いていく。大将を選ぶ手は手数（ply）に数えない。
+//   CPU はほかの人の大将を見ない（seenBy で −1 に伏せた局面を読む）。形勢（judge）は、本当の大将で読むとどれか分かるので決着まで数えない。
+//   どの駒が大将かは同じ局面の数え方に入れない（駒の並びだけで見る）。
 
 import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, mulberry32, grabbable, justDragged } from './util.js';
 
@@ -124,6 +130,25 @@ function score(s, p) {
   return s.taken[p] - s.taken[1 - p];
 }
 
+/* ---------- かくれ大将 ---------- */
+
+const picking = (s) => !!s.king && s.king.some((k) => k === null);
+// 大将を選ぶ手。最後の人まで選んだら1番手から始まる
+function pickKing(s, m) {
+  if (s.won || !picking(s) || !Number.isInteger(m?.king) || s.board[m.king] !== s.turn) return null;
+  const king = s.king.slice();
+  king[s.turn] = m.king;
+  return { ...s, king, turn: (s.turn + 1) % king.length };
+}
+const moveKing = (s, f, t) => s.king.map((k, q) => (q === s.turn && k === f ? t : k));
+// p から見た局面（ほかの人の大将は伏せる）
+const seenBy = (s, p) => (s.king ? { ...s, king: s.king.map((k, q) => (q === p ? k : -1)) } : s);
+// CPU の大将はくじで決める（いつも同じ所だと読まれるため）
+function cpuKing(s) {
+  const mine = s.board.map((v, i) => (v === s.turn ? i : -1)).filter((i) => i >= 0);
+  return { king: mine[Math.floor(Math.random() * mine.length)] };
+}
+
 /* ---------- 3人 ---------- */
 
 // 最初の盤: 1番目は下の辺・2番目は右の辺・3番目は左の辺（どれも角を空ける）
@@ -151,6 +176,7 @@ function place3(winner, alive, taken, out) {
 
 function apply3(s, m) {
   const { N, CELLS } = geo(s.n);
+  if (picking(s)) return pickKing(s, m);
   if (s.won || !Number.isInteger(m) || m < 0 || m >= CELLS * CELLS) return null;
   const f = Math.floor(m / CELLS);
   const t = m % CELLS;
@@ -175,6 +201,8 @@ function apply3(s, m) {
     out.push({ p: q, why });
     for (let i = 0; i < CELLS; i++) if (board[i] === q) board[i] = null;
   };
+  const king = s.king ? moveKing(s, f, t) : null;
+  if (king) for (let q = 0; q < 3; q++) if (alive[q] && q !== p && cap.includes(king[q])) drop(q, 'king');
   for (let q = 0; q < 3; q++) if (alive[q] && q !== p && !board.includes(q)) drop(q, 'gone');
   const ply = s.ply + 1;
   const left = () => alive.filter(Boolean).length;
@@ -197,7 +225,7 @@ function apply3(s, m) {
   if (!won && seen3(hist, key) >= 3) won = { winner: null, repeat: true };
   else if (!won && ply >= MAX_PLY3) won = { winner: null, long: true };
   if (won && won.winner !== null) won.place = place3(won.winner, alive, taken, out);
-  return { ...s, board, turn, taken, alive, out, last: { f, t, cap }, ply, won, hist };
+  return { ...s, ...(king && { king }), board, turn, taken, alive, out, last: { f, t, cap }, ply, won, hist };
 }
 
 // CPU（3人。よわい・ふつう・つよい）。読みはせず、手ごとの点数で選ぶ:
@@ -235,10 +263,12 @@ function hasami3Cpu(s, rules) {
     for (const i of cap) b[i] = null;
     let v = cap.length * 10 + Math.random();
     if (s.goal && s.taken[p] + cap.length >= s.goal) v += 1e6;
-    if (level !== 'weak') {
+    const king = s.king ? (s.king[p] === f ? t : s.king[p]) : null;
+    if (level !== 'weak' || king !== null) {
       const lost = new Set();
-      for (const q of level === 'strong' ? foes : foes.slice(0, 1)) for (const i of reach(b, q, p)) lost.add(i);
-      v -= lost.size * 8;
+      for (const q of level === 'strong' || king !== null ? foes : foes.slice(0, 1)) for (const i of reach(b, q, p)) lost.add(i);
+      if (level !== 'weak') v -= lost.size * 8;
+      if (lost.has(king)) v -= 200; // かくれ大将: 自分の大将が取られる手は打たない
     }
     if (level === 'strong') v += reach(b, p).size * 1.5;
     if (v > best) { best = v; top = mv; }
@@ -263,6 +293,7 @@ export default {
     { key: 'size', label: '盤の大きさ', desc: '7×7 は駒が7個ずつで、早く終わる', def: 9, choices: [[9, '9×9'], [7, '7×7（駒7個ずつ・短い）']] },
     // 値（5・'all'）は前のまま（前の部屋の設定がそのまま使えるように）。盤で個数が変わるので表示に両方書く
     { key: 'goal', label: '勝ち', desc: '何個取ったら勝ちか。「全部」は長くなる', def: 5, choices: [[5, '5個取ったら勝ち（7×7 は4個）'], ['all', '全部（9個）取ったら勝ち（7×7 は7個。3人は最後まで残った人の勝ち）']] },
+    { key: 'king', label: 'かくれ大将', desc: '始めに自分の駒を1つ、こっそり大将に決める。大将を取られたらその場で負け（3人では脱落）。どれが大将かは、ほかの人には見えない', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     PEEK_SETTING,
     CPU_SETTING,
   ],
@@ -281,11 +312,13 @@ export default {
 
   // 形勢（2026-11-12。util.js の boardJudge）: 2人だけ。取った駒の差を2手先まで読む
   judge(s) {
-    if (s.np === 3) return null;
+    if (s.np === 3 || (s.king && !s.won)) return null;
     return boardJudge(this, s, (x) => movesOf(x.board, x.turn), score, 2, 2);
   },
 
-  cpu(s, p, rules) {
+  cpu(st, p, rules) {
+    if (picking(st)) return cpuKing(st);
+    const s = seenBy(st, st.turn);
     if (s.np === 3) return hasami3Cpu(s, rules);
     return boardCpu(this, s, rules, (x) => movesOf(x.board, x.turn), score, {
       depth: { weak: 1, normal: 2, strong: 3 }, mistake: { weak: 0.35, normal: 0.1, strong: 0 },
@@ -294,19 +327,21 @@ export default {
 
   init({ rules = {} } = {}) {
     const N = rules.size === 7 ? 7 : 9;
+    const king = rules.king === 'on' ? { king: Array(rules.players === 3 ? 3 : 2).fill(null) } : null; // なしのときは局面の形を今までと同じにする
     if (rules.players === 3) {
       const board = board3(N);
-      return { n: N, np: 3, board, goal: rules.goal === 'all' ? null : GOAL[N], turn: 0, taken: [0, 0, 0], alive: [true, true, true], out: [], last: null, ply: 0, won: null, hist: { key: key3(board, 0), prev: null, cap: true } };
+      return { n: N, np: 3, board, goal: rules.goal === 'all' ? null : GOAL[N], turn: 0, taken: [0, 0, 0], alive: [true, true, true], out: [], last: null, ply: 0, won: null, hist: { key: key3(board, 0), prev: null, cap: true }, ...king };
     }
     const board = Array(N * N).fill(null);
     for (let c = 0; c < N; c++) { board[c] = 1; board[(N - 1) * N + c] = 0; }
-    return { n: N, board, goal: rules.goal === 'all' ? N : GOAL[N], turn: 0, taken: [0, 0], last: null, ply: 0, won: null, hist: (([a, b]) => ({ a, b, prev: null, cap: true }))(hashOf(board, 0)) };
+    return { n: N, board, goal: rules.goal === 'all' ? N : GOAL[N], turn: 0, taken: [0, 0], last: null, ply: 0, won: null, hist: (([a, b]) => ({ a, b, prev: null, cap: true }))(hashOf(board, 0)), ...king };
   },
 
   turn(s) { return s.turn; },
 
   apply(s, m) {
     if (s.np === 3) return apply3(s, m);
+    if (picking(s)) return pickKing(s, m);
     const { N, CELLS } = geo(s.n ?? 9);
     if (s.won || !Number.isInteger(m) || m < 0 || m >= CELLS * CELLS) return null;
     const f = Math.floor(m / CELLS);
@@ -331,22 +366,25 @@ export default {
     for (const i of cap) { a ^= ZA[zi(1 - p, i, CELLS)]; b ^= ZB[zi(1 - p, i, CELLS)]; }
     const hist = { a: a >>> 0, b: b >>> 0, prev: s.hist, cap: cap.length > 0 };
     const ply = s.ply + 1;
+    const king = s.king ? moveKing(s, f, t) : null;
     let won = null;
-    if (taken[p] >= s.goal) won = { winner: p };
+    if (king && cap.includes(king[1 - p])) won = { winner: p, king: true };
+    else if (taken[p] >= s.goal) won = { winner: p };
     else if (!canMoveAny(board, turn)) won = { winner: p, stuck: true };
     else if (seenCount(hist, hist.a, hist.b) >= 3) won = { winner: null, repeat: true };
     else if (ply >= MAX_PLY) won = { winner: null, long: true };
-    return { ...s, board, turn, taken, last: { f, t, cap }, ply, won, hist };
+    return { ...s, ...(king && { king }), board, turn, taken, last: { f, t, cap }, ply, won, hist };
   },
 
   result(s) { return s.won ? { ...s.won, cells: [] } : null; },
 
-  sound(a, b) { return b.last?.cap?.length ? 'punch' : 'place'; },
+  sound(a, b) { return b.last === a.last ? 'chip' : b.last?.cap?.length ? 'punch' : 'place'; },
 
   info(s) {
+    if (picking(s) && s.gave === undefined) return '👑 <b>大将にする駒を1つ選ぶ</b>（ほかの人には見えない。取られたら負け）';
     if (s.np === 3) {
       let html = `取った数　${s.taken.map((k, q) => `<b${s.alive[q] ? '' : ' style="opacity:.5"'}>${NAMES[q]} ${k}</b>`).join('　−　')}（${s.goal ? `${s.goal}個で勝ち` : '最後まで残った人の勝ち'}）`;
-      for (const o of s.out) html += `<br>${this.players[o.p]}は${o.why === 'gone' ? '駒を全部取られて' : '動かせる駒が無くなって'}脱落`;
+      for (const o of s.out) html += `<br>${this.players[o.p]}は${o.why === 'king' ? '大将を取られて' : o.why === 'gone' ? '駒を全部取られて' : '動かせる駒が無くなって'}脱落`;
       if (s.won?.repeat) html += '<br>同じ局面が3回出たので引き分け';
       else if (s.won?.long) html += `<br>${MAX_PLY3}手になったので引き分け`;
       return html;
@@ -354,6 +392,7 @@ export default {
     let html = `取った数　<b>歩 ${s.taken[0]}</b>　−　<b>と ${s.taken[1]}</b>（${s.goal}個で勝ち）`;
     if (s.won?.repeat) html += '<br>同じ局面が3回出たので引き分け';
     else if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
+    else if (s.won?.king) html += `<br>👑 ${this.players[1 - s.won.winner]}の大将が取られた！`;
     else if (s.won?.stuck) html += `<br>${this.players[1 - s.won.winner]}は動かせる駒が無くなった`;
     return html;
   },
@@ -373,11 +412,14 @@ export default {
       if (turnDeg === -90) return C * N + (N - 1 - R);
       return k;
     };
-    const key = `${s.n}:${s.ply}:${o.me}`;
+    const pick = picking(s); // かくれ大将: 大将を選んでいる間
+    const key = `${s.n}:${s.ply}:${o.me}${pick ? ':k' + s.turn : ''}`;
     if (ui.key !== key) ui = { key, from: null };
     const can = o.canMove && !s.won;
-    const legal = can ? movesOf(s.board, s.turn) : [];
-    const movable = new Set(legal.map((m) => Math.floor(m / CELLS)));
+    const legal = can && !pick ? movesOf(s.board, s.turn) : [];
+    const movable = new Set(can && pick ? s.board.map((v, i) => (v === s.turn ? i : -1)).filter((i) => i >= 0) : legal.map((m) => Math.floor(m / CELLS)));
+    const ended = !!s.won || s.gave !== undefined;
+    const crowns = new Set(s.king ? s.king.filter((k, q) => k !== null && (ended || q === o.me)) : []); // 自分の大将だけ見せ、決着したら全員のを見せる
     const targets = new Set(ui.from === null ? [] : legal.filter((m) => Math.floor(m / CELLS) === ui.from).map((m) => m % CELLS));
     const caught = new Set(o.fresh && s.last ? s.last.cap : []);
 
@@ -398,6 +440,7 @@ export default {
       if (s.last?.t === i) cell.dataset.last = 'still'; // 決め手のスロー（main.js の slowFinish）: 駒は滑ってくるので寄せるだけ
       if (caught.has(i)) cell.classList.add('caught');
       if (i === ui.from) cell.classList.add('selected');
+      if (v !== null && crowns.has(i)) cell.classList.add('hs-king');
       if (isTarget) { cell.classList.add('target'); cell.dataset.drop = i; } // data-drop: つまんだ駒を離せる所（2026-11-17）
       peekMark(cell, i, o, isTarget, () => ({ f: ui.from, d: null })); // 相手の迷いが見える（2026-11-11。main.js の o.peek・o.peekIn）: 相手の選び・PC のねらい
       if (v !== null) {
@@ -426,11 +469,23 @@ export default {
           draw();
         };
         // 指でつまんで動かす（2026-11-17。util.js の grabbable）: 自分の駒を行き先まで引っぱって動かせる
-        if (isMovable) grabbable(cell, { piece: () => cell.querySelector('.sg-piece'), pick: () => { ui = { ...ui, from: i }; draw(); }, drop: (t) => { if (t !== null && ui.from === i) { ui = { ...ui, from: null }; o.onMove(i * CELLS + Number(t)); } } });
+        if (isMovable && !pick) grabbable(cell, { piece: () => cell.querySelector('.sg-piece'), pick: () => { ui = { ...ui, from: i }; draw(); }, drop: (t) => { if (t !== null && ui.from === i) { ui = { ...ui, from: null }; o.onMove(i * CELLS + Number(t)); } } });
       }
       grid.append(cell);
     }
     root.append(grid);
+    if (pick) {
+      if (can) {
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'btn hs-pick';
+        go.textContent = ui.from === null ? '大将にする駒を押す' : '👑 この駒を大将にする';
+        go.disabled = ui.from === null;
+        go.onclick = () => { if (ui.from === null) return; go.disabled = true; o.onMove({ king: ui.from }); };
+        root.append(go);
+      }
+      return; // 選んでいる駒は「相手の迷い」で送らない（大将が分かってしまうため）
+    }
     o.peek?.({ f: ui.from, d: null, a: null }); // 相手の迷いが見える（2026-11-11。main.js の o.peek・o.peekIn）: いまの選びを知らせる
   },
 };

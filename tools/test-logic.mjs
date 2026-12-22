@@ -16415,6 +16415,8 @@ await import('./probes/suika-logic.mjs');
 await import('./probes/keiba-logic.mjs');
 // 2026-12-22 に足した闇鍋（鍋の中身・受け付け・進行と点・ごほうびと減点・CPU・変な物を入れる損得）。中身は tools/probes/yaminabe-logic.mjs
 await import('./probes/yaminabe-logic.mjs');
+// 2026-12-22 の63回目の案（かくれ大将・続けて同じ列に置けない・内緒の調子・あーん・問題を描く・仕込む人）。中身は tools/probes/rules63-logic.mjs
+await import('./probes/rules63-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 

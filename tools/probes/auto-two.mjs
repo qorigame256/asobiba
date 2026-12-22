@@ -22,8 +22,13 @@ const ids = [
   'karuta', 'acchi', 'daruma', 'slide', 'nanpure', // 2026-10-28 の新しい5つ（12-12 に足した）
   'kabu', 'beach', 'mizukiri', 'strike', 'suika', 'keiba', 'yaminabe',
 ];
-export const checks = Object.fromEntries(ids.map((id) => [`auto-${id}`, { game: id, args: SHORT[id] ?? [], max: 600 }]));
-export default kit(Object.fromEntries(ids.map((id) => [`auto-${id}`, (ctx) => autoTwo(ctx, id)])));
+// 進行の変わる詳細設定をありにした形（名前 → [ゲーム, 引数]）
+const MORE = {
+  'auto-keiba-hidden': ['keiba', ['--rule', 'rounds=3', '--rule', 'hidden=on']], 'auto-yaminabe-aan': ['yaminabe', ['--rule', 'rounds=3', '--rule', 'aan=on', '--cpus', '2']],
+  'auto-hitofude-author': ['hitofude', ['--rule', 'level=easy', '--rule', 'author=on']], 'auto-machigai-maker': ['machigai', ['--rule', 'maker=on', '--rule', 'diffs=3', '--rule', 'time=45']],
+};
+export const checks = Object.fromEntries([...ids.map((id) => [`auto-${id}`, { game: id, args: SHORT[id] ?? [], max: 600 }]), ...Object.entries(MORE).map(([k, [game, args]]) => [k, { game, args, max: 600 }])]);
+export default kit(Object.fromEntries([...ids.map((id) => [`auto-${id}`, (ctx) => autoTwo(ctx, id)]), ...Object.entries(MORE).map(([k, [id]]) => [k, (ctx) => autoTwo(ctx, id)])]));
 
 async function autoTwo(ctx, id) {
   const { pages, guests, sleep, shot, ok, timeLeft, overTime } = ctx;

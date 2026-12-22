@@ -202,6 +202,12 @@ function placeOf(i, n, view) {
   const c = Math.cos(a), s = Math.sin(a);
   return { x: 180 + c * 154, y: 214 + s * (s > 0 ? 144 : 156) + Math.abs(c) * 14, ix: 180 + c * 104, iy: 206 + s * 96 };
 }
+// 引き上げた具の行き先。あーん（x.to）では食べさせる相手の前へ。相手が自分で引いた具と重ならないよう、鍋のまん中へ寄せて横にずらす
+function mouthOf(x, n, view, size) {
+  if (x.to === undefined) return placeOf(x.p, n, view);
+  const a = placeOf(x.to, n, view);
+  return { ...a, ix: a.ix + (a.ix > 200 ? -1 : 1) * size * 0.75, iy: a.iy + (POT[1] - a.iy) * 0.35 };
+}
 export function drawPot(g, { t, ms, seats, view, lid, drawn, drops }) {
   const n = seats.length;
   const size = n <= 4 ? 66 : n <= 6 ? 58 : n <= 8 ? 50 : 45;
@@ -216,9 +222,9 @@ export function drawPot(g, { t, ms, seats, view, lid, drawn, drops }) {
   const up = ease(clamp(ms / UP_MS)), open = clamp((ms - REVEAL_MS) / 180);
   const back = [...drawn].sort((a, b) => placeOf(a.p, n, view).iy - placeOf(b.p, n, view).iy); // 奥の人から描く
   for (const x of back) {
-    const at = placeOf(x.p, n, view);
+    const at = placeOf(x.p, n, view), to = mouthOf(x, n, view, size);
     const shake = x.weird && open ? Math.sin(ms / 28) * 4 * Math.max(0, 1 - (ms - REVEAL_MS) / 600) : 0;
-    const px = POT[0] + (at.ix - POT[0]) * up + shake, py = POT[1] + (at.iy - POT[1]) * up - Math.sin(up * Math.PI) * 34;
+    const px = POT[0] + (to.ix - POT[0]) * up + shake, py = POT[1] + (to.iy - POT[1]) * up - Math.sin(up * Math.PI) * 34;
     const z = size * (0.5 + 0.5 * up) * (1 + 0.22 * Math.sin(open * Math.PI));
     sticks(g, at.x, at.y, px, py, seats[x.p].color);
     if (open) glow(g, px, py, size * 0.95, x.weird ? '255,90,70' : '255,232,170', 0.75 * open);
@@ -233,9 +239,10 @@ export function drawPot(g, { t, ms, seats, view, lid, drawn, drops }) {
   });
   if (!open) return;
   // 入れた人の名前と点は、いちばん上に（点は、となりの名前の札に隠れないよう最後に描く）
-  for (const x of back) { const at = placeOf(x.p, n, view); if (x.from) label(g, `入れた: ${x.from.name}`, at.ix, at.iy + size * 0.5, x.from.color, { size: 10, max: 84 }); }
+  for (const x of back) { const at = mouthOf(x, n, view, size); if (x.from) label(g, `入れた: ${x.from.name}`, at.ix, at.iy + size * 0.5, x.from.color, { size: 10, max: 84 }); }
   for (const x of back) {
-    const at = placeOf(x.p, n, view), side = at.ix > 200 ? -1 : 1;
+    const at = mouthOf(x, n, view, size), side = at.ix > 200 ? -1 : 1;
+    if (x.to !== undefined) { outlined(g, x.text, at.ix, at.iy + size * (x.from ? 0.82 : 0.4), 14, x.weird ? '#ff9d8f' : '#ffe08a'); continue; } // あーん: 相手が自分で引いた具の字と重ならないよう、具の下の方に短く出す
     outlined(g, x.text, at.ix + side * size * 0.5, at.iy - size * 0.46, x.weird ? 14 : 18, x.weird ? '#ff9d8f' : '#ffe08a');
   }
 }

@@ -13,6 +13,11 @@
 // 詳細設定「じゃま石」（2026-10-06 本人の決定。最初はなし）: 始めから誰のものでもない灰色の石が、ばらばらの列に落としてある。
 //   じゃま石を含む並びではだれも勝てない。Claude の判断: 数は 2人 3個・3人以上は 列の数の半分（切り捨て）。1列に2個まで（一番下から積む）。
 //   置き場所は対局の種（seed）から決める（全員の端末で同じ。init に seed が要る）。ポップアウトでは抜けない（自分のコマではないため）。
+// 詳細設定「続けて同じ列に置けない」（2026-12-22 の63回目の案。本人が選んだ。鍵 lastcol。最初はなし。分かれ目は Claude の判断）: 自分が前の番に落とした列には、次の番は落とせない。
+//   落とせる列がその1つしか残っていないときは落としてよい。3〜4人・広い盤・じゃま石・ポップアウトとも同時に使える。
+//   ポップアウトで抜く手はどの列でもよく、抜いた次の番はどの列にも落とせる。
+//   （「だれかが直前に落とした列」を禁じると、たての3つを止められず、たてに積むだけで勝てるので、自分の列だけにした）
+//   ありのときだけ局面に prev（席ごとの、前の番に落とした列。無ければ null）を持つ。落とせる列はどこでも openCols で数えること。
 
 const DIRS = [[0, 1], [1, 0], [1, 1], [1, -1]];
 export const NEUTRAL = -1; // じゃま石
@@ -84,6 +89,14 @@ function wideSize(v, n) {
 const ORDER = {};
 const centerOrder = (w) => (ORDER[w] ??= Array.from({ length: w }, (_, c) => c).sort((a, b) => Math.abs(a - (w - 1) / 2) - Math.abs(b - (w - 1) / 2) || a - b));
 
+// 番の人が落とせる列（真ん中から近い順）
+function openCols(s) {
+  const out = centerOrder(s.w).filter((c) => s.grid[c] === null);
+  const no = s.prev?.[s.turn] ?? null;
+  return no === null || out.length < 2 ? out : out.filter((c) => c !== no);
+}
+const withPrev = (s, c) => (s.prev ? { prev: s.prev.map((v, p) => (p === s.turn ? c : v)) } : null);
+
 // 2人の CPU が読む深さ（列が多いほど浅く。読みの重さをそろえる）
 function twoDepth(w, pop) {
   if (w <= 7) return pop ? { weak: 2, normal: 4, strong: 5 } : { weak: 2, normal: 4, strong: 6 };
@@ -96,17 +109,18 @@ function twoDepth(w, pop) {
 const POP_LIMIT = 200;
 
 // 盤面と次の番を表す文字（同じ盤面が何回出たか数えるため）
-const posKey = (grid, turn) => grid.map((v) => (v === null ? '.' : v === NEUTRAL ? 'x' : v)).join('') + turn;
+const posKey = (grid, turn, prev) => grid.map((v) => (v === null ? '.' : v === NEUTRAL ? 'x' : v)).join('') + turn + (prev ? ':' + prev : '');
 
 // 打てる手（落とす列と、抜ける列）
 function popLegal(s) {
-  const out = centerOrder(s.w).filter((c) => s.grid[c] === null);
+  const out = openCols(s);
   for (const c of centerOrder(s.w)) if (s.grid[(s.h - 1) * s.w + c] === s.turn) out.push({ pop: c });
   return out;
 }
 
 // 手を打ったあとの盤面で、決着や引き分けを決めて新しい局面を返す
 function popFinish(s, grid, last, popped) {
+  const prev = withPrev(s, popped ? null : last % s.w);
   const { list } = windowsOf(s.w, s.h);
   let won = null;
   if (popped) {
@@ -122,7 +136,7 @@ function popFinish(s, grid, last, popped) {
     if (line) won = { winner: s.turn, cells: line };
   }
   const turn = 1 - s.turn;
-  const key = posKey(grid, turn);
+  const key = posKey(grid, turn, prev?.prev);
   const hist = { key, prev: s.hist };
   const moves = s.moves + 1;
   if (!won) {
@@ -130,13 +144,13 @@ function popFinish(s, grid, last, popped) {
     for (let h = hist; h; h = h.prev) if (h.key === key) seen++;
     if (seen >= 3 || moves >= POP_LIMIT) won = { winner: null, cells: [] };
   }
-  return { ...s, grid, turn, last, won, hist, moves };
+  return { ...s, ...prev, grid, turn, last, won, hist, moves };
 }
 
 function popApply(s, m) {
   if (s.won) return null;
   if (Number.isInteger(m)) {
-    if (m < 0 || m >= s.w) return null;
+    if (m < 0 || m >= s.w || !openCols(s).includes(m)) return null;
     const i = landing(s, m);
     if (i < 0) return null;
     const grid = s.grid.slice();
@@ -187,15 +201,14 @@ function wins(s, i, p) {
 function wideCpu(s, rules) {
   const level = ['weak', 'normal', 'strong'].includes(rules?.cpu) ? rules.cpu : 'weak';
   const p = s.turn;
-  const cols = [];
-  for (let c = 0; c < s.w; c++) if (landing(s, c) >= 0) cols.push(c);
+  const cols = openCols(s).sort((a, b) => a - b);
   const at = (c) => landing(s, c);
   const win = cols.find((c) => wins(s, at(c), p));
   if (win !== undefined && (level !== 'weak' || Math.random() < 0.8)) return win;
   if (Math.random() < { weak: 0.5, normal: 0.1, strong: 0 }[level]) return cols[Math.floor(Math.random() * cols.length)];
   if (level !== 'weak' || Math.random() < 0.5) {
     for (let d = 1; d < s.n; d++) {
-      const threat = cols.filter((c) => wins(s, at(c), (p + d) % s.n));
+      const threat = cols.filter((c) => s.prev?.[(p + d) % s.n] !== c && wins(s, at(c), (p + d) % s.n)); // 前の番に落とした列なら、その人は次に落とせない
       if (threat.length) return threat[Math.floor(Math.random() * threat.length)];
     }
   }
@@ -274,6 +287,11 @@ export default {
       desc: '落とす代わりに、一番下の段にある自分のコマを抜いてもよい（2人のときだけ）。同じ盤面が3回出たら引き分け',
       choices: [['off', 'なし'], ['on', 'あり']],
     },
+    {
+      key: 'lastcol', label: '続けて同じ列に置けない', def: 'off',
+      desc: '自分が前の番に落とした列には、次の番は落とせない（落とせる列がそこしか無いときは落とせる）',
+      choices: [['off', 'なし'], ['on', 'あり']],
+    },
     TAP_PEEK_SETTING,
     DANGER_SETTING,
     CPU_SETTING,
@@ -283,7 +301,7 @@ export default {
   // 形勢（2026-11-12。util.js の boardJudge）: 2人だけ。CPU の「ふつう」と同じ4手先（広い盤は2手先）まで読む（奇数だと先に打つ側に片寄って毎手ゆれるので偶数）
   judge(s) {
     if (s.n > 2) return null;
-    const legal = s.pop ? popLegal : (x) => centerOrder(x.w).filter((c) => x.grid[c] === null);
+    const legal = s.pop ? popLegal : openCols;
     return boardJudge(this, s, legal, score, s.w <= 9 ? 4 : 2, 25);
   },
 
@@ -294,8 +312,7 @@ export default {
         depth: twoDepth(s.w, true), mistake: { weak: 0.35, normal: 0.12, strong: 0 },
       });
     }
-    const legal = (x) => centerOrder(x.w).filter((c) => x.grid[c] === null);
-    return boardCpu(this, s, rules, legal, score, {
+    return boardCpu(this, s, rules, openCols, score, {
       depth: twoDepth(s.w, false), mistake: { weak: 0.35, normal: 0.12, strong: 0 },
     });
   },
@@ -305,7 +322,8 @@ export default {
     const [w, h] = wideSize(rules.wide, n);
     const st = { n, w, h, grid: Array(w * h).fill(null), turn: 0, last: null, won: null };
     if (rules.block === 'on') st.grid = blockers(w, h, n, seed);
-    if (n === 2 && rules.pop === 'on') Object.assign(st, { pop: true, moves: 0, hist: { key: posKey(st.grid, 0), prev: null } });
+    if (rules.lastcol === 'on') st.prev = Array(n).fill(null);
+    if (n === 2 && rules.pop === 'on') Object.assign(st, { pop: true, moves: 0, hist: { key: posKey(st.grid, 0, st.prev), prev: null } });
     return st;
   },
 
@@ -317,12 +335,12 @@ export default {
     if (s.pop) return popApply(s, col);
     if (!Number.isInteger(col) || col < 0 || col >= s.w || s.won) return null;
     const i = landing(s, col);
-    if (i < 0) return null;
+    if (i < 0 || !openCols(s).includes(col)) return null;
     const { list, byCell } = windowsOf(s.w, s.h);
     const grid = s.grid.slice();
     grid[i] = s.turn;
     const line = byCell[i].map((wi) => list[wi]).find((win) => win.every((x) => grid[x] === s.turn));
-    return { ...s, grid, turn: (s.turn + 1) % s.n, last: i, won: line ? { winner: s.turn, cells: line } : null };
+    return { ...s, ...withPrev(s, col), grid, turn: (s.turn + 1) % s.n, last: i, won: line ? { winner: s.turn, cells: line } : null };
   },
 
   result(s) {
@@ -333,8 +351,11 @@ export default {
   },
 
   info(s) {
-    if (!s.pop || this.result(s)) return '';
-    return '盤の下の「抜く」で、一番下の自分のコマを抜けます';
+    if (this.result(s)) return '';
+    const no = s.prev?.[s.turn] ?? null;
+    const rest = no !== null && s.grid[no] === null && !openCols(s).includes(no) ? `${no + 1}列目（🚫）は前の番に置いたので、この番は置けません` : '';
+    if (!s.pop) return rest;
+    return (rest ? rest + '<br>' : '') + '盤の下の「抜く」で、一番下の自分のコマを抜けます';
   },
 
   render(root, s, o) {
@@ -347,14 +368,16 @@ export default {
     // ポップアウトでは、ほかの人が抜けば勝てる列の「抜く」も赤く出す（押せないまま見せる。2026-11-12 の Codex の点検）
     const danger = new Set();
     const popDanger = new Set();
-    const cands = (t) => [...[...Array(t.w).keys()].filter((x) => t.grid[x] === null), ...(t.pop ? [...Array(t.w).keys()].filter((x) => t.grid[(t.h - 1) * t.w + x] === t.turn).map((x) => ({ pop: x })) : [])];
+    const cands = (t) => [...openCols(t), ...(t.pop ? [...Array(t.w).keys()].filter((x) => t.grid[(t.h - 1) * t.w + x] === t.turn).map((x) => ({ pop: x })) : [])];
     if (dangerOn(o) && !res) for (const c of dangerMoves(this, s, s.n, cands)) { if (typeof c === 'object') popDanger.add(c.pop); else danger.add(landing(s, c)); }
+    const open = new Set(openCols(s));
+    const rest = res || s.prev?.[s.turn] == null || open.has(s.prev[s.turn]) ? -1 : landing(s, s.prev[s.turn]); // 番の人が続けて置けない列の、石が止まるマス
     for (let c = 0; c < s.w; c++) {
       const col = document.createElement('button');
       col.type = 'button';
       col.className = 'c4-col';
       col.setAttribute('aria-label', `${c + 1}列目`);
-      if (o.canMove && s.grid[c] === null) {
+      if (o.canMove && s.grid[c] === null && open.has(c)) {
         col.classList.add('playable', 'p' + seatCol(s.turn));
         col.onclick = () => o.onMove(c);
       } else {
@@ -363,7 +386,7 @@ export default {
       for (let r = 0; r < s.h; r++) {
         const i = r * s.w + c;
         const cell = document.createElement('span');
-        cell.className = 'c4-cell' + (danger.has(i) ? ' danger' : '');
+        cell.className = 'c4-cell' + (danger.has(i) ? ' danger' : '') + (i === rest ? ' c4-rest' : '');
         const v = s.grid[i];
         if (v !== null) footMark(cell, o.feet?.[i]); // 盤の上の足あと（2026-11-17。util.js の footMark）
         if (v !== null) {

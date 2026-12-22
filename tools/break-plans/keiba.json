@@ -11,7 +11,7 @@
     { "name": "重みの差を無くす", "file": "app/js/games/keiba.js", "old": "WEIGHT[race.cond[h] * 2 + ", "new": "WEIGHT[race.cond[h] * 0 + ", "expect": ["競馬の予想: いちばん条件の良い馬の1着は3回に1回ほど"] },
     { "name": "人気で倍率が変わらない", "file": "app/js/games/keiba.js", "old": "/ (v + b))));", "new": "/ b)));", "expect": ["競馬の予想: 賭けた人が多い馬ほど倍率が低い"] },
     { "name": "持ち点より多く賭けられる", "file": "app/js/games/keiba.js", "old": " || sum(m.b) > s0.pts[m.p]) return null", "new": ") return null", "expect": ["競馬の予想: 持ち点より多くは賭けられない"] },
-    { "name": "2回賭けられる", "file": "app/js/games/keiba.js", "old": "return s.phase === 'bet' && s.bets[p] === null;", "new": "return s.phase === 'bet';", "expect": ["競馬の予想: 同じ手が2回届いても2回目は弾く"] },
+    { "name": "2回賭けられる", "file": "app/js/games/keiba.js", "old": ": s.phase === 'bet' && s.bets[p] === null;", "new": ": s.phase === 'bet';", "expect": ["競馬の予想: 同じ手が2回届いても2回目は弾く"] },
     { "name": "締め切りの手で点を足す", "file": "app/js/games/keiba.js", "old": "        s.phase = 'open';\n", "new": "        s.pts = s.pts.map((v, p) => v + s.last.gain[p]);\n        s.phase = 'open';\n", "expect": ["競馬の予想: 締め切ったら賭けた点を引く"] },
     { "name": "10点を配らない", "file": "app/js/games/keiba.js", "old": "v + BONUS", "new": "v", "expect": ["競馬の予想: 2レース目の前に全員が10点もらえる"] },
     { "name": "ゴールの絵が着順とずれる", "file": "app/js/games/keiba-draw.js", "old": "    offs[h][5] = -gap;\n", "new": "    offs[h][5] = -rnd() * 3;\n", "expect": ["競馬の予想: ゴールの絵の並びは着順と同じ"] },

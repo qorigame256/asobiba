@@ -1,0 +1,46 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/rules63-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/rules63-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {"name":"大将が付いていかない","file":"app/js/games/hasami.js","old":"(q === s.turn && k === f ? t : k)","new":"(q === s.turn && k === f ? k : k)","expect":["かくれ大将: 大将は駒に付いていく"]},
+    {"name":"大将を取っても続く","file":"app/js/games/hasami.js","old":"if (king && cap.includes(king[1 - p]))","new":"if (king && false)","expect":["かくれ大将: 大将を取られたらその場で負け"]},
+    {"name":"CPU が大将をのぞく","file":"app/js/games/hasami.js","old":"(q === p ? k : -1)","new":"(q === p ? k : k)","expect":["かくれ大将: CPU はほかの人の大将を見ない"]},
+    {"name":"3人で脱落しない","file":"app/js/games/hasami.js","old":"if (alive[q] && q !== p && cap.includes(king[q]))","new":"if (false)","expect":["かくれ大将: 3人では脱落して駒が消え、次の人の番"]},
+    {"name":"形勢で大将が分かる","file":"app/js/games/hasami.js","old":"(s.king && !s.won)","new":"false","expect":["かくれ大将: 決着まで形勢を数えない（大将が分かるため）"]},
+    {"name":"同じ列に続けて置ける","file":"app/js/games/connect4.js","old":"if (i < 0 || !openCols(s).includes(col))","new":"if (i < 0)","expect":["続けて同じ列: 自分が前の番に落とした列には落とせない"]},
+    {"name":"そこしか無くても置けない","file":"app/js/games/connect4.js","old":"no === null || out.length < 2 ?","new":"no === null ?","expect":["続けて同じ列: そこしか残っていなければ落とせる"]},
+    {"name":"ポップアウトで効かない","file":"app/js/games/connect4.js","old":"m >= s.w || !openCols(s).includes(m)","new":"m >= s.w","expect":["続けて同じ列: ポップアウトでも効く"]},
+    {"name":"CPU が知らない調子を見る","file":"app/js/games/keiba.js","old":"(know.includes(h) ? c : 2)","new":"(know.includes(h) ? c : c)","expect":["内緒の調子: CPU は知らない馬の調子を見ない"]},
+    {"name":"見える組が裏返しでない","file":"app/js/games/keiba.js","old":"(rnd() < 0.5 ? v : [v[1], v[0]])","new":"(rnd() < 0.5 ? v : [v[0], v[0]])","expect":["内緒の調子: 見える3頭は人ごとに違う"]},
+    {"name":"おすすめを言い直せる","file":"app/js/games/keiba.js","old":"s0.tips[m.p] !== null ||","new":"false ||","expect":["内緒の調子: おすすめは1回だけ"]},
+    {"name":"次のレースでおすすめが無い","file":"app/js/games/keiba.js","old":"s.phase = hiddenOf(s) ? 'tip' : 'bet';","new":"s.phase = 'bet';","expect":["内緒の調子: 次のレースもおすすめから"]},
+    {"name":"半分こしない","file":"app/js/games/yaminabe.js","old":"Math.floor(valueOf(x.k) / 2)","new":"0","expect":["あーん: 食べ物は半分ずつ（割り切れない分は食べさせた人）"]},
+    {"name":"何回でも使える","file":"app/js/games/yaminabe.js","old":"    s.fed[p] = true;\n","new":"","expect":["あーん: 食べ物は半分ずつ（割り切れない分は食べさせた人）"]},
+    {"name":"食べさせた人がアウト","file":"app/js/games/yaminabe.js","old":"const q = eaterOf(x);","new":"const q = x.p;","expect":["あーん: 変な物なら食べさせられた人だけアウト（同じ口の食べ物の点も消える）"]},
+    {"name":"逃げた相手にも食べさせる","file":"app/js/games/yaminabe.js","old":"to === null || !who.includes(to)","new":"to === null","expect":["あーん: 相手がごちそうさまなら自分で食べる（使わなかったことになる）"]},
+    {"name":"線を交わらせられる","file":"app/js/games/hitofude.js","old":"!used.has(ek(a, b)) && !used.has(crossOf(a, b, w) ?? '-');","new":"!used.has(ek(a, b));","expect":["問題を描く: ななめどうしは交わらせない"]},
+    {"name":"出題した人も解ける","file":"app/js/games/hitofude.js","old":"if (s.authors) s.passed","new":"if (false) s.passed","expect":["問題を描く: 出題した人は自分の問題を解けない"]},
+    {"name":"出題した人に点が無い","file":"app/js/games/hitofude.js","old":"if (by !== null) pts[by]","new":"if (false) pts[by]","expect":["問題を描く: 解けなかった人の数だけ、出題した人に点"]},
+    {"name":"仕込んだ人も探せる","file":"app/js/games/machigai.js","old":"if (m.p === makerOf(s0)) return null;","new":"","expect":["仕込む人: 仕込んだ人は探せない"]},
+    {"name":"仕込みの点が入らない","file":"app/js/games/machigai.js","old":"if (makerOn(s)) s.miss","new":"if (false) s.miss","expect":["仕込む人: 見つからなかった数だけ点"]},
+    {"name":"同じ所を2回選べる","file":"app/js/games/machigai.js","old":" || new Set(m.c).size !== m.c.length","new":"","expect":["仕込む人: おかしな仕込みは弾く {\"p\":0,\"t\":\"make\",\"r\":0,\"c\":[0,1,1]}"]},
+    {"name":"選ばない所も違いになる","file":"app/js/games/machigai.js","old":"for (const d of diffs) right[d.item]","new":"for (const d of full.diffs) right[d.item]","expect":["仕込む人: 選んだ所だけが違いになる"]}
+  ]
+}

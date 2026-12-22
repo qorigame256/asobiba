@@ -16,10 +16,18 @@
 // 2026-11-26 の UI・UX の13回目（本人が全部採用。puzzle-games.md）: 答えを見せる間（4秒）に、いちばん速かった人の描き順を早送りで見せる
 //   （前は「答えの一例」の線を一度に出していた。だれも描けなかった回と観戦の人の答えは今までどおり答えの一例）。描き順は描けた手の path を局面の paths に覚える。
 //   速さは 15パズル早解きと同じ形（party.js の replaySteps。1本0.18秒、0.9〜2.8秒に収める）。
+// 詳細設定「問題を描く」（2026-12-22 の63回目の案。本人が選んだ。鍵 author。最初はなし。分かれ目は Claude の判断）:
+//   - 始めに全員が、点の並んだ紙に一筆で図を描く（60秒）。描いた図がほかの人への問題になる。1人1問ずつで、「問題の数」は使わない（人数が回数になるので、全員が1回ずつ出題する）。順番は種から。
+//   - 描ける線は となりの点（たて・よこ・ななめ）どうし。同じ線は2回描けず、同じますのななめ2本は交わらせない（図を作る決まりと同じ）。線の数は DRAW_E（自動で作る図より少なくてよい）。
+//     一筆で描いた図しか送れないので、必ず解ける。描いた順は apply で確かめ、出題するときは点を少しずらし、線は番号の順に並べ直す（描いた順は残さない）。
+//   - 時間切れのとき、描いた線が足りていればその図、足りなければゲームが作った図をその人の問題にする（「おまかせ」も同じ。CPU はいつもこれ）。
+//   - 出題した人は自分の問題を解かず、解けなかった人の数だけ点が入る。ほかの人の点は今までどおり 3・2・1点。
+//   - ありのときだけ局面に figs（席ごとの図。まだなら null）と authors（何問目がだれの図か）を持つ。qs は描き終わるまで空。
+//     手 { p, t: 'fig', path: [ますめの点…] | null（おまかせ） } が増え、進行は ready → next → draw（描く）→ close → open … になる。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（数字つなぎ早解きと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, path: [点…], ms } / { p, t: 'pass', q }
 
-import { mulberry32, esc } from './util.js';
+import { mulberry32, shuffle, esc } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -35,10 +43,12 @@ export const LEVELS = {
   normal: { label: 'ふつう', w: 4, h: 4, v: [10, 12], e: [14, 18], limit: 90000, cpu: 0.6 },
   hard: { label: 'むずかしい', w: 5, h: 4, v: [14, 16], e: [21, 26], limit: 150000, cpu: 0.45 },
 };
+export const DRAW_MS = 60000;
+export const DRAW_E = { easy: [6, 11], normal: [9, 18], hard: [13, 26] }; // 問題を描く: 線の数
 const levelOf = (r) => LEVELS[r.level] ? r.level : 'normal';
 const limitOf = (s) => LEVELS[s.level].limit;
 const qKey = (s, q = s.q) => `hitofude:${s.seed}:${q}`;
-const clone = (s) => ({ ...s, scores: s.scores.slice(), solved: s.solved.slice(), passed: s.passed.slice() });
+const clone = (s) => ({ ...s, scores: s.scores.slice(), solved: s.solved.slice(), passed: s.passed.slice(), ...(s.figs && { figs: s.figs.slice() }) });
 const doneOf = (s, p) => s.solved[p] !== null || s.passed[p];
 const ek = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
@@ -100,6 +110,29 @@ export function makeFigure(level, rnd) {
   }
   return null;
 }
+// 問題を描く: 紙の上で描いた点の並び → 図（描けない並びなら null）。rnd は点をずらすのに使う
+export function drawnFigure(level, path, rnd) {
+  const { w, h } = LEVELS[level];
+  const [lo, hi] = DRAW_E[level];
+  if (!Array.isArray(path) || path.length < lo + 1 || path.length > hi + 1) return null;
+  const used = new Set();
+  for (let i = 0; i < path.length; i++) {
+    if (!Number.isInteger(path[i]) || path[i] < 0 || path[i] >= w * h) return null;
+    if (i > 0) { if (!canDraw(used, path[i - 1], path[i], w)) return null; used.add(ek(path[i - 1], path[i])); }
+  }
+  const ids = [...new Set(path)].sort((a, b) => a - b);
+  const idx = new Map(ids.map((g, k) => [g, k]));
+  const pts = ids.map((g) => [round3(((g % w) + 0.5 + (rnd() - 0.5) * 0.24) / w), round3((Math.floor(g / w) + 0.5 + (rnd() - 0.5) * 0.24) / h)]);
+  const edges = [...used].map((k) => k.split('-').map((v) => idx.get(Number(v)))).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  return { w, h, pts, edges };
+}
+// 紙の上で a から b へ線を引けるか（となりどうし・まだ引いていない・同じますのもう1本のななめが無い）
+function canDraw(used, a, b, w) {
+  const dx = Math.abs((a % w) - (b % w)), dy = Math.abs(Math.floor(a / w) - Math.floor(b / w));
+  return Math.max(dx, dy) === 1 && !used.has(ek(a, b)) && !used.has(crossOf(a, b, w) ?? '-');
+}
+const autoFigure = (level, rnd) => { for (;;) { const f = makeFigure(level, rnd); if (f) return f; } };
+const figRnd = (s, p) => mulberry32((s.seed ^ Math.imul(p + 5, 0x9e3779b1)) >>> 0);
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
 // path（点の並び）が、図の全部の線をちょうど1回ずつ通る一筆書きか
@@ -143,6 +176,7 @@ export const degreesOf = (fig) => {
 
 /* ---------- ゲーム ---------- */
 
+let pen = null; // 問題を描く: この端末で描いている図 { key, path, sent }
 let loc = null; // この端末で描いている道 { key, path, sent }
 let ui = null;
 const cpuPlan = new Map();
@@ -160,11 +194,14 @@ export default {
   settings: [
     { key: 'level', label: '難しさ', desc: 'やさしい: 点6〜8個／ふつう: 点10〜12個／むずかしい: 点15個くらい', def: 'normal', choices: Object.entries(LEVELS).map(([k, v]) => [k, v.label]) },
     { key: 'rounds', label: '問題の数', desc: '1回の対局で描く問題の数', def: 3, choices: ROUNDS },
+    { key: 'author', label: '問題を描く', desc: '始めに全員が一筆で図を描き、それがほかの人への問題になる（1人1問。「問題の数」は使わない）。解けなかった人の数だけ、描いた人に点', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { level: 'normal', ...rules };
     const level = levelOf(r);
+    if (r.author !== 'on') delete r.author; // なしのときは局面の形を今までと同じにする
+    else return { n, seed, rules: r, level, qs: [], figs: Array(n).fill(null), q: -1, phase: 'ready', solved: Array(n).fill(null), passed: Array(n).fill(false), scores: Array(n).fill(0), last: null, log: [], step: 0 };
     const rnd = mulberry32(seed);
     const qs = [];
     while (qs.length < roundsOf(r)) { const f = makeFigure(level, rnd); if (f) qs.push(f); }
@@ -172,21 +209,23 @@ export default {
   },
 
   turn() { return null; },
-  canAct(s) { return s.phase === 'open'; },
+  canAct(s, p) { return s.phase === 'draw' ? s.figs[p] === null : s.phase === 'open'; },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.scores), scores: s.scores } : null; },
   sound(a, b, m, me) {
-    if (m.p === -1) return m.t === 'next' ? 'question' : b.last.winners.includes(me) ? 'correct' : 'pop';
-    return m.p === me ? (m.t === 'done' ? 'correct' : 'pop') : 'pop';
+    if (m.p === -1) return m.t === 'next' || a.phase === 'draw' ? 'question' : b.last.winners.includes(me) ? 'correct' : 'pop';
+    return m.p === me ? (m.t === 'done' ? 'correct' : m.t === 'fig' ? 'place' : 'pop') : 'pop';
   },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
   phaseText(s) {
     if (s.phase === 'ready') return 'まもなく始まります…';
+    if (s.phase === 'draw') return 'みんなへの問題を一筆で描こう';
     if (s.phase === 'open') return `第${s.q + 1}問 / ${s.qs.length}`;
     return `第${s.q + 1}問の結果`;
   },
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
+    if (s.phase === 'draw') return s.figs.every((f) => f !== null) ? { key: 'drawn', ms: GRACE_MS, move: { t: 'close' } } : { key: 'draw', ms: DRAW_MS + GRACE_MS, move: { t: 'close' } };
     if (s.phase === 'open') {
       if ([...Array(s.n).keys()].every((p) => doneOf(s, p))) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
       if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: afterMs(qKey(s), limitOf(s), AFTER_MS, GRACE_MS), move: { t: 'close' } };
@@ -202,13 +241,24 @@ export default {
       if (m.t === 'next' && (s0.phase === 'ready' || s0.phase === 'shown')) {
         const s = clone(s0);
         s.step += 1;
+        if (s.figs && !s.authors) { s.phase = 'draw'; return s; }
         if (s.q + 1 >= s.qs.length) { s.phase = 'end'; return s; }
         s.q += 1;
         s.phase = 'open';
         s.solved = Array(s.n).fill(null);
         s.passed = Array(s.n).fill(false);
         s.paths = Array(s.n).fill(null);
+        if (s.authors) s.passed[s.authors[s.q]] = true; // 出題した人は解かない
         return s;
+      }
+      if (m.t === 'close' && s0.phase === 'draw') {
+        const s = clone(s0);
+        s.step += 1;
+        s.figs = s.figs.map((f, p) => f || autoFigure(s.level, figRnd(s, p)));
+        s.authors = shuffle(s.figs.map((_, p) => p), mulberry32((s.seed ^ 0x51ed27) >>> 0));
+        s.qs = s.authors.map((p) => s.figs[p]);
+        s.phase = 'shown';
+        return this.apply(s, { p: -1, t: 'next' });
       }
       if (m.t === 'close' && s0.phase === 'open') {
         const s = clone(s0);
@@ -218,12 +268,23 @@ export default {
         const best = times.length ? Math.min(...times) : null;
         const winners = best === null ? [] : s.solved.map((v, p) => (v === best ? p : -1)).filter((p) => p >= 0);
         const pts = pointsOf(s.solved);
+        const by = s.authors?.[s.q] ?? null;
+        if (by !== null) pts[by] = s.solved.filter((v, p) => p !== by && v === null).length; // 解けなかった人の数
         pts.forEach((v, p) => { s.scores[p] += v; });
         s.last = { winners, pts };
-        s.log = [...s0.log, { solved: s.solved.slice(), winners }];
+        s.log = [...s0.log, { solved: s.solved.slice(), winners, ...(by !== null && { by, pt: pts[by] }) }];
         return s;
       }
       return null;
+    }
+    if (m.t === 'fig') {
+      if (s0.phase !== 'draw' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.figs[m.p] !== null) return null;
+      const f = m.path === null ? autoFigure(s0.level, figRnd(s0, m.p)) : drawnFigure(s0.level, m.path, figRnd(s0, m.p));
+      if (!f) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.figs[m.p] = f;
+      return s;
     }
     if (s0.phase !== 'open' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || doneOf(s0, m.p)) return null;
     if (m.t === 'pass') { const s = clone(s0); s.step += 1; s.passed[m.p] = true; return s; }
@@ -239,6 +300,7 @@ export default {
 
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
   cpu(s, p) {
+    if (s.phase === 'draw') return s.figs[p] === null && since(`hitofude:draw:${s.seed}`) >= 3000 + p * 700 ? { t: 'fig', path: null } : null;
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
@@ -258,10 +320,14 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     // だれかが描けたかどうかは盤を作り直す条件に入れない（なぞっている途中の指が切れるため。数字つなぎ早解きと同じ）。残り時間の帯だけ替える
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${!!o.canMove}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && (s.phase === 'draw' ? s.figs[me] !== null : doneOf(s, me))}:${!!o.canMove}`;
     const anySolved = s.solved.some((v) => v !== null);
     const won = s.phase === 'end' ? leaders(s.scores) : [];
+    const by = s.phase === 'open' || s.phase === 'shown' ? s.authors?.[s.q] ?? null : null; // この問題を描いた人
+    const whoText = (p) => (p === me ? 'あなた' : o.names[p]);
     const extra = (p) => {
+      if (s.phase === 'draw') return s.figs[p] !== null ? '<span class="pt-ok">描けた！</span>' : '';
+      if (p === by) return s.phase === 'open' ? '<span class="pt-ok">出題</span>' : `<span class="pt-ok">出題 +${s.last.pts[p]}</span>`;
       if (s.phase === 'open') return s.solved[p] !== null ? '<span class="pt-ok">描けた！</span>' : s.passed[p] ? '<span class="pt-ng">あきらめ</span>' : '';
       if (s.phase !== 'shown' || !s.last) return '';
       if (s.solved[p] !== null) return `<span class="pt-ok">○ ${secText(s.solved[p])} +${s.last.pts[p]}</span>`;
@@ -287,12 +353,19 @@ export default {
     card.className = 'kj-card';
     wrap.append(card);
     if (s.phase === 'ready') {
-      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">${LEVELS[s.level].label}・全${s.qs.length}問・同じ線を2回通らずに、全部の線を一筆でなぞろう</div>`;
+      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">${LEVELS[s.level].label}・${s.figs ? 'まず全員が一筆で図を描き、それがほかの人への問題になります' : `全${s.qs.length}問・同じ線を2回通らずに、全部の線を一筆でなぞろう`}</div>`;
       return;
     }
+    if (s.phase === 'draw') { this.renderDraw(wrap, card, s, o, me); return; }
     const key = qKey(s);
     const limit = limitOf(s);
     card.innerHTML = '';
+    if (by !== null) {
+      const t = document.createElement('div');
+      t.className = 'ft-by';
+      t.textContent = `✏️ ${whoText(by)}が描いた問題${s.phase === 'shown' ? `　解けなかった人 ${s.last.pts[by]}人 → +${s.last.pts[by]}点` : ''}`;
+      card.append(t);
+    }
     if (s.phase === 'open') {
       since(key);
       const box = document.createElement('div');
@@ -354,6 +427,7 @@ export default {
       svg.innerHTML = html;
       note.textContent = route ? '赤い丸から描き始めた順（いちばん速かった人の描き順）' : s.phase !== 'open' ? '赤い丸から描き始めると一筆で描けます（答えの一例）' : me === null ? '観戦中（答えの一例を見ています）'
         : s.solved[me] !== null || loc.sent ? `描けた！（${s.solved[me] !== null ? secText(s.solved[me]) : '送っています…'}）ほかの人を待っています`
+        : by === me ? 'あなたが描いた問題です。解けなかった人の数だけ点が入ります'
         : s.passed[me] ? 'あきらめました。ほかの人を待っています'
         : loc.path.length ? `なぞった線 ${loc.path.length - 1} / ${fig.edges.length}` : `好きな点から描き始めよう（線 ${fig.edges.length} 本）`;
     };
@@ -434,6 +508,90 @@ export default {
     }
   },
 
+  // 問題を描く: 点の並んだ紙に、一筆で図を描く
+  renderDraw(wrap, card, s, o, me) {
+    const key = `hitofude:draw:${s.seed}`;
+    since(key);
+    const { w: W, h: H } = LEVELS[s.level];
+    const [lo, hi] = DRAW_E[s.level];
+    card.innerHTML = '';
+    card.append(timeBar(key, DRAW_MS, { secs: true }));
+    if (me === null) { card.insertAdjacentHTML('beforeend', '<div class="kj-sub">みんなが問題を描いています</div>'); return; }
+    if (pen?.key !== key + me) pen = { key: key + me, path: [], sent: false };
+    const mine = pen;
+    const live = () => s.figs[me] === null && o.canMove && !mine.sent;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('class', 'ft-board ft-draw' + (live() ? ' live' : ''));
+    const note = document.createElement('p');
+    note.className = 'cc-log';
+    const P = (v) => [(v % W) + 0.5, Math.floor(v / W) + 0.5];
+    const row = document.createElement('div');
+    row.className = 'tg-btns';
+    const btn = (cls, text, f) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = text; b.onclick = f; row.append(b); return b; };
+    const send = (path) => {
+      if (!live() || !svg.isConnected) return;
+      mine.sent = true;
+      o.onMove({ t: 'fig', path });
+      draw();
+    };
+    const usedOf = () => { const u = new Set(); for (let i = 1; i < mine.path.length; i++) u.add(ek(mine.path[i - 1], mine.path[i])); return u; };
+    const go = btn('ft-go', 'この図を出題する', () => { if (mine.path.length > lo) send(mine.path.slice()); }); // いちばん上（スマホで画面の下に隠れないように）
+    const back = btn('ghost', '↩ 1つ戻す', () => { if (live()) { mine.path.pop(); draw(); } });
+    const clear = btn('ghost', 'はじめから', () => { if (live()) { mine.path = []; draw(); } });
+    const auto = btn('ghost', 'おまかせ', () => send(null));
+    const draw = () => {
+      const path = mine.path, used = usedOf(), tip = path.at(-1), lines = Math.max(0, path.length - 1);
+      let html = '';
+      for (let i = 1; i < path.length; i++) { const [x1, y1] = P(path[i - 1]), [x2, y2] = P(path[i]); html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="ft-edge on"/>`; }
+      for (let v = 0; v < W * H; v++) {
+        const [x, y] = P(v);
+        const next = live() && tip !== undefined && lines < hi && canDraw(used, tip, v, W);
+        html += `<circle cx="${x}" cy="${y}" r=".16" class="ft-pt${v === tip ? ' tip' : ''}${next ? ' next' : ''}"/>`;
+      }
+      svg.innerHTML = html;
+      const can = live();
+      svg.classList.toggle('live', can);
+      back.disabled = clear.disabled = !can || !path.length;
+      auto.disabled = !can;
+      go.disabled = !can || lines < lo;
+      note.textContent = !can ? '出題する図が決まりました。ほかの人を待っています' : `線 ${lines}本（${lo}〜${hi}本）。${lines < lo ? `あと${lo - lines}本` : lines >= hi ? 'これ以上は描けません' : '出題できます'}`;
+    };
+    const ptAt = (e, reach) => {
+      const b = svg.getBoundingClientRect();
+      const x = ((e.clientX - b.left) / b.width) * W, y = ((e.clientY - b.top) / b.height) * H;
+      let best = -1, bd = reach;
+      for (let v = 0; v < W * H; v++) { const [px, py] = P(v); const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = v; } }
+      return best;
+    };
+    const stepTo = (v) => {
+      const path = mine.path;
+      if (v < 0 || v === path.at(-1)) return;
+      if (!path.length) path.push(v);
+      else if (path.length >= 2 && v === path.at(-2)) path.pop();
+      else if (path.length <= hi && canDraw(usedOf(), path.at(-1), v, W)) path.push(v);
+      else return;
+      draw();
+    };
+    let cur = null;
+    svg.onpointerdown = (e) => {
+      if (!live() || e.isPrimary === false) return;
+      const v = ptAt(e, 0.45);
+      if (v < 0) return;
+      e.preventDefault();
+      cur = e.pointerId;
+      try { svg.setPointerCapture?.(e.pointerId); } catch { /* 取り込めなくても動く */ }
+      stepTo(v);
+    };
+    svg.onpointermove = (e) => { if (cur === e.pointerId && live()) stepTo(ptAt(e, 0.3)); };
+    svg.onpointerup = svg.onpointercancel = (e) => { if (cur === e.pointerId) cur = null; };
+    draw();
+    wrap.append(svg, note, row);
+    // 時間が来たら、線が足りていればその図を送る（足りなければホストの締め切りがおまかせの図にする）
+    if (live()) setTimeout(() => { if (mine.path.length > lo) send(mine.path.slice()); }, Math.max(0, DRAW_MS - since(key)));
+  },
+
   review(s, me, o) {
     const box = document.createElement('details');
     box.className = 'kj-review mk-review';
@@ -444,8 +602,8 @@ export default {
     s.log.forEach((x, q) => {
       const li = document.createElement('li');
       const fast = x.winners.map((p) => (p === me ? 'あなた' : o.names?.[p] ?? ''));
-      const mine = me === null ? '' : x.solved[me] !== null ? `⭕ ${secText(x.solved[me])}` : '❌';
-      li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>${mine}</span><span class="mk-rv-who">${fast.length ? '⚡' + esc(fast.join('・')) : '―'}</span>`;
+      const mine = me === null ? '' : x.by === me ? `✏️ 出題 +${x.pt}` : x.solved[me] !== null ? `⭕ ${secText(x.solved[me])}` : '❌';
+      li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>${mine}</span><span class="mk-rv-who">${fast.length ? '⚡' + esc(fast.join('・')) : '―'}${x.by !== undefined && x.by !== me ? `（✏️${esc(o.names?.[x.by] ?? '')}）` : ''}</span>`;
       list.append(li);
     });
     box.append(sum, list);

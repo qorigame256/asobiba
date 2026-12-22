@@ -17,6 +17,7 @@
     "tools/probes/keshigomu-logic.mjs",
     "tools/probes/sunayama-logic.mjs",
     "tools/probes/rules57-logic.mjs",
+    "tools/probes/rules63-logic.mjs",
     "tools/probes/slotcar-logic.mjs",
     "tools/probes/beach-logic.mjs",
     "tools/probes/mizukiri-logic.mjs"

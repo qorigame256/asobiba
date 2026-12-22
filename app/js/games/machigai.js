@@ -10,6 +10,12 @@
 //   （種と何枚目かから決める。全員同じ）。変わり始めてから MORPH_MS の SEEN_AT 割を過ぎるまでは、その違いを押しても外れ（apply も ms で弾く）。
 //   変わり方は各自の端末の時計（その絵が出てから）で描く。答えの画面では全部変わり終えた絵を出す。
 //
+// 詳細設定「仕込む人」（2026-12-22 の63回目の案。本人が選んだ。鍵 maker。最初はなし。分かれ目は Claude の判断）:
+//   - 1枚ごとに1人が仕込む人になり、候補（CANDS か所）から「違いの数」だけ選んで違いにする（30秒。決めなければくじ）。違いの中身（消える・替わる など）は候補ごとに決まっていて、押すと見て確かめられる。
+//     ほかの人には、選び終わるまで絵を見せない。仕込んだ人はその絵を探せず、見つからなかった違いの数だけ点が入る。
+//   - 「絵の枚数」は使わず、全員が同じ回数だけ仕込む（1人1枚。2人のときは1人2枚）。席の順に回る。
+//   - ありのときだけ局面に made（何枚目 → 選んだ候補の番号の並び）と miss（席ごとの仕込みの点）を持つ。手 { p, t: 'make', r, c: [候補の番号…] } と、進行 make（仕込む場面）が増える。
+//     左右反転・じわじわ変わるとも同時に使える。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready →(3秒)→ go → play（1枚目）→ 全部見つかるか時間切れ → next → show（答えを3秒見せる）
 //   → go → play（2枚目）… 最後の show のあとは end。
 // 手: { p: -1, t: 'go' | 'next' } / { p, t: 'find', r: 何枚目か, i: 何番目の違いか, ms }
@@ -22,6 +28,8 @@ const SHOW_MS = 3000;
 const GRACE_MS = 1500;
 const ALL_FOUND_MS = 1200;
 const LOCK_MS = 1500;
+const MAKE_MS = 30000;
+export const CANDS = 12; // 仕込む人が選べる候補の数
 const TAP_MOVE = 12; // 指を離すまでにこれ（画面の点）より動いたら、押したことにしない
 const MORPH_MS = 10000; // じわじわ変わる: 1つの違いが変わり終えるまで
 const SEEN_AT = 0.3; // じわじわ変わる: 変わり始めてからこの割合を過ぎると見つけられる
@@ -77,6 +85,14 @@ export function makeScene(seed, r, ndiff) {
     diffs.push(d);
   }
   return { sky: pick(SKY), ground: pick(GROUND), horizon: 0.55 + rng() * 0.15, left, right, diffs };
+}
+
+// 仕込む人: 候補を全部入れた絵から、選んだ候補だけを違いにした絵
+export function pickScene(full, chosen) {
+  const right = full.left.map((it) => ({ ...it }));
+  const diffs = chosen.map((c) => full.diffs[c]);
+  for (const d of diffs) right[d.item] = full.right[d.item];
+  return { ...full, right, diffs };
 }
 
 // 画面の絵の上で押した位置を、元の絵（makeScene の座標）の位置に直す。反転した右の絵では左右を入れ替える
@@ -156,26 +172,32 @@ export const seenAt = (plan, i) => plan[i] + MORPH_MS * SEEN_AT;
 export const morphAt = (plan, i, ms) => Math.min(1, Math.max(0, (ms - plan[i]) / MORPH_MS));
 
 const ndiffOf = (s) => Number(s.rules.diffs);
-const roundsOf = (s) => Number(s.rules.rounds);
+const makerOn = (s) => s.rules.maker === 'on';
+const roundsOf = (s) => (makerOn(s) ? (s.n === 2 ? 4 : s.n) : Number(s.rules.rounds));
+export const makerOf = (s, r = s.r) => (makerOn(s) ? r % s.n : null); // その絵を仕込む人の席
+// 決めなかったとき・CPU の仕込み（種から。CPU の強さは無い）
+const autoPicks = (s) => shuffle(Array.from({ length: CANDS }, (_, i) => i), mulberry32((s.seed ^ Math.imul(s.r + 3, 0x2545f491)) >>> 0)).slice(0, ndiffOf(s)).sort((a, b) => a - b);
 const limitOf = (s) => Number(s.rules.time) * 1000;
 const mirrorOf = (s) => s.rules.mirror === 'on';
 const slowOf = (s) => s.rules.slow === 'on';
 const planOf = (s) => slowPlan(s.seed, s.r, ndiffOf(s), limitOf(s));
+const makeKey = (s) => `machigai:make:${s.seed}:${s.r}`;
 const playKey = (s) => `machigai:${s.seed}:${s.r}`;
-const clone = (s) => ({ ...s, best: { ...s.best }, got: s.got.map((g) => g.slice()) });
+const clone = (s) => ({ ...s, best: { ...s.best }, got: s.got.map((g) => g.slice()), ...(s.made && { made: { ...s.made }, miss: s.miss.slice() }) });
 const foundIn = (s, r) => Object.keys(s.best).filter((k) => k.startsWith(r + ':')).length;
 
 export function scoresOf(s) {
-  const sc = Array(s.n).fill(0);
+  const sc = s.miss ? s.miss.slice() : Array(s.n).fill(0);
   for (const b of Object.values(s.best)) sc[b.p] += 1;
   return sc;
 }
 
 const sceneCache = new Map();
 function sceneOf(s, r = s.r) {
-  const key = `${s.seed}:${r}:${ndiffOf(s)}`;
+  const made = s.made ? s.made[r] ?? [] : null;
+  const key = `${s.seed}:${r}:${made ? 'm' + made : ndiffOf(s)}`;
   if (!sceneCache.has(key)) {
-    sceneCache.set(key, makeScene(s.seed, r, ndiffOf(s)));
+    sceneCache.set(key, made ? pickScene(makeScene(s.seed, r, CANDS), made) : makeScene(s.seed, r, ndiffOf(s)));
     if (sceneCache.size > 20) sceneCache.delete(sceneCache.keys().next().value);
   }
   return sceneCache.get(key);
@@ -191,7 +213,7 @@ function marks(s, scene, me) {
   let html = '';
   scene.diffs.forEach((d, i) => {
     const b = s.best[`${s.r}:${i}`];
-    const show = b || s.phase === 'show';
+    const show = b || s.phase === 'show' || (me !== null && makerOf(s) === me); // 仕込んだ人には始めから見える
     if (!show) return;
     const col = b ? COLORS[b.p % COLORS.length] : '#ff3b30';
     for (const [x, y, rad] of d.hit) {
@@ -215,7 +237,8 @@ function clock() {
     if (ui.morph) drawMorph(s);
     requestAnimationFrame(clock);
     return;
-  } else if (s.phase === 'show') text = `${s.r + 1}/${roundsOf(s)}枚目の答え（点線の丸が見つからなかった違い）`;
+  } else if (s.phase === 'show') text = `${s.r + 1}/${roundsOf(s)}枚目の答え（点線の丸が見つからなかった違い）${makerOn(s) ? `　仕込んだ人 +${ndiffOf(s) - foundIn(s, s.r)}点` : ''}`;
+  else if (s.phase === 'make') text = `${s.r + 1}/${roundsOf(s)}枚目・残り ${Math.max(0, Math.ceil((MAKE_MS - since(makeKey(s))) / 1000))}秒`;
   else if (s.phase === 'ready') {
     const left = Math.ceil((READY_MS - since(`machigai:${s.seed}:ready`)) / 1000);
     text = left > 0 ? `${left}…` : 'スタート！';
@@ -255,17 +278,21 @@ export default {
     { key: 'time', label: '1枚の時間', desc: 'この時間が来たら答えを見せて次の絵へ', def: '60', choices: [['45', '45秒'], ['60', '60秒'], ['90', '90秒']] },
     { key: 'mirror', label: '左右反転', desc: '右の絵が、鏡に映したように左右反転して出る（むずかしい）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     { key: 'slow', label: 'じわじわ変わる', desc: '右の絵は始めは左と同じで、違いが1つずつ時間をかけて少しずつ表れる。変わっていく所に先に気づいた人の点', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
+    { key: 'maker', label: '仕込む人', desc: '1枚ごとに1人が違いの場所を選んで仕込む。見つからなかった数だけ、仕込んだ人の点（1人1枚。2人のときは1人2枚。「絵の枚数」は使わない）', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { rounds: '3', diffs: '5', time: '60', mirror: 'off', ...rules };
     if (r.slow !== 'on') delete r.slow; // なしのときは局面の形を今までと同じにする
-    return { n, seed, rules: r, phase: 'ready', r: 0, best: {}, got: Array.from({ length: n }, () => []), step: 0 };
+    if (r.maker !== 'on') delete r.maker;
+    return { n, seed, rules: r, phase: 'ready', r: 0, best: {}, got: Array.from({ length: n }, () => []), step: 0, ...(r.maker && { made: {}, miss: Array(n).fill(0) }) };
   },
 
   turn() { return null; },
-  canAct(s) { return s.phase === 'play'; },
+  canAct(s, p) { return s.phase === 'make' ? p === makerOf(s) : s.phase === 'play' && p !== makerOf(s); },
   sound(a, b, m, me) {
+    if (b.phase === 'make') return null;
+    if (a.phase === 'make') return 'question';
     if (m.p === -1) return m.t === 'go' ? 'question' : null;
     return m.p === me ? 'correct' : 'pop';
   },
@@ -275,14 +302,17 @@ export default {
     return { winners: leaders(scores), scores };
   },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
-  phaseText(s) {
+  phaseText(s, me) {
     if (s.phase === 'ready') return 'まもなく始まります…';
     if (s.phase === 'show') return '答え合わせ';
+    if (s.phase === 'make') return me === makerOf(s) ? 'あなたが違いを仕込む番' : '1人が違いを仕込んでいます';
+    if (s.phase === 'play' && me >= 0 && me === makerOf(s)) return 'あなたの仕込み。見つからなかった数だけ点';
     if (slowOf(s)) return '右の絵がじわじわ変わっていく。変わった所を押そう！' + (mirrorOf(s) ? '（右の絵は左右反転）' : '');
     return mirrorOf(s) ? '右と左の絵の違いを押そう！（右の絵は左右反転）' : '右と左の絵の違いを押そう！';
   },
 
   referee(s) {
+    if (s.phase === 'make') return { key: `make${s.r}`, ms: MAKE_MS + GRACE_MS, move: { t: 'next' } };
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'go' } };
     if (s.phase === 'show') return { key: `show${s.r}`, ms: SHOW_MS, move: { t: 'go' } };
     if (s.phase === 'play') {
@@ -297,15 +327,30 @@ export default {
     if (m.p === -1) {
       const s = clone(s0);
       s.step += 1;
-      if (m.t === 'go' && s0.phase === 'ready') { s.phase = 'play'; return s; }
+      if (m.t === 'go' && s0.phase === 'ready') { s.phase = makerOn(s) ? 'make' : 'play'; return s; }
+      if (m.t === 'next' && s0.phase === 'make') { s.made[s.r] = autoPicks(s); s.phase = 'play'; return s; }
       if (m.t === 'go' && s0.phase === 'show') {
         if (s0.r + 1 >= roundsOf(s0)) s.phase = 'end';
-        else { s.r += 1; s.phase = 'play'; }
+        else { s.r += 1; s.phase = makerOn(s) ? 'make' : 'play'; }
         return s;
       }
-      if (m.t === 'next' && s0.phase === 'play') { s.phase = 'show'; return s; }
+      if (m.t === 'next' && s0.phase === 'play') {
+        s.phase = 'show';
+        if (makerOn(s)) s.miss[makerOf(s)] += ndiffOf(s) - foundIn(s, s.r);
+        return s;
+      }
       return null;
     }
+    if (m.t === 'make') {
+      if (s0.phase !== 'make' || m.p !== makerOf(s0) || m.r !== s0.r || !Array.isArray(m.c) || m.c.length !== ndiffOf(s0)) return null;
+      if (!m.c.every((v) => Number.isInteger(v) && v >= 0 && v < CANDS) || new Set(m.c).size !== m.c.length) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.made[s.r] = m.c.slice().sort((a, b) => a - b);
+      s.phase = 'play';
+      return s;
+    }
+    if (m.p === makerOf(s0)) return null; // 仕込んだ人は探せない
     if (s0.phase !== 'play' || m.t !== 'find' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n) return null;
     if (m.r !== s0.r || !Number.isInteger(m.i) || m.i < 0 || m.i >= ndiffOf(s0)) return null;
     if (typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > limitOf(s0) + GRACE_MS) return null;
@@ -324,7 +369,8 @@ export default {
   // じわじわ変わるでは、見つけられるようになってから 2〜14秒（左右反転では2割遅く）
   cpuDelay(s) { return s.phase === 'play' ? 250 : 500; },
   cpu(s, p) {
-    if (s.phase !== 'play') return null;
+    if (s.phase === 'make') return p === makerOf(s) && since(makeKey(s)) >= 4000 ? { t: 'make', r: s.r, c: autoPicks(s) } : null;
+    if (s.phase !== 'play' || p === makerOf(s)) return null;
     const t = since(playKey(s));
     for (let i = 0; i < ndiffOf(s); i++) {
       const k = `${s.r}:${i}`;
@@ -343,11 +389,66 @@ export default {
     return null;
   },
 
+  // 仕込む人の画面: 候補の丸を押して、違いにする所を選ぶ（押した所は変わったあとの絵になる）
+  renderMake(pics, s, o, me) {
+    const by = makerOf(s);
+    since(makeKey(s));
+    if (me !== by || o.watching) {
+      const wait = document.createElement('div');
+      wait.className = 'mg-wait';
+      wait.textContent = `🤫 ${o.names[by]}が、${ndiffOf(s)}か所の違いを仕込んでいます…`;
+      pics.append(wait);
+      return;
+    }
+    const full = makeScene(s.seed, s.r, CANDS);
+    const want = ndiffOf(s);
+    const sel = new Set();
+    let sent = false;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${VW} ${VH}`);
+    svg.setAttribute('class', 'mg-pic mg-make');
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'btn mg-go';
+    const paint = () => {
+      const scene = pickScene(full, [...sel]);
+      svg.innerHTML = pictureSvg(scene, scene.right) + full.diffs.map((d, i) => {
+        const [x, y, rad] = d.hit[0];
+        const on = sel.has(i);
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(rad - 6).toFixed(1)}" fill="${on ? 'rgba(224,75,60,.12)' : 'rgba(255,255,255,.01)'}" stroke="${on ? '#e04b3c' : '#fff'}" stroke-width="${on ? 9 : 6}"${on ? '' : ' stroke-dasharray="16 12"'}/>`;
+      }).join('');
+      go.disabled = sent || sel.size !== want;
+      go.textContent = sent ? '仕込みました' : sel.size === want ? 'この違いを仕込む' : `あと${want - sel.size}か所えらぶ`;
+    };
+    svg.addEventListener('click', (e) => {
+      if (sent) return;
+      const b = svg.getBoundingClientRect();
+      const x = ((e.clientX - b.left) / b.width) * VW, y = ((e.clientY - b.top) / b.height) * VH;
+      let best = -1, bd = Infinity;
+      full.diffs.forEach((d, i) => { const [hx, hy, hr] = d.hit[0]; const v = Math.hypot(hx - x, hy - y); if (v <= hr && v < bd) { bd = v; best = i; } });
+      if (best < 0) return;
+      if (sel.has(best)) sel.delete(best);
+      else if (sel.size < want) sel.add(best);
+      paint();
+    });
+    go.onclick = () => {
+      if (sent || sel.size !== want || !ui.cur.o.canMove) return;
+      sent = true;
+      ui.cur.o.onMove({ t: 'make', r: s.r, c: [...sel] });
+      paint();
+    };
+    const tip = document.createElement('div');
+    tip.className = 'mg-tip';
+    tip.textContent = `🤫 点線の丸から ${want}か所を選んで違いにしよう。押すと、変わったあとの絵になります`;
+    paint();
+    pics.append(tip, svg, go);
+  },
+
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const scores = scoresOf(s);
     const chips = scoreChips(o, scores, { won: s.phase === 'end' ? leaders(scores) : [] });
-    const key = `${s.seed}:${s.r}:${me}:${s.phase === 'ready' ? 'ready' : 'pic'}`;
+    const key = `${s.seed}:${s.r}:${me}:${s.phase === 'ready' || s.phase === 'make' ? s.phase : 'pic'}`;
     if (!(ui?.key === key && root.contains(ui.pics))) {
       root.innerHTML = '';
       root.className = 'board mg';
@@ -358,7 +459,8 @@ export default {
       ui = { key, pics, chips, clock: clockEl, clockText: null, cur: { s, o }, svgs: [], lockUntil: 0, morph: null };
       root.append(chips, clockEl, pics);
       since(`machigai:${s.seed}:ready`);
-      if (s.phase !== 'ready') {
+      if (s.phase === 'make') this.renderMake(pics, s, o, me);
+      else if (s.phase !== 'ready') {
         const scene = sceneOf(s);
         const mirror = mirrorOf(s);
         const slow = slowOf(s);
@@ -384,7 +486,7 @@ export default {
             down = null;
             if (!d || d.id !== e.pointerId || Math.max(d.far, Math.hypot(e.clientX - d.cx, e.clientY - d.cy)) > TAP_MOVE) return;
             const { s: cur, o: co } = ui.cur;
-            if (me === null || cur.phase !== 'play' || !co.canMove || cur.r !== s.r) return;
+            if (me === null || me === makerOf(cur) || cur.phase !== 'play' || !co.canMove || cur.r !== s.r) return;
             const rect = d.rect;
             const { x, y } = toScene(((d.cx - rect.left) / rect.width) * VW, ((d.cy - rect.top) / rect.height) * VH, flippedSide(side, mirror));
             const now = performance.now();
@@ -414,11 +516,12 @@ export default {
         wait.className = 'mg-wait';
         wait.textContent = '左と右の絵の違いを探します。違いは右の絵にも左の絵にも押せます。'
           + (mirrorOf(s) ? '右の絵は、鏡に映したように左右反転しています。' : '')
-          + (slowOf(s) ? '右の絵は始めは左と同じで、少しずつ変わっていきます。' : '');
+          + (slowOf(s) ? '右の絵は始めは左と同じで、少しずつ変わっていきます。' : '')
+          + (makerOn(s) ? '1枚ごとに1人が違いを仕込みます。見つからなかった数が、仕込んだ人の点です。' : '');
         pics.append(wait);
       }
       // 絵が出たら、2枚とも画面に入る位置へ（2026-10-26 本人の依頼。前はページの一番上へ戻していて、スマホでは下の絵が隠れていた）
-      if (s.phase === 'play') requestAnimationFrame(() => clockEl.scrollIntoView({ block: 'start' }));
+      if (s.phase === 'play' || (s.phase === 'make' && me === makerOf(s))) requestAnimationFrame(() => clockEl.scrollIntoView({ block: 'start' }));
       else if (s.phase !== 'end') window.scrollTo(0, 0);
       clock();
     } else {

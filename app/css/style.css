@@ -779,6 +779,8 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .c4-disc.pn { background: repeating-linear-gradient(45deg, #8d949b 0 4px, #a3aab1 4px 8px); } /* じゃま石 */
 /* 3〜4人の広い盤（列が多いので、すき間を詰める） */
 .c4w { gap: 2px; padding: 6px 4px; }
+/* 続けて同じ列に置けない: 番の人が置けない列の、石が止まるマス */
+.c4-cell.c4-rest::after { content: '🚫'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(min(100vw, 560px) / var(--cols) * .42); opacity: .85; }
 .c4w .c4-col { gap: 3px; padding: 2px; border-radius: 8px; }
 .c4w .c4-disc { box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18); }
 .c4w .c4-disc.win { box-shadow: 0 0 0 2px #fff, inset 0 -3px 0 rgba(0, 0, 0, .18); }
@@ -954,6 +956,11 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .sg-piece.flip { transform: rotate(180deg); padding-top: 0; padding-bottom: 10%; }
 .sg-piece.promoted { color: #c62d1f; }
 .hs .sg-piece.hs-third { color: #1e7a3c; } /* はさみ将棋の3人目の「金」は緑の字 */
+/* かくれ大将: 自分の大将（決着したら全員の）に王冠 */
+.hs .sg-cell.hs-king { position: relative; box-shadow: inset 0 0 0 3px #e0a21a; }
+.hs .sg-cell.hs-king::after { content: '👑'; position: absolute; right: -1px; top: -4px; font-size: calc(min(100vw, 560px) / var(--n) * .44); line-height: 1; pointer-events: none; z-index: 2; }
+.board.hs .btn.hs-pick { display: block; width: min(100%, 420px); min-height: 48px; margin: 10px auto 0; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+.board.hs .btn.hs-pick:disabled { opacity: .55; }
 .hs .sg-cell.caught { animation: hs-caught .7s ease-out; }
 @keyframes hs-caught { from { background: #e2574a; } }
 .sg-hand {
@@ -2767,6 +2774,9 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .mg-clock { text-align: center; font-weight: 700; min-height: 1.6em; }
 .mg-pics { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .mg-pic { flex: 1 1 300px; max-width: 520px; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; border: 2px solid #0002; touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.mg-tip { flex: 1 1 100%; text-align: center; font-weight: 700; }
+.board .btn.mg-go { flex: 1 1 100%; max-width: 520px; min-height: 48px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+.board .btn.mg-go:disabled { opacity: .55; }
 .mg-wait { padding: 40px 16px; text-align: center; color: var(--muted); }
 .mg-rest { display: block; font-size: 1.6rem; line-height: 1.2; }
 .mg-rest b { font-size: 2.2rem; color: #e74c3c; }
@@ -3979,6 +3989,10 @@ button.rank-none-chip:active { transform: scale(.95); }
 .ft-edge.on { stroke: var(--accent); stroke-width: .14; }
 .ft-pt { fill: var(--panel); stroke: var(--ink); stroke-width: .05; }
 .ft-pt.tip { fill: var(--accent); stroke: var(--accent); }
+.ft-pt.next { fill: var(--hi, #ffe08a); }
+.ft-by { font-weight: 800; }
+.board .btn.ft-go { flex: 1 1 100%; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+.board .tg-btns .btn:disabled { opacity: .45; }
 .ft-pt.start { fill: #e74c3c; stroke: #e74c3c; }
 
 /* ---------- 盤と卓の質感（2026-11-09 本人の選択。room.md「演出・アニメーションの2回目」） ----------
@@ -5828,6 +5842,15 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .kba-cond.k2 { color: var(--muted); }
 .kba-cond.k1 { color: #4a84c4; }
 .kba-cond.k0 { color: #6a6ad0; }
+.kba-cond.hid { color: var(--muted); }
+.kba-tips { display: flex; flex-wrap: wrap; gap: 2px; }
+.kba-tip { max-width: 100%; border: 1.5px solid var(--seat); border-radius: 999px; padding: 0 6px; font-size: .68rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kba-card .kba-cond { text-align: center; }
+.kba-card.win .kba-cond { color: inherit; }
+.kba-card .kba-tips { justify-content: center; }
+.board button.kba-say { flex: none; min-width: 84px; height: 42px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: .86rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.board button.kba-say:disabled { opacity: .5; cursor: default; }
+.board button.kba-say.sel { opacity: 1; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .kba-past { font-size: .68rem; color: var(--muted); white-space: nowrap; }
 .kba-bet { display: flex; align-items: center; gap: 2px; flex: none; }
 .kba-amt { min-width: 2.2em; text-align: center; font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -5890,6 +5913,14 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .ynb-btns .btn b { font-size: 1.05rem; }
 .ynb-btns .btn small { font-size: .74rem; font-weight: 600; }
 .ynb-btns .btn.chosen { opacity: 1; box-shadow: 0 0 0 3px var(--accent); }
+.ynb-aan { width: min(100%, 460px); margin: 0 auto; text-align: center; }
+.ynb-aan-h { font-size: .76rem; color: var(--muted); }
+.ynb-aan-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; margin-top: 4px; }
+.ynb-aan-l .btn { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 4px; line-height: 1.25; }
+.ynb-aan-l .btn b { max-width: 100%; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ynb-aan-l .btn small { font-size: .7rem; }
+.ynb-aan-l .btn:disabled:not(.chosen) { opacity: .45; }
+.ynb-aan-l .btn.chosen { opacity: 1; box-shadow: 0 0 0 3px var(--accent); }
 .ynb-plate { display: flex; align-items: center; gap: 8px; width: min(100%, 460px); min-height: 44px; margin: 0 auto; padding: 3px 12px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 999px; }
 .ynb-pl { font-size: .78rem; color: var(--muted); white-space: nowrap; }
 .ynb-ate { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 1px; }
