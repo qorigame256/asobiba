@@ -16411,6 +16411,8 @@ await import('./probes/mizukiri-logic.mjs');
 // 2026-12-18 に足したストラックアウト（届く所・板の当たり・2枚抜き・すり抜け・手の受け付け・パーフェクト・CPU の腕前）とスイカ割り（並び・打つ所と点・進行・声の受け付け・声の人の点・CPU の道）。中身は tools/probes/strike-logic.mjs・suika-logic.mjs
 await import('./probes/strike-logic.mjs');
 await import('./probes/suika-logic.mjs');
+// 2026-12-22 に足した競馬の予想（馬とコース・当たりやすさ・倍率・賭けの受け付け・進行と点・CPU・走る絵の着順）。中身は tools/probes/keiba-logic.mjs
+await import('./probes/keiba-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 

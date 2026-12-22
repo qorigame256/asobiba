@@ -5804,3 +5804,56 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .swr-zoom { flex: none; border-radius: 10px; }
 @keyframes swr-pop { 0% { transform: rotate(-2deg) scale(1.5); } 100% { transform: rotate(-2deg) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .swr-card { animation: none; } }
+/* 競馬の予想（2026-12-22）: 馬の一覧（賭ける）・レースの絵・馬ごとの倍率の札。帽子の色は keiba-draw.js の CAPS */
+.kba .cc-opp { border-top: 3px solid var(--seat, var(--line)); }
+.kba .pt-timebar { margin-top: 0; }
+.kba .kj-wrap { gap: 8px; }
+.kba-course { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.kba-course b { font-size: 1.1rem; margin-right: 4px; }
+.kba-tag { display: inline-block; padding: 0 7px; border-radius: 6px; border: 1.5px solid var(--line); color: var(--muted); font-size: .78rem; line-height: 1.5; white-space: nowrap; }
+.kba-tag.on { background: #3f6f9f; border-color: #3f6f9f; color: #fff; font-weight: 700; }
+.kba-tag.on.grass { background: #3f8a3a; border-color: #3f8a3a; }
+.kba-tag.on.dirt { background: #9a6a34; border-color: #9a6a34; }
+.kba-list { display: flex; flex-direction: column; gap: 4px; }
+.kba-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 2px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; text-align: left; }
+.kba-pic { width: 54px; height: 46.5px; flex: none; }
+.kba-info { flex: 1; min-width: 0; }
+.kba-name { display: flex; align-items: center; gap: 5px; }
+.kba-name b { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kba-num { flex: none; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .45); display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 800; }
+.kba-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; margin-top: 2px; }
+.kba-cond { font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.kba-cond.k4 { color: #d8322c; }
+.kba-cond.k3 { color: #d4720c; }
+.kba-cond.k2 { color: var(--muted); }
+.kba-cond.k1 { color: #4a84c4; }
+.kba-cond.k0 { color: #6a6ad0; }
+.kba-past { font-size: .68rem; color: var(--muted); white-space: nowrap; }
+.kba-bet { display: flex; align-items: center; gap: 2px; flex: none; }
+.kba-amt { min-width: 2.2em; text-align: center; font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.kba-amt.some { color: var(--accent); }
+.board button.kba-pm { width: 36px; height: 42px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: 1.2rem; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.board button.kba-pm:disabled, .board button.kba-step:disabled { opacity: .4; cursor: default; }
+.kba-foot { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; }
+.kba-left b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.kba-steps { display: flex; gap: 5px; justify-content: flex-end; }
+.board button.kba-step { min-width: 44px; height: 40px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.board button.kba-step.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.board button.kba-go { grid-column: 1 / -1; min-height: 48px; border-radius: 14px; background: var(--accent); color: var(--accent-ink); font-weight: 800; }
+.board button.kba-go:disabled { opacity: .55; cursor: default; }
+.kba-put { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.kba-stage { position: relative; width: min(100%, 640px); margin: 0 auto; border-radius: 14px; overflow: hidden; background: #5da84a; }
+.kba-stage canvas { display: block; width: 100%; }
+.kba-stage.photo { box-shadow: 0 0 0 5px #fff, 0 6px 16px rgba(0, 0, 0, .35); border-radius: 4px; width: min(calc(100% - 10px), 640px); margin: 5px auto; }
+.kba-photo { position: absolute; left: 8px; bottom: 8px; background: rgba(20, 28, 40, .75); color: #fff; font-size: .8rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.kba-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.kba-card { padding: 5px 6px; background: var(--panel); border: 1.5px solid var(--line); border-radius: 10px; min-width: 0; }
+.kba-card.mine { border-color: var(--accent); }
+.kba-card.win { background: #fff3c4; border-color: #d4a20c; color: #3a2c08; }
+.kba-ct { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.kba-place { font-size: .8rem; font-weight: 800; }
+.kba-odds { font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kba-cn { font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; opacity: .8; }
+.kba-who { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin-top: 3px; min-height: 1.2rem; }
+.kba-chip { background: var(--seat); color: #fff; font-size: .72rem; font-weight: 700; line-height: 1.2rem; padding: 0 6px; border-radius: 999px; }
+.kba-chip.me { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--seat); margin: 0 3px; }
