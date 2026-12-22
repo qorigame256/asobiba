@@ -1,0 +1,60 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "darts-301,oogiri-judge"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "ダーツ: 減らしすぎでも元の数に戻さない",
+      "file": "app/js/games/darts.js",
+      "old": "s.left[p] = s.start[p]; s.bust[p] = true;",
+      "new": "s.bust[p] = true;",
+      "expect": [
+        "darts-301"
+      ]
+    },
+    {
+      "name": "大喜利: 選ぶ答えの枠を弱い指定だけにする（直す前の形）",
+      "file": "app/css/style.css",
+      "old": ".og-ans, .board button.og-ans {",
+      "new": ".og-ans {",
+      "expect": [
+        "oogiri-judge"
+      ]
+    },
+    {
+      "name": "大喜利: 審査員がいつも同じ人",
+      "file": "app/js/games/oogiri.js",
+      "old": "(s.rules.judge ? q % s.n : null)",
+      "new": "(s.rules.judge ? 0 : null)",
+      "expect": [
+        "oogiri-judge"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "sort-doubt,sort-sevens,sort-poker,jinro-memo"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "手札: 離しても並べ替えない",
+      "file": "app/js/games/cards.js",
+      "old": "order.splice(to, 0, from);",
+      "new": "order.splice(from, 0, from);",
+      "expect": [
+        "sort-doubt",
+        "sort-sevens",
+        "sort-poker"
+      ]
+    },
+    {
+      "name": "人狼: メモの枠を弱い指定だけにする（直す前の形）",
+      "file": "app/css/style.css",
+      "old": ".jr-memo, .board button.jr-memo {",
+      "new": ".jr-memo {",
+      "expect": [
+        "jinro-memo"
+      ]
+    }
+  ]
+}

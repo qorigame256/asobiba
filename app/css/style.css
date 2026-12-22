@@ -3812,8 +3812,8 @@ button.rank-none-chip:active { transform: scale(.95); }
 /* 大喜利 */
 .og-topic { font-size: clamp(1.15rem, 5vw, 1.45rem); font-weight: 800; line-height: 1.5; margin: 6px 0; }
 .og-list { display: flex; flex-direction: column; gap: 8px; }
-.og-ans { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font: inherit; text-align: left; }
-.board button.og-ans { cursor: pointer; }
+.og-ans, .board button.og-ans { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font: inherit; text-align: left; }
+.board button.og-ans { cursor: pointer; } /* 上の枠・地も .board button.og-ans に書く（.board button の素に戻す決まりに負けて、選ぶ場面だけ枠の無い字になっていた。2026-12-22） */
 .board button.og-ans:disabled { opacity: .6; cursor: default; }
 .og-ans.mine { border-style: dashed; }
 .og-ans.voted { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
@@ -4383,10 +4383,10 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .hb-key.m-x { opacity: .45; text-decoration: line-through; }
 .hb-key.m-o { box-shadow: inset 0 0 0 2px #2e9a52; }
 .hb-key.m-q { box-shadow: inset 0 0 0 2px #d08a00; }
-.jr-memo { margin-top: 4px; font: inherit; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1.5px dashed var(--line); background: var(--field); color: var(--muted); cursor: pointer; }
-.jr-memo.m-w { border-style: solid; border-color: #9aa3ab; background: #f4f6f8; color: #4a5560; }
-.jr-memo.m-s { border-style: solid; border-color: #d08a00; background: #fff2d6; color: #8a5a00; }
-.jr-memo.m-b { border-style: solid; border-color: #333; background: #333; color: #fff; }
+.jr-memo, .board button.jr-memo { margin-top: 4px; font: inherit; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1.5px dashed var(--line); background: var(--field); color: var(--muted); cursor: pointer; }
+.board button.jr-memo.m-w { border-style: solid; border-color: #9aa3ab; background: #f4f6f8; color: #4a5560; }
+.board button.jr-memo.m-s { border-style: solid; border-color: #d08a00; background: #fff2d6; color: #8a5a00; }
+.board button.jr-memo.m-b { border-style: solid; border-color: #333; background: #333; color: #fff; }
 .ks-cell.memo::after { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; color: #c0392b; font-weight: 800; font-size: clamp(10px, 3vw, 16px); pointer-events: none; opacity: .8; }
 /* ホームの道具のボタン: 2026-11-11 から狭い画面では2つずつ2段に並べていたが、2026-12-10 から絵だけの丸になり1行に収まるので分けない（UI・UX の30回目の1） */
 

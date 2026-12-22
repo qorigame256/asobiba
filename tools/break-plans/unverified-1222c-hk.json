@@ -1,0 +1,51 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "hk-rank3,hk-record"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "エアホッケー: 決着したあとに順位を直さない",
+      "file": "app/js/games/hockey.js",
+      "old": "if (late.over.rank.join() !== st.over.rank.join())",
+      "new": "if (false)",
+      "expect": [
+        "hk-rank3"
+      ]
+    },
+    {
+      "name": "エアホッケー: 決着が直っても記録の勝ちを直さない",
+      "file": "app/js/main.js",
+      "old": "gameId: S.gameId, revise: true }",
+      "new": "gameId: S.gameId, revise: false }",
+      "expect": [
+        "hk-record"
+      ]
+    }
+  ]
+}

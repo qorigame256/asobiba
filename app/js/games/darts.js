@@ -64,6 +64,7 @@ function finish(s) {
 
 const cpuPlan = new Map();
 let loc = null; // この端末で投げた記録 { key, thrown }
+let ui = null; // いまの盤 { mount, wrap, chips }
 
 export default {
   id: 'darts',
@@ -193,10 +194,14 @@ export default {
     const chips = scoreChips(o, vals, { won, extra, steady: true });
     if (is301) chips.querySelectorAll('.pt-score small').forEach((e) => { e.textContent = 'のこり'; e.parentElement.prepend(e); });
     chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
+    // ほかの人が投げただけなら名前の札だけ替える。的を作り直すと、押して狙っている途中の指が切れて、離しても投げられなかった（2026-12-22 に画面に出さないブラウザで見つけた）
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me === null ? '' : `${(s.darts[me] ?? []).length}:${s.done[me]}:${s.fin[me]}:${s.bust[me]}`}:${!!o.canMove}`;
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; return; }
     root.innerHTML = '';
     root.className = 'board kj drt'; // dt は点と線の盤の名前（2026-11-17 見た目の点検。点と線の盤の幅と余白がかかり、右へはみ出していた）
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
+    ui = { mount, wrap, chips };
     wrap.append(chips);
     root.append(wrap);
     if (s.phase === 'ready') {

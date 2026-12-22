@@ -228,7 +228,9 @@ export function grabbable(el, { piece, pick, drop }) {
           st.ghost = got.node ?? src.cloneNode(true);
           st.ghost.classList.add('grab-ghost');
           const font = got.node ? `${Math.round(r.width * 0.55)}px` : getComputedStyle(src).fontSize;
-          Object.assign(st.ghost.style, { width: `${r.width}px`, height: `${r.height}px`, fontSize: font });
+          // 字の上の余白（.sg-piece の padding-top: 10%）は、body に置いた写しでは画面の幅の割合になり、字が駒の外へ出て見えなくなっていた（2026-12-22 に指でつまむ確かめで見つけた）。px で写す
+          const padding = got.node ? `${Math.round(r.width * 0.1)}px 0 0` : getComputedStyle(src).padding;
+          Object.assign(st.ghost.style, { width: `${r.width}px`, height: `${r.height}px`, fontSize: font, padding });
           document.body.append(st.ghost);
         }
         document.documentElement.classList.add('grabbing');

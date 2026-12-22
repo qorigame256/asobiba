@@ -1,0 +1,69 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "meiro-other,shogi-finger,tokei-finger,darts-hold"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 900,
+  "breaks": [
+    {
+      "name": "迷路: 盤を作り直したら、なぞりを続けない",
+      "file": "app/js/games/meiro.js",
+      "old": "if (!dragging && loc.drag === e.pointerId && e.buttons)",
+      "new": "if (false)",
+      "expect": [
+        "meiro-other"
+      ]
+    },
+    {
+      "name": "将棋: 写しの余白を px で写さない（直す前の形）",
+      "file": "app/js/games/util.js",
+      "old": "fontSize: font, padding }",
+      "new": "fontSize: font }",
+      "expect": [
+        "shogi-finger"
+      ]
+    },
+    {
+      "name": "時計: いつも長い針をつかむ",
+      "file": "app/js/games/tokei.js",
+      "old": "(rad < 60 ? 'h' : 'm') : dh < dm ? 'h' : 'm'",
+      "new": "'m' : 'm'",
+      "expect": [
+        "tokei-finger"
+      ]
+    },
+    {
+      "name": "ダーツ: 描くたびに的を作り直す（直す前の形）",
+      "file": "app/js/games/darts.js",
+      "old": "if (ui?.mount === mount && root.contains(ui.wrap))",
+      "new": "if (false)",
+      "expect": [
+        "darts-hold"
+      ]
+    }
+  ]
+}
