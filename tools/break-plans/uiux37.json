@@ -1,0 +1,18 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/uiux37-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/uiux37-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*?)(?: [\\d.]+)?$",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "差し引きから賭けた点を引かない", "file": "app/js/games/keiba.js", "old": "last.gain[p] - last.bets[p].reduce((a, v) => a + v, 0)", "new": "last.gain[p]", "expect": ["37回目 競馬: 差し引きは、賭ける前からの持ち点の動きと同じ"] },
+    { "name": "来たら いくらの割り算が違う", "file": "app/js/games/keiba.js", "old": "gain: s.bets.map((_, p) => payOf({ bets: s.bets, odds }, p, order[0]))", "new": "gain: s.bets.map((b) => Math.ceil((b[order[0]] * odds[order[0]]) / 10))", "expect": ["37回目 競馬: 「来たら +◯」は、その馬が勝ったときに足される点と同じ"] },
+    { "name": "言わなかった人にも印", "file": "app/js/games/keiba.js", "old": "s.tips[p] >= 0 && !!s.last && s.last.bets[p][s.tips[p]] === 0", "new": "!!s.last && !s.last.bets[p][s.tips[p]]", "expect": ["37回目 競馬: おすすめの馬に1点も賭けていない人だけに印が付く"] },
+    { "name": "締め切る前に印が分かる", "file": "app/js/games/keiba.js", "old": "!!s.last && s.last.bets[p][s.tips[p]] === 0", "new": "s.bets[p]?.[s.tips[p]] === 0", "expect": ["37回目 競馬: 締め切るまでは「賭けてない」が分からない"] },
+    { "name": "あーんで食べた人が引いた人になる", "file": "app/js/games/yaminabe.js", "old": "s.taken.length ? eaterOf(s.taken[i]) : null", "new": "s.taken.length ? s.taken[i].p : null", "expect": ["37回目 闇鍋: 食べた人（あーんなら食べさせられた人）が出る"] },
+    { "name": "自分で食べてもごほうび", "file": "app/js/games/yaminabe.js", "old": "eater === p ? 0 : PRIZE", "new": "PRIZE", "expect": ["37回目 闇鍋: 点の動きは、ごほうびと減点と同じ"] }
+  ]
+}

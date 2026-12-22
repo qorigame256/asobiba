@@ -20,6 +20,11 @@
 //   - 変な物を入れた人のごほうびは、食べた人が入れた本人でなければもらえる（食べさせた人が入れた物でも同じ）。
 //   - ありのときだけ局面に fed（席ごとに、もう使ったか）と feeds（この口でだれに食べさせるか）を持つ。引いた具の to が食べる人（無ければ p が食べる）。
 //   - CPU は、この回の点が4点以上たまっていて、もうやめたいときに、6割でいちばん点をためている人に使う。
+// UI・UX の37回目（2026-12-22 本人が選んだ。分かれ目は Claude の判断）:
+//   - あーんは「もう1口」と「ごちそうさま」の間の1つのボタン。押すと、皿とボタンの場所が相手の名前に替わる（前は名前のボタンが下に並び、決める12秒の間、画面の下の端より下にあった）。
+//     相手が6人以上なら4列に詰める。開いているかは aanOpen が覚える（ほかの人が決めるたびに描き直されるため）。
+//   - もう1口かを決める間、鍋のまわりの名前の下に、その人のこの回の点（変な物を引いた人は「アウト」）を出す。引き上げる間は具と重なるので出さない。
+//   - 回の終わりの「みんなが入れた具」は、だれが食べたか・鍋に残ったかを1人1行で。点が動いたもの（+4 と −2）を上に。
 // 進行（ホストが時間を計って p = -1 の手を足す）: put → lid → pull → took →（eat → close → pull …）→ shown → next → put … → end
 // 手: { p, t: 'put', r: 何回目, i: 手元の何番目 } / { p, t: 'eat', r, k: 何口目, go: もう1口か, to?: あーんの相手 } / { p: -1, t: 'lid' | 'took' | 'close' | 'next' }
 
@@ -95,6 +100,13 @@ function settle(s) {
   s.phase = s.round + 1 >= roundsOf(s.rules) ? 'end' : 'shown';
 }
 
+// 回が終わったとき、p が入れた具がどうなったか: { k: 具, eater: 食べた人（鍋に残ったら null）, pt: p の点の動き }
+export function fateOf(s, p) {
+  const i = s.pot.findIndex((x) => x.by === p), k = s.pot[i].k;
+  const eater = i < s.taken.length ? eaterOf(s.taken[i]) : null;
+  return { k, eater, pt: !isWeird(k) ? 0 : eater === null ? -LEFT : eater === p ? 0 : PRIZE };
+}
+
 const cpuPlan = new Map();
 function planOf(key, make) {
   if (!cpuPlan.has(key)) { cpuPlan.set(key, make()); if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value); }
@@ -116,6 +128,7 @@ function cpuBite(s, p) {
 /* ---------- 画面 ---------- */
 
 const picked = new Map(); // 入れる前に選んでいる具（描き直しても残す）。鍵 → 手元の何番目
+let aanOpen = ''; // あーんの相手を選んでいる場面の鍵
 const heard = new Set(); // 鳴らした音（描き直しで2回鳴らさない）
 const once = (key, f) => { if (heard.has(key)) return; heard.add(key); if (heard.size > 200) heard.delete(heard.values().next().value); f(); };
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -318,7 +331,8 @@ export default {
       once(key, () => { if (since(key) < REVEAL_MS + 600) play(bad1 ? 'smack' : 'correct', 0.7); });
     };
     let told = false;
-    const seats = s.out.map((v, p) => ({ name: nameOf(p), color: colors[p], me: p === view, off: v !== null, ok: s.phase === 'put' ? s.puts[p] !== null : s.phase === 'eat' && s.picks[p] !== null }));
+    const seats = s.out.map((v, p) => ({ name: nameOf(p), color: colors[p], me: p === view, off: v !== null, ok: s.phase === 'put' ? s.puts[p] !== null : s.phase === 'eat' && s.picks[p] !== null,
+      sub: s.phase !== 'eat' ? null : v === 'bust' ? 'アウト' : `${s.bank[p]}点`, bad: v === 'bust' }));
     const loop = () => {
       if (!cv.isConnected && cv.dataset.on) return;
       cv.dataset.on = '1';
@@ -381,14 +395,24 @@ export default {
   renderEat(wrap, s, o, me, view) {
     const key = `ynb:eat:${s.seed}:${s.round}:${s.bite}`;
     if (s.phase === 'eat') { since(key); wrap.append(timeBar(key, EAT_MS)); }
-    if (view !== null) {
+    const box = mk('div', 'ynb-act');
+    wrap.append(box);
+    this.fillEat(box, s, o, me, view, key);
+  },
+
+  // 皿とボタン（あーんの相手を選ぶときは名前のボタンに替わる）
+  fillEat(box, s, o, me, view, key) {
+    const again = () => { box.replaceChildren(); this.fillEat(box, s, o, me, view, key); };
+    const targets = me === null ? [] : aanTargets(s, me);
+    const open = targets.length > 0 && aanOpen === `${key}:${me}` && s.picks[me] === null;
+    if (view !== null && !open) {
       const plate = mk('div', `ynb-plate${s.out[view] === 'bust' ? ' bust' : ''}`);
       const mine = s.taken.filter((x) => eaterOf(x) === view);
       plate.append(mk('span', 'ynb-pl', me === null ? `${o.names[view]}の皿` : 'あなたの皿'));
       const list = mk('span', 'ynb-ate');
       mine.forEach((x) => list.append(itemPic(x.k, 34)));
       plate.append(list, mk('b', '', s.out[view] === 'bust' ? 'アウト' : `${s.bank[view]}点`));
-      wrap.append(plate);
+      box.append(plate);
     }
     if (me === null) return;
     const row = mk('div', 'ynb-btns');
@@ -399,24 +423,35 @@ export default {
       b.append(mk('b', '', text), mk('small', '', sub));
       b.disabled = !can;
       if (s.phase === 'eat' && s.picks[me] === go && (s.feeds?.[me] ?? undefined) === to) b.classList.add('chosen');
-      b.onclick = () => { if (b.disabled) return; row.querySelectorAll('button').forEach((x) => { x.disabled = true; }); b.classList.add('chosen'); wrap.querySelectorAll('.ynb-aan button').forEach((x) => { x.disabled = true; }); o.onMove({ t: 'eat', r: s.round, k: s.bite, go, ...(to !== undefined && { to }) }); };
+      b.onclick = () => { if (b.disabled) return; row.querySelectorAll('button').forEach((x) => { x.disabled = true; }); b.classList.add('chosen'); o.onMove({ t: 'eat', r: s.round, k: s.bite, go, ...(to !== undefined && { to }) }); };
       return b;
     };
-    if (s.out[me] === null) row.append(mk2('ynb-more', 'もう1口', '変な物なら0点', true), mk2('secondary ynb-stop', 'ごちそうさま', `${s.bank[me]}点をもらう`, false));
-    else row.append(mk('p', 'cc-log', s.out[me] === 'bust' ? 'この回はここまで。みんなを見守ろう' : `ごちそうさま。${s.bank[me]}点を確保した`));
-    wrap.append(row);
-    const targets = aanTargets(s, me);
-    if (!targets.length) return;
-    const aan = mk('div', 'ynb-aan');
-    aan.append(mk('span', 'ynb-aan-h', '🥢 あーん（1局に1回。ごちそうさまで逃げられたら自分で食べる）'));
-    const list = mk('div', 'ynb-aan-l');
-    for (const q of targets) {
-      const b = mk2('secondary ynb-to', o.names[q], `この回 ${s.bank[q]}点`, true, q);
-      b.setAttribute('aria-label', `${o.names[q]}にあーんする`);
-      list.append(b);
-    }
-    aan.append(list);
-    wrap.append(aan);
+    if (open) {
+      row.className = `ynb-to-l${targets.length > 5 ? ' many' : ''}`;
+      for (const q of targets) {
+        const b = mk2('secondary ynb-to', o.names[q], `${targets.length > 5 ? '' : 'この回 '}${s.bank[q]}点`, true, q);
+        b.setAttribute('aria-label', `${o.names[q]}にあーんする`);
+        row.append(b);
+      }
+      const back = mk('button', 'btn secondary ynb-back', 'やめる');
+      back.type = 'button';
+      back.onclick = () => { aanOpen = ''; again(); };
+      row.append(back);
+    } else if (s.out[me] === null) {
+      row.append(mk2('ynb-more', 'もう1口', '変な物なら0点', true));
+      if (targets.length) {
+        const to = s.feeds[me];
+        const b = mk('button', `btn ynb-feed${to !== null ? ' chosen' : ''}`);
+        b.type = 'button';
+        b.append(mk('b', '', '🥢あーん'), mk('small', '', to !== null ? `${o.names[to]}へ` : '1局に1回'));
+        b.disabled = !can;
+        b.onclick = () => { aanOpen = `${key}:${me}`; again(); };
+        row.append(b);
+        row.classList.add('three');
+      }
+      row.append(mk2('secondary ynb-stop', 'ごちそうさま', `${s.bank[me]}点をもらう`, false));
+    } else row.append(mk('p', 'cc-log', s.out[me] === 'bust' ? 'この回はここまで。みんなを見守ろう' : `ごちそうさま。${s.bank[me]}点を確保した`));
+    box.append(row);
   },
 
   renderShown(wrap, s, o, colors) {
@@ -436,15 +471,20 @@ export default {
       box.append(row);
     }
     wrap.append(box);
-    const put = mk('div', 'ynb-table ynb-puts');
+    const put = mk('div', 'ynb-table');
     put.append(mk('div', 'ynb-th', 'みんなが入れた具'));
-    const list = mk('div', 'ynb-who');
-    s.puts.forEach((i, p) => {
-      const c = mk('span', 'ynb-put');
-      c.style.setProperty('--seat', colors[p]);
-      c.append(itemPic(s.hands[p][i], 30), mk('span', '', p === o.me && !o.watching ? 'あなた' : o.names[p]));
-      list.append(c);
-    });
+    const list = mk('div', `ynb-ends${s.n > 6 ? ' two' : ''}`);
+    const nameOf = (p) => (p === o.me && !o.watching ? 'あなた' : o.names[p]);
+    const fates = s.pts.map((_, p) => ({ p, ...fateOf(s, p) })).sort((a, b) => (b.pt !== 0) - (a.pt !== 0) || b.pt - a.pt || a.p - b.p);
+    for (const f of fates) {
+      const row = mk('div', `ynb-end${f.pt ? ' hot' : ''}`);
+      row.style.setProperty('--seat', colors[f.p]);
+      const txt = mk('span', 'ynb-end-t');
+      txt.append(mk('b', '', nameOf(f.p)), mk('small', '', `→ ${f.eater === null ? '鍋に残った' : f.eater === f.p ? '自分で食べた' : `${nameOf(f.eater)}${s.n > 6 ? '' : 'が食べた'}`}`)); // 2列のときは狭いので名前だけ
+      row.append(itemPic(f.k, 28), txt);
+      if (f.pt) row.append(mk('b', `ynb-end-p ${f.pt > 0 ? 'plus' : 'minus'}`, f.pt > 0 ? `+${f.pt}` : `−${-f.pt}`));
+      list.append(row);
+    }
     put.append(list);
     wrap.append(put);
   },

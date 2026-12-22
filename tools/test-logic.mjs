@@ -16417,6 +16417,8 @@ await import('./probes/keiba-logic.mjs');
 await import('./probes/yaminabe-logic.mjs');
 // 2026-12-22 の63回目の案（かくれ大将・続けて同じ列に置けない・内緒の調子・あーん・問題を描く・仕込む人）。中身は tools/probes/rules63-logic.mjs
 await import('./probes/rules63-logic.mjs');
+// 2026-12-22 の UI・UX の37回目（競馬の予想の来たら いくら・差し引き・賭けてない！、闇鍋の入れた具がどうなったか）。中身は tools/probes/uiux37-logic.mjs
+await import('./probes/uiux37-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
 

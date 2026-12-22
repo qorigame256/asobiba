@@ -24,13 +24,19 @@
 //   - 賭ける前に、全員が同時に「おすすめの馬」を1頭言う（うそでもよい。20秒。言わなければ「言わなかった」）。全員の分がそろってから見え、賭ける場面と賭けの一覧に名前の色の札で出る。
 //   - 観戦の人には、見ている人の分だけ見せる（だれも選んでいなければ全部「？」）。CPU は自分の3頭の調子だけを見て、ほかの馬は「ふつう」とみなす。おすすめは6割で知っている中のいちばん良い馬、残りはくじ。
 //   - ありのときだけ局面に tips（席ごとのおすすめ。まだなら null・言わなかった人は −1）を持つ。始めの場面は 'tip'。手 { p, t: 'tip', r, h: 馬 } と { p: -1, t: 'tips' } が増える。
+// UI・UX の37回目（2026-12-22 本人が選んだ。分かれ目は Claude の判断）:
+//   - 締め切ったあと、見ている人が賭けた馬の札に「来たら +◯」（賭けた点 × 倍率。戻ってくる点なので、賭けた点を引かない）。ゴールのあとは消す。
+//   - レースの絵の下に1行: 走る間は、いまの先頭がそのまま勝ったら自分がいくらもらえるか。先頭の馬の札も光る（絵の並びから読むだけで、局面には入れない）。
+//   - ゴールのあと、名前の札の「賭け」の行と一番下の一覧に、そのレースの差し引き（もらった点 − 賭けた点）を全員分出す。
+//   - 内緒の調子: 賭ける場面では、おすすめした人を顔の丸にして得意の札の横に並べる（行を高くすると決まりのボタンが画面の下に出る）。前の着順は馬の絵の角へ。4人以上は3つ目を「+人数」に。
+//     締め切ったあとの札では、自分のおすすめの馬に1点も賭けていない人に「賭けてない！」を付ける。
 // 進行（ホストが時間を計って p = -1 の手を足す）: bet → close → open → run → run → done →（shown → next → bet …）→ end
 // 手: { p, t: 'bet', r: 何レース目, b: [6頭それぞれに賭ける点] } / { p: -1, t: 'close' | 'run' | 'done' | 'next' }
 
 import { mulberry32, shuffle } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
 import { play } from '../sound.js';
-import { drawRace, drawHorse, racePlan, raceMs, goalMs, CAPS, CAP_INK, GATE_MS } from './keiba-draw.js';
+import { drawRace, drawHorse, racePlan, raceMs, goalMs, clockOf, orderAt, CAPS, CAP_INK, GATE_MS } from './keiba-draw.js';
 
 export const HORSES = 6;
 export const START = 100;
@@ -92,6 +98,11 @@ export function oddsOf(bets, total) {
   const all = on.reduce((a, x) => a + x, 0) + HORSES * b;
   return on.map((v) => Math.max(11, Math.floor((all * 10) / (v + b))));
 }
+// 締め切ったあとの last から: その馬が勝ったら p がもらえる点・ゴールのあとの p の差し引き
+export const payOf = (last, p, h) => Math.floor((last.bets[p][h] * last.odds[h]) / 10);
+export const netOf = (last, p) => last.gain[p] - last.bets[p].reduce((a, v) => a + v, 0);
+// 自分のおすすめの馬に1点も賭けていない（おすすめを言わなかった人は当たらない）
+export const bluffed = (s, p) => !!s.tips && s.tips[p] >= 0 && !!s.last && s.last.bets[p][s.tips[p]] === 0;
 export const oddsText = (o) => `${Math.floor(o / 10)}.${o % 10}倍`;
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -153,7 +164,7 @@ function courseHead(s) {
 }
 
 // 馬の名前・調子・得意（know = 調子の見える馬の一覧。null なら全部見える）
-function horseInfo(s, h, know) {
+function horseInfo(s, h, know, dots = null) {
   const x = s.horses[h];
   const info = mk('div', 'kba-info');
   const top = mk('div', 'kba-name');
@@ -163,7 +174,8 @@ function horseInfo(s, h, know) {
   sub.append(!know || know.includes(h) ? mk('span', `kba-cond k${c}`, `${CONDS[c][0]} ${CONDS[c][1]}`) : mk('span', 'kba-cond hid', '？ ひみつ'),
     mk('span', `kba-tag ${x.surf === s.race.surf ? 'on ' + x.surf : ''}`, surfName(x.surf)), mk('span', `kba-tag ${x.long === s.race.long ? 'on' : ''}`, distName(x.long)));
   const past = s.log.map((r) => r.order.indexOf(h) + 1);
-  if (past.length) sub.append(mk('span', 'kba-past', `前${past.at(-1)}着`));
+  if (dots) sub.append(dots);
+  else if (past.length) sub.append(mk('span', 'kba-past', `前${past.at(-1)}着`));
   info.append(top, sub);
   return info;
 }
@@ -172,12 +184,34 @@ function tipRow(s, h, o, colors) {
   const row = mk('div', 'kba-tips');
   s.tips.forEach((v, p) => {
     if (v !== h) return;
-    const c = mk('span', 'kba-tip', `📣${p === o.me && !o.watching ? 'あなた' : o.names[p]}`);
+    const c = mk('span', `kba-tip${bluffed(s, p) ? ' lie' : ''}`, `📣${p === o.me && !o.watching ? 'あなた' : o.names[p]}`);
     c.style.setProperty('--seat', colors[p]);
     row.append(c);
+    if (bluffed(s, p)) row.append(mk('b', 'kba-lie', '賭けてない！'));
   });
   return row;
 }
+// おすすめした人を顔の丸で（CPU は名前の前の 🤖 が main.js の faceCpus で顔になる。丸からはみ出す名前は隠れる）
+function tipDots(s, h, o, colors) {
+  const box = mk('span', 'kba-dots');
+  const who = s.tips.map((v, p) => (v === h ? p : -1)).filter((p) => p >= 0);
+  const show = who.length > 3 ? who.slice(0, 2) : who;
+  for (const p of show) {
+    const mine = p === o.me && !o.watching, name = String(o.names[p]);
+    const c = mk('i', `kba-dot${name.startsWith('🤖') ? ' cpu' : ''}`, mine ? '自' : name.startsWith('🤖') ? name : [...name][0]);
+    c.style.setProperty('--seat', colors[p]);
+    c.title = name;
+    box.append(c);
+  }
+  if (who.length > 3) box.append(mk('i', 'kba-dot more', `+${who.length - 2}`));
+  if (who.length) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', `おすすめした人: ${who.map((p) => (p === o.me && !o.watching ? 'あなた' : o.names[p])).join('、')}`); }
+  return box;
+}
+// 差し引きの字（賭けていない人は「賭けなし」）
+const netEl = (s, p) => {
+  const v = netOf(s.last, p);
+  return sum(s.last.bets[p]) ? mk('b', `kba-net ${v > 0 ? 'up' : v < 0 ? 'dn' : ''}`, v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '±0') : mk('span', 'kba-net', '賭けなし');
+};
 const knowFor = (s, view) => (hiddenOf(s) ? (view === null ? [] : knownOf(s.seed, s.round, view)) : null);
 
 export default {
@@ -245,7 +279,7 @@ export default {
         const odds = oddsOf(s.bets, sum(s0.pts));
         const order = makeOrder(s.seed, s.round, s.horses, s.race);
         s.pts = s.pts.map((v, p) => v - sum(s.bets[p]));
-        s.last = { bets: s.bets, odds, order, gain: s.bets.map((b) => Math.floor((b[order[0]] * odds[order[0]]) / 10)) };
+        s.last = { bets: s.bets, odds, order, gain: s.bets.map((_, p) => payOf({ bets: s.bets, odds }, p, order[0])) };
         s.phase = 'open';
         return s;
       }
@@ -315,6 +349,7 @@ export default {
     const extra = (p) => {
       if (s.phase === 'tip') return s.tips[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase === 'bet') return s.bets[p] !== null ? '<span class="pt-ok">✔</span>' : '';
+      if (over) return netEl(s, p).outerHTML;
       return `<span class="kba-put">賭け ${sum(s.last.bets[p])}</span>`;
     };
     const chips = scoreChips(o, s.pts, { won: res ? res.winners : [], extra, steady: true });
@@ -373,9 +408,8 @@ export default {
     const amounts = [], minus = [], plus = [];
     s.horses.forEach((x, h) => {
       const row = mk('div', 'kba-row');
-      const info = horseInfo(s, h, know);
-      if (s.tips) info.append(tipRow(s, h, o, colors));
-      row.append(horsePic(h), info);
+      row.append(horsePic(h), horseInfo(s, h, know, s.tips ? tipDots(s, h, o, colors) : null));
+      if (s.tips && s.log.length) row.append(mk('span', 'kba-past corner', `前${s.log.at(-1).order.indexOf(h) + 1}着`));
       if (me !== null) {
         const box = mk('div', 'kba-bet');
         const a = mk('button', 'kba-pm', '−'), n = mk('b', 'kba-amt'), b = mk('button', 'kba-pm', '＋');
@@ -428,6 +462,23 @@ export default {
     stage.append(cv);
     if (over) stage.append(mk('span', 'kba-photo', 'ゴールの瞬間'));
     wrap.append(stage);
+    const line = mk('p', 'cc-log kba-if');
+    wrap.append(line);
+    const grid = mk('div', 'kba-grid');
+    const viewName = view === null ? '' : view === o.me && !o.watching ? 'あなた' : o.names[view];
+    let lead = null;
+    const tellLead = (ms) => { // いまの先頭がそのまま勝ったら
+      const h = ms < GATE_MS + 700 ? -1 : orderAt(plan, Math.min(1, clockOf(plan, ms)))[0];
+      const goal = ms >= goalMs(plan), id = `${h}:${goal}`;
+      if (id === lead) return;
+      lead = id;
+      [...grid.children].forEach((c) => c.classList.toggle('lead', Number(c.dataset.h) === h));
+      if (h < 0) { line.textContent = 'スタート！'; return; }
+      line.replaceChildren(goal ? '🏆 1着 ' : 'いま先頭 ', numBadge(h));
+      if (view === null || !sum(bets[view])) return;
+      const v = payOf(s.last, view, h);
+      line.append(goal ? ` ${viewName} ` : ` このままなら ${viewName} `, mk('b', v ? 'up' : 'dn', v ? `+${v}` : 'はずれ'));
+    };
     const key = `keiba:run:${s.seed}:${s.round}`;
     const heard = playedOf(key);
     const loop = () => {
@@ -442,15 +493,12 @@ export default {
         for (const [name, at, snd, vol] of [['gate', GATE_MS, 'drop', 0.7], ['goal', goalMs(plan), 'goal', 0.7]]) if (ms >= at && !heard.has(name)) { heard.add(name); if (ms - at < 500) play(snd, vol); }
       }
       drawRace(g, W, H, plan, ms, { surf: s.race.surf, marks });
-      if (s.phase === 'run') requestAnimationFrame(loop);
+      if (s.phase === 'run') { tellLead(ms); requestAnimationFrame(loop); }
     };
-    loop();
-    if (s.phase !== 'run') requestAnimationFrame(loop); // 止まった絵も、画面に付いて幅が決まってからもう一度描く
-
-    const grid = mk('div', 'kba-grid');
     const show = over ? order : s.horses.map((_, h) => h); // 終わったら着順に並べる
     show.forEach((h, i) => {
       const card = mk('div', `kba-card${over && i === 0 ? ' win' : ''}${view !== null && bets[view][h] ? ' mine' : ''}`);
+      card.dataset.h = h;
       const top = mk('div', 'kba-ct');
       if (over) top.append(mk('span', 'kba-place', `${i + 1}着`));
       top.append(numBadge(h), mk('b', 'kba-odds', oddsText(odds[h])));
@@ -465,15 +513,25 @@ export default {
       card.append(top, mk('div', 'kba-cn', s.horses[h].name));
       if (s.tips) { const c = s.race.cond[h]; card.append(mk('div', `kba-cond k${c}`, `${CONDS[c][0]} ${CONDS[c][1]}`), tipRow(s, h, o, colors)); }
       card.append(who);
+      if (!over && view !== null && bets[view][h]) card.append(mk('div', 'kba-pay', `来たら +${payOf(s.last, view, h)}`));
       grid.append(card);
     });
     wrap.append(grid);
-    const note = mk('p', 'cc-log');
+    loop();
+    if (s.phase !== 'run') requestAnimationFrame(loop); // 止まった絵も、画面に付いて幅が決まってからもう一度描く
     if (over) {
       const w = order[0];
-      note.textContent = `🏆 1着は ${w + 1}番 ${s.horses[w].name}（${oddsText(odds[w])}）`;
-      if (view !== null) note.textContent += gain[view] ? `　${view === o.me && !o.watching ? 'あなた' : o.names[view]}は +${gain[view]}点` : sum(bets[view]) ? '　はずれ…' : '';
-    } else note.textContent = s.phase === 'open' ? 'みんなの賭けがそろいました。まもなくスタート' : '';
-    wrap.append(note);
+      line.textContent = `🏆 1着は ${w + 1}番 ${s.horses[w].name}（${oddsText(odds[w])}）`;
+      if (view !== null) line.textContent += gain[view] ? `　${viewName}に +${gain[view]}点` : sum(bets[view]) ? '　はずれ…' : '';
+      const list = mk('div', 'kba-nets');
+      list.append(mk('span', 'kba-nets-h', 'このレースの差し引き'));
+      bets.map((_, p) => p).sort((a, b) => netOf(s.last, b) - netOf(s.last, a) || a - b).forEach((p) => {
+        const c = mk('span', `kba-netc${p === view ? ' me' : ''}`);
+        c.style.setProperty('--seat', colors[p]);
+        c.append(mk('span', 'nm', p === o.me && !o.watching ? 'あなた' : o.names[p]), netEl(s, p));
+        list.append(c);
+      });
+      wrap.append(list);
+    } else if (s.phase === 'open') line.textContent = 'みんなの賭けがそろいました。まもなくスタート';
   },
 };

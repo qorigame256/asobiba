@@ -237,6 +237,11 @@ export function drawPot(g, { t, ms, seats, view, lid, drawn, drops }) {
     const [cx, w] = label(g, s.name, at.x, at.y, s.color, { max: 66, off: s.off, ring: s.me });
     if (s.ok) { ell(g, cx + w / 2 - 1, at.y - 9, 8, 8); P(g, '#2f8a4a', 1.5, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + w / 2 - 5, at.y - 9); g.lineTo(cx + w / 2 - 2, at.y - 6); g.lineTo(cx + w / 2 + 3, at.y - 12); g.stroke(); }
   });
+  seats.forEach((s, i) => { // この回の点（名前の札の下。手前の自分だけは札の上）
+    if (!s.sub) return;
+    const at = placeOf(i, n, view), size = n <= 6 ? 16 : 14;
+    outlined(g, s.sub, Math.min(SCENE_W - 26, Math.max(26, at.x)), at.y + (i === view ? -20 : 19), s.bad ? size - 3 : size, s.bad ? '#ff9d8f' : '#ffe08a');
+  });
   if (!open) return;
   // 入れた人の名前と点は、いちばん上に（点は、となりの名前の札に隠れないよう最後に描く）
   for (const x of back) { const at = mouthOf(x, n, view, size); if (x.from) label(g, `入れた: ${x.from.name}`, at.ix, at.iy + size * 0.5, x.from.color, { size: 10, max: 84 }); }
