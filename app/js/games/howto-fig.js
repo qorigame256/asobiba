@@ -717,3 +717,14 @@ export const FIGS = {
     { g: '🥇3 🥈2 🥉1', c: '早くゴールした順に点・全3問' },
   ],
 };
+
+// 遊びの抽選の札に出す図は何枚目か（0 から。2026-12-22。main.js の drawFig）。ここに無いゲームは1枚目。
+// 札のマス（幅 142px・高さ 66px ほど）に縮めずに入る図を選んである。入りきらない図は main.js が縮める。図の並びを変えたらここも見直す
+export const DRAW_FIG = {
+  connect4: 1, colors: 1, daifugo: 2, sensou: 1, nim: 1, shogi: 1, mahjong: 1, hockey: 1, yacht: 2, mancala: 1, seri: 1, kaisen: 2,
+  pittari: 2, danmaku: 1, tamaire: 2, machigai: 1, make10: 1, ishin: 1, karuta: 2, daruma: 2, nanpure: 2, meiro: 1, yaminabe: 1, cube4: 2,
+  kaidan: 1, bowling: 2, kaburi: 1, anzan: 1, numtouch: 1, mannaka: 2, oxquiz: 1, kotoba: 2, oogiri: 1, nawa: 1, darts: 1, amida: 1,
+  kingyo: 1, nearpin: 1, jigsaw: 1, hitofude: 2, ooi: 1, yuki: 1, somen: 2, oni: 2, race: 1, kabe: 1, akari: 1, utsuri: 1,
+  yajirushi: 1, sukumi: 2, katamuki: 2, kousen: 2, seesaw: 2, rhythm: 2, okane: 1, nazo: 1, goji: 1, suretsu: 1, michi: 2, nukekazu: 1,
+  koori: 2, hiyoko: 1, keshigomu: 1, mizukiri: 2, strike: 1,
+};

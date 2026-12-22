@@ -124,7 +124,7 @@ async function lobbyKeys({ host, guests, shot, sleep, ok }) {
   if (can) await g.click('.invite-pop .invite-qr.can-zoom');
   await sleep(500);
   const qr = await q(g, () => !!document.querySelector('body > .qr-full'));
-  await host.click('button:has-text("遊びの抽選")');
+  await host.click('.lg-acts .lg-draw'); await host.click('.draw-menu button:has-text("みんなで選ぶ")'); // 2026-12-10 から「🎰 抽選」の中
   const dp = await waitFor(g, () => !!document.querySelector('body > .draw-pop:not(.closing)'), null, 8000);
   ok('前提: ゲストの画面で、QR の全画面の裏に抽選の小窓が出た', qr && dp, { qr, dp });
   await shot(g, 'lobby-keys-qr');
@@ -136,6 +136,7 @@ async function lobbyKeys({ host, guests, shot, sleep, ok }) {
 
   // 5 部屋を作った人がホームへ戻り、打ちまちがえた「しよき」の「もしかして」から将棋を遊ぶ
   await leaveRoom(host);
+  await host.evaluate(() => scrollTo(0, 0)); // 下へ送ってあると検索の欄は隠れている（2026-12-22。UI・UX の38回目の1）
   await host.fill('#game-search', 'しよき');
   await sleep(700);
   const mb = await q(host, () => [...document.querySelectorAll('#game-maybe .tile')].map((t) => `${t.dataset.id}${t.querySelector('.tile-new') ? '・点' : ''}`));

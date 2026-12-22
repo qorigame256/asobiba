@@ -1,0 +1,30 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": ["app", "tools/play-common.mjs", "tools/play-two.mjs", "tools/serve.js", "tools/probe-kit.mjs", "tools/run-checks.mjs", "tools/probes/uiux38.mjs"],
+  "cwd": "copy",
+  "env": {"HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules", "JOBS": "1", "CHECK_TIMES": "{root}/tools/out/check-times.json", "CHECK_RECORD": "0"},
+  "test": ["node", "tools/run-checks.mjs", "tools/probes/uiux38.mjs"],
+  "failPattern": "^ +NG  (.+?)$",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "timeoutSec": 300,
+  "breaks": [
+    {"name": "home: 上の2段を隠さない", "file": "app/js/main.js", "old": "find.style.setProperty('--find-fold', `${Math.max(0, Math.round(above))}px`);", "new": "find.style.setProperty('--find-fold', '0px');", "expect": ["1 下へ送ると、帯は1段（60px 以下）だけが残る"]},
+    {"name": "home: PC の2列でも畳む", "file": "app/js/main.js", "old": "const stuck = cs.position === 'sticky' && box.top", "new": "const stuck = box.top", "expect": ["1 PC の2列では畳まない"]},
+    {"name": "home: まだを押しても絞らない", "file": "app/js/main.js", "old": "fitsPeople(id) && (!newOnly || isFresh(id));", "new": "fitsPeople(id);", "expect": ["3 押すと、まだのゲームだけが残る"]},
+    {"name": "enter: 部屋にだれかいても だれもいません と言う", "file": "app/js/main.js", "old": "!S.full && !S.lockWait && !S.hereAt && lateReply();", "new": "!S.full && !S.lockWait && lateReply();", "expect": ["4 部屋にだれかいるときは「だれもいません」と言わない"]},
+    {"name": "enter: 箱を描き直しのたびに作り直す", "file": "app/js/main.js", "old": "if (noRoomBox?.dataset.code !== S.code) noRoomBox = makeNoRoom(S.code);", "new": "noRoomBox = makeNoRoom(S.code);", "expect": ["4 打っている途中に描き直しが来ても、欄から外れない"]},
+    {"name": "enter: 5文字そろった箱に続けて打った字を捨てる", "file": "app/js/main.js", "old": "input.value.toUpperCase().startsWith(was) ? input.value.slice(CODE_LEN) : input.value;", "new": "input.value.toUpperCase().startsWith(was) ? input.value : input.value;", "expect": ["4 5文字そろった箱に続けて打つと、はじめから打ち直せる"]},
+    {"name": "lobby: ひとりの間も上の招待するを出す", "file": "app/js/main.js", "old": "el('btn-invite').hidden = aloneHost();", "new": "el('btn-invite').hidden = false;", "expect": ["10 ひとりになると、「招待する」が下の段の目立つボタンになる"]},
+    {"name": "lobby: 困ったときの文を出さない", "file": "app/js/main.js", "old": "  if (calm) say.className = 'sr-only';", "new": "  say.className = 'sr-only';", "expect": ["6 困ったことがあるときは、帯の2段目に文が出る"]},
+    {"name": "lobby: 席の丸を縮めない", "file": "app/css/style.css", "old": ".seat { flex: 0 1 26px;", "new": ".seat { flex: 0 0 26px;", "expect": ["7 幅 320px でも丸は1列で、ボタンの字が切れない"]},
+    {"name": "lobby: 🏷 の札に最小の幅を持たせない", "file": "app/css/style.css", "old": "order: 2; flex: 1 1 32px; min-width: 32px; max-width: max-content;", "new": "order: 2; flex: 0 1 auto; min-width: 0; max-width: max-content;", "expect": ["7 幅 320px でも丸は1列で、ボタンの字が切れない"]},
+    {"name": "lobby: せまい画面でボタンの幅をゆずり合わない", "file": "app/css/style.css", "old": "  .board .lg-acts .btn { flex-basis: auto; padding-inline: 8px; }", "new": "  .board .lg-acts .btn { flex-basis: 0; padding-inline: 18px; }", "expect": ["7 幅 320px でも丸は1列で、ボタンの字が切れない"]},
+    {"name": "draw: 帯で決まったと言わない", "file": "app/js/main.js", "old": "said.textContent = drawn ? drawnText(lastDrawn) : 'に変わりました';", "new": "said.textContent = 'に変わりました';", "expect": ["11 すぐ決めるも、上の帯だけ"]},
+    {"name": "draw: 残り時間の帯を描き直すたびに初めから縮める", "file": "app/js/main.js", "old": "animation-delay:-${Date.now() - S.drawSeen[d.n]}ms", "new": "animation-delay:0ms", "expect": ["9 残り時間の帯は、選び直しても続きから縮む"]},
+    {"name": "draw: 図を札に合わせて縮めない", "file": "app/js/main.js", "old": "if (k < 1) g.style.zoom", "new": "if (k < 0) g.style.zoom", "expect": ["9 どのゲームの図も札のマスに収まる"]},
+    {"name": "pops: 閉じるの段を留めない", "file": "app/css/style.css", "old": ".pop-foot { position: sticky; bottom: 0;", "new": ".pop-foot { position: relative; bottom: 0;", "expect": ["12 ゲームを変える: 白い枠の「閉じる」が小窓の下の端に留まる"]},
+    {"name": "pops: 遊んだあとに まだ を数え直さない", "file": "app/js/main.js", "old": "setTimeout(filterGames, still ? 0 : 1200);", "new": "setTimeout(() => {}, still ? 0 : 1200);", "expect": ["3 遊んでホームへ戻ると「まだ」が1本減る"]}
+  ]
+}

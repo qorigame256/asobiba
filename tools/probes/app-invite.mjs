@@ -66,13 +66,13 @@ try {
     await page.goto(app.base);
     check('アプリ版のふり', await page.evaluate(() => !!window.Capacitor?.isNativePlatform?.()));
     await page.waitForSelector('#game-list .tile');
-    await page.click('.game-cat:not([data-cat="fav"]) .tile[data-id="daifugo"]');
+    await page.click('.game-cat[data-cat="today"] .tile'); // 日替わりで開いている今日の遊びの1つ目（2026-12-22。前は大富豪と決め打ちで、お休みの日に止まった）
     await page.click('button:has-text("部屋を作る")');
     await page.waitForSelector('#ask-name');
     await page.fill('#ask-name', 'あなた');
     await page.press('#ask-name', 'Enter');
-    await page.waitForSelector('#btn-invite', { timeout: 20000 });
-    await page.click('#btn-invite');
+    await page.waitForSelector('.dock-inv', { timeout: 20000 }); // ひとりの間は下の段（2026-12-22）
+    await page.click('.dock-inv');
     await page.waitForSelector('.invite-pop .invite-note');
     await sleep(800);
     await page.screenshot({ path: path.join(out, '1-app-invite.png') });

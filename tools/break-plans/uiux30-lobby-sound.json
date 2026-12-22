@@ -13,7 +13,7 @@
     { "name": "出たの音を鳴らさない", "file": "app/js/main.js", "old": "else if (went && !came) play('leave');", "new": "else if (went && !came) play('');", "expect": ["leave2"] },
     { "name": "入った本人にも鳴らす", "file": "app/js/main.js", "old": "|| S.order || !before.includes(S.myId) ||", "new": "|| S.order ||", "expect": ["join1"] },
     { "name": "対局中も鳴らす", "file": "app/js/main.js", "old": "if (S?.mode !== 'online' || !wasLobby || S.order || ", "new": "if (S?.mode !== 'online' || ", "expect": ["inGame"] },
-    { "name": "決まったの音を鳴らさない", "file": "app/js/main.js", "old": "に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); play('drawn'); }", "new": "に決まりました${tie ? '（同じ票の中からくじ）' : ''}`); play(''); }", "expect": ["drawn"] },
+    { "name": "決まったの音を鳴らさない", "file": "app/js/main.js", "old": "if (!S.order) play('drawn');", "new": "if (!S.order) play('');", "expect": ["drawn"] },
     { "name": "そろったの音を鳴らさない", "file": "app/js/main.js", "old": "toast('✋ 全員の準備ができました！'); play('allready');", "new": "toast('✋ 全員の準備ができました！');", "expect": ["ready"] }
   ]
 }

@@ -38,15 +38,15 @@
     {
       "name": "ひとりの間も招待するに輪を付けない",
       "file": "app/js/main.js",
-      "old": "S.members.length === 1); // つながる前でも",
-      "new": "S.members.length === 0); // つながる前でも",
+      "old": "const aloneHost = () => S.isHost && S.members.length === 1 &&",
+      "new": "const aloneHost = () => S.isHost && S.members.length === 0 &&",
       "expect": ["10 ひとりの間は招待するに輪"]
     },
     {
       "name": "人が入っても輪を止めない",
       "file": "app/js/main.js",
-      "old": "S.members.length === 1); // つながる前でも",
-      "new": "S.members.length >= 1); // つながる前でも",
+      "old": "const aloneHost = () => S.isHost && S.members.length === 1 &&",
+      "new": "const aloneHost = () => S.isHost && S.members.length >= 1 &&",
       "expect": ["10 人が入ると輪が止まる"]
     },
     {

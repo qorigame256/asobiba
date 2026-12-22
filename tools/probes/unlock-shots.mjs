@@ -148,7 +148,7 @@ await scene('1-home', async (check) => {
   const today = await count(page, '.game-cat[data-cat="today"] .tile');
   const all = await count(page, '.game-cat:not([data-cat="today"]):not([data-cat="opened"]):not([data-cat="recent"]):not([data-cat="fav"]) .tile');
   const locked = await count(page, lockedInCats);
-  check(today >= 19 && today <= 20, `今日の組は19〜20本（${today}）`);
+  check(today === Math.floor(all / 7) || today === Math.ceil(all / 7), `今日の組は全部の7分の1（${today} / ${all}）`); // 遊びを足すと増える（2026-12-22 まで19〜20本と決め打ちだった）
   check(locked === all - today, `仲間の段で閉じた札は全部−今日の組（${locked} = ${all} − ${today}）`);
   check(await count(page, '.game-cat[data-cat="today"] .tile.locked') === 0, '今日の組の札は閉じていない');
   check(await count(page, '.cat-h.today-h .unlock-bar button') === 2, '今日の遊びの見出しの右に広告と買うの丸');
@@ -178,6 +178,7 @@ await scene('1-home', async (check) => {
   await page.screenshot({ path: path.join(out, '1-home-locked.png') });
   // 検索の間は畳んだ札も探せる
   await page.locator('.game-cat[data-cat="board"] .rest-tog').click();
+  await page.click('#btn-find-open'); // 下へ送ると検索の欄は隠れ、🔍 で下りてくる（2026-12-22）
   await page.fill('#game-search', 'しょうぎ');
   await sleep(300);
   const s = await page.evaluate(() => ({ hit: [...document.querySelectorAll('#game-list .tile[data-id="shogi"]')].filter((t) => t.offsetParent).length, togs: [...document.querySelectorAll('.rest-tog')].filter((t) => t.offsetParent).length }));

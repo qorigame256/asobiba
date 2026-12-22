@@ -269,7 +269,7 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     const note = (p) => q(p, () => { const n = [...document.querySelectorAll('.field-note')].find((x) => x.offsetParent); const i = document.querySelector('input.field-bad'); const b = n?.getBoundingClientRect(); const r = i?.getBoundingClientRect();
       return { note: n?.textContent ?? null, bad: !!i, below: !!(b && r && b.top >= r.bottom - 1), inView: !!(b && b.left >= 0 && b.right <= innerWidth), toasts: [...document.querySelectorAll('#toast .toast-it')].map((t) => t.textContent) }; });
     // 部屋の名前
-    await host.click('button:has-text("名前を付ける")');
+    await host.click('.nm-chip'); // 2026-12-22 から 🏷 だけの札（UI・UX の38回目の6）
     await sleep(400);
     await host.fill('.lobby-roomname input', 'ばか');
     await host.press('.lobby-roomname input', 'Enter');
@@ -284,7 +284,7 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
     await sleep(500);
     // 名前
     await host.click('.face-self'); // 2026-12-10 から「名前を変える」は自分の名前の札の中（UI・UX の32回目の9）
-    await host.click('.profile-pop button:has-text("名前を変える")');
+    await host.click('.profile-pop button[aria-label="名前を変える"]');
     await host.waitForSelector('#ask-name', { timeout: 5000 });
     await host.fill('#ask-name', 'ばか');
     await host.press('#ask-name', 'Enter');

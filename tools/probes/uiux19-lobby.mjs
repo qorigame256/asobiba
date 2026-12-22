@@ -79,15 +79,9 @@ export default async function ({ host, guests, join, readyAll, shot, sleep, base
 
   // 7: ホストが4人目を観戦に回す → 札が観戦の列へ滑る（ゲストの画面で動きを数える）
   const anims = g1.evaluate(() => new Promise((ok) => { let n = 0; const t0 = performance.now(); const look = () => { n = Math.max(n, document.getAnimations().filter((a) => a.effect?.target?.closest?.('.lobby-watch')).length); if (performance.now() - t0 < 4000) setTimeout(look, 20); else ok(n); }; look(); }));
-  out.bench = await host.evaluate(() => {
-    const d = [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent.includes('観戦に回す'));
-    if (!d) return 'no-panel';
-    d.open = true;
-    const cb = [...d.querySelectorAll('label')].find((l) => l.textContent.includes('よにんめ'))?.querySelector('input');
-    if (!cb) return 'no-box:' + d.textContent.slice(0, 80);
-    cb.click();
-    return 'ok';
-  });
+  await host.click('.lobby-list li[data-m]:has-text("よにんめ")'); // 友だちの名前の札の「👀 観戦へ」（2026-12-22 まで「観戦に回す人を選ぶ」の欄）
+  await host.click('.profile-pop button:has-text("観戦へ")');
+  out.bench = 'ok';
   out.watchAnims = await anims;
   await sleep(800);
   out.watchRows = await rows(g1, '.lobby-watch li');

@@ -293,7 +293,7 @@ async function darkNote(ctx) {
   };
   await sleep(2500);
   // 1 待合室の部屋の名前（使えない言葉）
-  const nameBtn = host.locator('button', { hasText: '名前を付ける' }).first();
+  const nameBtn = host.locator('.nm-chip'); // 2026-12-22 から 🏷 だけの札
   if (!(await host.locator('.lobby-roomname input').count())) await nameBtn.click();
   await host.waitForSelector('.lobby-roomname input', { timeout: 5000 });
   await q(host, () => { const i = document.querySelector('.lobby-roomname input'); i.value = 'ばか'; i.dispatchEvent(new Event('change')); });

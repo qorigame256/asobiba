@@ -20,7 +20,7 @@ export default async function ({ host, guests, readyAll, menu, shot, sleep }) {
   out.afterPlayedGuest = await faces(g1);
 
   // 2: 招待の QR コードを押すと画面いっぱい
-  await host.click('#btn-invite');
+  await host.click('.dock-inv, #btn-invite:not([hidden])');
   await host.waitForSelector('.invite-qr.can-zoom', { timeout: 8000 });
   await host.click('.invite-qr.can-zoom');
   await sleep(500);

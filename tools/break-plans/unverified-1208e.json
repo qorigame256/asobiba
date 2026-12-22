@@ -32,7 +32,7 @@
     { "name": "一斉に置く: 1番手の選びをだれの画面にも出す", "file": "app/js/games/tasuu.js", "old": "const mine = s.tog && me !== null ? s.pend[me] : null;", "new": "const mine = s.tog && me !== null ? s.pend[0] : null;", "expect": ["tasuu-tog-two"] },
     { "name": "main.js: ゲームの noPeek を見ない", "file": "app/js/main.js", "old": "&& !GAMES[S.gameId].noPeek?.(rulesOf(S.gameId, S.rules));", "new": "&& !GAMES[S.gameId].noPeekX?.(rulesOf(S.gameId, S.rules));", "expect": ["akari-hide-two"] },
     { "name": "main.js: ゲームの noGhost を見ない", "file": "app/js/main.js", "old": "if (game.noGhost?.(st, move)) {", "new": "if (game.noGhostX?.(st, move)) {", "expect": ["akari-hide-two", "tasuu-tog-two"] },
-    { "name": "見やすさの見本の .pv を盤にもかける（直す前に戻す）", "file": "app/css/style.css", "old": ".view-row .pv { position: relative; height: 72px;", "new": ".pv { position: relative; height: 72px;", "expect": ["akari-hide-two"] },
+    { "name": "見やすさの見本の .pv を盤にもかける（直す前に戻す）", "file": "app/css/style.css", "old": ".view-row .pv { grid-row: 1 / 3; position: relative; height: 72px;", "new": ".pv { grid-row: 1 / 3; position: relative; height: 72px;", "expect": ["akari-hide-two"] },
     { "name": "main.js: 何も見せない相手の迷いでも描き直す（直す前に戻す）", "file": "app/js/main.js", "old": "  if (blankPeek(was) && blankPeek(S.peekIn.d)) return;", "new": "  if (false) return;", "expect": ["omosa-burden-room"] },
     { "name": "重さの手番: 重りを駒が着く前に飛ばす", "file": "app/js/games/omosa.js", "old": "const WEIGHT_AT = 320;", "new": "const WEIGHT_AT = 0;", "expect": ["omosa-burden-room"] },
     { "name": "重さの手番: 時計の印の数字を重りが着く前から進める", "file": "app/js/games/omosa.js", "old": "          mine.textContent = s.t[p] - lostW;", "new": "          mine.textContent = s.t[p];", "expect": ["omosa-burden-room"] },

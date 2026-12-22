@@ -16,7 +16,7 @@ export default async function ({ host, join, readyAll, shot, sleep }) {
   const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length, sel);
   const inRoom = (p) => p.evaluate(() => document.getElementById('screen-play')?.hidden === false);
   // 4 招待の小窓
-  await host.click('#btn-invite');
+  await host.click('.dock-inv, #btn-invite:not([hidden])');
   await host.waitForSelector('.invite-pop .invite-qr svg', { timeout: 15000 }).catch(() => {});
   await sleep(500);
   await shot(host, '4-invite-1');
@@ -54,7 +54,7 @@ export default async function ({ host, join, readyAll, shot, sleep }) {
     await sleep(500);
     ok('9 聞いている間の戻るは残る', !(await count(host, '.leave-pop')) && (await inRoom(host)));
     // 7 引いて閉じる
-    await host.click('#btn-invite');
+    await host.click('.dock-inv, #btn-invite:not([hidden])');
     await sleep(600);
     const grip = await host.evaluate(() => { const r = document.querySelector('.invite-pop .invite-title').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
     await host.mouse.move(grip.x, grip.y);

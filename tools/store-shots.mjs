@@ -59,7 +59,7 @@ const SHOTS = [
   { name: 'invite', h: '部屋コードを送るだけ\n友だちとすぐ対戦', act: async (page) => {
     await makeRoom(page, 'daifugo');
     await page.waitForSelector('text=友だちを待っています', { timeout: 20000 }); // 後ろに「接続中…」が写らないように
-    await page.click('#btn-invite');
+    await page.click('.dock-inv'); // ひとりの間は下の段（2026-12-22）
     await page.waitForSelector('.invite-pop svg, .invite-pop canvas, .invite-pop img', { timeout: 10000 });
     await sleep(800);
   } },

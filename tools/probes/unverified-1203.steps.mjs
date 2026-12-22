@@ -248,7 +248,7 @@ put('hist-strip', [{ wait: 2500 }, ...turns(ttGive, undefined, 18), { eval: "(()
   { eval: call(histOpen), as: 'open' }, { eval: call(histPick), as: 'pick' }, { shot: 'hist' }, { eval: call(histJudge), as: 'result' }]);
 
 /* ---------- 招待の QR を Enter で戻す ---------- */
-put('qr-enter', [{ wait: 2500 }, { click: '#btn-invite' }, { waitFor: '.invite-qr.can-zoom' }, { click: '.invite-qr.can-zoom' }, { waitFor: '.qr-full' }, { wait: 400 },
+put('qr-enter', [{ wait: 2500 }, { click: '.dock-inv, #btn-invite:not([hidden])' }, { waitFor: '.invite-qr.can-zoom' }, { click: '.invite-qr.can-zoom' }, { waitFor: '.qr-full' }, { wait: 400 },
   { eval: "(() => ({ open: !!document.querySelector('.qr-full'), focus: document.activeElement?.className ?? null }))()", as: 'opened' },
   { press: 'Enter' }, { wait: 800 }, { shot: 'after-enter' },
   { eval: "(() => { const r = { full: !!document.querySelector('.qr-full'), invite: !!document.querySelector('.invite-qr') }; if (r.full) throw new Error('NG Enter で戻らない ' + JSON.stringify(r)); return r; })()", as: 'result' }]);

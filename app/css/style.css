@@ -61,8 +61,8 @@
   --bg-img: radial-gradient(circle at 20% 30%, #fff8 1px, transparent 2px) 0 0 / 53px 47px, radial-gradient(circle at 70% 60%, #fff6 1px, transparent 2px) 0 0 / 71px 61px, linear-gradient(#141a3a, #2a2457);
   color-scheme: dark;
 }
-/* 暗い色の組だけ: 黒い石の人の名前（#111）が地に沈まないよう白いふちを付ける・玉入れの赤チームの字（重さの手番の2番手の名前なども）を明るく */
-:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) :is([data-game="gomoku"], [data-game="reversi"]) .pl.p0 { text-shadow: 0 0 1px #fff, 0 0 3px #fff; }
+/* 暗い色の組だけ: 黒・濃い赤・濃い青の人の名前が地に沈まないよう白いふちを付ける・玉入れの赤チームの字（重さの手番の2番手の名前なども）を明るく */
+:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) :is([data-game="gomoku"] .pl:not(.p1), [data-game="reversi"] .pl:not(.p1), [data-game="omosa"] .pl) { text-shadow: 0 0 1px #fff, 0 0 1px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 :root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) { --red-ink: #ff8a7a; --up-ink: #7ad694; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg-img, none); pointer-events: none; }
 /* 時刻で変わる空気（2026-11-10。main.js の updateSky）。地の後ろ（body::before の上）に敷く。本人の指示で控えめ（見本の直した版と同じ濃さ） */
@@ -183,6 +183,7 @@ p { margin: 0; }
   #screen-home > :not(.home-side) { grid-column: 2; }
   .home-side .home-find { position: static; margin: 12px 0 0; padding: 0; background: none; }
   .home-side .home-find::before { content: none; }
+  .home-side .find-open { display: none; }
   .home-side .game-cats { flex-wrap: wrap; overflow: visible; }
   #screen-home .cat-h { scroll-margin-top: 16px; }
   #screen-home .tiles:not(.recent) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -190,8 +191,20 @@ p { margin: 0; }
 }
 /* ホームの一覧（2026-11-06。main.js の renderHome・openGameSheet）: 上の帯（検索の欄と仲間へ飛ぶボタン）は画面の上に残り、
    仲間ごとの見出しの下に、絵と名前だけの小さな札を3列（広い画面は5列）で並べる。札を押すと説明とボタンが下から出る */
-.home-find { position: sticky; top: env(safe-area-inset-top); z-index: 5; display: grid; gap: 8px; margin: 0 -16px; padding: 6px 16px 8px; background: var(--bg); } /* 左右は main の余白ぶん広げて画面の端まで届かせる（2026-11-17 見た目の点検） */
-.home-find::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: env(safe-area-inset-top); background: var(--bg); } /* iPhone の時計の下に一覧が透けないように */
+.home-find { position: sticky; top: calc(env(safe-area-inset-top) - var(--find-fold, 0px)); z-index: 5; display: grid; gap: 8px; margin: 0 -16px; padding: 6px 16px 8px; transition: top .24s cubic-bezier(.3, .8, .3, 1); } /* 左右は main の余白ぶん広げて画面の端まで届かせる（2026-11-17 見た目の点検） */
+/* 1段だけ残す（2026-12-22。UI・UX の38回目の1。main.js の foldFind）: 貼り付く位置を上の2段の高さ（--find-fold）だけ上へずらし、下へ送ると検索と人数の段が画面の上へ隠れる。🔍 を押す・検索の欄に入ると .open で全部が下りる。
+   地は貼り付いている間（.stuck）だけ出す。border-image は箱の外へはみ出して描いてもページの幅が広がらないので、画面の端から端まで塗れる（前は main の幅の四角で、空の色がそこだけ切れて見えた）。上は iPhone の時計の下まで */
+.home-find.open { top: env(safe-area-inset-top); transition: none; }
+.home-find::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * env(safe-area-inset-top)) 0 0; border-image: linear-gradient(to top, var(--line) 1px, color-mix(in srgb, var(--bg) 96%, transparent) 1px) fill 0 / 0 / 0 100vw; opacity: 0; transition: opacity .15s; }
+.home-find.stuck::before { opacity: 1; }
+.home-find.stuck:not(.open) > :is(.game-search, .game-people) { visibility: hidden; } /* 隠れた段が iPhone の時計の後ろにのぞかないように */
+.cats-row { display: flex; align-items: center; min-width: 0; }
+.cats-row > .game-cats { flex: 1; min-width: 0; }
+.find-open { flex: none; width: 0; height: 32px; margin: 0; padding: 0; border: 0 solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: 1rem; line-height: 1; overflow: hidden; cursor: pointer; opacity: 0; visibility: hidden; transition: width .2s, margin .2s, opacity .2s; }
+.home-find.stuck:not(.open) .find-open { width: 42px; margin-right: 6px; border-width: 1.5px; opacity: 1; visibility: visible; }
+.home-find.sifting .find-open { background: var(--accent); border-color: var(--accent); }
+.find-open:focus-visible { outline: 3px solid var(--win); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .home-find, .home-find::before, .find-open { transition: none; } }
 .game-search { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--field, #fff); color: var(--ink); margin: 0; }
 .game-search-none { color: var(--muted); margin: 8px 0 12px; }
 .game-cats { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; padding-bottom: 2px; }
@@ -201,7 +214,11 @@ p { margin: 0; }
 /* ホームに人数で絞る札（2026-12-03。main.js の renderPeople）。押している札は色を付ける */
 .game-people { display: flex; gap: 6px; flex-wrap: wrap; }
 .people-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.cat-h { font-size: .9rem; font-weight: 800; color: var(--muted); margin: 14px 2px 8px; scroll-margin-top: calc(118px + env(safe-area-inset-top)); }
+/* 「まだ」で絞る札（2026-12-22。main.js の renderPeople）: 札の角の点（.tile-new）と同じ点と、いまの本数 */
+.nb-dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+.new-btn[aria-pressed="true"] .nb-dot { background: var(--accent-ink); }
+.new-btn b { font-variant-numeric: tabular-nums; }
+.cat-h { font-size: .9rem; font-weight: 800; color: var(--muted); margin: 14px 2px 8px; scroll-margin-top: calc(56px + env(safe-area-inset-top)); }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 600px) { .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 /* ホームに「さっき遊んだ」の列（2026-11-17。main.js の renderHome）: 5つまでを横一列に（スマホではあふれた分を横に送る）。開くたびに左から順にすべり込む */
@@ -217,7 +234,7 @@ p { margin: 0; }
 .tile:active { transform: scale(.96); }
 .tile:focus-visible, .cat-btn:focus-visible { outline: 3px solid var(--win); outline-offset: 2px; }
 .tile-ic { font-size: 1.9rem; line-height: 1.15; }
-.tile-nm { font-size: .78rem; font-weight: 700; line-height: 1.3; min-height: 2.6em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tile-nm { font-size: .78rem; font-weight: 700; line-height: 1.3; /* 2行ぶんの高さは空けない（2026-12-22。2行になる名前は少しなので、その段だけ高くなる。UI・UX の38回目の2） */ overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile.fav { border-color: #e2c45a; }
 /* お気に入りの ★ がはじけて、札が先頭の段へ滑る（2026-12-08。main.js の favFx） */
 .fav-btn { position: relative; }
@@ -271,9 +288,9 @@ p { margin: 0; }
 .sheet-me .sm-edit { font-size: .9rem; opacity: .7; }
 /* 持ち主でない端末の小窓（2026-12-10。main.js の openGameSheet の guest）: 部屋を作るの代わりの一言 */
 .sheet-host-only { margin-top: 12px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 999px; text-align: center; color: var(--muted); font-weight: 700; font-size: .9rem; }
-/* 「ゲームを変える」の小窓（main.js の openGamePicker）: ホームと同じ検索の欄・仲間へ飛ぶボタン・札。上の帯は小窓の中を送っても上に残る */
+/* 「ゲームを変える」の小窓（main.js の openGamePicker）: ホームと同じ検索の欄・仲間へ飛ぶボタン・札。上の帯は箱の中を送っても上に残る */
 .picker-pop > .game-picker { max-width: 640px; text-align: left; padding-top: 0; }
-.picker-find { position: sticky; top: calc(-16px - env(safe-area-inset-top)); z-index: 2; display: grid; gap: 8px; margin: 0 -16px; padding: 12px 16px 8px; background: var(--panel); border-radius: var(--radius) var(--radius) 0 0; }
+.picker-find { position: sticky; top: 0; z-index: 2; display: grid; gap: 8px; margin: 0 -16px; padding: 12px 16px 8px; background: var(--panel); border-radius: var(--radius) var(--radius) 0 0; }
 .picker-head { display: flex; align-items: center; gap: 10px; }
 .picker-head h3 { margin: 0; flex: 1; font-size: 1.15rem; }
 .game-picker .cat-h:first-child { margin-top: 6px; }
@@ -571,6 +588,16 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .room-fold .dot { display: inline-block; vertical-align: middle; margin-left: 2px; }
 .presence { display: flex; align-items: flex-start; gap: 6px; color: var(--muted); flex: 1; min-width: 140px; }
 .presence > .dot { margin-top: calc(.8em - 5px); } /* 2行になっても丸は1行目の高さに（2026-11-17 見た目の点検） */
+/* 待合室の部屋の帯を1行に（2026-12-22。UI・UX の38回目の6。main.js の renderRoomBar）: 🔑 コード・通信の丸と棒・🏷 名前・招待する。困ったことがあるとき（.warn）だけ、2段目に文が出る */
+.room-bar.one { gap: 8px 10px; padding: 8px 12px; }
+.room-bar.one .room-code-box { flex: none; white-space: nowrap; }
+.room-bar.one .nm-chip { padding-inline: 8px; }
+.room-bar.one .presence { flex: none; min-width: 0; align-items: center; }
+.room-bar.one .presence > .dot { margin-top: 0; }
+.room-bar.one :is(.room-name, .nm-chip) { order: 2; flex: 1 1 32px; min-width: 32px; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 余った幅だけ伸び、🏷 の絵より細くはならない。それでも入りきらないとき（せまい画面で、幅の広い字のコードと 🔒 が重なったとき）だけ「招待する」が2段目へ */
+.room-bar.one #btn-invite { order: 3; flex: none; margin-left: auto; }
+.room-bar.one.warn .presence { order: 4; flex: 1 0 100%; }
+.room-bar.one :is(.lobby-roomname, .field-note) { order: 5; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: #bbb; flex: none; }
 .dot.on { background: #3aa856; }
 .dot.wait { background: #e0a82e; }
@@ -858,7 +885,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .gm-ban { position: relative; z-index: 1; width: 72%; height: 72%; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .8); box-shadow: 0 0 0 1.5px #c0392b; color: #c0392b; font-weight: 700; font-size: clamp(9px, 2.6vw, 16px); line-height: 1; pointer-events: none; }
 .gm .gm-pt.playable:hover { background: radial-gradient(circle, rgba(0, 0, 0, .25) 0 30%, transparent 32%); }
 .gm .gm-pt.playable.p1:hover { background: radial-gradient(circle, rgba(255, 255, 255, .6) 0 30%, transparent 32%); }
-[data-game="gomoku"] { --p0: #111; --p1: #8a8a8a; --p2: #c62828; }
+[data-game="gomoku"] { --p0: #111; --p1: #8a8a8a; --p2: #c62828; --p3: #1f4fb8; }
 
 /* ---------- 点と線（点・線・四角を1つの格子に並べる。--w・--h = 四角の数） ---------- */
 .dt {
@@ -1305,24 +1332,60 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .draw-pop .draw-head { padding-right: 84px; }
 .draw-pop.steady, .draw-pop.steady > * { animation: none; }
 .board button.draw-close, button.draw-close { position: absolute; top: 8px; right: 8px; }
-.draw-left { color: var(--accent); white-space: nowrap; }
-.draw-box .lobby-note { margin: 4px 0 0; }
-.draw-tiles { grid-template-columns: repeat(2, 1fr); }
-@media (min-width: 560px) { .draw-tiles { grid-template-columns: repeat(3, 1fr); } } /* 札は6つ（ゲーム5つ＋ほかの遊び） */
-.draw-tiles .vote-tile { min-height: 96px; }
-.vote-desc { font-size: .68rem; line-height: 1.3; color: var(--muted); text-align: center; }
-.draw-line { margin: 6px 0 0; font-size: .85rem; }
-.draw-line small { color: var(--muted); }
+/* 図で選ぶ（2026-12-22。UI・UX の38回目の9。main.js の drawPanel）: 残り時間は縮んでいく帯、札は名前・遊び方の図の1枚・1局の長さ。選んだ人の印は札の右上の角、まだの人の印は下に点線で。
+   帯は動きを減らす設定でも縮める（残り時間を知らせるものなので）。長さと途中からの始まりは main.js が入れる */
+.dz-time { height: 6px; margin-top: 10px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.dz-time i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transform-origin: 0 50%; animation: dz-time 20s linear both; }
+@keyframes dz-time { to { transform: scaleX(0); } }
+.draw-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 6px; margin-top: 12px; }
+@media (min-width: 560px) { .draw-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } } /* 札は6つ（ゲーム5つ＋ほかの遊び） */
+.board .draw-tiles button.vote-tile, .draw-tiles .vote-tile { gap: 6px; min-width: 0; padding: 8px 6px 7px; }
+.dz-nm { display: flex; align-items: center; justify-content: center; gap: 4px; max-width: 100%; font-size: .82rem; line-height: 1.2; }
+.dz-nm i { font-style: normal; font-size: 1.05rem; line-height: 1; }
+.dz-nm b { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.dz-fig { display: grid; place-items: center; width: 100%; height: 66px; margin-block: auto; overflow: hidden; }
+.dz-fig .hf-grid { width: max-content; }
+.dz-fig .hf-row { flex-wrap: nowrap; }
+.dz-fig.ic { font-size: 1.9rem; line-height: 1; }
+.draw-tiles .voters { position: absolute; top: -9px; right: -4px; flex-wrap: nowrap; gap: 0; margin: 0; }
+.draw-box .voter { border-radius: 50%; background-color: var(--panel); box-shadow: 0 0 0 2px var(--panel); }
+.draw-tiles .voter.initial { background-color: var(--accent); }
+.draw-tiles .voter + .voter { margin-left: -3px; } /* 10人が同じ札を選んでも札の幅に入るように重ねる */
+.draw-wait { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 24px; margin-top: 8px; font-size: .85rem; font-weight: 700; color: var(--muted); }
+.draw-wait .voter.initial { background: none; border: 1.5px dashed var(--muted); color: var(--muted); }
 /* 「始める」を画面の下に固定（2026-11-17。main.js の lobbyDock）: 待合室で、画面の下に留める。広告の帯（--ad-h）と iPhone の下の帯の上に出す */
 .dock { position: sticky; bottom: calc(var(--ad-h, 0px) + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; justify-content: center; gap: 12px;
   margin: 14px -16px -32px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line); }
 /* 下の -32px は main の下の余白（padding-bottom の 32px）を打ち消す（2026-12-08）。無いと、待合室をいちばん下まで動かしたとき段が 32px 持ち上がり、
    段の高さ（--dock-h）から置くお知らせ（.toast）が段に重なった。main の余白を変えたら、ここも同じ数にする */
+/* 待合室の中身が画面より短いときも、段を画面のいちばん下に着ける（2026-12-22。UI・UX の38回目で待合室が短くなり、段が中身のすぐ下に浮いて、段の高さから置くお知らせ（.toast）が重なったため）。
+   100dvh から引くのは main の上下の余白。縦に並べる flex では上下の余白が重ならずに足されるので、段の上の 18px は #board（下の段に何かあるときは #controls）の下の余白で空ける */
+#screen-play.in-lobby { display: flex; flex-direction: column; min-height: calc(100vh - 48px - var(--ad-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: calc(100dvh - 48px - var(--ad-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+#screen-play.in-lobby > #dock { margin-top: auto; }
+#screen-play.in-lobby > #board { margin-bottom: 18px; }
+#screen-play.in-lobby > #controls { margin: 0 0 14px; }
+#screen-play.in-lobby > #controls:empty { display: none; }
 .dock[hidden] { display: none; }
 .dock .btn { min-width: 9em; }
 .dock-ready { font-size: .9rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dock-ready.all { color: #2e7d32; }
 .dock .btn.dock-nudge { min-width: 0; padding-left: 12px; padding-right: 12px; white-space: nowrap; } /* 準備OK の催促（2026-11-22。main.js の nudgeButton） */
+/* 幅のせまい画面（320px。iPhone の「拡大表示」など）と、せまめの画面で字を「大きい」にしたとき（2026-12-22）: 部屋の帯が1段に収まるように間をつめ（せまい画面では 🔑 の絵も外す）、
+   「ゲームを変える」と「せかす」の字がはみ出さないように、隣のボタンに幅をゆずってもらう */
+@media (max-width: 350px) {
+  .dock .btn { min-width: 7em; }
+  .room-bar.one .rc-k { display: none; }
+  .room-bar.one .room-code-box strong { margin-left: 0; letter-spacing: .08em; }
+}
+@media (max-width: 380px) {
+  .room-bar.one { gap: 8px 6px; padding-inline: 8px; }
+  .board .lg-acts .btn { flex-basis: auto; padding-inline: 8px; } /* .board があるのは、盤の中のボタンの余白（.board button.btn）に勝つため */
+}
+@media (max-width: 420px) {
+  .big-text .room-bar.one { gap: 8px 6px; padding-inline: 8px; }
+  .big-text .room-bar.one .rc-k { display: none; }
+  .big-text .room-bar.one .room-code-box strong { margin-left: 0; letter-spacing: .08em; }
+}
 .btn.nudged { animation: ic-buzz .45s linear 3; }
 .btn.ready-go { animation: ready-go 1.2s ease-in-out infinite; } /* 全員の準備ができたら「始める」を目立たせる */
 @keyframes ready-go { 50% { box-shadow: 0 0 0 6px rgba(255, 170, 0, .45); } }
@@ -1758,7 +1821,11 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 
 /* 状態表示の呼び名の色をゲームの駒の色に合わせる */
 [data-game="connect4"] { --p0: #e2493b; --p1: #c99500; }
-[data-game="reversi"] { --p0: #111; --p1: #8a8a8a; }
+[data-game="reversi"] { --p0: #111; --p1: #8a8a8a; --p2: #c62828; --p3: #1f4fb8; }
+/* ここに無いと共通の --p0〜--p3 で出る（2026-12-22 まで、立体四目並べの「黄」が青い字・紙相撲の「黄」が紫の字・重さの手番の「黒」が橙の字だった） */
+[data-game="cube4"] { --p0: #e2493b; --p1: #c99500; }
+[data-game="sumo"] { --p3: #c99500; }
+[data-game="omosa"] { --p0: #2a241c; --p1: #c62d1f; }
 
 /* ---------- 動き ---------- */
 @keyframes pop { from { transform: scale(.4); opacity: .3; } }
@@ -2825,6 +2892,12 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .invite-code strong { letter-spacing: .12em; font-size: 1.2rem; }
 .invite-actions { display: flex; gap: 8px; margin-top: 14px; }
 .invite-actions .btn { flex: 1; }
+/* 小窓の「閉じる」をそろえる（2026-12-22。UI・UX の38回目の12。main.js の closeBar）: 「閉じる」の段（.pop-foot）がある小窓は、画面より長いとき箱の中だけを送り、段は箱の下の端に留める。
+   箱の下の余白を 0 にして段が持つ（余白があると、段がそのぶん上で止まり、下に中身がのぞく） */
+.invite-box:has(> .pop-foot) { --pop-room: calc(100vh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: var(--pop-room); overflow: hidden auto; overscroll-behavior: contain; padding-bottom: 0; }
+@supports (height: 100dvh) { .invite-box:has(> .pop-foot) { --pop-room: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
+.big-text .invite-box:has(> .pop-foot) { max-height: calc(var(--pop-room) / 1.15); } /* 字の大きさ「大きい」は箱ごと 1.15 倍（下の .big-text） */
+.pop-foot { position: sticky; bottom: 0; z-index: 3; margin: 14px -16px 0; padding: 10px 16px 14px; background: var(--panel); border-top: 1px solid var(--line); }
 .name-ask input { display: block; width: 100%; margin-top: 10px; font: inherit; font-size: 1.1rem; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
 .name-ask .invite-title { display: block; }
 /* 音量の小窓（main.js の openVolume） */
@@ -2963,7 +3036,7 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .home-header #home-lead { margin: 4px 0 0; }
 .mark-fold .fold-panel, .join-fold .join-form { margin-top: 10px; }
 .mark-fold .fold-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 12px 12px; }
-.rank-box, .skin-box { max-width: 420px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; text-align: left; }
+.rank-box, .skin-box { max-width: 420px; text-align: left; }
 .rank-box .invite-title, .skin-box .invite-title { text-align: center; }
 .rank-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rank-sum div { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; text-align: center; }
@@ -3009,7 +3082,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .rank-no { width: 3.2em; flex: none; color: var(--muted); }
 .rank-who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank-mine { margin-top: 6px; font-size: .88rem; font-weight: 700; text-align: center; }
-.zukan-box { max-width: 460px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.zukan-box { max-width: 460px; }
 .zukan-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .zukan-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 10px; border: 1.5px dashed var(--line); background: var(--field); color: var(--muted); text-align: center; }
 .zukan-card.got { border-style: solid; border-color: var(--accent); color: var(--ink); }
@@ -4055,7 +4128,15 @@ button.rank-none-chip:active { transform: scale(.95); }
 .cs-bar { width: 34px; height: 2px; margin-top: 9px; background: var(--line); }
 .cs-bar.done { background: #2e9a52; }
 @keyframes cs-ping { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .cs-step.now i { animation: none; } }
+/* まちがえた部屋コードを、その場で直す（2026-12-22。UI・UX の38回目の4。main.js の showNoRoom）: 上の状態の欄に戸口の絵と一言、盤の所に5つの箱 */
+.nr-ic { font-size: 2.6rem; line-height: 1; margin: 10px 0 8px; filter: grayscale(.4); opacity: .8; }
+.nr-h { font-weight: 700; }
+.no-room { display: grid; justify-items: center; gap: 12px; }
+.no-room .join-row { width: 100%; max-width: 22rem; margin: 0; }
+.no-room .btn { flex: none; }
+.nr-wait { display: flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
+.nr-wait i { width: 8px; height: 8px; border-radius: 50%; background: #e0a82e; animation: cs-ping 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .cs-step.now i, .nr-wait i { animation: none; } }
 .conn-late { margin: 6px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
 /* 前の対局の勝者に王冠（2026-11-10。main.js の addCrown）: 決着のあとの帯で、勝った人の札の左上の角に落ちてくる（炎は右上なので重ならない） */
 .turn-card.won { opacity: 1; border-color: var(--win); }
@@ -4280,8 +4361,6 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 
 /* 見やすさの小窓（2026-11-11。main.js の openView） */
 .view-box { max-width: 380px; text-align: left; }
-.view-box .invite-actions, .skin-box .invite-actions { position: sticky; bottom: 0; margin: 14px -16px -18px; padding: 10px 16px 18px; background: var(--panel); border-radius: 0 0 var(--radius) var(--radius); } /* 「閉じる」はいつも見える所に（2026-11-16） */
-.skin-box .invite-actions { bottom: -18px; } /* 色の小窓は自分が送り枠（overflow-y: auto）なので、下の余白ぶん下げて地の下に字が透けないように（2026-12-17） */
 .view-box .invite-title, .view-box > .invite-note { text-align: center; }
 .view-seg { display: flex; gap: 6px; }
 .view-opt { flex: 1; font: inherit; font-weight: 700; padding: 8px 6px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -5578,7 +5657,8 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 @keyframes u24-fade { from { opacity: 0; } }
 .game-cat.foldable:not(.open) > .cat-h { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .game-list.narrow .cat-tog { cursor: default; }
-.game-list.narrow .cat-tog .tw { display: none; }
+.game-list.narrow .cat-tog :is(.tw, .pg, .bar) { display: none; }
+.game-list.narrow .cat-tog[data-hit]::after { content: attr(data-hit) "本"; font-weight: 800; color: var(--accent); } /* 絞っている間は「遊んだ数/全部」と帯の代わりに、いま出ている本数（2026-12-22） */
 /* いまいる仲間の札が色づく */
 .cat-btn { transition: background-color .25s, color .25s, border-color .25s; }
 .cat-btn.here { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -5652,10 +5732,11 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .qr-in .in-cnt, .qr-in .in-cnt b { color: #444; }
 .qr-in .in-who { background: #f3f3f3; border-color: #ccc; color: #222; }
 /* 見やすさの小窓の見本（左に見本、右に切り替え） */
-.view-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; align-items: center; }
-.view-row .rank-head { grid-column: 1 / -1; margin-bottom: 2px; }
+.view-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; margin-top: 8px; } /* 左に見本、右に名前と切り替え（2026-12-22。前は名前が1行ずつ上にあり、小窓が画面に収まらなかった） */
+.view-row .rank-head { align-self: end; margin: 0; }
+.view-row .view-opt { padding: 6px; }
 /* .view-row の中だけにかける（.pv だけだと、灯りの陣取りでマスにマウスをのせたときの印 .ak-cell.pv にもかかり、盤の行が 72px に伸びて一部が高さ0に潰れていた。2026-12-08 に画面で見つけた） */
-.view-row .pv { position: relative; height: 72px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
+.view-row .pv { grid-row: 1 / 3; position: relative; height: 72px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
 .pv-tag { padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-weight: 700; font-size: 13px; white-space: nowrap; transition: font-size .3s; }
 .pv-big.on .pv-tag { font-size: 15px; }
 /* 見やすさの「動き」の見本（2026-12-07。main.js の openView の calm）: ふつうは判子が押されて紙吹雪、ひかえめ（.on）は判子が止まって出ているだけ */
@@ -5697,11 +5778,11 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
   .lv-seat, .lv-seat span, .lv-mini, .lv-pause, .pv-tag, .pv-grid b, .pv-dots span, .pv-lens, .pv-finger, .pv-bar, .pv-bar em { transition: none; }
   .in-cnt b.roll, .in-who.new, .pv-grid i.tap { animation: none; }
 }
-/* ---------- UI・UX の24回目（2026-12-06）の待合室の分（main.js の seatDots・renderRoomBar の nm-chip と lonely。drawPanel の draw-q は 2026-12-10 にやめた） ---------- */
+/* ---------- UI・UX の24回目（2026-12-06）の待合室の分（main.js の seatDots・renderRoomBar の nm-chip・lobbyDock の dock-inv。drawPanel の draw-q は 2026-12-10 にやめた） ---------- */
 /* あと何人入れるかを席の点で */
-.seat-dots { display: flex; align-items: center; gap: 6px 10px; margin: 2px 0 2px; }
-.seat-row { display: flex; flex-wrap: wrap; gap: 5px; flex: 1; min-width: 0; }
-.seat { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); font-style: normal; font-size: .9rem; line-height: 1; box-sizing: border-box; }
+.seat-dots { margin: 2px 0; }
+.seat-row { display: flex; gap: 5px; } /* 10席でもいつも1列（2026-12-22。UI・UX の38回目の7）。幅が足りない画面では丸が縮む */
+.seat { flex: 0 1 26px; display: grid; place-items: center; min-width: 0; height: auto; aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); font-style: normal; font-size: .9rem; line-height: 1; box-sizing: border-box; }
 .seat.man { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 .seat.man.me { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .seat.man:not(.initial) { background: var(--field); color: var(--ink); } /* マークの絵文字は淡い地に（地を塗ると絵文字が見えにくい） */
@@ -5713,19 +5794,20 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .seat-left { flex: none; font-size: .85rem; font-weight: 800; color: var(--muted); white-space: nowrap; }
 .seat-left b { display: inline-block; font-size: 1.05rem; color: var(--ink); font-variant-numeric: tabular-nums; }
 .seat-left b.fx { animation: u24-roll .35s ease-out backwards; }
-.seat-range { margin: 0 0 4px; font-size: .75rem; color: var(--muted); }
+.seat-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 0 4px; }
+.seat-range { font-size: .75rem; color: var(--muted); }
 /* 席の丸を押して CPU を足す・外す（2026-12-07。main.js の seatDots の tap）: 部屋を作った人の丸は指で押せる大きさに。次に座る丸は点線の差し色に「＋」 */
 .seat.can { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .seat.can::before { content: ""; position: absolute; inset: -6px -3px; } /* 丸は 26px のまま（8席が1行に入る大きさ）、指で押せる所だけ広げる */
 .seat.can:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seat.can:active { transform: scale(.9); }
 .seat.next { border-style: dashed; border-color: var(--accent); color: var(--accent); font-weight: 800; font-size: .9rem; }
-/* 部屋の名前は「🏷 名前を付ける」の札を押したときだけ欄を開く */
+/* 部屋の名前は 🏷 の札を押したときだけ欄を開く */
 .nm-chip { font: inherit; font-size: .82rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1.5px dashed var(--line); background: none; color: var(--muted); cursor: pointer; }
 .nm-chip[aria-expanded="true"] { border-style: solid; color: var(--ink); }
 .room-bar .lobby-roomname { animation: u24-fade .2s; }
-/* ひとりの間は「招待する」のまわりに輪がゆっくり広がる */
-#btn-invite.lonely { animation: u24-ring 2.4s ease-out infinite; }
+/* ひとりの間だけ下の段に出る「招待する」（2026-12-22。main.js の lobbyDock）: まわりに輪がゆっくり広がる */
+.dock .dock-inv { animation: u24-ring 2.4s ease-out infinite; }
 /* 押すまで「✋ 準備OK」のまわりに輪が広がる（2026-12-07。main.js の readyButton）。せかされたときの揺れ（.nudged）が先 */
 .dock .btn.ready-ring:not(.nudged) { animation: u24-ring 2.4s ease-out infinite; }
 /* 待合室の名前の札にも 💤（2026-12-07。main.js の decorateFaces） */
@@ -5733,7 +5815,7 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .face-away { margin-left: 6px; }
 @keyframes u24-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); } }
 @media (prefers-reduced-motion: reduce) {
-  .seat.fx, .seat-left b.fx, #btn-invite.lonely, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }
+  .seat.fx, .seat-left b.fx, .dock .dock-inv, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }
 }
 
 /* 株トレーダー（2026-12-14。kabu.js） */

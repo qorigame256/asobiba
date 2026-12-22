@@ -1,0 +1,18 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "app/css", "app/index.html", "app/img/og.png", "tools/probes/uiux38-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/uiux38-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (38回目: \\S+)",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "リバーシの3人目の色を外す（直す前に戻す）", "file": "app/css/style.css", "old": "[data-game=\"reversi\"] { --p0: #111; --p1: #8a8a8a; --p2: #c62828; --p3: #1f4fb8; }", "new": "[data-game=\"reversi\"] { --p0: #111; --p1: #8a8a8a; }", "expect": ["38回目: 名前の字の色が色の名前と合う"] },
+    { "name": "立体四目並べの色を外す（直す前に戻す）", "file": "app/css/style.css", "old": "[data-game=\"cube4\"] { --p0: #e2493b; --p1: #c99500; }", "new": "", "expect": ["38回目: 名前の字の色が色の名前と合う"] },
+    { "name": "抽選の図の番号が図の枚数を超える", "file": "app/js/games/howto-fig.js", "old": "  connect4: 1, colors: 1, daifugo: 2,", "new": "  connect4: 1, colors: 1, daifugo: 9,", "expect": ["38回目: 抽選の図の番号が遊び方の図の中にある"] },
+    { "name": "ゲームに抽選の図を付けない", "file": "app/js/games/index.js", "old": "GAMES[id].drawFig = figs[DRAW_FIG[id] ?? 0]; }", "new": "}", "expect": ["38回目: どのゲームにも抽選の図がある"] },
+    { "name": "カードの絵を相対の住所で書く", "file": "app/index.html", "old": "content=\"https://qorigame256.github.io/asobiba/img/og.png\"", "new": "content=\"img/og.png\"", "expect": ["38回目: 招待のカードに題・一言・絵の絶対の住所がある"] },
+    { "name": "カードの絵の大きさの数が違う", "file": "app/index.html", "old": "<meta property=\"og:image:height\" content=\"630\">", "new": "<meta property=\"og:image:height\" content=\"600\">", "expect": ["38回目: カードの絵の大きさが書いた数と同じ"] }
+  ]
+}

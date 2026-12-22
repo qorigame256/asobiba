@@ -96,7 +96,7 @@ export default async function ({ host, guests, join, readyAll, shot, sleep, code
   await sleep(300);
 
   // 1 鍵のパスワードをまちがえる
-  await host.click('#btn-invite');
+  await host.click('.dock-inv, #btn-invite:not([hidden])');
   await host.click('button:has-text("鍵をかける")');
   await host.fill('#ask-lock', 'neko');
   await host.press('#ask-lock', 'Enter');

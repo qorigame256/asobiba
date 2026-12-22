@@ -53,9 +53,10 @@ export default async function (ctx) {
 const q = (p, fn, arg) => p.evaluate(fn, arg);
 const waitFor = (p, fn, arg, ms) => p.waitForFunction(fn, arg, { timeout: ms, polling: 250 }).then(() => true, () => false);
 
-// 「👀 次は見るだけ」を押す（待合室の下の段）
+// 観戦に回る: 自分の名前の札の「👀 次は見る」を押す（2026-12-22 まで待合室の下の段の「👀 次は見るだけ」）
 async function bench(p) {
-  await p.locator('button', { hasText: '次は見るだけ' }).first().click();
+  await p.click('.face-self');
+  await p.click('.profile-pop button:has-text("次は見る")');
 }
 
 // ゲームの render を包む: 決着した局面を初めて描いた時刻（end）と、そのあと部屋の描き直し（#status の書き直し）の回数・game.render を部屋の描き直しから呼んだ回数・

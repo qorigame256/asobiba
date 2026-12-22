@@ -231,7 +231,7 @@ import mizukiri from './mizukiri.js';
 import strike from './strike.js';
 import suika from './suika.js';
 import { HOWTO } from './howto.js';
-import { FIGS } from './howto-fig.js';
+import { DRAW_FIG, FIGS } from './howto-fig.js';
 import { withGiveUp } from './util.js';
 import { IS_APP } from '../platform.js';
 
@@ -256,7 +256,7 @@ for (const id of GIVE_UP) withGiveUp(GAMES[id]);
 // 遊び方（howto.js）。対局画面の「？遊び方」で出す（main.js の renderHowto）
 for (const [id, lines] of Object.entries(HOWTO)) if (GAMES[id]) GAMES[id].howto = lines;
 // 遊び方の図（howto-fig.js）。「？遊び方」の上に出し、howto の文は「くわしく」に畳む
-for (const [id, figs] of Object.entries(FIGS)) if (GAMES[id]) GAMES[id].howtoFigs = figs;
+for (const [id, figs] of Object.entries(FIGS)) if (GAMES[id]) { GAMES[id].howtoFigs = figs; GAMES[id].drawFig = figs[DRAW_FIG[id] ?? 0]; } // drawFig = 遊びの抽選の札に出す1枚
 
 // ホームの一覧の仲間（2026-11-06 の UI・演出・アニメーションの案。本人が決めたことは room.md の「演出・アニメーション」）。
 // ゲームを足したら、どれか1つの ids に入れる（tools/test-logic.mjs が、どのゲームもちょうど1つに入っているかを見ている）。仲間の中の並びは GAME_ORDER の順。

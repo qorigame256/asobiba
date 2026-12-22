@@ -203,6 +203,7 @@
 - `tools/app-sweep.mjs` … App Store 版（`native/www`）として、ゲームを1本ずつ始めるまで開き、エラーが出ないかを見る（全部で数分。`mem-limit.js` を通す。広告・課金などの殻の部品は見ないので Mac で確かめる）。**新しいゲームを足したら、その id で流す。**
 - `tools/iap-shots.mjs` … App Store Connect の課金に添える審査用の画面写真を撮る（値段の字は台本の `PRICES`。書き出し先の `tools/out/` は Git に入れない）。
 - `tools/store-shots.mjs` … App Store の画面写真（見出し＋実際の画面）を `tools/store-shots.html` の見た目で組んで `tools/out/store-shots/` に書き出す（撮る画面と見出しは台本の `SHOTS`）。
+- `tools/make-og.mjs` … 招待のリンクを LINE などに送ると出るカードの絵 `app/img/og.png` を `tools/og-card.html` から書き出す（アプリの名前やカードの見た目を変えたら流す）。
 - `tools/make-achievement-art.mjs` … Game Center の実績の絵を `tools/achievement-art.html` から書き出す（実績を足したら、そのページの `ACH` に絵を足す）。
 - `tools/net-rate.mjs` … 中継サーバーが1つの接続からの送りを1秒に何通まで配るかを測る（1分ほど）。`tools/trace-probe.mjs` … 通信の中身を時刻つきで記録し、「送ったのに届かない」がどこで消えたかを見分ける `play-two.mjs` 用の台本。
 - `tools/send-rate.mjs` … 位置を続けて送るゲームで、端末ごとに1秒に何通送ろうとし、`net.js` の見張りが何通捨てたかを測る（1回30秒ほど）。**送る間隔・送る中身を変えたら、そのゲームで流す。**

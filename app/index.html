@@ -14,6 +14,16 @@
   <meta name="apple-mobile-web-app-title" content="みんなの遊び場">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#f7f2e9">
+  <!-- 招待のリンクを LINE などへ送ったときに付く、絵と名前のカード（2026-12-22。UI・UX の38回目の5）。読みに来るのは送り先のアプリなので、絵の住所は公開サイトの絶対の形で書く。
+       絵の元は tools/og-card.html（作り直し方はそのファイルの先頭） -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="みんなの遊び場">
+  <meta property="og:title" content="みんなの遊び場">
+  <meta property="og:description" content="友だちが部屋で待っています">
+  <meta property="og:image" content="https://qorigame256.github.io/asobiba/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <!-- スキン（アプリ全体の色）を画面を描く前に当てる（ちらつかないように）。中身は js/skin-early.js（規約の2枚も読む） -->
   <script src="js/skin-early.js"></script>
   <link rel="stylesheet" href="css/style.css">
@@ -57,7 +67,8 @@
       <div id="game-find" class="home-find">
         <input id="game-search" class="game-search" type="search" placeholder="🔍 ゲームを探す（例: しょうぎ・カード）" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="ゲームを探す">
         <div id="game-people" class="game-people" role="group" aria-label="人数で絞る"></div>
-        <nav id="game-cats" class="game-cats" aria-label="ゲームの仲間へ移る"></nav>
+        <!-- 下へ送ると、この段だけが画面の上に残る（🔍 で上の2段も下りてくる。2026-12-22。main.js の foldFind） -->
+        <div class="cats-row"><button id="btn-find-open" class="find-open" type="button" aria-label="ゲームを探す">🔍</button><nav id="game-cats" class="game-cats" aria-label="ゲームの仲間へ移る"></nav></div>
       </div>
       </div>
       <p id="game-search-none" class="game-search-none" hidden>見つかりませんでした</p>
@@ -79,7 +90,7 @@
 
       <div id="room-bar" class="room-bar" hidden>
         <div id="room-name" class="room-name" hidden></div>
-        <button id="btn-code" class="room-code-box" type="button" title="押すと部屋コードをコピーします">部屋コード <strong id="room-code"></strong><span id="code-copied" class="code-copied" role="status" hidden>コピーしました</span></button>
+        <button id="btn-code" class="room-code-box" type="button" title="押すと部屋コードをコピーします"><span class="rc-k" aria-hidden="true">🔑</span><span class="sr-only">部屋コード</span> <strong id="room-code"></strong><span id="code-copied" class="code-copied" role="status" hidden>コピーしました</span></button>
         <div class="presence"><span id="presence-dot" class="dot"></span><span id="presence-text"></span></div>
         <button id="btn-invite" class="btn primary small" type="button">招待する</button>
         <button id="btn-room-fold" class="btn ghost small room-fold" type="button" aria-expanded="false" hidden></button>

@@ -72,7 +72,7 @@ export default async function (ctx) {
 const q = (p, fn, arg) => p.evaluate(fn, arg);
 const waitFor = (p, fn, arg, ms) => p.waitForFunction(fn, arg, { timeout: ms, polling: 100 }).then(() => true, () => false);
 const hide = (p, on) => q(p, (h) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') }); document.dispatchEvent(new Event('visibilitychange')); }, on);
-const bench = (p) => p.locator('button', { hasText: '次は見るだけ' }).first().click();
+const bench = async (p) => { await p.click('.face-self'); await p.click('.profile-pop button:has-text("次は見る")'); }; // 自分の名前の札（2026-12-22 まで待合室の下の段）
 const leaveRoom = async (p) => { await p.click('#btn-leave'); await p.click('.leave-pop button:has-text("出る")', { timeout: 5000 }); };
 
 // ゲームの render を包んで、最後に描いた局面と描き方を window.__s・window.__o に置き、描いた時刻を window.__drawn に足す（ゲームのファイルは変えない）

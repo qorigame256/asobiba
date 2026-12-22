@@ -1,10 +1,10 @@
-// UI・UX の24回目の待合室の4つ（2026-12-06。main.js の seatDots・renderRoomBar の nm-chip と lonely・drawPanel の draw-q・toast の --dock-h）を、2人の部屋で確かめる play-two.mjs 用の台本。
+// UI・UX の24回目の待合室の4つ（2026-12-06。main.js の seatDots・renderRoomBar の nm-chip・lobbyDock の dock-inv・drawPanel の draw-q・toast の --dock-h）を、2人の部屋で確かめる play-two.mjs 用の台本。
 //   node tools/play-two.mjs daifugo --guests 0 --no-start --script tools/probes/uiux24-lobby.mjs --out <フォルダ>
 //   変更前の絵と寸法だけ撮るとき（前の版を --app で見せる）: 環境変数 UIUX24_BEFORE=1 を付ける。
 // 見ること:
 //  3 席の点（8つ・あと7人 → 人が入ると あと6人）
-//  10 ひとりの間は「招待する」に輪（lonely）・状態の欄の説明の2行が無い → 人が入ると輪が止まる
-//  11 部屋の名前は「🏷 名前を付ける」で開き、Enter で決めると閉じて帯の上に名前 → 「🏷 変える」。抽選の説明は「？」で開く
+//  10 ひとりの間は下の段の「招待する」に輪・状態の欄の説明の2行が無い → 人が入ると輪のある「招待する」が消える（置き場所は 2026-12-22 から。UI・UX の38回目の10）
+//  11 部屋の名前は 🏷 の札で開き、Enter で決めると閉じて札に名前（2026-12-22 から。38回目の6）。抽選の説明は「？」で開く
 //  6 待合室で「📣 せかす」のお知らせが、下に留めた段（#dock）の上に出る（重ならない）
 // 1つ見るたびに「OK  名前」「NG  名前」の行を出し、最後に NG があれば投げる（play-two.mjs の終了コードが 2 になる）。寸法は「寸法:」で始まる名前で返す。
 export default async function ({ host, join, shot, sleep }) {
@@ -21,7 +21,7 @@ export default async function ({ host, join, shot, sleep }) {
   checks['寸法: 人の一覧の上端 px'] = await top(host, '#board .lobby-list');
   checks['寸法: 抽選の欄の高さ px'] = await q(host, () => { const e = document.querySelector('.lg-acts'); return e ? Math.round(e.getBoundingClientRect().height) : null; });
   if (!before) {
-    ok('10 ひとりの間は招待するに輪', await q(host, () => document.getElementById('btn-invite').classList.contains('lonely')));
+    ok('10 ひとりの間は招待するに輪', await q(host, () => getComputedStyle(document.querySelector('#dock .dock-inv') ?? document.body).animationName === 'u24-ring'));
     ok('10 状態の欄の説明の2行が無い', !(await q(host, () => document.querySelector('#status .status-sub')?.textContent ?? '')).includes('招待する'));
     ok('3 席の点が8つ・あと7人', await q(host, () => document.querySelectorAll('.seat-dots .seat').length === 8 && document.querySelector('.seat-left b')?.textContent === '7'), await q(host, () => document.querySelector('.seat-dots')?.getAttribute('aria-label')));
     ok('11 名前の欄は閉じている', !(await q(host, () => !!document.querySelector('#room-bar .lobby-roomname'))));
@@ -32,7 +32,7 @@ export default async function ({ host, join, shot, sleep }) {
     await host.keyboard.type('金曜の部屋');
     await host.keyboard.press('Enter');
     await sleep(600);
-    ok('11 Enter で決めると閉じて帯に名前', await q(host, () => !document.querySelector('#room-bar .lobby-roomname') && document.getElementById('room-name').textContent === '🏷 金曜の部屋' && !document.getElementById('room-name').hidden && document.querySelector('.nm-chip')?.textContent === '🏷 変える'));
+    ok('11 Enter で決めると閉じて帯に名前', await q(host, () => !document.querySelector('#room-bar .lobby-roomname') && document.querySelector('.nm-chip')?.textContent === '🏷 金曜の部屋' && document.getElementById('room-name').hidden));
     // 抽選の説明は 2026-12-10 から「🎰 抽選」の小さな札の下（UI・UX の32回目の5。前は「？」で開いた）
     ok('11 抽選の説明は閉じている', await q(host, () => !document.querySelector('.draw-menu-note')));
     await host.click('.lg-acts .lg-draw');
@@ -47,7 +47,7 @@ export default async function ({ host, join, shot, sleep }) {
   await shot(host, '4-two');
   await sleep(1500);
   if (!before) {
-    ok('10 人が入ると輪が止まる', !(await q(host, () => document.getElementById('btn-invite').classList.contains('lonely'))));
+    ok('10 人が入ると輪が止まる', await q(host, () => !document.querySelector('#dock .dock-inv') && !document.getElementById('btn-invite').hidden));
     ok('3 人が入ると あと6人', await q(host, () => document.querySelector('.seat-left b')?.textContent === '6' && document.querySelectorAll('.seat-dots .seat.man').length === 2));
   }
   // 6 お知らせ（ゲストが準備OK をまだ押していないので、ホストに「📣 せかす」が出る）
