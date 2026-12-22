@@ -283,9 +283,11 @@ export default {
         }
         paint();
       };
+      let pid = null; // 針をつまんでいる指。2本目の指は見ない（2026-12-22 の点検）
       clock.svg.onpointerdown = (e) => {
-        if (!playing || loc.sent) return;
+        if (!playing || loc.sent || grab) return;
         e.preventDefault();
+        pid = e.pointerId;
         const { deg, rad } = angleAt(e);
         const dh = gap(deg, loc.h * 30), dm = gap(deg, minAngle(loc.m));
         grab = dh < 20 && dm < 20 ? (rad < 60 ? 'h' : 'm') : dh < dm ? 'h' : 'm';
@@ -294,9 +296,9 @@ export default {
         try { clock.svg.setPointerCapture(e.pointerId); } catch { /* 古いブラウザ */ }
         moveTo(e);
       };
-      clock.svg.onpointermove = (e) => { if (grab) moveTo(e); };
-      const release = () => {
-        if (!grab) return;
+      clock.svg.onpointermove = (e) => { if (grab && e.pointerId === pid) moveTo(e); };
+      const release = (e) => {
+        if (!grab || e.pointerId !== pid) return;
         grab = null;
         clock.svg.classList.remove('grab-h', 'grab-m');
         if (loc.sent || loc.h !== Q.h || loc.m !== Q.m) return;

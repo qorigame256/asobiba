@@ -29,7 +29,7 @@
 // 手: { p, t: 'put', r: 何回目, i: 手元の何番目 } / { p, t: 'eat', r, k: 何口目, go: もう1口か, to?: あーんの相手 } / { p: -1, t: 'lid' | 'took' | 'close' | 'next' }
 
 import { mulberry32, shuffle } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS } from './party.js';
 import { play } from '../sound.js';
 import { drawItem, drawPot, PULL_MS, REVEAL_MS, SCENE_W, SCENE_H } from './yaminabe-draw.js';
 
@@ -129,6 +129,7 @@ function cpuBite(s, p) {
 
 const picked = new Map(); // 入れる前に選んでいる具（描き直しても残す）。鍵 → 手元の何番目
 let aanOpen = ''; // あーんの相手を選んでいる場面の鍵
+let fitKey = ''; // 横向きで、鍋とボタンの位置へページを送った場面の鍵
 const heard = new Set(); // 鳴らした音（描き直しで2回鳴らさない）
 const once = (key, f) => { if (heard.has(key)) return; heard.add(key); if (heard.size > 200) heard.delete(heard.values().next().value); f(); };
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -297,6 +298,9 @@ export default {
     this.renderPot(wrap, s, o, view, colors);
     if (s.phase === 'put') this.renderPut(wrap, s, o, me);
     else this.renderEat(wrap, s, o, me, view);
+    // 横向きの低い画面では、鍋とボタンを一緒に見せる（2026-12-22 の点検）。場面ごとに1回だけ（描き直すたびに送ると、自分で動かした画面が引き戻される）
+    const fk = `${s.seed}:${s.round}:${s.phase}`;
+    if (me !== null && fitKey !== fk && landCap(1, 1) !== Infinity) { fitKey = fk; fitInView(wrap.querySelector('.ynb-stage'), wrap.lastElementChild); }
   },
 
   renderPot(wrap, s, o, view, colors) {

@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
 import { layoutOf, ptsOf, strikeAt, relAngle, cpuPath, breakerOf, roundsOf, liarOf, voiceOk, REACH, VOICE_PTS, LIAR_PTS } from '../../app/js/games/suika.js';
 
+import { since } from '../../app/js/games/party.js';
+
 const G = GAMES.suika;
 const go = (s, m) => { const t = G.apply(s, m); assert.ok(t, 'スイカ割り: 受け付けるはずの手 ' + JSON.stringify(m)); return t; };
 // スイカの真ん中を打つ位置（REACH 手前から、まっすぐ前を向いて）
@@ -159,6 +161,38 @@ assert.equal(e2.phase, 'spin'); assert.equal(breakerOf(e2), 2, 'スイカ割り:
   assert.equal(ok({ x: 0, y: 0, h: 30 }), 'LF', 'スイカ割り: 少し左にあるときは「まえ」も「ひだり」も合う');
   assert.equal(ok({ x: 0, y: 400 - REACH, h: 0 }), 'FS', 'スイカ割り: 振れば当たる所なら「そこ！」も合う');
   assert.equal(ok({ x: 0, y: 400 - REACH - 60, h: 0 }), 'F', 'スイカ割り: 50cm より遠ければ「そこ！」は違う');
+}
+// 2026-12-22 の点検で直したところ: 時計は歩き始めから数える・途中で代わった CPU
+{
+  const real = performance.now;
+  let now = 2e7;
+  performance.now = () => now;
+  try {
+    const seed = 777001, w = go(go(G.init(3, seed, { rules: {} }), { p: -1, t: 'next' }), { p: -1, t: 'go' });
+    since(`suika:${seed}:0`); // 回される場面の描き始め
+    now += 2600;
+    const end = cpuPath(seed, 0, 0).end;
+    G.cpu(w, 0); // 歩く場面の時計が動き始める
+    now += (end - 0.2) * 1000;
+    assert.equal(G.cpu(w, 0), null, 'スイカ割り: CPU の道は歩き始めから数える（回される時間を足さない）');
+    now += 400;
+    assert.equal(G.cpu(w, 0)?.t, 'swing', 'スイカ割り: 道の終わりで振る');
+    // 見ている人の CPU: 20秒たってから代わっても、声をまとめて言わない
+    let v = go(go(G.init(3, 777002, { rules: {} }), { p: -1, t: 'next' }), { p: -1, t: 'go' });
+    G.cpu(v, 0);
+    now += 20000;
+    let said = 0;
+    for (let k = 0; k < 10; k++) { const m = G.cpu({ ...v, vc: v.vc }, 1); if (m) { v = go(v, { ...m, p: 1 }); said++; } now += 200; }
+    assert.ok(said <= 1, `スイカ割り: 途中から代わった CPU は声をまとめて言わない（2秒で ${said}回）`);
+  } finally { performance.now = real; }
+  // 途中で代わった CPU は、その人がいた所と向きから歩き始める
+  for (let seed = 0; seed < 30; seed++) {
+    const from = { x: 200, y: 300, h: 77 }, L = layoutOf(seed, 0);
+    const a = cpuPath(seed, 0, 0, from), z = cpuPath(seed, 0, a.end, from);
+    assert.deepEqual([a.x, a.y, a.h], [200, 300, 77], 'スイカ割り: 代わった CPU はその人がいた所から始める');
+    const { px, py } = strikeAt(z.x, z.y, z.h);
+    assert.ok(Math.hypot(px - L.mx, py - L.my) < 170, 'スイカ割り: 代わった CPU もスイカの近くへ行く');
+  }
 }
 console.log('suika-logic OK');
 

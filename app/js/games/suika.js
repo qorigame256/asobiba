@@ -39,7 +39,7 @@
 //     { p, t: 'swing', r, x, y, h: 振ったときの位置（cm）と向き（度）, px, py: 打った所（cm） }
 
 import { mulberry32 } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, fitInView, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS } from './party.js';
 import { play, speak, preloadVoice } from '../sound.js';
 
 const ROUND_CHOICES = [[1, '1回ずつ'], [2, '2回ずつ']];
@@ -108,22 +108,39 @@ export const strikeAt = (x, y, h) => ({ px: Math.round(x + Math.sin(rad(h)) * RE
 // 割る人から見たスイカの向き（度。右が +）
 export const relAngle = (x, y, h, mx, my) => norm((Math.atan2(mx - x, my - y) * 180) / Math.PI - h);
 
-// CPU が割る人のときの道（全員の端末で同じ。rnd は種から）: 時刻 t 秒の { x, y, h, end: 振る時刻 }
-export function cpuPath(seed, r, t) {
+// CPU が割る人のときの道（全員の端末で同じ。rnd は種から）: 歩き始めてから t 秒の { x, y, h, end: 振る時刻 }
+// from: 途中で抜けた人の代わりに歩くとき、その人がいた所と向き（無ければスタートから）
+export function cpuPath(seed, r, t, from = null) {
   const lay = layoutOf(seed, r);
+  const at = from ?? { x: 0, y: 0, h: lay.h0 };
   const rnd = mulberry32((seed * 17 + r * 104729 + 11) >>> 0);
   const errA = (rnd() + rnd() - 1) * 18, errD = (rnd() + rnd() - 1) * 70;
-  const want = (Math.atan2(lay.mx, lay.my) * 180) / Math.PI + errA;
-  const turn = norm(want - lay.h0);
-  const dist = Math.max(0, Math.sqrt(lay.mx * lay.mx + lay.my * lay.my) - REACH + errD);
+  const dx = lay.mx - at.x, dy = lay.my - at.y;
+  const want = (Math.atan2(dx, dy) * 180) / Math.PI + errA;
+  const turn = norm(want - at.h);
+  const dist = Math.max(0, Math.sqrt(dx * dx + dy * dy) - REACH + errD);
   const t1 = 0.9, t2 = t1 + Math.abs(turn) / TURN, t3 = t2 + 0.4, t4 = t3 + dist / WALK, end = t4 + 0.6;
-  const h = t < t1 ? lay.h0 : t < t2 ? lay.h0 + Math.sign(turn) * TURN * (t - t1) : lay.h0 + turn;
+  const h = t < t1 ? at.h : t < t2 ? at.h + Math.sign(turn) * TURN * (t - t1) : at.h + turn;
   const w = t < t3 ? 0 : Math.min(dist, WALK * (t - t3));
-  const hh = lay.h0 + turn;
-  return { x: Math.sin(rad(hh)) * w, y: Math.cos(rad(hh)) * w, h, end };
+  const hh = at.h + turn;
+  return { x: at.x + Math.sin(rad(hh)) * w, y: at.y + Math.cos(rad(hh)) * w, h, end };
 }
 
 const tKey = (s, r = s.r) => `suika:${s.seed}:${r}`;
+// 歩く場面だけの時計。持ち時間・CPU の道と声はこれで数える（tKey は回される時間から数え始めるので、持ち時間が 2.6秒短くなり、CPU の向きが歩き始めに飛んだ。2026-12-22 の点検）
+const wKey = (s) => `${tKey(s)}:walk`;
+let cpuWalk = null; // CPU がいまの割る人を動かしている { key, at: 代わった時刻（秒）, from: 代わったときの位置（始めからなら null）}
+// 割る人が途中で抜けたら、その時刻とその人がいた所から道を始める（前は始めからの道の途中へ飛んで、すぐ振った。2026-12-22 の点検）
+function markCpuWalk(s, o) {
+  const key = tKey(s), b = breakerOf(s);
+  if (!o.cpu?.[b] && !o.sub?.[b]) { if (cpuWalk?.key === key) cpuWalk = null; return; }
+  if (cpuWalk?.key === key) return;
+  const t = since(wKey(s)) / 1000;
+  const was = live?.key === key ? live : walker?.key === key ? walker : null;
+  cpuWalk = t < 0.5 || !was ? { key, at: t < 0.5 ? 0 : t, from: null } : { key, at: t, from: { x: was.x, y: was.y, h: was.h } };
+}
+const cpuTime = (s) => since(wKey(s)) / 1000 - (cpuWalk?.key === tKey(s) ? cpuWalk.at : 0);
+const cpuPos = (s) => cpuPath(s.seed, s.r, cpuTime(s), cpuWalk?.key === tKey(s) ? cpuWalk.from : null);
 const clone = (s) => ({ ...s, total: s.total.slice(), vc: s.vc.slice(), voices: s.voices.slice(), log: s.log.slice() });
 const cpuPlan = new Map();
 let cpuSeats = []; // ホストの画面で CPU が動かしている席（render が覚える。cpu() が使う）
@@ -232,11 +249,11 @@ export default {
   cpu(s, p) {
     if (s.phase !== 'walk') return null;
     const b = breakerOf(s);
-    const t = since(tKey(s)) / 1000;
+    const t = since(wKey(s)) / 1000;
     if (p === b) {
       if (s.hit) return null;
-      const c = cpuPath(s.seed, s.r, t);
-      if (t < c.end) return null;
+      const c = cpuPos(s);
+      if (cpuTime(s) < c.end && t < LIMIT / 1000 - 0.5) return null; // 途中で代わって時間が足りないときは、着いた所で振る
       const h = ((Math.round(c.h) % 360) + 360) % 360;
       const x = Math.round(c.x), y = Math.round(c.y);
       return { t: 'swing', r: s.r, x, y, h, ...strikeAt(x, y, h) };
@@ -245,14 +262,13 @@ export default {
     const key = `${tKey(s)}:${p}:${s.vc[p]}`;
     let plan = cpuPlan.get(key);
     if (!plan) {
-      const prev = cpuPlan.get(`${tKey(s)}:${p}:${s.vc[p] - 1}`)?.at ?? 0;
+      const prev = Math.max(cpuPlan.get(`${tKey(s)}:${p}:${s.vc[p] - 1}`)?.at ?? 0, t - 0.5); // 途中で代わったときは今から数える（たまった分をまとめて言わない）
       plan = { at: prev + 2 + Math.random() * 1.5, wrong: Math.random() < CPU_WRONG ? VOICE_KEYS[Math.floor(Math.random() * 5)] : null, lie: p === liarOf(s) && Math.random() < LIAR_LIE, pick: Math.random() };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     if (t < plan.at) return null;
-    const pos = cpuSeats[b] ? cpuPath(s.seed, s.r, t) : live?.key === tKey(s) ? live : walker?.key === tKey(s) ? walker : null;
-    if (!pos) return null;
+    const pos = cpuSeats[b] || cpuWalk?.key === tKey(s) ? cpuPos(s) : live?.key === tKey(s) ? live : walker?.key === tKey(s) ? walker : { x: 0, y: 0, h: layoutOf(s.seed, s.r).h0 }; // まだ位置が届いていなければ、画面と同じくスタートの所
     const lay = layoutOf(s.seed, s.r);
     const right = rightWord(pos, lay);
     if (plan.lie) { const no = VOICE_KEYS.filter((v) => v !== right); return { t: 'voice', r: s.r, n: s.vc[p], v: no[Math.floor(plan.pick * no.length)] }; }
@@ -269,6 +285,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     if (o.cpu) cpuSeats = o.cpu.slice();
+    if (s.phase === 'walk') markCpuWalk(s, o);
     const won = s.phase === 'end' ? leaders(s.total) : [];
     const b = s.r >= 0 ? breakerOf(s) : -1;
     const extra = (p) => {
@@ -317,7 +334,7 @@ export default {
     if (s.phase === 'walk') {
       const head = document.createElement('div');
       head.className = 'kj-card swr-head';
-      head.append(timeBar(key, LIMIT));
+      head.append(timeBar(wKey(s), LIMIT));
       root.append(head);
     }
     const cv = document.createElement('canvas');
@@ -368,7 +385,9 @@ export default {
       });
     }
 
+    fit(cv, blind ? 0.9 : 0.84); // 描く前から大きさを決める（既定の150pxの間に、ページの送りが切り詰められないように。比は drawBlind・drawBeach と同じ）
     if (s.phase === 'walk' && me !== null) fitInView(cv, pad); // 低い画面でもボタンが全部見えるように
+    else if (landCap(1, 1) !== Infinity) fitInView(cv, cv); // 横向きの低い画面では、結果の場面でも地図の全体を見せる
 
     const swing = () => {
       const cur = ui.s;
@@ -390,7 +409,7 @@ export default {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       // 割る人: 押しているボタンのとおりに動き、位置を送る
-      if (ui.blind && cur.phase === 'walk' && !walker.swung && !cur.hit && oo.canMove && since(key) < LIMIT) {
+      if (ui.blind && cur.phase === 'walk' && !walker.swung && !cur.hit && oo.canMove && since(wKey(cur)) < LIMIT) {
         const hold = new Set([...ui.hold, ...(keys.L ? ['L'] : []), ...(keys.R ? ['R'] : []), ...(keys.F ? ['F'] : [])]);
         if (hold.has('L')) walker.h -= TURN * dt;
         if (hold.has('R')) walker.h += TURN * dt;
@@ -457,7 +476,7 @@ function breakerPos(s, o, key, now) {
   const lay = layoutOf(s.seed, s.r);
   if (s.hit && s.hit.x !== undefined) return { x: s.hit.x, y: s.hit.y, h: s.hit.h };
   if (s.phase === 'spin') { const u = Math.min(1, since(key) / SPIN_MS); return { x: 0, y: 0, h: lay.h0 - (1 - u) * (1 - u) * 1080 }; }
-  if (o.cpu?.[b]) return cpuPath(s.seed, s.r, since(key) / 1000);
+  if (o.cpu?.[b] || cpuWalk?.key === key) return cpuPos(s);
   if (walker?.key === key && b === (o.me >= 0 && !o.watching ? o.me : -1)) return walker;
   if (live?.key !== key) return { x: 0, y: 0, h: lay.h0 };
   // なめらかに追いかける
@@ -688,7 +707,8 @@ function drawBubbles(g, W, H, o, now, big, at) {
 }
 
 function fit(cv, ratio) {
-  const W = Math.min(480, Math.max(260, (cv.parentElement?.clientWidth || 360) - 4));
+  const pw = (cv.parentElement?.clientWidth || 360) - 4;
+  const W = Math.round(Math.min(480, Math.max(260, pw), landCap(pw, ratio)));
   const H = Math.round(W * ratio);
   const dpr = window.devicePixelRatio || 1;
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + 'px'; cv.style.height = H + 'px'; }
@@ -729,7 +749,9 @@ function drawBeach(cv, s, o, me, lay, pos, now, key) {
     melon(g, mx + sp, my, 20, 1);
   } else melon(g, mx, my, 20, 0);
   // 割る人と、向いている方
-  const bx = sx(pos.x), by = sy(pos.y);
+  // 地図の外（後ろへ歩いたとき など）へ出ても、ふちに寄せて見せる（2026-12-22 の点検。前は消えて、どちらを向いているか分からなかった）
+  const bx = clamp(sx(pos.x), 14, W - 14), by = Math.min(sy(pos.y), H - 16);
+  const lost = sy(pos.y) > H + 4;
   const b = breakerOf(s);
   const col = SEAT_COLORS[b % SEAT_COLORS.length];
   if (hit && trace?.key === key) drawReplay(g, W, H, s, o, sx, sy, col);
@@ -754,7 +776,7 @@ function drawBeach(cv, s, o, me, lay, pos, now, key) {
   // 名前
   g.fillStyle = '#2d2a26'; g.font = 'bold 12px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif'; g.textAlign = 'center';
   const nm = b === me ? 'あなた' : [...String(o.names?.[b] ?? '')].slice(0, 6).join('');
-  g.fillText(`🙈 ${nm}`, bx, by + 28);
+  g.fillText(`🙈 ${nm}${lost ? '（▼地図の外）' : ''}`, clamp(bx, 60, W - 60), by + 28 > H - 3 ? by - 20 : by + 28);
   // 結果の場面では、届いた声の吹き出しは出さず、道と声を並べる（drawReplay）。結果の札は地図の下（resultStrip）
   if (!hit) drawBubbles(g, W, H, o, now, false, { x: bx, y: by });
 }

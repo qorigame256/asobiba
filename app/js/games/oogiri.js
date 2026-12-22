@@ -173,7 +173,7 @@ export default {
     const text = (p) => filterShown(s.said[p] ?? '', o.hidden?.[p], 'sentence');
     const judge = s.phase === 'end' || s.phase === 'ready' ? null : judgeOf(s);
     const judgeName = judge === null ? '' : judge === me ? 'あなた' : o.names[judge] ?? '';
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && (s.phase === 'write' ? !!s.said[me] : s.votes[me] !== null)}:${s.phase === 'write' ? '' : (o.hidden ?? []).join()}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && (s.phase === 'write' ? !!s.said[me] : s.votes[me] !== null)}:${s.phase === 'write' ? '' : (o.hidden ?? []).join()}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検）
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
       if (p === judge && s.phase !== 'shown') return '<span class="pt-ok">👑審査員</span>';

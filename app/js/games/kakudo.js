@@ -287,10 +287,10 @@ export default {
       if (Math.hypot(dx, dy) < 12) return;
       setA((Math.atan2(-dy, dx) * 180) / Math.PI - x.base);
     };
-    let drag = false;
-    svg.onpointerdown = (e) => { if (!canNow()) return; e.preventDefault(); drag = true; svg.setPointerCapture?.(e.pointerId); toward(e); };
-    svg.onpointermove = (e) => { if (drag) toward(e); };
-    svg.onpointerup = svg.onpointercancel = () => { drag = false; };
+    let drag = null; // 棒を動かしている指の番号。2本目の指は見ない（2026-12-22 の点検）
+    svg.onpointerdown = (e) => { if (drag !== null || !canNow()) return; e.preventDefault(); drag = e.pointerId; svg.setPointerCapture?.(e.pointerId); toward(e); };
+    svg.onpointermove = (e) => { if (drag === e.pointerId) toward(e); };
+    svg.onpointerup = svg.onpointercancel = (e) => { if (drag === e.pointerId) drag = null; };
     draw();
     card.append(svg);
     card.append(timeBar(key, LIMIT, { secs: true }));

@@ -485,7 +485,7 @@ export default {
       if (!cv.isConnected && cv.dataset.on) return;
       cv.dataset.on = '1';
       const W = stage.clientWidth || 320, H = Math.round(W * 0.72), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + 'px'; }
+      if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); } // 見た目の高さは中身の比で決まる（style.css の height: auto）
       const g = cv.getContext('2d');
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const ms = s.phase === 'run' ? since(key) : over ? goalMs(plan) : 0;
@@ -518,7 +518,10 @@ export default {
     });
     wrap.append(grid);
     loop();
-    if (s.phase !== 'run') requestAnimationFrame(loop); // 止まった絵も、画面に付いて幅が決まってからもう一度描く
+    if (s.phase !== 'run') {
+      requestAnimationFrame(loop); // 止まった絵も、画面に付いて幅が決まってからもう一度描く
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (stage.isConnected) loop(); }).observe(stage); // 画面の向きが変わったら描き直す（2026-12-22 の点検。前は横に伸びたままだった）
+    }
     if (over) {
       const w = order[0];
       line.textContent = `🏆 1着は ${w + 1}番 ${s.horses[w].name}（${oddsText(odds[w])}）`;

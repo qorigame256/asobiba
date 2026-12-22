@@ -1,0 +1,141 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/check-1222.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "strike-back,tower-back,suika-walk,meiro-finger,darts-finger,katachi-finger,c4-was,room-code,lobby-drawn,hitofude-draw"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/check-1222.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "ストラックアウト: 古い canMove を見続ける",
+      "file": "app/js/games/strike.js",
+      "old": "me !== null && ui.o.canMove",
+      "new": "me !== null && o.canMove",
+      "expect": [
+        "strike-back"
+      ]
+    },
+    {
+      "name": "タワー: 古い canMove を見続ける",
+      "file": "app/js/games/tower.js",
+      "old": "me !== null && ui.o.canMove",
+      "new": "me !== null && o.canMove",
+      "expect": [
+        "tower-back"
+      ]
+    },
+    {
+      "name": "スイカ割り: 帯を回される時間から数える",
+      "file": "app/js/games/suika.js",
+      "old": "timeBar(wKey(s), LIMIT)",
+      "new": "timeBar(key, LIMIT)",
+      "expect": [
+        "suika-walk"
+      ]
+    },
+    {
+      "name": "迷路: 指の番号を見ない",
+      "file": "app/js/games/meiro.js",
+      "old": "if (loc.drag !== e.pointerId) return; dragging = false;",
+      "new": "dragging = false;",
+      "expect": [
+        "meiro-finger"
+      ]
+    },
+    {
+      "name": "ダーツ: 指の番号を見ない",
+      "file": "app/js/games/darts.js",
+      "old": "if (!aim || e.pointerId !== pid) return;",
+      "new": "if (!aim) return;",
+      "expect": [
+        "darts-finger"
+      ]
+    },
+    {
+      "name": "かたち描き: 2本目で描き直しになる",
+      "file": "app/js/games/katachi.js",
+      "old": "if (pts || sent ||",
+      "new": "if (sent ||",
+      "expect": [
+        "katachi-finger"
+      ]
+    },
+    {
+      "name": "さっきの手: 🚫 を数える",
+      "file": "app/js/main.js",
+      "old": "new Set(['c4-rest', ",
+      "new": "new Set([",
+      "expect": [
+        "c4-was"
+      ]
+    },
+    {
+      "name": "つなぎ直しで箱を消す",
+      "file": "app/js/main.js",
+      "old": "(S.noRoom || (S.conn",
+      "new": "(false || (S.conn",
+      "expect": [
+        "room-code"
+      ]
+    },
+    {
+      "name": "前のコードを持ち越す",
+      "file": "app/js/main.js",
+      "old": "  noRoomBox = null; //",
+      "new": "  //",
+      "expect": [
+        "room-code"
+      ]
+    },
+    {
+      "name": "すぐ決めるをゲストへ知らせない",
+      "file": "app/js/main.js",
+      "old": "  send({ type: 'drawn', g: id, tie: false }); //",
+      "new": "  //",
+      "expect": [
+        "lobby-drawn"
+      ]
+    },
+    {
+      "name": "1人になると次は遊ぶが消える",
+      "file": "app/js/main.js",
+      "old": "    if (S.bench?.includes(S.myId)) ctl()",
+      "new": "    if (restable() && S.bench?.includes(S.myId)) ctl()",
+      "expect": [
+        "lobby-drawn"
+      ]
+    },
+    {
+      "name": "問題を描くでページを送らない",
+      "file": "app/js/games/hitofude.js",
+      "old": "if (live()) fitInView(svg, row);",
+      "new": "",
+      "expect": [
+        "hitofude-draw"
+      ]
+    }
+  ]
+}

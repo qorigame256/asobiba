@@ -1,0 +1,114 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/strike-logic.mjs",
+    "tools/probes/suika-logic.mjs",
+    "tools/probes/yaminabe-logic.mjs",
+    "tools/probes/check-1222-hasami.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "QUIET": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "for (const n of ['strike-logic','suika-logic','yaminabe-logic','check-1222-hasami']) await import('./tools/probes/'+n+'.mjs');"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*?)(?:（(?:10秒で|2秒で|回される).*）| \\{.*)?$",
+  "timeoutSec": 60,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "最後の1枚を届いた順で決める",
+      "file": "app/js/games/strike.js",
+      "old": "(s0.full !== null && !(m.ms + durMs(m.x, m.y) <= s0.full))",
+      "new": "s0.full !== null",
+      "expect": [
+        "ストラックアウト: 受け付けるはずの手"
+      ]
+    },
+    {
+      "name": "引きすぎを縮めない",
+      "file": "app/js/games/strike.js",
+      "old": "const k = len > max ? max / len : 1;",
+      "new": "const k = 1;",
+      "expect": [
+        "ストラックアウト: 引きすぎた球も受け付けられる"
+      ]
+    },
+    {
+      "name": "代わりの CPU がたまった分を投げる",
+      "file": "app/js/games/strike.js",
+      "old": "?.at ?? -600, since(gKey(s)) - 600)",
+      "new": "?.at ?? -600)",
+      "expect": [
+        "ストラックアウト: 途中から代わった CPU もいつもの間で投げる"
+      ]
+    },
+    {
+      "name": "歩く時計を回される時間から数える",
+      "file": "app/js/games/suika.js",
+      "old": "const wKey = (s) => `${tKey(s)}:walk`;",
+      "new": "const wKey = (s) => tKey(s);",
+      "expect": [
+        "スイカ割り: CPU の道は歩き始めから数える"
+      ]
+    },
+    {
+      "name": "代わりの CPU が声をまとめて言う",
+      "file": "app/js/games/suika.js",
+      "old": "?.at ?? 0, t - 0.5)",
+      "new": "?.at ?? 0)",
+      "expect": [
+        "スイカ割り: 途中から代わった CPU は声をまとめて言わない"
+      ]
+    },
+    {
+      "name": "代わりの CPU がスタートから歩く",
+      "file": "app/js/games/suika.js",
+      "old": "const at = from ?? {",
+      "new": "const at = {",
+      "expect": [
+        "スイカ割り: 代わった CPU はその人がいた所から始める"
+      ]
+    },
+    {
+      "name": "同時の脱落を分ける",
+      "file": "app/js/games/hasami.js",
+      "old": "{ tie: true }",
+      "new": "{ tie: false }",
+      "expect": [
+        "3人のはさみ将棋: 同じ1手で脱落した2人は同じ順位"
+      ]
+    },
+    {
+      "name": "絵文字を半分に切る",
+      "file": "app/js/games/yaminabe-draw.js",
+      "old": "(seg ? [...seg.segment(String(text))].map((x) => x.segment) : [...String(text)])",
+      "new": "String(text).split('')",
+      "expect": [
+        "闇鍋: 名前は見た目の1文字ずつに分ける"
+      ]
+    },
+    {
+      "name": "締め切りを残り時間で返さない",
+      "file": "app/js/games/strike.js",
+      "old": "Math.max(1000, LIMIT + 1000 - since(gKey(s)))",
+      "new": "LIMIT + 1000",
+      "expect": [
+        "ストラックアウト: 締め切りは始まりからの残り時間"
+      ]
+    }
+  ]
+}

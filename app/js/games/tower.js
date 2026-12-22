@@ -64,6 +64,17 @@ function finish(s) {
 const cpuPlan = new Map();
 let loc = null; // この端末の記録 { key, blocks: [{ x, w }], at: 今の段が出た時刻, over, cut: 切り落とした所の絵 }
 let ui = null;
+// 開き直したとき・待合室にいる間に CPU が代わりに積んだとき: 局面の高さまで真ん中に積んだことにする
+function catchUp(s, me, tk) {
+  if (me === null) return;
+  if (s.h[me] > loc.blocks.length - 1) {
+    const top = loc.blocks.at(-1);
+    if (s.ten) top.w = (s.w[me] / 1000) * BASE; // 10段勝負は局面に幅があるので、それを引き継ぐ（はじめの幅に戻すと幅が広がる）
+    while (loc.blocks.length - 1 < s.h[me]) loc.blocks.push({ ...top });
+    loc.at = since(tk) + 1000;
+  }
+  if (s.over[me]) loc.over = true;
+}
 let keysBound = false;
 function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
@@ -176,6 +187,8 @@ export default {
     chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
     const mount = `${s.seed}:${s.phase}:${me}`;
     if (ui?.mount === mount && root.contains(ui.wrap)) {
+      ui.o = o;
+      if (loc?.key === tk) catchUp(s, me, tk);
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.state = s;
@@ -188,7 +201,7 @@ export default {
     wrap.className = 'kj-wrap';
     wrap.append(chips);
     root.append(wrap);
-    ui = { mount, wrap, chips, state: s };
+    ui = { mount, wrap, chips, state: s, o }; // o は毎回入れ替える（待合室から戻った直後の canMove = false を見続けないように。2026-12-22 の点検）
     if (s.phase === 'ready') {
       wrap.insertAdjacentHTML('beforeend', `<div class="kj-card"><div class="kj-word small">よーい…</div><div class="kj-sub">動くブロックが下のブロックに重なる所で「落とす」を押そう（PC はスペースキーでも）。はみ出た分は切れます${s.ten ? '。10段積んだときに、残ったブロックの幅がいちばん広い人の勝ち' : ''}</div></div>`);
       return;
@@ -196,13 +209,7 @@ export default {
     if (s.phase === 'end') return;
     since(tk);
     if (loc?.key !== tk) loc = { key: tk, blocks: [{ x: 0, w: BASE }], at: 1000, over: false, cut: null, perfect: -1e9 };
-    if (me !== null && s.h[me] > loc.blocks.length - 1) { // 開き直したとき: 局面の高さまで真ん中に積んだことにする
-      const top = loc.blocks.at(-1);
-      if (s.ten) top.w = (s.w[me] / 1000) * BASE; // 10段勝負は局面に幅があるので、それを引き継ぐ（はじめの幅に戻すと幅が広がる）
-      while (loc.blocks.length - 1 < s.h[me]) loc.blocks.push({ ...top });
-      loc.at = since(tk) + 1000;
-    }
-    if (me !== null && s.over[me]) loc.over = true;
+    catchUp(s, me, tk);
     const card = document.createElement('div');
     card.className = 'kj-card tw-card';
     const cv = document.createElement('canvas');
@@ -212,7 +219,7 @@ export default {
     note.className = 'cc-log';
     wrap.append(card);
     const height = () => loc.blocks.length - 1;
-    const playing = () => ui.state.phase === 'play' && me !== null && o.canMove && !loc.over && height() < cap;
+    const playing = () => ui.state.phase === 'play' && me !== null && ui.o.canMove && !loc.over && height() < cap;
     const nowPct = () => pctText(permille(loc.blocks.at(-1).w));
     let btn = null;
     const sendOwn = () => {

@@ -18,7 +18,7 @@
 //   3人の CPU は読みをせず、取れる数・動いたあとにほかの人に取られる自分の駒の数で選ぶ（hasami3Cpu）。結果には順位（place）を付ける。
 //   2人のときの局面と手は前と全く同じ形（3人のときだけ np: 3）。
 // 詳細設定「かくれ大将」（2026-12-22 の63回目の案。本人が選んだ。鍵 king。分かれ目は Claude の判断）: 始めに席の順に自分の駒を1つ大将に選び（手 = { king: マス }）、
-//   大将を取られたらその場で負け（3人では脱落。駒は盤から消える）。何個取ったら勝ちかの決まりもそのまま残る。1手で2人の大将を取ったら2人とも脱落。
+//   大将を取られたらその場で負け（3人では脱落。駒は盤から消える）。何個取ったら勝ちかの決まりもそのまま残る。1手で2人の大将を取ったら2人とも脱落（同じ順位）。
 //   ほかの人には、取られるか決着するまでどれが大将か見せない（全員の端末は知っている簡易の隠し方。観戦の人にも見せない）。選んだことだけが分かる。
 //   ありのときだけ局面に king（席ごとの大将のマス。まだなら null）を持つ。動かすと付いていく。大将を選ぶ手は手数（ply）に数えない。
 //   CPU はほかの人の大将を見ない（seenBy で −1 に伏せた局面を読む）。形勢（judge）は、本当の大将で読むとどれか分かるので決着まで数えない。
@@ -168,9 +168,10 @@ function seen3(hist, key) {
   return n;
 }
 
-// 順位（1 が一番上）: 勝った人 → 残っている人（取った数の多い順）→ 脱落した人（あとまで残った順）
+// 順位（1 が一番上）: 勝った人 → 残っている人（取った数の多い順）→ 脱落した人（あとまで残った順。同じ1手で脱落した2人（tie）は同じ順位。2026-12-22 本人の決定）
+const outRank = (out, q) => { let i = out.findIndex((o) => o.p === q); while (out[i]?.tie) i--; return i; };
 function place3(winner, alive, taken, out) {
-  const st = [0, 1, 2].map((q) => (q === winner ? 1000 : alive[q] ? 100 + taken[q] : out.findIndex((o) => o.p === q)));
+  const st = [0, 1, 2].map((q) => (q === winner ? 1000 : alive[q] ? 100 + taken[q] : outRank(out, q)));
   return st.map((v) => 1 + st.filter((x) => x > v).length);
 }
 
@@ -198,7 +199,7 @@ function apply3(s, m) {
   const out = s.out.slice();
   const drop = (q, why) => {
     alive[q] = false;
-    out.push({ p: q, why });
+    out.push({ p: q, why, ...(out.length > s.out.length && { tie: true }) }); // tie: 1つ前の人と同じ1手で脱落した
     for (let i = 0; i < CELLS; i++) if (board[i] === q) board[i] = null;
   };
   const king = s.king ? moveKing(s, f, t) : null;

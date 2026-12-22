@@ -201,7 +201,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     // 書いている間は入力欄を残す（作り直すとスマホのキーボードが閉じる。以心伝心と同じ）
-    const mount = `${s.seed}:${s.r}:${s.phase}:${me}:${me !== null && s.words[me] !== null}:${s.phase === 'write' ? '' : (o.hidden ?? []).join()}:${s.order.length}`;
+    const mount = `${s.seed}:${s.r}:${s.phase}:${me}:${me !== null && s.words[me] !== null}:${s.phase === 'write' ? '' : (o.hidden ?? []).join()}:${s.order.length}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検）
     const extra = (p) => {
       if (s.phase === 'write') return s.words[p] !== null ? '<span class="pt-ok">書いた</span>' : '';
       if (s.phase === 'play' || s.phase === 'done') return s.state[p] === 'hand' ? '<span class="pt-extra">手札あり</span>' : s.last?.blamed.includes(p) ? '<span class="pt-ng">💔 −1</span>' : '<span class="pt-ok">出した</span>';

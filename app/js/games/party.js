@@ -193,11 +193,22 @@ export function fitInView(top, bottom) {
   const fit = () => {
     if (done || !top.isConnected || !bottom.isConnected) return;
     done = true;
-    const over = bottom.getBoundingClientRect().bottom + 8 - window.innerHeight;
-    if (over > 0) window.scrollBy(0, Math.min(over, Math.max(0, top.getBoundingClientRect().top - 4)));
+    const over = Math.max(bottom.getBoundingClientRect().bottom, top.getBoundingClientRect().bottom) + 8 - window.innerHeight; // 横向きでは絵とボタンが横に並ぶので、低いほうを見る
+    const y = top.getBoundingClientRect().top - 4;
+    if (over > 0) window.scrollBy(0, Math.min(over, Math.max(0, y)));
+    else if (y < -4 && isLandLow()) window.scrollBy(0, y); // 横向きの低い画面では、下へ送りすぎていたときも絵の上の端に合わせる
   };
   requestAnimationFrame(() => requestAnimationFrame(fit));
   setTimeout(fit, 300);
+}
+
+// スマホを横にしたとき（style.css の「横向きの低い画面」と同じ条件）の、絵の横幅の上限。絵を左に画面の高さいっぱいまで、右にボタンを並べる。
+// ratio: 絵の高さ ÷ 横幅。share: 盤の横幅のうち絵が使ってよい割合。横向きの低い画面でなければ上限なし（2026-12-22 の点検）
+const isLandLow = () => typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+export function landCap(boardW, ratio, share = 0.6) {
+  if (!isLandLow()) return Infinity;
+  const ad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-h')) || 0;
+  return Math.max(160, Math.min(boardW * share, (window.innerHeight - ad - 12) / ratio));
 }
 
 export function timeBar(key, limit, { secs = false } = {}) {

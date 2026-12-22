@@ -1,6 +1,7 @@
 // 闇鍋（2026-12-22）の、画面に頼らない部分の確認（node tools/probes/yaminabe-logic.mjs。数秒。tools/test-logic.mjs からも流す）。
 //   配る具と鍋の中身・受け付け・進行と点（引き上げ終わるまで足さない）・ごほうびと減点・同じ手の一覧から同じ局面・CPU・変な物を入れる損得。
 import assert from 'node:assert/strict';
+import { chars } from '../../app/js/games/yaminabe-draw.js';
 import { GAMES } from '../../app/js/games/index.js';
 import { makeHands, makePot, baseWeird, valueOf, isWeird, labelOf, FOODS, WEIRD, PER, PRIZE, LEFT } from '../../app/js/games/yaminabe.js';
 import { ITEMS } from '../../app/js/games/yaminabe-draw.js';
@@ -95,4 +96,6 @@ try {
 } finally { Math.random = real; performance.now = now; }
 assert.ok(bites / rounds > 1.8 && bites / rounds < 4.5, '闇鍋: CPU は1口でやめず、食べすぎもしない ' + bites / rounds);
 assert.ok([...FOODS, ...WEIRD].every(([k]) => labelOf(k)));
+// 鍋のまわりの名前を縮めるとき、絵文字を半分に切らない（2026-12-22 の点検）
+assert.deepEqual(chars('さく🌸👨‍👩‍👧'), ['さ', 'く', '🌸', '👨‍👩‍👧'], '闇鍋: 名前は見た目の1文字ずつに分ける');
 console.log('yaminabe OK 1人あたりの口数', (bites / rounds).toFixed(2));

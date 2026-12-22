@@ -146,11 +146,13 @@ function sticks(g, x0, y0, x1, y1, color) {
     g.beginPath(); g.moveTo(x0 + nx * 4 * s, y0 + ny * 4 * s); g.lineTo(x1 + nx * 11 * s, y1 + ny * 11 * s); g.lineWidth = w; g.strokeStyle = c; g.stroke();
   }
 }
+const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ja', { granularity: 'grapheme' }) : null;
+export const chars = (text) => (seg ? [...seg.segment(String(text))].map((x) => x.segment) : [...String(text)]);
 function label(g, text, x, y, color, { size = 11.5, max = 66, off = false, ring = false } = {}) {
   g.font = `700 ${size}px ${FONT}`;
-  let t = String(text);
-  while (t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -1);
-  if (t !== String(text)) t = t.slice(0, -1) + '…';
+  const cs = chars(text), all = cs.length; // 絵文字を半分に切らないよう、1文字ずつの並びで縮める（2026-12-22 の点検）
+  while (cs.length > 1 && g.measureText(cs.join('')).width > max) cs.pop();
+  const t = cs.length < all ? cs.slice(0, Math.max(1, cs.length - 1)).join('') + '…' : cs.join('');
   const w = g.measureText(t).width + 12, h = size + 7;
   const cx = Math.min(SCENE_W - w / 2 - 4, Math.max(w / 2 + 4, x));
   g.globalAlpha = off ? 0.45 : 1;

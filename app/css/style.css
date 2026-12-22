@@ -63,7 +63,7 @@
 }
 /* 暗い色の組だけ: 黒・濃い赤・濃い青の人の名前が地に沈まないよう白いふちを付ける・玉入れの赤チームの字（重さの手番の2番手の名前なども）を明るく */
 :root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) :is([data-game="gomoku"] .pl:not(.p1), [data-game="reversi"] .pl:not(.p1), [data-game="omosa"] .pl) { text-shadow: 0 0 1px #fff, 0 0 1px #fff, 0 0 2px #fff, 0 0 3px #fff; }
-:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) { --red-ink: #ff8a7a; --up-ink: #7ad694; }
+:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) { --red-ink: #ff8a7a; --up-ink: #7ad694; --cond0: #b0b0ff; --cond1: #86bdf5; --cond3: #f2a24e; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--bg-img, none); pointer-events: none; }
 /* 時刻で変わる空気（2026-11-10。main.js の updateSky）。地の後ろ（body::before の上）に敷く。本人の指示で控えめ（見本の直した版と同じ濃さ） */
 .sky-tint { position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1.4s ease; }
@@ -5882,7 +5882,7 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .board.swr .mq-players { margin-bottom: 6px; }
 .swr-canvas { display: block; margin: 6px auto 0; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .swr-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 480px; margin: 8px auto 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.board button.btn.swr-btn { min-height: 56px; padding: 6px; border-radius: 12px; font-size: 1.05rem; font-weight: 800; background: var(--hi, #fff); border: 2px solid #c9b98f; color: #2d2a26; }
+.board button.btn.swr-btn { min-height: 56px; padding: 6px; border-radius: 12px; font-size: 1.05rem; font-weight: 800; background: var(--hi, #fff); border: 2px solid #c9b98f; color: var(--ink); }
 .board button.btn.swr-btn:active { transform: scale(.96); }
 .board button.btn.swr-btn.swing { grid-column: 1 / -1; background: #d24a3c; border-color: #d24a3c; color: #fff; }
 /* 見ている人の声のボタンは十字に並べる（まえが上・うしろが下・そこ！がまん中） */
@@ -5920,11 +5920,11 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .kba-num { flex: none; width: 1.35rem; height: 1.35rem; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .45); display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 800; }
 .kba-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; margin-top: 2px; }
 .kba-cond { font-size: .78rem; font-weight: 700; white-space: nowrap; }
-.kba-cond.k4 { color: #d8322c; }
-.kba-cond.k3 { color: #d4720c; }
+.kba-cond.k4 { color: var(--red-ink, #d8322c); }
+.kba-cond.k3 { color: var(--cond3, #d4720c); }
 .kba-cond.k2 { color: var(--muted); }
-.kba-cond.k1 { color: #4a84c4; }
-.kba-cond.k0 { color: #6a6ad0; }
+.kba-cond.k1 { color: var(--cond1, #4a84c4); }
+.kba-cond.k0 { color: var(--cond0, #6a6ad0); }
 .kba-cond.hid { color: var(--muted); }
 .kba-tips { display: flex; flex-wrap: wrap; gap: 2px; }
 .kba-tip { max-width: 100%; border: 1.5px solid var(--seat); border-radius: 999px; padding: 0 6px; font-size: .68rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -5950,7 +5950,7 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .kba-if .up, .kba-net.up { color: var(--up-ink, #2f8a4a); }
 .kba-if .dn, .kba-net.dn { color: var(--red-ink, #c0392b); }
 .kba-card.lead { background: #fff3c4; border-color: #d4a20c; color: #3a2c08; box-shadow: 0 0 0 1.5px #d4a20c; }
-.kba-card.win, .kba-card.lead { --red-ink: #c0392b; } /* 暗い色の組でも、この2つの札の地は明るい */
+.kba-card.win, .kba-card.lead { --red-ink: #c0392b; --muted: #6e5c38; --cond0: #5454c4; --cond1: #2f6cab; --cond3: #b45a00; } /* 暗い色の組でも、この2つの札の地は明るい */
 .kba-pay { text-align: center; font-size: .78rem; font-weight: 800; }
 .kba-card:not(.lead) .kba-pay { color: var(--accent); }
 .kba-nets { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
@@ -5974,7 +5974,7 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .board button.kba-go:disabled { opacity: .55; cursor: default; }
 .kba-put { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .kba-stage { position: relative; width: min(100%, 640px); margin: 0 auto; border-radius: 14px; overflow: hidden; background: #5da84a; }
-.kba-stage canvas { display: block; width: 100%; }
+.kba-stage canvas { display: block; width: 100%; height: auto; }
 .kba-stage.photo { box-shadow: 0 0 0 5px #fff, 0 6px 16px rgba(0, 0, 0, .35); border-radius: 4px; width: min(calc(100% - 10px), 640px); margin: 5px auto; }
 .kba-photo { position: absolute; left: 8px; bottom: 8px; background: rgba(20, 28, 40, .75); color: #fff; font-size: .8rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
 .kba-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -5994,15 +5994,15 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .ynb .pt-timebar { margin-top: 0; }
 .ynb .kj-wrap { gap: 7px; }
 .ynb-bank { font-weight: 700; }
-.ynb-bank.done { color: #2f8a4a; }
-.ynb-bust { color: #d0402f; font-weight: 800; }
+.ynb-bank.done { color: var(--up-ink, #2f8a4a); }
+.ynb-bust { color: var(--red-ink, #d0402f); font-weight: 800; }
 .ynb-stage { position: relative; width: min(100%, 460px); margin: 0 auto; border-radius: 14px; overflow: hidden; background: #241a26; }
-.ynb-stage canvas { display: block; width: 100%; }
+.ynb-stage canvas { display: block; width: 100%; aspect-ratio: 360 / 372; } /* 比は yaminabe-draw.js の SCENE_W・SCENE_H。描く前から高さを決める（決めないと、作り直した一瞬に短くなってページの送りがずれる） */
 .ynb-info { position: absolute; left: 0; right: 0; top: 6px; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
 .ynb-info span { background: rgba(20, 12, 20, .72); color: #ffe9c8; font-size: .74rem; font-weight: 700; padding: 1px 9px; border-radius: 999px; white-space: nowrap; }
 .ynb-info span.out { color: #ffb3a6; }
 .ynb-note { margin: 0; }
-.ynb-note.bad { color: #d0402f; font-weight: 700; }
+.ynb-note.bad { color: var(--red-ink, #d0402f); font-weight: 700; }
 .ynb-hand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 460px); margin: 0 auto; }
 .board .ynb-card { display: flex; flex-direction: column; align-items: center; padding: 6px 4px; background: #fff6e4; color: #3a2418; border: 2px solid #d9b98a; border-radius: 12px; }
 .board .ynb-card.weird { background: #e6e1ee; border-color: #a89bbd; }
@@ -6047,11 +6047,11 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .ynb-row { display: flex; align-items: center; gap: 6px; min-height: 36px; border-top: 1px solid var(--line); }
 .ynb-row.me { font-weight: 800; }
 .ynb-row > b { min-width: 2.2em; text-align: right; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
-.ynb-row > b.neg { color: #d0402f; }
+.ynb-row > b.neg { color: var(--red-ink, #d0402f); }
 .ynb-name { width: 6.8em; flex: none; text-align: left; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 5px solid var(--seat); padding-left: 5px; }
 .ynb-more2 { display: flex; flex-direction: column; align-items: flex-end; font-size: .72rem; font-weight: 700; white-space: nowrap; }
-.ynb-more2 .plus { color: #2f8a4a; }
-.ynb-more2 .minus { color: #d0402f; }
+.ynb-more2 .plus { color: var(--up-ink, #2f8a4a); }
+.ynb-more2 .minus { color: var(--red-ink, #d0402f); }
 .ynb-ends { display: grid; gap: 3px; margin-top: 4px; }
 .ynb-ends.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ynb-end { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 1px 6px; border-left: 5px solid var(--seat); border-radius: 4px; }
@@ -6061,3 +6061,16 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .ynb-ends.two .ynb-end-t > * { display: block; margin: 0; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
 .ynb-end-p.plus { color: var(--up-ink, #2f8a4a); }
 .ynb-end-p.minus { color: var(--red-ink, #d0402f); }
+/* スマホを横にしたときのストラックアウト・スイカ割り・闇鍋（2026-12-22 の点検）: 絵を左に画面の高さまで、時間・知らせ・ボタンを右に並べる。絵の幅は party.js の landCap（同じ条件） */
+@media (orientation: landscape) and (max-height: 560px) {
+  .board.swr:has(> .swr-canvas), .board.sko:has(> .sko-canvas), .ynb .kj-wrap:has(> .ynb-stage) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr; column-gap: 12px; align-items: start; }
+  .board.swr:has(> .swr-canvas) > *, .board.sko:has(> .sko-canvas) > *, .ynb .kj-wrap:has(> .ynb-stage) > * { grid-column: 2; min-width: 0; }
+  .board.swr:has(> .swr-canvas) > .cc-opps, .board.sko:has(> .sko-canvas) > .cc-opps, .ynb .kj-wrap:has(> .ynb-stage) > .cc-opps { grid-column: 1 / -1; }
+  .board.swr > .swr-canvas, .board.sko > .sko-canvas, .ynb .kj-wrap > .ynb-stage { grid-column: 1; grid-row: 2 / -1; margin: 0; }
+  .ynb .kj-wrap > .ynb-stage { width: min(55vw, calc((100dvh - 12px - var(--ad-h, 0px)) * .967)); }
+  main:has(.swr-canvas, .sko-canvas, .ynb-stage) { max-width: 860px; }
+  .board.swr:has(> .swr-canvas), .board.sko:has(> .sko-canvas), .board.ynb:has(.ynb-stage) { width: 100%; }
+  .ft-draw { width: min(100%, 440px, max(150px, calc((100dvh - 170px - var(--ad-h, 0px)) * var(--r, 1)))); } /* 一筆書きの問題を描く紙: 出題のボタンと一緒に見えるように */
+  .swr-pad, .swr-res { margin-top: 4px; }
+  .board button.btn.swr-btn { font-size: .92rem; padding: 6px 2px; }
+}

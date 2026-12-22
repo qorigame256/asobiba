@@ -340,6 +340,7 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.s = s;
+      ui.o = o; // 待合室から戻った直後の canMove = false を見続けないように（2026-12-22 の点検）
       return;
     }
     ui = { mount, chips, s, o, aim: null, cam: -3, view: VW, born: performance.now() };
@@ -368,7 +369,7 @@ export default {
     ui.cv = cv;
 
     const mine = () => (fly?.key === key ? fly : null);
-    const canThrow = () => s.phase === 'open' && me !== null && o.canMove && !mine() && !ui.s.res[me] && since(key) < THROW_MS;
+    const canThrow = () => s.phase === 'open' && me !== null && ui.o.canMove && !mine() && !ui.s.res[me] && since(key) < THROW_MS;
     const pull = (e) => {
       const r = cv.getBoundingClientRect();
       return [((e.clientX - ui.aim.sx) / r.width) * 1000, ((e.clientY - ui.aim.sy) / r.width) * 1000];

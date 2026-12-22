@@ -28,7 +28,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, path: [点…], ms } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps, fitInView } from './party.js';
 import { pointsOf } from './make10.js';
 
 const READY_MS = 3000;
@@ -524,6 +524,7 @@ export default {
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'ft-board ft-draw' + (live() ? ' live' : ''));
+    svg.style.setProperty('--r', String(W / H)); // 低い画面で紙の大きさを高さから決める（style.css の .ft-draw）
     const note = document.createElement('p');
     note.className = 'cc-log';
     const P = (v) => [(v % W) + 0.5, Math.floor(v / W) + 0.5];
@@ -588,6 +589,7 @@ export default {
     svg.onpointerup = svg.onpointercancel = (e) => { if (cur === e.pointerId) cur = null; };
     draw();
     wrap.append(svg, note, row);
+    if (live()) fitInView(svg, row); // 低い画面でも「この図を出題する」が見えるように（2026-12-22 の点検。紙の上からはページを送れない）
     // 時間が来たら、線が足りていればその図を送る（足りなければホストの締め切りがおまかせの図にする）
     if (live()) setTimeout(() => { if (mine.path.length > lo) send(mine.path.slice()); }, Math.max(0, DRAW_MS - since(key)));
   },

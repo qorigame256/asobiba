@@ -354,22 +354,22 @@ export default {
     if (playing) {
       grid.addEventListener('pointerdown', (e) => {
         const i = cellAt(e);
-        if (i === null) return;
+        if (i === null || sel) return; // なぞっている間の2本目の指は見ない（2026-12-22 の点検）
         e.preventDefault();
         grid.setPointerCapture?.(e.pointerId);
-        sel = { a: i, b: i, moved: false };
+        sel = { a: i, b: i, moved: false, id: e.pointerId };
         paint(cur);
       });
       grid.addEventListener('pointermove', (e) => {
-        if (!sel) return;
+        if (!sel || e.pointerId !== sel.id) return;
         const i = cellAt(e);
         if (i === null || i === sel.b) return;
         sel.b = i;
         sel.moved = true;
         paint(cur);
       });
-      const up = () => {
-        if (!sel) return;
+      const up = (e) => {
+        if (!sel || e.pointerId !== sel.id) return;
         const { a, b, moved } = sel;
         sel = null;
         if (moved) {
@@ -384,7 +384,7 @@ export default {
         paint(cur);
       };
       grid.addEventListener('pointerup', up);
-      grid.addEventListener('pointercancel', () => { sel = null; paint(cur); });
+      grid.addEventListener('pointercancel', (e) => { if (e.pointerId !== sel?.id) return; sel = null; paint(cur); });
     }
     function play0() { grid.classList.remove('miss'); void grid.offsetWidth; grid.classList.add('miss'); }
     paint(s);

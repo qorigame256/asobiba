@@ -9104,6 +9104,9 @@ await heavy('3人の五目並べ・立体四目並べ・はさみ将棋', 1.8, a
   h = HS.apply({ ...h, turn: 0, board: (() => { const b = Array(C).fill(null); b[sq(4, 2)] = 0; b[sq(4, 3)] = 2; b[sq(6, 4)] = 0; return b; })() }, sq(6, 4) * C + sq(4, 4));
   assert.equal(HS.result(h).winner, 0, '3人のはさみ将棋: 最後に残った人の勝ち');
   assert.deepEqual(HS.result(h).place, [1, 3, 2], '3人のはさみ将棋: 先に脱落した と が3位・あとで脱落した金が2位');
+  // 1手で2人の最後の駒を取ったら、2人とも2位（2026-12-22 本人の決定。前は席の番号で2位と3位に分かれた）
+  h = HS.apply(custom([[sq(4, 2), 0], [sq(4, 3), 1], [sq(4, 4), 2], [sq(6, 5), 0]]), sq(6, 5) * C + sq(4, 5));
+  assert.deepEqual([HS.result(h).winner, HS.result(h).place], [0, [1, 2, 2]], '3人のはさみ将棋: 同じ1手で脱落した2人は同じ順位');
   // と が隅で金に囲まれて動けない → 歩が動いたあと、と は脱落して番は金へ
   h = HS.apply(custom([[sq(0, 0), 1], [sq(0, 1), 2], [sq(1, 0), 2], [sq(8, 4), 0]]), sq(8, 4) * C + sq(7, 4));
   assert.deepEqual([h.alive, h.out, h.turn], [[true, false, true], [{ p: 1, why: 'stuck' }], 2], '3人のはさみ将棋: 動かせる駒が無い人は脱落');

@@ -238,7 +238,7 @@ export default {
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
     // 同じ場面のうちは札だけ差し替え、車線は描き直さない（ほかの人のブレーキで車の絵を作り直すと、動きがちらつくため）。
     // ほかの人のブレーキは、車線の動きが s を毎回見直して拾う（ui.s）
-    const mount = `${s.seed}:${s.q}:${s.cur ?? ''}:${s.phase}:${me}:${me !== null && s.brakes[me] !== null}`;
+    const mount = `${s.seed}:${s.q}:${s.cur ?? ''}:${s.phase}:${me}:${me !== null && s.brakes[me] !== null}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検）
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;

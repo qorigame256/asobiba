@@ -171,6 +171,7 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.state = s;
+      ui.o = o;
       ui.update?.();
       return;
     }
@@ -180,7 +181,7 @@ export default {
     wrap.className = 'kj-wrap';
     wrap.append(chips);
     root.append(wrap);
-    ui = { mount, wrap, chips, state: s };
+    ui = { mount, wrap, chips, state: s, o }; // o は毎回入れ替える（待合室から戻った直後の canMove = false を見続けないように。2026-12-22 の点検）
     const card = document.createElement('div');
     card.className = 'kj-card nw-card';
     wrap.append(card);
@@ -201,10 +202,10 @@ export default {
       const st = ui.state;
       st.lives.forEach((v, p) => { if (v < lastLives[p]) { hurt.set(p, performance.now() + 700); lastLives[p] = v; } });
       note.textContent = me === null ? '観戦中' : st.phase === 'end' ? '' : !alive(st, me) ? '脱落しました。最後まで見守ろう' : `縄が足元に来たら跳ぼう！（${loc.judged}回目）`;
-      if (btn) btn.disabled = !(st.phase === 'play' && me !== null && alive(st, me) && o.canMove);
+      if (btn) btn.disabled = !(st.phase === 'play' && me !== null && alive(st, me) && ui.o.canMove);
     };
     let btn = null;
-    const playing = () => ui.state.phase === 'play' && me !== null && alive(ui.state, me) && o.canMove;
+    const playing = () => ui.state.phase === 'play' && me !== null && alive(ui.state, me) && ui.o.canMove;
     ui.jump = () => {
       if (!playing()) return;
       const t = since(tk);
@@ -235,6 +236,8 @@ export default {
           const k = loc.judged++;
           if (!cleared(loc.presses, k, T)) { o.onMove({ t: 'miss', k }); break; }
         }
+      } else if (ui.state.phase === 'play' && !ui.o.canMove) {
+        while (loc.judged < BEATS && since(tk) >= T[loc.judged] + LATE + 30) loc.judged++; // 動かせない間（待合室から戻った直後）の縄は、あとから引っかかったことにしない
       }
       setTimeout(judge, 30);
     };

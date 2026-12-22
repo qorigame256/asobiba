@@ -640,6 +640,7 @@ function showAlbum(s, o, nameP) {
 // ペンの動き。動かしている間は手元にすぐ描き、0.5秒ごとに区切って送る
 function hookPen(canvas) {
   let timer = null;
+  let pid = null; // 描いている指。2本目の指は見ない（2026-12-22 の点検。前は2本目で描きかけの線が切れた）
   const at = (e) => {
     const r = canvas.getBoundingClientRect();
     const clamp = (v) => Math.max(0, Math.min(999, Math.round(v)));
@@ -660,7 +661,9 @@ function hookPen(canvas) {
   canvas.addEventListener('pointerdown', (e) => {
     if (!canvas.classList.contains('drawing')) return;
     e.preventDefault();
+    if (pid !== null && ui.pts.length) return;
     if (inkLeft() <= 0) return; // インクがない
+    pid = e.pointerId;
     canvas.setPointerCapture?.(e.pointerId);
     ui.pts = [at(e)];
     ui.curG = null;
@@ -669,7 +672,7 @@ function hookPen(canvas) {
     timer = setInterval(() => { if (!canvas.isConnected) { clearInterval(timer); return; } flush(false); }, 500); // 描いている途中で画面が作り直されたら止める（離した知らせが来ず、送り続けていた。2026-12-03 の Codex の点検）
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!ui.pts.length || !canvas.classList.contains('drawing')) return;
+    if (!ui.pts.length || e.pointerId !== pid || !canvas.classList.contains('drawing')) return;
     e.preventDefault();
     const p = at(e);
     const q = ui.pts[ui.pts.length - 1];
@@ -679,7 +682,9 @@ function hookPen(canvas) {
     strokeTo(ui.ctx, cut.pts, ui.c, ui.w);
     ui.pts.push(cut.pts[1]);
   });
-  const up = () => {
+  const up = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
     if (!ui.pts.length) return;
     clearInterval(timer);
     flush(true);

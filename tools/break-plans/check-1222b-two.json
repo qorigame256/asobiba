@@ -1,0 +1,69 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/check-1222b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "3",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "suika-land,yaminabe-land,room-offline"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/check-1222b.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "横向きの名前の札を右の列に戻す",
+      "file": "app/css/style.css",
+      "old": ".board.swr:has(> .swr-canvas) > .cc-opps,",
+      "new": ".board.swr:has(> .swr-canvas) > .mq-players,",
+      "expect": [
+        "suika-land"
+      ]
+    },
+    {
+      "name": "結果の場面で、絵の大きさも先に決めず位置も合わせない",
+      "file": "app/js/games/suika.js",
+      "old": "    fit(cv, blind ? 0.9 : 0.84); // 描く前から大きさを決める（既定の150pxの間に、ページの送りが切り詰められないように。比は drawBlind・drawBeach と同じ）\n    if (s.phase === 'walk' && me !== null) fitInView(cv, pad); // 低い画面でもボタンが全部見えるように\n    else if (landCap(1, 1) !== Infinity) fitInView(cv, cv); // 横向きの低い画面では、結果の場面でも地図の全体を見せる",
+      "new": "    if (s.phase === 'walk' && me !== null) fitInView(cv, pad); // 低い画面でもボタンが全部見えるように",
+      "expect": [
+        "suika-land"
+      ]
+    },
+    {
+      "name": "闇鍋の描き直しのたびにページを送る",
+      "file": "app/js/games/yaminabe.js",
+      "old": "me !== null && fitKey !== fk && landCap",
+      "new": "me !== null && landCap",
+      "expect": [
+        "yaminabe-land"
+      ]
+    },
+    {
+      "name": "切れている間も「だれもいません」のまま",
+      "file": "app/js/main.js",
+      "old": "const head = S.conn === 'ready' ? ",
+      "new": "const head = true ? ",
+      "expect": [
+        "room-offline"
+      ]
+    }
+  ]
+}

@@ -240,7 +240,7 @@ export default {
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
     // 同じ場面のうちは札だけ差し替える（ほかの人の手が届くたびに作り直すと、描きかけ・押しかけが消えるため）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.taps[me] !== null}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.taps[me] !== null}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検）
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;

@@ -226,6 +226,7 @@ export default {
     wrap.append(cv, note);
 
     let aim = null; // 指の位置（mm）。押している間だけ
+    let pid = null; // 狙っている指。2本目の指は見ない（2026-12-22 の点検。前は2本目を離すとその場で投げた）
     let lift = 0; // 指で隠れないよう印を上にずらす量（mm）
     const t0 = performance.now();
     const wob = (t) => [12 * Math.sin(t / 380 + 1.3) + 5 * Math.sin(t / 170), 12 * Math.cos(t / 450) + 5 * Math.sin(t / 210 + 0.7)];
@@ -274,14 +275,16 @@ export default {
     if (playing) {
       cv.addEventListener('pointerdown', (e) => {
         e.preventDefault();
+        if (aim) return;
+        pid = e.pointerId;
         cv.setPointerCapture?.(e.pointerId);
         lift = e.pointerType === 'touch' ? 40 : 0; // 指のときは 40mm 上に出す
         aim = toMm(e);
         requestAnimationFrame(draw);
       });
-      cv.addEventListener('pointermove', (e) => { if (aim) aim = toMm(e); });
-      const release = () => {
-        if (!aim) return;
+      cv.addEventListener('pointermove', (e) => { if (aim && e.pointerId === pid) aim = toMm(e); });
+      const release = (e) => {
+        if (!aim || e.pointerId !== pid) return;
         const [mx, my] = markOf();
         aim = null;
         if (loc.thrown > mine.length || since(key) >= LIMIT) { draw(); return; }
@@ -292,7 +295,7 @@ export default {
         o.onMove({ t: 'throw', q: s.q, d: mine.length, x, y, s: sc.s });
       };
       cv.addEventListener('pointerup', release);
-      cv.addEventListener('pointercancel', () => { aim = null; draw(); });
+      cv.addEventListener('pointercancel', (e) => { if (e.pointerId !== pid) return; aim = null; draw(); });
     }
     requestAnimationFrame(draw);
     draw();

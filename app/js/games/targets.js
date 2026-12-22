@@ -317,7 +317,7 @@ export default {
     const scores = scoresOf(s);
     const won = s.phase === 'end' ? leaders(scores) : [];
     const chips = scoreChips(o, scores, { won });
-    const mount = `${s.seed}:${s.phase}:${me}`;
+    const mount = `${s.seed}:${s.phase}:${me}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検）
 
     if (ui?.mount === mount && root.contains(ui.field)) {
       chips.scrollLeft = ui.chips.scrollLeft;

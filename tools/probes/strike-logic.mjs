@@ -4,8 +4,9 @@
 //   みんなで1つの的（投げた時刻で先を決める・届いた順によらない・ほかの人の板はすり抜け・9枚で締める・1人ずつの局面は変わらない）。
 import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
-import { aimOf, pullFor, hitAt, shotOf, panelRect, cpuThrow, countOut, ballsOf, durMs, C, B, HALF, OUTER, DB, PULL_MIN, PULL_MAX } from '../../app/js/games/strike.js';
+import { aimOf, pullFor, hitAt, shotOf, panelRect, cpuThrow, countOut, ballsOf, durMs, clampPull, C, B, HALF, OUTER, DB, PULL_MIN, PULL_MAX } from '../../app/js/games/strike.js';
 import { mulberry32 } from '../../app/js/games/util.js';
+import { since } from '../../app/js/games/party.js';
 
 const G = GAMES.strike;
 const QUICK = !!process.env.QUICK;
@@ -144,6 +145,11 @@ assert.equal(ballsOf({ rounds: 99 }), 12, 'ストラックアウト: 知らな�
   assert.equal(G.canAct(f, 2), false, 'ストラックアウト（みんなで1つ）: 板が無くなったら投げられない');
   assert.equal(G.referee(f).move.t, 'close', 'ストラックアウト（みんなで1つ）: 板が無くなったら締める');
   assert.equal(G.referee(f).key, 'all');
+  { // 9枚から8枚に戻って計り直しになっても、締め切りは始まりから数えた残り（時計だけ40秒進めて見る）
+    const g8 = { ...G.apply(G.init(2, 4048, { rules: { share: 'on' } }), { p: -1, t: 'next' }) }, a = G.referee(g8).ms, now = performance.now.bind(performance);
+    performance.now = () => now() + 40000;
+    try { assert.ok(Math.abs(a - G.referee(g8).ms - 40000) < 500, 'ストラックアウト: 締め切りは始まりからの残り時間'); } finally { performance.now = now; }
+  }
   // 同じ手の一覧から同じ局面・届いた順を入れ替えても同じ板
   const rnd = mulberry32(42);
   const ms = [];
@@ -157,5 +163,37 @@ assert.equal(ballsOf({ rounds: 99 }), 12, 'ストラックアウト: 知らな�
   assert.equal(run(ms).throws.length, 18, 'ストラックアウト（みんなで1つ）: 確かめの球が全部受け付けられている');
   assert.equal(run(swapped).throws.length, 18);
   assert.deepEqual(run(swapped).board, run(ms).board, 'ストラックアウト（みんなで1つ）: 届いた順を入れ替えても同じ板');
+}
+// 2026-12-22 の点検で直したところ
+{
+  // みんなで1つの最後の1枚も、届いた順でなく早く着いた人の板
+  const a0 = go(G.init(2, 5, { rules: { share: true } }), { p: -1, t: 'next' });
+  let a = a0;
+  for (let i = 0; i < 8; i++) a = go(a, { p: i % 2, t: 'throw', b: Math.floor(i / 2), ...pullFor(...center(i)), ms: 1000 + i * 900 });
+  const last = pullFor(...center(8));
+  const late = { p: 0, t: 'throw', b: 4, ...last, ms: 10300 }, early = { p: 1, t: 'throw', b: 4, ...last, ms: 10000 };
+  const x = go(go(a, late), early), y = go(a, early);
+  assert.equal(x.board[8], 1, 'ストラックアウト（みんなで1つ）: 最後の1枚も、あとから届いた早い球の人の板');
+  assert.deepEqual(x.board, y.board, 'ストラックアウト（みんなで1つ）: 最後の1枚も届いた順によらない');
+  assert.equal(G.apply(y, late), null, 'ストラックアウト（みんなで1つ）: 9枚抜けたあとに着く球は受け付けない');
+  assert.equal(G.canAct(x, 0), false, 'ストラックアウト（みんなで1つ）: 9枚抜けたら新しくは投げられない');
+  // 引きすぎた球は、飛び方を変えずに受け付けられる大きさへ縮む
+  for (const [px, py] of [[-1500, 2100], [0, 2100], [2100, 900]]) {
+    const [cx, cy] = clampPull(px, py);
+    assert.ok(G.apply(go(G.init(1, 9, { rules: {} }), { p: -1, t: 'next' }), { p: 0, t: 'throw', b: 0, x: cx, y: cy }), 'ストラックアウト: 引きすぎた球も受け付けられる');
+    assert.ok(Math.abs(aimOf(cx, cy).X - aimOf(px, py).X) <= 3 && aimOf(cx, cy).f === 1, 'ストラックアウト: 縮めても向きと強さは同じ');
+  }
+  assert.deepEqual(clampPull(30, 200), [30, 200], 'ストラックアウト: ふつうの引きは縮めない');
+  // 50秒たってから代わりに打ち始めた CPU が、たまった分を一気に投げない
+  const real = performance.now;
+  let now = 1e7;
+  performance.now = () => now;
+  try {
+    let c = go(G.init(1, 424242, { rules: {} }), { p: -1, t: 'next' });
+    since(`strike:${c.seed}`);
+    now += 50000;
+    for (let k = 0; k < 40; k++) { const m = G.cpu(c, 0); if (m) c = go(c, { ...m, p: 0 }); now += 250; }
+    assert.ok(c.used[0] >= 2 && c.used[0] <= 5, `ストラックアウト: 途中から代わった CPU もいつもの間で投げる（10秒で ${c.used[0]}球）`);
+  } finally { performance.now = real; }
 }
 console.log('strike-logic OK');

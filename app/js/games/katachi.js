@@ -326,7 +326,7 @@ export default {
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
     // 同じ場面のうちは札だけ差し替える（ほかの人の手が届くたびに作り直すと、描きかけ・押しかけが消えるため）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.draws[me] !== null}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.draws[me] !== null}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検。戻った直後の「動かせない」盤が残った）
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
@@ -405,6 +405,7 @@ export default {
     note.textContent = noteText('指（マウス）を離したら描き終わり');
     let pts = null;
     let sent = false;
+    let pid = null; // 描いている指。2本目の指は見ない（2026-12-22 の点検。前は描きかけの線が消えた）
     const toPad = (e) => {
       const r = pad.getBoundingClientRect();
       const x = Math.round(((e.clientX - r.left) / r.width) * PAD);
@@ -419,14 +420,15 @@ export default {
       ink.setAttribute('d', pathOf(pts));
     };
     pad.onpointerdown = (e) => {
-      if (sent || left() <= 0 || !o.canMove) return;
+      if (pts || sent || left() <= 0 || !o.canMove) return;
       e.preventDefault();
+      pid = e.pointerId;
       try { pad.setPointerCapture(e.pointerId); } catch { /* 指の番号が無いとき（命令で押したときなど）は捕まえずに描く */ }
       pts = [];
       add(e);
     };
     pad.onpointermove = (e) => {
-      if (!pts || sent || left() <= 0) return; // 時間切れのあとの線は足さない（描いた所までを送る）
+      if (!pts || sent || e.pointerId !== pid || left() <= 0) return; // 時間切れのあとの線は足さない（描いた所までを送る）
       const list = e.getCoalescedEvents?.(); // 速く動かしたときの間の点も拾う（無い・空のときはその1点だけ）
       for (const ev of list?.length ? list : [e]) add(ev);
     };
@@ -455,8 +457,7 @@ export default {
       pad.classList.remove('live');
       o.onMove({ t: 'draw', q: s.q, pts: send });
     };
-    pad.onpointerup = finish;
-    pad.onpointercancel = finish;
+    pad.onpointerup = pad.onpointercancel = (e) => { if (e.pointerId === pid) finish(); };
     const tick = () => {
       if (!pad.isConnected || sent) return;
       if (left() <= 0) {

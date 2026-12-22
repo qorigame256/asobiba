@@ -241,6 +241,7 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.state = s;
+      ui.o = o;
       ui.update?.();
       return;
     }
@@ -250,7 +251,7 @@ export default {
     wrap.className = 'kj-wrap';
     wrap.append(chips);
     root.append(wrap);
-    ui = { mount, wrap, chips, state: s };
+    ui = { mount, wrap, chips, state: s, o }; // o は毎回入れ替える（待合室から戻った直後の canMove = false を見続けないように。2026-12-22 の点検）
     if (s.phase === 'ready') {
       wrap.insertAdjacentHTML('beforeend', `<div class="kj-card"><div class="kj-word small">よーい…</div><div class="kj-sub">押している間ポイが水の中に入り、離すとすくえる・${pointsText(s)}・ポイは${poisOf(s)}枚・${limitOf(s) / 1000}秒${s.share ? '・水そうはみんなで1つ（すくった金魚はみんなの水そうから消える）' : ''}</div></div>`);
       return;
@@ -272,7 +273,7 @@ export default {
     note.className = 'cc-log';
     wrap.append(card, note);
 
-    const playing = () => ui.state.phase === 'play' && me !== null && o.canMove && !loc.out && since(tk) < limitOf(s);
+    const playing = () => ui.state.phase === 'play' && me !== null && ui.o.canMove && !loc.out && since(tk) < limitOf(s);
     const sendOwn = () => {
       const st = ui.state;
       if (me === null || st.phase !== 'play') return;
@@ -338,7 +339,7 @@ export default {
     setTimeout(resend, 500);
 
     // ポイの操作
-    let poi = null; // { x, y, t, lift } 水の中にあるとき
+    let poi = null; // { x, y, t, lift, id } 水の中にあるとき。id: 持っている指（2本目の指は見ない。2026-12-22 の点検。前は2本の指の間を飛んでポイが傷んだ）
     let aim = null; // 水の外にあるときの位置（見せるだけ）
     const toXY = (e, lift) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.width - lift]; };
     const tNow = () => since(tk);
@@ -365,15 +366,16 @@ export default {
       return got.slice(0, 3);
     };
     cv.addEventListener('pointerdown', (e) => {
-      if (!playing() || !ready()) return;
+      if (poi || !playing() || !ready()) return;
       e.preventDefault();
       cv.setPointerCapture?.(e.pointerId);
       const lift = e.pointerType === 'touch' ? 0.1 : 0;
       const [x, y] = toXY(e, lift);
-      poi = { x, y, t: tNow(), lift };
+      poi = { x, y, t: tNow(), lift, id: e.pointerId };
       play('pop', 0.3);
     });
     cv.addEventListener('pointermove', (e) => {
+      if (poi && e.pointerId !== poi.id) return;
       const [x, y] = toXY(e, poi?.lift ?? (e.pointerType === 'touch' ? 0.1 : 0));
       if (!poi) { aim = [x, y]; return; }
       const t = tNow();
@@ -383,8 +385,8 @@ export default {
       Object.assign(poi, { x, y, t });
       if (loc.dur <= 0) broke();
     });
-    const up = () => {
-      if (!poi) return;
+    const up = (e) => {
+      if (!poi || e.pointerId !== poi.id) return;
       const t = tNow();
       const got = t < limitOf(s) ? under(poi.x, poi.y, t) : [];
       poi = null;
@@ -401,7 +403,7 @@ export default {
       ui.update();
     };
     cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', () => { poi = null; });
+    cv.addEventListener('pointercancel', (e) => { if (e.pointerId === poi?.id) poi = null; });
     cv.addEventListener('pointerleave', () => { aim = null; });
 
     // 描く
