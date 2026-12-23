@@ -1262,6 +1262,15 @@ s = dbase([['h8', 'c3'], ['h6'], ['c9']]);
 t = dplay(s, 0, ['h8']);
 assert.equal(t.field, null, '8切りで場が流れる');
 assert.equal(t.turn, 0, '8切りした人から');
+// 場が流れたあとの CPU は、流れる札が席に着くまで待つ（2026-12-23。いつもの間だと、滑っている途中で次の札が出て消えていた。8切りは 0.62秒見せて 0.52秒で滑る・パスは 0.25秒）
+assert.ok(D.cpuDelay(t, 0) >= 1140, '大富豪: 8切りで流れたあとの CPU は、札が滑り終わるまで待つ');
+{
+  let u = dplay(dbase([['h6', 'c3'], ['h4', 'c4'], ['c5', 's5']]), 0, ['h6']);
+  assert.equal(D.cpuDelay(u, 1), undefined, '大富豪: 場が流れていないときの CPU の間は、いつもどおり');
+  for (const p of [1, 2]) u = D.apply(u, { p, t: 'pass' });
+  assert.equal(u.field, null, '全員のパスで場が流れる');
+  assert.ok(D.cpuDelay(u, 0) >= 770 && D.cpuDelay(u, 0) < D.cpuDelay(t, 0), '大富豪: パスで流れたあとの CPU も、札が滑り終わるまで待つ（8切りより短い）');
+}
 t = dplay(dbase([['h8', 'c3'], ['h6'], ['c9']], { rules: { ...ALL, eight: false } }), 0, ['h8']);
 assert.equal(t.turn, 1, '8切りを切ると流れない');
 s = dbase([['s5', 'h5', 'd5', 'c5', 'c4'], ['s3', 'd2'], ['c9']]);

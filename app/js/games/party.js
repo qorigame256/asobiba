@@ -274,8 +274,25 @@ export const secText = (ms) => (ms / 1000).toFixed(2) + '秒';
 // 1本の線の上に点で並べる。正解しなかった人（まちがえた・押さなかった）は線の右の外に点線の丸で並べる（理由の字は出さない）。
 // solved[p] = 正解した人の ms（ほかは null）。key = その問題の since の鍵（描き直しても点が出る動きを続きから見せる）。
 // Claude の判断: 線の長さは「いちばん遅い正解の 1.2倍」を 0.5秒単位で切り上げた長さ（最短1秒。制限時間にすると点が左に固まるため）。
-// 点が出る順は速い順で、出るまでの間は押した速さに比例（最後の点が 0.9秒ごろ）。名前は上下交互に出して重なりを減らす。
+// 点が出る順は速い順で、出るまでの間は押した速さに比例（最後の点が 0.9秒ごろ）。名前は上下交互に出し、近い速さで重なるときは空いている段へ移す（spreadNames）。
 // 置き場所は各ゲームの下の段の一番下（ボタンを押し下げないように）。動きを減らす設定の端末では出た形で出す
+// 名前を4つの段（線の上・下と、その外側）に、重ならないように置く（2026-12-23。上下交互だけだと、3人以上が近い速さのとき1人目と3人目が重なって読めなかった）。
+// 左から順に、いつもの段 → 反対側 → 外側の段の順で空いている所を探し、どこも空いていなければいちばん重なりの少ない段に置く。線の端からはみ出す名前は内側へ寄せる
+function spreadNames(axis) {
+  const W = axis.clientWidth, PAD = 28, ends = [-Infinity, -Infinity, -Infinity, -Infinity]; // 上・下・上の外・下の外の、置いた名前の右端
+  [...axis.querySelectorAll('.sl-pin')].forEach((pin, i) => {
+    const nm = pin.querySelector('.sl-nm'), half = nm.offsetWidth / 2, x = (parseFloat(pin.style.left) / 100) * W;
+    const cx = Math.min(Math.max(x, half - PAD), W + PAD - half);
+    if (cx !== x) nm.style.marginLeft = `${cx - x}px`;
+    const side = i % 2, order = [side, 1 - side, side + 2, 3 - side];
+    const k = order.find((r) => ends[r] + 4 <= cx - half) ?? order.reduce((a, b) => (ends[b] < ends[a] ? b : a));
+    ends[k] = Math.max(ends[k], cx + half);
+    pin.classList.toggle('up', k % 2 === 0);
+    pin.classList.toggle('down', k % 2 === 1);
+    pin.classList.toggle('far', k > 1);
+    if (k === 3) axis.classList.add('deep');
+  });
+}
 export function speedLine(o, solved, key) {
   const box = document.createElement('div');
   box.className = 'speed-line';
@@ -308,6 +325,7 @@ export function speedLine(o, solved, key) {
     axis.append(pin);
   });
   box.append(axis);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { if (axis.isConnected) spreadNames(axis); }); // 描かれる前に、実際の幅で並べ直す
   if (outs.length) {
     const rest = document.createElement('div');
     rest.className = 'sl-outs';

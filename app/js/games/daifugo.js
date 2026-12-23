@@ -360,6 +360,7 @@ const RULE_LIST = [
 // 8切りなどで出した札そのものが流れるときは、札が場へ飛んで来終わってから滑らせる（main.js の flyPlay がおよそ 0.5秒）。秒数は Claude の判断
 const SWEEP_MS = 520;
 const sweptAt = new Map();
+const sweepWait = (L, me) => (L.t === 'play' ? (L.p === me ? 380 : 620) : 250); // 流れる前に場の札を見せる時間（cpuDelay は、いちばん長く見せる「ほかの人」の画面に合わせる）
 function sweepField(root, cards, opps, s, o, me) {
   const L = s.last;
   if (!L?.swept || s.field) return;
@@ -369,7 +370,7 @@ function sweepField(root, cards, opps, s, o, me) {
     sweptAt.set(key, now);
     if (sweptAt.size > 30) sweptAt.delete(sweptAt.keys().next().value);
   }
-  const wait = L.t === 'play' ? (L.p === me ? 380 : 620) : 250; // 流れる前に場の札を見せる時間
+  const wait = sweepWait(L, me);
   const t = now - (sweptAt.get(key) ?? -Infinity);
   if (t >= wait + SWEEP_MS + 700) return;
   const lead = s.phase === 'play' ? s.turn : null;
@@ -538,7 +539,9 @@ export default {
   },
   // 次の対局のカード交換に使う順位（何回か勝負は合計点の順）
   carry(s, p) { return (s.match ? matchOrder(s) : s.ranking).indexOf(p); },
-  cpuDelay(s) { return s.phase === 'gap' ? 4000 : undefined; }, // 何回か勝負: 回の結果は少し長めに見せる
+  // 何回か勝負: 回の結果は少し長めに見せる。場が流れたあとの CPU は、流れる札が席に着いて札が光るまで待つ
+  // （いつもの 0.6秒だと、次の札が出て描き直され、滑っている途中で消えていた。8切りでは滑り始めもしなかった。2026-12-23）
+  cpuDelay(s) { return s.phase === 'gap' ? 4000 : s.last?.swept && !s.field ? sweepWait(s.last, null) + SWEEP_MS + 180 : undefined; },
 
   resultText(res, me, pn) {
     if (res.pts) { // 何回か勝負: 合計点で

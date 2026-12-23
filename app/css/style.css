@@ -586,7 +586,7 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .trail-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .trail-svg .tr-grid { stroke: var(--line); stroke-width: 1; }
 .trail-svg .tr-num { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.trail-svg .tr-line { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: tr-draw 1.2s 1s ease-out forwards; }
+.trail-svg .tr-line { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: tr-draw 1.2s ease-out forwards; animation-delay: calc(1s + var(--tt, 0ms)); }
 .trail-svg .tr-line.me { stroke-width: 3.4; }
 .trail-svg .tr-name { font-size: 11px; font-weight: 700; }
 .trail-svg.still .tr-line { animation: none; stroke-dashoffset: 0; }
@@ -1569,9 +1569,13 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .sl-tick { position: absolute; top: 64px; transform: translateX(-50%); font-size: .68rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sl-pin { position: absolute; top: 29px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; border: 2px solid var(--panel); box-sizing: border-box; animation: sl-pop .3s cubic-bezier(.3, 1.6, .6, 1) both; }
 .sl-pin.first { box-shadow: 0 0 0 4px color-mix(in srgb, var(--win) 60%, transparent); z-index: 1; }
-.sl-nm { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: .7rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
-.sl-pin.up .sl-nm { bottom: 16px; }
-.sl-pin.down .sl-nm { top: 16px; }
+.sl-nm { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: .7rem; line-height: 13px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.sl-pin.up .sl-nm { bottom: 17px; }
+.sl-pin.down .sl-nm { top: 17px; }
+.sl-pin.up.far .sl-nm { bottom: 30px; } /* 近い速さで名前が重なるときの、線から遠い段（party.js の spreadNames） */
+.sl-pin.down.far .sl-nm { top: 30px; }
+.sl-axis.deep { height: 92px; }
+.sl-axis.deep .sl-tick { top: 76px; }
 @keyframes sl-pop { from { transform: scale(0); } to { transform: scale(1); } }
 .sl-outs { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; font-size: .7rem; color: var(--muted); }
 .sl-out { display: inline-flex; align-items: center; gap: 4px; }

@@ -1,0 +1,31 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-cpu.mjs"
+  ],
+  "cwd": "copy",
+  "env": {},
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-cpu.mjs",
+    "mancala"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "マンカラの4人の CPU: よわい以外にいつも適当な手を打たせる",
+      "file": "app/js/games/mancala.js",
+      "old": "if (Math.random() < mistake[level])",
+      "new": "if (Math.random() < (nOf(s) === 4 && level !== 'weak' ? 1 : mistake[level]))"
+    }
+  ]
+}

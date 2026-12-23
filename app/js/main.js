@@ -5485,9 +5485,10 @@ function feetNow(game) {
 // 点はゲームの trail(局面)（席ごとの数の一覧）か、無ければ局面の scores・points・chips のどれか（TRAIL_KEYS。数の一覧のときだけ）。
 // Claude の判断: 手の一覧を最初から当て直し、点が変わった手ごとに1つの区切りにする（回の切れ目をゲームごとに知らなくても、点の入る回ごとに1つずつ並ぶ）。
 // 区切りが3つ以上（はじめ＋2回以上点が動いた）のときだけ出す。手札やパーティーのゲーム（multi）だけ（盤のゲームには形勢の線がある）。対局の途中には出さない。
-// 同じ対局の結果では作り直さない。線を引く動きは最初に出したときだけ（動きを減らす設定の端末では引き終わった形）。席の色は party.js の SEAT_COLORS（点数の札と同じ）
+// 同じ対局の結果では作り直さない。線を引く動きは最初に出してから1回だけ（動きを減らす設定の端末では引き終わった形）。席の色は party.js の SEAT_COLORS（点数の札と同じ）
 const TRAIL_KEYS = ['scores', 'points', 'chips'];
-let trailMemo = { key: null, rows: null, shown: false };
+const TRAIL_MS = 2200; // 線を引き終わるまで（style.css の tr-draw。1秒待って1.2秒で引く）
+let trailMemo = { key: null, rows: null, at: null }; // at = 最初に出した時刻（引いている間に描き直されたら続きから引く。2026-12-23。前は描き直しで、引き終わった形へ飛んでいた）
 function trailOf(game, st) {
   const v = game.trail ? game.trail(st) : TRAIL_KEYS.map((k) => st?.[k]).find((a) => Array.isArray(a) && a.length >= 2 && a.every((x) => typeof x === 'number' && Number.isFinite(x)));
   return Array.isArray(v) ? v.slice() : null;
@@ -5504,7 +5505,7 @@ function appendTrail(game, status) {
         if (b && rows.length && b.length === rows[0].length && b.some((v, i) => v !== rows.at(-1)[i])) rows.push(b);
       });
     } catch { rows.length = 0; }
-    trailMemo = { key, rows, shown: false };
+    trailMemo = { key, rows, at: null };
   }
   const rows = trailMemo.rows;
   if (!rows || rows.length < 3) return;
@@ -5520,9 +5521,12 @@ function appendTrail(game, status) {
   // 名前は線の右端に。近い名前は 12px ずつ離す
   const ends = rows.at(-1).map((v, p) => ({ p, y: Y(v) })).sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 12);
+  trailMemo.at ??= Date.now();
+  const gone = Date.now() - trailMemo.at;
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${Math.max(H, (ends.at(-1)?.y ?? 0) + 8)}`);
-  svg.setAttribute('class', 'trail-svg' + (trailMemo.shown || lessMotion() ? ' still' : ''));
+  svg.setAttribute('class', 'trail-svg' + (gone >= TRAIL_MS || lessMotion() ? ' still' : ''));
+  svg.style.setProperty('--tt', `${-gone}ms`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', '点の移り変わり');
   const add = (tag, attrs, text) => {
@@ -5546,7 +5550,6 @@ function appendTrail(game, status) {
   const box = document.createElement('div');
   box.className = 'trail';
   box.append(svg);
-  trailMemo.shown = true;
   status.append(box);
 }
 

@@ -1,0 +1,44 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/check-private.mjs",
+    "tools/probes"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "大富豪: 場が流れたあとの CPU の間をいつもどおりにする",
+      "file": "app/js/games/daifugo.js",
+      "old": "s.last?.swept && !s.field ? sweepWait",
+      "new": "false ? sweepWait"
+    },
+    {
+      "name": "大富豪: 8切りの待ちをパスと同じ短さにする",
+      "file": "app/js/games/daifugo.js",
+      "old": "? 380 : 620)",
+      "new": "? 380 : 250)"
+    }
+  ]
+}

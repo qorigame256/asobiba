@@ -1,0 +1,222 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1223.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1223.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "大富豪: 場が流れたあとも CPU をいつもの間で打たせる",
+      "file": "app/js/games/daifugo.js",
+      "old": "s.last?.swept && !s.field ? sweepWait",
+      "new": "false ? sweepWait",
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "折れ線: 描き直しで引き終わった形へ飛ぶ",
+      "file": "app/js/main.js",
+      "old": "(gone >= TRAIL_MS || lessMotion()",
+      "new": "(gone > 0 || lessMotion()",
+      "expect": [
+        "flip-kaburi"
+      ]
+    },
+    {
+      "name": "速さの線: 外側の段を使わない",
+      "file": "app/js/games/party.js",
+      "old": "pin.classList.toggle('far', k > 1);",
+      "new": "",
+      "expect": [
+        "speed-line"
+      ]
+    },
+    {
+      "name": "開票: 矢印を一度に全部引く",
+      "file": "app/js/games/party.js",
+      "old": "const VOTE_STEP = 330;",
+      "new": "const VOTE_STEP = 1;",
+      "expect": [
+        "vote-arrows"
+      ]
+    },
+    {
+      "name": "裏返す: 点を待たずに出す",
+      "file": "app/css/style.css",
+      "old": ".flip-after { animation: fc-after .25s ease-out both; animation-delay: var(--fa, 0ms); }",
+      "new": ".flip-after { animation: fc-after .25s ease-out both; }",
+      "expect": [
+        "flip-ishin"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 裏返す動きを付けない",
+      "file": "app/css/style.css",
+      "old": ".ht-table.flip-rows td { animation: fc-row .45s ease-out both;",
+      "new": ".ht-table.flip-rows td { animation: none;",
+      "expect": [
+        "flip-heitai"
+      ]
+    },
+    {
+      "name": "将棋: 王手の線を一度に出す",
+      "file": "app/css/style.css",
+      "old": ".sg-check-svg line.draw { stroke-dashoffset: var(--len); animation: va-draw .45s ease-out .15s forwards; }",
+      "new": "",
+      "expect": [
+        "check-line"
+      ]
+    },
+    {
+      "name": "長押しの時間を長くする",
+      "file": "app/js/main.js",
+      "old": "const PRESS_MS = 500;",
+      "new": "const PRESS_MS = 800;",
+      "expect": [
+        "press-card"
+      ]
+    },
+    {
+      "name": "てんびん: 一度に傾ける",
+      "file": "app/css/style.css",
+      "old": ".tb-beam, .tb-pan { transition: transform .8s cubic-bezier(.3, 1.4, .5, 1); }",
+      "new": "",
+      "expect": [
+        "tenbin-27"
+      ]
+    },
+    {
+      "name": "設定の行: ホストの画面も光らせる",
+      "file": "app/js/main.js",
+      "old": "if (S.isHost || rulesSeen.gameId !== S.gameId)",
+      "new": "if (rulesSeen.gameId !== S.gameId)",
+      "expect": [
+        "rule-lit"
+      ]
+    },
+    {
+      "name": "そうめん: ゆっくりを速くする",
+      "file": "app/js/games/somen.js",
+      "old": "slow: 3400,",
+      "new": "slow: 2600,",
+      "expect": [
+        "somen-gold"
+      ]
+    },
+    {
+      "name": "そうめん: 金の音をふつうの音にする",
+      "file": "app/js/games/somen.js",
+      "old": "=== 'gold' ? 'correct' : 'pop';",
+      "new": "=== 'gold' ? 'pop' : 'pop';",
+      "expect": [
+        "somen-gold"
+      ]
+    },
+    {
+      "name": "目押し: 最後の回を速くしすぎる",
+      "file": "app/js/games/meoshi.js",
+      "old": "110, 95];",
+      "new": "110, 25];",
+      "expect": [
+        "meoshi-reel"
+      ]
+    },
+    {
+      "name": "つなぎ直し: 作り直さない",
+      "file": "app/js/main.js",
+      "old": "  S.conn = 'connecting';\n  openNet();\n  try { old?.close(); }",
+      "new": "  S.conn = 'connecting';\n  try { old?.close(); }",
+      "expect": [
+        "conn-retry"
+      ]
+    },
+    {
+      "name": "重さの手番: 印を滑らせない",
+      "file": "app/css/style.css",
+      "old": ".om-tok.step { animation: om-step .45s ease-out; }",
+      "new": "",
+      "expect": [
+        "omosa-slide"
+      ]
+    },
+    {
+      "name": "別のタブに戻られても部屋を出ない",
+      "file": "app/js/main.js",
+      "old": "  if (takenByOther(readJson(LAST_AT_KEY))) { yieldRoom(); return; }\n  if (notInYet()) { resumeHost(); return; }",
+      "new": "  if (notInYet()) { resumeHost(); return; }",
+      "expect": [
+        "freeze-yield"
+      ]
+    },
+    {
+      "name": "決め手: 判子のあとに線を引く",
+      "file": "app/js/main.js",
+      "old": "const SLOW_LINE = 900;",
+      "new": "const SLOW_LINE = 1700;",
+      "expect": [
+        "win-line"
+      ]
+    },
+    {
+      "name": "顔合わせ: 札を1列に並べる",
+      "file": "app/css/style.css",
+      "old": ".vs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, auto));",
+      "new": ".vs-grid { display: grid; grid-template-columns: minmax(0, auto);",
+      "expect": [
+        "intro-10s"
+      ]
+    },
+    {
+      "name": "海戦: 3人の海を全部小さくする",
+      "file": "app/css/style.css",
+      "old": ".ks-sea.small { width: 72%;",
+      "new": ".ks-sea { width: 72%;",
+      "expect": [
+        "kaisen-3"
+      ]
+    },
+    {
+      "name": "早送り: いつもの間のまま",
+      "file": "app/js/main.js",
+      "old": "const FF_DELAY_MS = 200;",
+      "new": "const FF_DELAY_MS = 600;",
+      "expect": [
+        "ff-sensou"
+      ]
+    },
+    {
+      "name": "輪投げ: 早送りで前の輪を待たない",
+      "file": "app/js/games/wanage.js",
+      "old": "ffDelay() { return 200 + FLIGHT + SETTLE_MS; }",
+      "new": "ffDelay() { return 200 + FLIGHT + SETTLE_MS - 900; }",
+      "expect": [
+        "ff-wanage"
+      ]
+    }
+  ]
+}
