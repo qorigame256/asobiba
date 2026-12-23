@@ -15,7 +15,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 何問目（0 から）, v: 答え, ms: 出終わってから答えるまで }
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, speedLine } from './party.js';
 
 export const LEVELS = {
@@ -208,6 +208,7 @@ export default {
       t.className = 'kj-sub az-nums';
       t.textContent = s.qs[s.q].join(' + ') + ' = ' + right;
       card.append(t);
+      wrap.append(speedLine(o, s.ans.map((a) => (a && a.v === right ? a.ms : null)), key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
       return;
     }
     since(key);
@@ -258,7 +259,7 @@ export default {
     }
     if (me !== null && mine === null) {
       keyHandler = (e) => {
-        if (!pad.isConnected) return; // ほかの画面へ移ったあとは打たない
+        if (!pad.isConnected || !keyForGame(e, wrap)) return; // ほかの画面へ移ったあと・小窓や盤の外のボタンを触っている間は打たない
         if (e.key >= '0' && e.key <= '9') press(e.key);
         else if (e.key === 'Backspace') press('del');
         else if (e.key === 'Enter') press('ok');
@@ -268,11 +269,7 @@ export default {
       // 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
       if (!keysHooked) {
         keysHooked = true;
-        window.addEventListener('keydown', (e) => {
-          if (!keyHandler || e.ctrlKey || e.metaKey || e.altKey) return;
-          if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
-          keyHandler(e);
-        });
+        window.addEventListener('keydown', (e) => keyHandler?.(e));
       }
     }
     // 数字を出す（画面の描き替えに合わせて、出てからの時間で決める）。出終わったら答える時間の帯を出してボタンを押せるようにする
@@ -299,7 +296,6 @@ export default {
     if (me === null) note.textContent = '観戦中';
     else if (mine) note.textContent = mine.v === right ? `⭕ 正解！（${secText(mine.ms)}）` : '❌ ざんねん。次の問題を待とう';
     wrap.append(note);
-    if (s.phase === 'shown') wrap.append(speedLine(o, s.ans.map((a) => (a && a.v === sum(s.qs[s.q]) ? a.ms : null)), key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
   },
 
   review(s, me, o) {

@@ -732,7 +732,7 @@ export default {
     canvas.addEventListener('pointerdown', (e) => {
       if (own.me === null) return;
       e.preventDefault();
-      if (e.pointerType === 'mouse') return;
+      if (e.pointerType === 'mouse' || own.drag) return; // 2本目の指では持ち替えない（2026-12-23 の点検）
       own.drag = { id: e.pointerId, x: e.clientX, u: own.u };
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れている */ }
     });

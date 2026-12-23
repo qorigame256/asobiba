@@ -16,7 +16,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（ニアピンクイズと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, a: 開いた角度（0〜359 の整数）, ms }
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, secText, SEAT_COLORS } from './party.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -326,7 +326,7 @@ export default {
     wrap.append(msg);
     if (canNow()) {
       keyHandler = (e) => {
-        if (!svg.isConnected) return;
+        if (!svg.isConnected || !keyForGame(e, wrap)) return;
         if (e.key === 'ArrowLeft') setA(a + 1);
         else if (e.key === 'ArrowRight') setA(a - 1);
         else if (e.key === 'Enter') send();
@@ -336,11 +336,7 @@ export default {
       // 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
       if (!keysHooked) {
         keysHooked = true;
-        window.addEventListener('keydown', (e) => {
-          if (!keyHandler || e.ctrlKey || e.metaKey || e.altKey) return;
-          if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
-          keyHandler(e);
-        });
+        window.addEventListener('keydown', (e) => keyHandler?.(e));
       }
       setTimeout(() => {
         if (!svg.isConnected || svg.dataset.sent) return;

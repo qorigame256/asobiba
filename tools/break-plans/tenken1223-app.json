@@ -1,0 +1,121 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/privacy.html",
+    "tools/check-private.mjs",
+    "tools/probes/tenken1223-app-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1223-app-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "読み込みの遅い帯を隠し直さない（#88）",
+      "file": "app/js/ads.js",
+      "old": "else if (s?.height > 0) hideLate();",
+      "new": "else if (s?.height > 9999) hideLate();"
+    },
+    {
+      "name": "読み込みの間に戻ると帯をもう1枚作る（#88）",
+      "file": "app/js/ads.js",
+      "old": "if (bannerMade && bannerLoading) shown = true;",
+      "new": "if (false) shown = true;"
+    },
+    {
+      "name": "買った人の2回目の広告に消音を渡さない（#89）",
+      "file": "app/js/ads.js",
+      "old": "if (ready || rewardOnly) admob",
+      "new": "if (ready) admob"
+    },
+    {
+      "name": "券を返金しても選んだ遊びを開けておく（#90）",
+      "file": "app/js/unlock.js",
+      "old": "(owns(PICK5_ID) || !ownedChecked() ?",
+      "new": "(owns(PICK5_ID) || true ?"
+    },
+    {
+      "name": "iPhone に聞けるまでの間、券の遊びを閉じる（#90）",
+      "file": "app/js/unlock.js",
+      "old": "(owns(PICK5_ID) || !ownedChecked() ?",
+      "new": "(owns(PICK5_ID) ?"
+    },
+    {
+      "name": "規約から遊んだ日を消す（#91）",
+      "file": "app/privacy.html",
+      "old": "遊んだ日ごとの対局の数",
+      "new": "対局"
+    },
+    {
+      "name": "規約から見やすさの設定を消す（#91）",
+      "file": "app/privacy.html",
+      "old": "見やすさの設定",
+      "new": "設定"
+    },
+    {
+      "name": "規約に無い鍵を足す（#91）",
+      "file": "app/js/games/party.js",
+      "old": "const HOLD_KEY = 'bg-hold-see';",
+      "new": "const HOLD_KEY = 'bg-hold-xxx';"
+    },
+    {
+      "name": "部屋を出ずに閉じたときの残り方を元の文に戻す（#95）",
+      "file": "app/privacy.html",
+      "old": "その部屋を出るまで残ります。",
+      "new": "その部屋にいる間（そのタブやアプリを閉じるまで）残ります。"
+    },
+    {
+      "name": "実績の場所を元の文に戻す（#96）",
+      "file": "app/privacy.html",
+      "old": "🏆 ランキングの画面の「🏅 実績」",
+      "new": "ホームの「🏅 実績」"
+    },
+    {
+      "name": "ダーツの打ち切りを消す（#107）",
+      "file": "app/js/games/howto.js",
+      "old": "10ラウンドで決まらなければ、",
+      "new": "決まらなければ、"
+    },
+    {
+      "name": "記憶リレーを元の言い方に戻す（#108）",
+      "file": "app/js/games/howto.js",
+      "old": "詳細設定で、3回間違えたら脱落にもできます",
+      "new": "詳細設定で3回まで間違えられます"
+    },
+    {
+      "name": "10を作れの締め切りの秒をコードと食い違わせる（#109）",
+      "file": "app/js/games/make10.js",
+      "old": "const AFTER_MS = 10000;",
+      "new": "const AFTER_MS = 12000;"
+    },
+    {
+      "name": "混入の検査がユーザー名を見ない（#92）",
+      "file": "tools/check-private.mjs",
+      "old": "user.length >= 4",
+      "new": "user.length >= 40"
+    },
+    {
+      "name": "混入の検査が書き方の見本にも当たる（#92）",
+      "file": "tools/check-private.mjs",
+      "old": "<>|:*?…。",
+      "new": "|:*?…。"
+    },
+    {
+      "name": "牌の絵のほかでも作者のパスを見逃す（#92）",
+      "file": "tools/check-private.mjs",
+      "old": "file: /^app\\/img\\/mj\\/[^/]+\\.svg$/",
+      "new": "file: /./"
+    }
+  ]
+}

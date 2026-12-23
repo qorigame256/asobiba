@@ -9,6 +9,7 @@
 //   - 隠し線はほかの人の画面に出さない（手札と同じ簡易の隠し方。全員の端末は知っている）。見える線とぶつかる所には引けない。
 //     隠し線どうしがぶつかったら、席の番号の小さい人の線だけ残す（残らなかった線は結果の絵に点線で出す）。20秒で締め切り、引かなかった人は線なし。
 //   - 当たりの並びとスタートの位置は種と何回目かから決める（全員同じ）。結果を見せる間は6.5秒（光がたどる絵は3秒）。
+//   - 光がたどり終わるまで、名前の札の点と「+5」・下の文・当たりの枠の色は出さない（先に出すと、光より前に結果が分かるため。2026-12-23 の点検）。
 //   - 自分の今の道（線をたどった先）は、自分の画面にだけ細く出す（たどるのが苦手な人でも遊べるように）。
 //   - CPU は引ける所を全部ためし、自分の点からほかの人のいちばん高い点の4割を引いた値がいちばん大きい所に引く。3割5分は適当な所に引く。
 //     隠し線のときもほかの人の隠し線は見ない。
@@ -83,7 +84,18 @@ const slots = (lines) => {
 };
 const prizeOf = (s, lines, p) => s.prizes[trace(lines, s.starts[p])];
 
-let animated = ''; // 光がたどる絵を見せ終えた回（描き直しのたびに最初から光らせないように）
+const TRACE_MS = 3000; // 光がたどる長さ（style.css の amTrace と同じ）
+let traced = { key: '', t0: 0 }; // 光がたどり始めた回と時刻（描き直しても続きから動かすため）
+let traceTimer = null;
+// 光がたどり始めてからの ms。新しく届いた手で結果に入ったときだけ動かす（読み込み直した画面で動かすと、次の回へ進むまでに結果が出ないことがあるため）
+export function traceAgo(s, fresh, now) {
+  const key = `${s.seed}:${s.round}`;
+  if (traced.key !== key) traced = { key, t0: fresh ? now : -Infinity };
+  return now - traced.t0;
+}
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 光がたどっている間に名前の札へ出す点（この回の点を足す前）
+export const beforeGot = (s) => s.scores.map((v, p) => v - s.last.got[p]);
 
 export default {
   id: 'amida',
@@ -215,13 +227,22 @@ export default {
   render(root, s, o) {
     const self = o.me >= 0 && !o.watching ? o.me : null;
     const nameP = (p) => (p === self ? 'あなた' : o.names[p]);
+    const shown = s.phase === 'shown';
+    clearTimeout(traceTimer);
+    const ago = shown && !reduced() ? traceAgo(s, o.fresh, Date.now()) : Infinity;
+    let wait = ago < TRACE_MS; // 光がたどっている間
+    const late = []; // 光が着いてからすること
     const extra = (p) => {
       if (s.phase === 'hide') return hidCount(s) && hidDone(s, p) ? '<span class="pt-ok">✔</span>' : '';
-      if (s.phase === 'shown' && s.last) return s.last.lost[p] ? `<span class="pt-ng">${signed(s.last.got[p])}（隠し線が消えた）</span>` : `<span class="${s.last.got[p] < 0 ? 'pt-ng' : 'pt-ok'}">${signed(s.last.got[p])}</span>`;
+      if (shown && s.last && !wait) return s.last.lost[p] ? `<span class="pt-ng">${signed(s.last.got[p])}（隠し線が消えた）</span>` : `<span class="${s.last.got[p] < 0 ? 'pt-ng' : 'pt-ok'}">${signed(s.last.got[p])}</span>`;
       return '';
     };
-    const chips = scoreChips(o, s.scores, { turn: this.turn(s), won: s.phase === 'end' ? leaders(s.scores) : [], extra, steady: true });
-    chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
+    const mkChips = (opts, scores) => {
+      const box = scoreChips(opts, scores, { turn: this.turn(s), won: s.phase === 'end' ? leaders(s.scores) : [], extra, steady: true });
+      box.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
+      return box;
+    };
+    const chips = mkChips(o, wait ? beforeGot(s) : s.scores);
     root.innerHTML = '';
     root.className = 'board am';
     root.append(chips);
@@ -240,7 +261,6 @@ export default {
       parent.append(e);
       return e;
     };
-    const shown = s.phase === 'shown';
     // 縦線
     for (let c = 0; c < COLS; c++) mk('line', { x1: X(c), y1: top, x2: X(c), y2: bottom, class: 'am-v' });
     // スタート（上）と当たり（下）
@@ -252,7 +272,9 @@ export default {
         t.textContent = [...nameP(p)].slice(0, 4).join('');
       }
       const winner = shown ? s.starts.findIndex((st) => trace(s.lines, st) === c) : -1;
-      mk('rect', { x: X(c) - 30, y: bottom + 12, width: 60, height: 40, rx: 8, class: 'am-prize' + (winner >= 0 ? ' got' : ''), ...(winner >= 0 ? { style: `stroke: ${SEAT_COLORS[winner % SEAT_COLORS.length]}` } : {}) });
+      const box = mk('rect', { x: X(c) - 30, y: bottom + 12, width: 60, height: 40, rx: 8, class: 'am-prize' });
+      const light = () => { box.classList.add('got'); box.style.stroke = SEAT_COLORS[winner % SEAT_COLORS.length]; };
+      if (winner >= 0) { if (wait) late.push(light); else light(); }
       const t = mk('text', { x: X(c), y: bottom + 39, class: 'am-pt' + (s.prizes[c] < 0 ? ' minus' : '') });
       t.textContent = s.prizes[c] < 0 ? `−${-s.prizes[c]}点` : `${s.prizes[c]}点`;
     }
@@ -274,13 +296,13 @@ export default {
     // 道: 結果のときは全員の道を光でたどる。それ以外は自分の今の道だけ細く
     const drawPath = (p, cls) => {
       const pts = pathOf(linesNow, s.starts[p]).map(([c, r]) => `${X(c)},${r < 0 ? 40 : r >= ROWS ? bottom + 12 : Y(r)}`);
-      mk('path', { d: 'M' + pts.join(' L'), class: cls, stroke: SEAT_COLORS[p % SEAT_COLORS.length], pathLength: 1 });
+      return mk('path', { d: 'M' + pts.join(' L'), class: cls, stroke: SEAT_COLORS[p % SEAT_COLORS.length], pathLength: 1 });
     };
-    const roundKey = `${s.seed}:${s.round}`;
     if (shown) {
-      const anim = animated !== roundKey;
-      animated = roundKey;
-      for (let p = 0; p < s.n; p++) drawPath(p, 'am-path' + (anim ? ' anim' : ''));
+      for (let p = 0; p < s.n; p++) {
+        const e = drawPath(p, 'am-path' + (wait ? ' anim' : ''));
+        if (wait) e.style.animationDelay = `${-ago}ms`; // 描き直したときは続きから
+      }
     } else if (self !== null) drawPath(self, 'am-mine');
 
     // 引ける所
@@ -305,6 +327,7 @@ export default {
     const H = hidCount(s);
     if (shown) {
       msg.textContent = head + s.starts.map((_, p) => `${nameP(p)} ${s.last.got[p] < 0 ? `−${-s.last.got[p]}` : s.last.got[p]}点`).join('・');
+      if (wait) { msg.style.visibility = 'hidden'; late.push(() => { msg.style.visibility = ''; }); } // 場所は先に取っておく
     } else if (s.phase === 'hide' && !H) {
       msg.textContent = head + 'まもなく結果です';
     } else if (s.phase === 'hide') {
@@ -319,5 +342,12 @@ export default {
         : `${head}${nameP(this.turn(s))}が線を引いています（いまの道なら\u00a0${pt(now)}\u2060点）`;
     }
     root.append(msg);
+    if (!wait) return;
+    traceTimer = setTimeout(() => {
+      if (!svg.isConnected) return;
+      wait = false;
+      for (const f of late) f();
+      chips.replaceWith(mkChips({ ...o, fresh: true }, s.scores)); // 点が増えて「+5」が出るのはここ
+    }, TRACE_MS - ago);
   },
 };

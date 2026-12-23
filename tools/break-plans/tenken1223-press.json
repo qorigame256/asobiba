@@ -1,0 +1,59 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/probes/tenken1223-press-logic.mjs"
+  ],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/tenken1223-press-logic.mjs"],
+  "failPattern": "AssertionError[^:]*: ([^:\\n]+)",
+  "ranPattern": "^OK  |AssertionError",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "色水づくり: 端末の一覧をいつも届いた局面に合わせる（直す前の形）",
+      "file": "app/js/games/iromizu.js",
+      "old": "(got.length <= mine.length && got.every((x, i) => x === mine[i]) ? mine : got.slice())",
+      "new": "got.slice()",
+      "expect": ["色水づくり"]
+    },
+    {
+      "name": "色水づくり: 局面が操作の一覧を覚えない",
+      "file": "app/js/games/iromizu.js",
+      "old": "s.ops[m.p].push(m.t === 'drop' ? m.c : m.t);",
+      "new": "s.ops[m.p].push(0);",
+      "expect": ["色水づくり"]
+    },
+    {
+      "name": "マッチ棒: 問題を毎回作る（直す前の形）",
+      "file": "app/js/games/matchbo.js",
+      "old": "  let qs = made.get(key);",
+      "new": "  let qs = null;",
+      "expect": ["マッチ棒"]
+    },
+    {
+      "name": "マッチ棒: 使い回しの鍵におまけを入れない",
+      "file": "app/js/games/matchbo.js",
+      "old": "${opt.times}:${opt.bonus}`",
+      "new": "${opt.times}`",
+      "expect": ["マッチ棒"]
+    },
+    {
+      "name": "字体: ヨットの帯の字を集めない（直す前の形）",
+      "file": "tools/font-texts.mjs",
+      "old": "literals(block(read('games/yacht.js'), 'cutin(a, b, m)'))",
+      "new": "''",
+      "expect": ["字体"]
+    },
+    {
+      "name": "字体: 集めたゲームの一覧からヨットが抜ける",
+      "file": "tools/font-texts.mjs",
+      "old": "'daifugo', 'yacht'];",
+      "new": "'daifugo'];",
+      "expect": ["字体"]
+    }
+  ]
+}

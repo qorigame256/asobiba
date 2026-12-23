@@ -362,6 +362,7 @@ export default {
     grid.append(...btns);
     wrap.append(grid, note);
     ui.paint();
+    if (loc.lockUntil > performance.now()) setTimeout(() => { if (grid.isConnected) ui.paint(); }, loc.lockUntil - performance.now() + 20); // 下の render と同じ
     if (playing) {
       // 消えた手の送り直し（0.5秒ごと）
       const resend = () => {
@@ -501,6 +502,8 @@ export default {
     grid.append(...btns);
     wrap.append(grid, note);
     paint();
+    // まちがいの1秒の間に盤を作り直したとき（だれかが押し終えたときなど）も、1秒たったら解けたことを出す（2026-12-23 の点検。前は「まちがい！」が出たままだった）
+    if (loc.lockUntil > performance.now()) setTimeout(() => { if (grid.isConnected) paint(); }, loc.lockUntil - performance.now() + 20);
     if (s.phase === 'open') {
       const tick = () => {
         if (!wrap.isConnected || ui?.wrap !== wrap) return;

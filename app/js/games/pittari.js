@@ -136,7 +136,7 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ人の席は、自分の席にしない（押せないボタンや入力欄を出さない）
     const shown = s.phase === 'shown' || s.phase === 'end';
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {

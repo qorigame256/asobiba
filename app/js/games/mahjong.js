@@ -842,11 +842,21 @@ function waitsEl(v) {
 // （14枚のまま向聴数を数えると、一番良い牌を切ったときの数になる）。戻り値は { n: 向聴数（-1 = 和了りの形）, after: 選んだ牌を切ったときか }
 function shantenView(s, p, sel = null) {
   const h = s.h;
+  const hand = h.hands[p];
   const fixed = h.melds[p].length;
-  if (h.hands[p].length % 3 === 2 && sel !== null && h.hands[p].includes(sel)) {
-    return { n: E.shanten(countsOf(h.hands[p].filter((id) => id !== sel)), fixed), after: true };
+  const cut = (id) => hand.filter((x) => x !== id);
+  // 待ちの牌を自分で4枚とも使っている形は聴牌と数えない（リーチ・流局と同じ waitsIn で見る）
+  const real = (hd) => waitsIn(s, hd, h.melds[p]).length > 0;
+  const full = hand.length % 3 === 2;
+  if (full && sel !== null && hand.includes(sel)) {
+    const n = E.shanten(countsOf(cut(sel)), fixed);
+    return { n: n === 0 && !real(cut(sel)) ? 1 : n, after: true };
   }
-  return { n: E.shanten(countsOf(h.hands[p]), fixed), after: false };
+  const n = E.shanten(countsOf(hand), fixed);
+  if (n !== 0) return { n, after: false };
+  // 14枚で選ぶ前は、どれかを切って聴牌になるときだけ 0（同じ種類の牌は1回だけ見る）
+  const ok = full ? hand.some((id, i) => hand.findIndex((x) => kindOf(x) === kindOf(id)) === i && real(cut(id))) : real(hand);
+  return { n: ok ? 0 : 1, after: false };
 }
 
 // 待ち牌の表示と同じ所（手牌の上の段の左側）に出す。待ち牌の表示があって聴牌しているときは、そちらを出す

@@ -17,6 +17,8 @@
 //   - CPU は演出が終わってから振る（cpuDelay に演出の長さを足す。決めるのはホストの時計なので、ほかの端末では少しずれる）。
 //   - 手が届いたときの音は振った音（dice）だけにし、働くマスの音（進む・もう1回は正解、戻る・休みは不正解）はコマがそのマスに止まったときに鳴らす。
 //   - 動きを減らす設定の端末では動かさず、音も前のとおり手が届いたときに鳴らす。
+//   - 動いている間は、名前の札（マス・1回休み・ゴールと順位）を振る前のままにし、ゴールした手では勝ち負けの文・音・判子も着くまで待たせる（盤の data-end-hold）。
+//     先に出すと、さいころが転がっている間に出目と勝ち負けが分かるため（2026-12-23 の点検）。
 // 手: { p, t: 'roll' } / { p, t: 'swap', to: 入れ替える相手の番号 }
 
 import { mulberry32, shuffle } from './util.js';
@@ -82,6 +84,10 @@ export function frameOf(plan, L, t) {
   if (!plan.evPath.length || ts < EV_MS) return { pos: L.land, stage: t >= plan.total ? 'done' : 'land' };
   const k = Math.min(plan.evPath.length, Math.floor((ts - EV_MS) / HOP_MS) + 1);
   return { pos: plan.evPath[k - 1], stage: t >= plan.total ? 'done' : 'land' };
+}
+// 演出の間に名前の札へ出す、振る前の { pos, rest }（pos は席ごとのマス、rest は1回休みか）。この手で飛ばされた人は、まだ休みのまま
+export function chipsBefore(s, L) {
+  return { pos: s.pos.map((v, p) => (p === L.p ? L.from : v)), rest: s.rest.map((v, p) => p !== L.p && (v || L.skipped.includes(p))) };
 }
 const evSound = (t) => (t === 'fwd' || t === 'again' ? 'correct' : t === 'back' || t === 'skip' ? 'wrong' : null);
 let anim = null; // いま動かしている手 { key: 種と手の数, t0: 始めた時刻, said: 働くマスの音を鳴らしたか }
@@ -172,6 +178,8 @@ export default {
   // CPU: いつも振る。入れ替えは、いちばん先にいる人と（自分より後ろしかいなくても、いちばん前の人と）
   // 演出が終わってから。ホストの端末が「動きを減らす」でも演出のぶん待つ（ほかの端末では演出が出ているため。2026-11-16 の Codex の点検）
   cpuDelay(s) { return (s.phase === 'swap' ? 1200 : 900) + (planOf(s.last)?.total ?? 0); },
+  // CPU だけになった早送り（main.js）でも、前の手の演出は見せ終わる（目は種で決まるので、CPU が次で上がる局面は人が残っていても「CPU だけ」と見られる）
+  ffDelay(s) { return 200 + (planOf(s.last)?.total ?? 0); },
   cpu(s, p) {
     if (s.phase === 'swap') {
       const others = [...Array(s.n).keys()].filter((q) => q !== p);
@@ -197,32 +205,40 @@ export default {
     const plan = anim?.key === key ? planOf(L) : null;
     const t0 = plan ? Date.now() - anim.t0 : Infinity;
     const moving = !!plan && t0 < plan.total;
+    if (moving && res && o.fresh) play('dice'); // ゴールした手では main.js が手の音を鳴らさない（勝ち負けの音は着いてから）
     const posOf = (p) => (moving && p === L.p ? frameOf(plan, L, t0).pos : s.pos[p]);
     const toksAt = [];
     const cellAt = [];
 
     const chips = document.createElement('div');
     chips.className = 'cc-opps';
-    for (let p = 0; p < s.n; p++) {
-      const chip = document.createElement('div');
-      chip.className = 'cc-opp' + (s.phase !== 'end' && s.turn === p ? ' turn' : '') + (res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
-      const name = document.createElement('div');
-      name.className = 'cc-opp-name';
-      name.innerHTML = `<span class="sgr-dot" style="background:${SEAT_COLORS[p]}">${p + 1}</span>`;
-      name.append(nameP(p));
-      const st = document.createElement('div');
-      st.className = 'pt-extra';
-      st.textContent = s.pos[p] === GOAL ? '🏁 ゴール' : `${s.pos[p]}マス目${res ? `・${res.place[p]}位` : ''}`;
-      chip.append(name, st);
-      if (s.rest[p]) chip.append(Object.assign(document.createElement('span'), { className: 'cc-tag', textContent: '💤 1回休み' }));
-      if (o.away[p] || o.sub?.[p]) chip.append(Object.assign(document.createElement('span'), { className: 'cc-tag away', textContent: o.away[p] ? '応答なし' : 'CPU が代わりに' }));
-      chips.append(chip);
-    }
+    // done = 演出を見せ終わったか（それまでは振る前の形で出す）
+    const fillChips = (done) => {
+      chips.replaceChildren();
+      const now = done ? s : chipsBefore(s, L);
+      for (let p = 0; p < s.n; p++) {
+        const chip = document.createElement('div');
+        chip.className = 'cc-opp' + ((done ? s.phase !== 'end' && s.turn : L.p) === p ? ' turn' : '') + (done && res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
+        const name = document.createElement('div');
+        name.className = 'cc-opp-name';
+        name.innerHTML = `<span class="sgr-dot" style="background:${SEAT_COLORS[p]}">${p + 1}</span>`;
+        name.append(nameP(p));
+        const st = document.createElement('div');
+        st.className = 'pt-extra';
+        st.textContent = now.pos[p] === GOAL ? '🏁 ゴール' : `${now.pos[p]}マス目${done && res ? `・${res.place[p]}位` : ''}`;
+        chip.append(name, st);
+        if (now.rest[p]) chip.append(Object.assign(document.createElement('span'), { className: 'cc-tag', textContent: '💤 1回休み' }));
+        if (o.away[p] || o.sub?.[p]) chip.append(Object.assign(document.createElement('span'), { className: 'cc-tag away', textContent: o.away[p] ? '応答なし' : 'CPU が代わりに' }));
+        chips.append(chip);
+      }
+    };
+    fillChips(!moving);
     root.append(chips);
 
     // 盤（8マスずつ、行ごとに向きを変えて並べる）
     const grid = document.createElement('div');
     grid.className = 'sgr-board';
+    if (moving && res) grid.dataset.endHold = String(Math.round(plan.total - t0)); // 判子と勝ち負けの音・文は、コマがゴールに着いてから（main.js の render）
     const COLS = 8;
     const rows = Math.ceil((GOAL + 1) / COLS);
     for (let r = 0; r < rows; r++) {
@@ -306,13 +322,14 @@ export default {
     paint(t0);
 
     if (!o.canMove || s.phase === 'end') {
-      if (moving) animTimer = setInterval(() => { const t = Date.now() - anim.t0; paint(t); if (t >= plan.total || !root.isConnected) { clearInterval(animTimer); animTimer = null; } }, 60);
+      if (moving) animTimer = setInterval(() => { const t = Date.now() - anim.t0; paint(t); if (t >= plan.total || !root.isConnected) { clearInterval(animTimer); animTimer = null; fillChips(true); } }, 60);
       return;
     }
     const act = document.createElement('div');
     act.className = 'cc-actions';
     if (s.phase === 'swap') {
       act.insertAdjacentHTML('beforeend', '<p class="cc-log">🔄 だれと入れ替える？</p>');
+      if (moving) act.style.visibility = 'hidden'; // 転がっている間に、入れ替えのマスに止まると分からないように
       for (let q = 0; q < s.n; q++) {
         if (q === s.turn) continue;
         const b = document.createElement('button');
@@ -341,6 +358,8 @@ export default {
       if (t < plan.total && root.isConnected) return;
       clearInterval(animTimer);
       animTimer = null;
+      fillChips(true);
+      act.style.visibility = '';
       for (const b of btns) b.disabled = false;
     }, 60);
   },

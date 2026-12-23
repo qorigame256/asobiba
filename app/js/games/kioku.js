@@ -1,5 +1,5 @@
 // 記憶リレー。2〜10人が同時に遊ぶ。4色のボタンが順番に光り、全員がその順番を覚えて押す。1回ごとに1つずつ長くなる（3つから）。
-// 1回間違えたら脱落（詳細設定で「3回まで」も選べる。2026-10-06 本人の決定）。最後まで残った人の勝ち。
+// 1回間違えたら脱落（詳細設定で「3回で脱落」も選べる。2026-10-06 本人の決定）。最後まで残った人の勝ち。
 // Claude の判断: 時間内に押し終えなかったら間違いと同じ。残っていた全員が同じ回で脱落したら、その人たちが同点で1位。
 //   順番は seed から決めた30個（最長30個まで。そこまで残った人は全員1位）。点は「覚えられた一番長い数」。
 //   押した順番そのものを手として送り、正しいかは全員の端末で同じように確かめる。間違えたらその時点で送る。
@@ -28,6 +28,7 @@ const REV_EXTRA_MS = 2000; // 逆の回に足す押す時間（頭の中で並�
 const COLORS = ['赤', '青', '黄', '緑'];
 
 const lenOf = (s) => Math.min(MAX, FIRST + s.round * (s.rules.step === 2 ? 2 : 1));
+export const growOf = (s) => lenOf({ ...s, round: s.round + 1 }) - lenOf(s); // 次の回でいくつ長くなるか（2つずつでも、29個の次は1つ）
 const showMs = (len) => LEAD_MS + len * STEP_MS;
 const inputMs = (len, rev = false) => 4000 + len * 800 + (rev ? REV_EXTRA_MS : 0);
 // 今の回が逆から押す回か（いつも: 毎回。1回おき: 2回目・4回目…＝ round が奇数）
@@ -74,7 +75,7 @@ export default {
   record: { label: '覚えた長さ', of: (s, p) => s.best[p], fmt: (v) => `${v}個`, keys: ['lives', 'step', 'reverse'], gc: ['step', 'reverse'] },
   maxPlayers: 10,
   settings: [
-    { key: 'lives', label: '間違えられる回数', desc: '何回間違えたら脱落か', def: 1, choices: [[1, '1回で脱落'], [3, '3回まで']] },
+    { key: 'lives', label: '脱落までの間違い', desc: '何回間違えたら脱落か', def: 1, choices: [[1, '1回で脱落'], [3, '3回で脱落']] },
     { key: 'step', label: '増え方', desc: '1回ごとに光る数がいくつ増えるか。2つずつは早く長くなる（上級者向け）', def: 1, choices: [[1, '1つずつ'], [2, '2つずつ']] },
     { key: 'reverse', label: '逆から押す', desc: '光った順番を、最後から逆に押す', def: 'off', choices: [['off', 'なし'], ['all', 'いつも'], ['mix', '1回おき']] },
   ],
@@ -188,7 +189,7 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦で見ている人のボタンは押せない
     const ended = s.phase === 'end';
     const won = ended ? winnersOf(s) : [];
     const heart = (p) => (s.rules.lives > 1 ? `<span class="km-life">${'♥'.repeat(Math.max(0, s.lives[p]))}</span>` : '');
@@ -316,7 +317,8 @@ export default {
       const right = `${rev ? '正しい押し順（逆から）' : '正しい順番'}: ${want(s).map((k) => COLORS[k]).join('→')}`;
       // 1回おきでは、次の回が逆かどうかも先に知らせる
       const next = s.rules.reverse === 'mix' ? (rev ? '（次は前から）' : '（次は🔁 逆から！）') : '';
-      msg.textContent = ended ? '' : r === 'ok' ? `せいかい！次は1つ長くなります${next}` : r ? `${r === 'late' ? '時間切れ' : 'まちがい'}…（${right}）` : `次は1つ長くなります${next}`;
+      const grow = `次は${growOf(s)}つ長くなります${next}`;
+      msg.textContent = ended ? '' : r === 'ok' ? `せいかい！${grow}` : r ? `${r === 'late' ? '時間切れ' : 'まちがい'}…（${right}）` : grow;
       if (ended) msg.textContent = right;
     }
   },

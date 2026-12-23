@@ -205,7 +205,8 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${s.solved.some((v) => v !== null)}:${!!o.canMove}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${!!o.canMove}`; // だれかが合わせたかは入れない（入れると、針を回している途中で指が切れる。数字つなぎと同じ。2026-12-23 の点検）
+    const anySolved = s.solved.some((v) => v !== null);
     const key = qKey(s);
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
@@ -215,7 +216,12 @@ export default {
       return '<span class="pt-ng">―</span>';
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) {
+      ui.chips.replaceWith(chips);
+      ui.chips = chips;
+      if (ui.bar && ui.anySolved !== anySolved) { ui.anySolved = anySolved; ui.bar(); }
+      return;
+    }
 
     root.innerHTML = '';
     root.className = 'board kj tk';
@@ -238,10 +244,15 @@ export default {
     card.innerHTML = `${qt.sub ? `<div class="kj-sub tk-now">${qt.sub}</div>` : ''}<div class="kj-word tk-word">${qt.main}</div>`;
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかが合わせた！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, limit, AFTER_MS));
-      } else card.append(timeBar(key, limit, { secs: true }));
+      const box = document.createElement('div');
+      card.append(box);
+      ui.anySolved = anySolved;
+      // 「だれかが合わせた！」の行はいつも場所を取っておく（出たときに時計が下へずれて、つまんでいる針が動かないように）
+      ui.bar = () => box.replaceChildren(
+        Object.assign(document.createElement('div'), { className: 'kj-sub', textContent: ui.anySolved ? 'だれかが合わせた！ もうすぐ締め切り' : '\u00a0' }),
+        ui.anySolved ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }),
+      );
+      ui.bar();
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';

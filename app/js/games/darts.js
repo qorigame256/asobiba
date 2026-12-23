@@ -63,8 +63,12 @@ function finish(s) {
 }
 
 const cpuPlan = new Map();
-let loc = null; // この端末で投げた記録 { key, thrown }
-let ui = null; // いまの盤 { mount, wrap, chips }
+let loc = null; // この端末で投げた記録 { key, me, darts }
+let ui = null; // いまの盤 { mount, wrap, chips, real: 届いている局面, o }
+const RESEND_MS = 500;
+
+// 自分の投げのうち、まだ局面に入っていない分を足した局面（届くまでの間、ホストの一覧とすれ違うと自分の矢が一度消える）
+export const ahead = (apply, s, p, darts) => darts.slice(s.darts[p].length).reduce((t, d) => apply(t, { p, t: 'throw', q: s.q, d: t.darts[p].length, ...d }) ?? t, s);
 
 export default {
   id: 'darts',
@@ -77,7 +81,7 @@ export default {
   minPlayers: 1,
   maxPlayers: 6,
   settings: [
-    { key: 'mode', label: '遊び方', desc: 'カウントアップは合計点、301 は持ち点をぴったり0にした人の勝ち（減らしすぎたらそのラウンドは無効）', def: 'count', choices: MODES },
+    { key: 'mode', label: '遊び方', desc: 'カウントアップは合計点、301 は持ち点をぴったり0にした人の勝ち（減らしすぎたらそのラウンドは無効。10ラウンドで決まらなければ、残りの少ない人の勝ち）', def: 'count', choices: MODES },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -178,8 +182,11 @@ export default {
     return { t: 'throw', q: s.q, d: s.darts[p].length, x, y, s: scoreAt(x, y).s };
   },
 
-  render(root, s, o) {
+  render(root, real, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
+    // 投げた矢が一度消えて戻るたびに的を作り直すと、次の矢の狙いが切れるので、自分の投げた分は先に足して描く（2026-12-23 の点検）
+    if (loc?.key !== qKey(real) || loc.me !== me) loc = { key: qKey(real), me, darts: [] };
+    const s = real.phase === 'open' && me !== null ? ahead(this.apply, real, me, loc.darts) : real;
     const is301 = s.mode === '301';
     const vals = is301 ? s.left : s.total;
     const won = s.phase === 'end' ? finish(s).winners : [];
@@ -196,12 +203,12 @@ export default {
     chips.querySelectorAll('.cc-opp-name').forEach((el, p) => { el.style.borderBottom = `3px solid ${SEAT_COLORS[p % SEAT_COLORS.length]}`; });
     // ほかの人が投げただけなら名前の札だけ替える。的を作り直すと、押して狙っている途中の指が切れて、離しても投げられなかった（2026-12-22 に画面に出さないブラウザで見つけた）
     const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me === null ? '' : `${(s.darts[me] ?? []).length}:${s.done[me]}:${s.fin[me]}:${s.bust[me]}`}:${!!o.canMove}`;
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); Object.assign(ui, { chips, real, o }); return; }
     root.innerHTML = '';
     root.className = 'board kj drt'; // dt は点と線の盤の名前（2026-11-17 見た目の点検。点と線の盤の幅と余白がかかり、右へはみ出していた）
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, chips };
+    ui = { mount, wrap, chips, real, o };
     wrap.append(chips);
     root.append(wrap);
     if (s.phase === 'ready') {
@@ -214,9 +221,8 @@ export default {
     head.className = 'kj-card dt-head';
     if (s.phase === 'open') { since(key); head.append(timeBar(key, LIMIT)); wrap.append(head); } // 投げている間だけ（答え合わせで空の枠が残らないように）
 
-    if (loc?.key !== key) loc = { key, thrown: 0 };
     const mine = me !== null ? s.darts[me] : [];
-    const playing = s.phase === 'open' && me !== null && o.canMove && !s.done[me] && loc.thrown <= mine.length;
+    const playing = s.phase === 'open' && me !== null && o.canMove && !s.done[me];
     const cv = document.createElement('canvas');
     cv.className = 'dt-canvas';
     const note = document.createElement('p');
@@ -292,15 +298,26 @@ export default {
         if (!aim || e.pointerId !== pid) return;
         const [mx, my] = markOf();
         aim = null;
-        if (loc.thrown > mine.length || since(key) >= LIMIT) { draw(); return; }
+        if (loc.key !== key || loc.darts.length > mine.length || since(key) >= LIMIT) { draw(); return; }
         const x = Math.round(mx * 10), y = Math.round(my * 10);
         const sc = scoreAt(x, y);
-        loc.thrown = mine.length + 1;
+        loc.darts = [...mine, { x, y, s: sc.s }];
         play('smack', 0.6);
         o.onMove({ t: 'throw', q: s.q, d: mine.length, x, y, s: sc.s });
       };
       cv.addEventListener('pointerup', release);
       cv.addEventListener('pointercancel', (e) => { if (e.pointerId !== pid) return; aim = null; draw(); });
+    }
+    // 投げた矢がまだ局面に入っていなければ、0.5秒ごとに送り直す（手の一覧とすれ違って消えたときのため。羽根つきと同じわけ。同じ手が2回届いても2回目は弾かれる）
+    if (s.phase === 'open' && me !== null) {
+      const own = ui;
+      const again = () => {
+        if (ui !== own || !wrap.isConnected) return;
+        const d = own.real.darts[me].length;
+        if (own.o.canMove && loc.key === key && loc.darts.length > d) own.o.onMove({ t: 'throw', q: s.q, d, ...loc.darts[d] });
+        setTimeout(again, RESEND_MS);
+      };
+      setTimeout(again, RESEND_MS);
     }
     requestAnimationFrame(draw);
     draw();

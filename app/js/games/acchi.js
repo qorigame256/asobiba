@@ -121,7 +121,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
     const key = `${s.n}:${s.r}`;
     if (sel.key !== key) sel = { key, v: null };
     const res = this.result(s);
@@ -243,6 +243,7 @@ export default {
     if (me === null) { note(`観戦中（${goalOf(s)}点先取）`); return; }
     if (!o.canMove) {
       const v = s.picks[me];
+      if (v === null) return; // 観戦の人が「見る画面」で選んだ人がまだ選んでいないときは、何も足さない（指スマと同じ）
       note(`${s.phase === 'janken' ? HAND_NAME[v] : DIR_NAME[v] + 'を'}で決めました。ほかの人を待っています…`);
       return;
     }

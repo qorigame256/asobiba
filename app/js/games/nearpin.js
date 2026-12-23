@@ -29,7 +29,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 何問目（0 から）, v: 答え, ms: 問題が出てから答えるまで }
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, SEAT_COLORS } from './party.js';
 import { NEARPIN } from './nearpin-data.js';
 
@@ -335,7 +335,7 @@ export default {
     }
     if (me !== null && mine === null) {
       keyHandler = (e) => {
-        if (!pad.isConnected) return;
+        if (!pad.isConnected || !keyForGame(e, wrap)) return;
         if (e.key >= '0' && e.key <= '9') press(e.key);
         else if (e.key === 'Backspace') press('del');
         else if (e.key === 'Enter') press('ok');
@@ -345,11 +345,7 @@ export default {
       // 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
       if (!keysHooked) {
         keysHooked = true;
-        window.addEventListener('keydown', (e) => {
-          if (!keyHandler || e.ctrlKey || e.metaKey || e.altKey) return;
-          if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
-          keyHandler(e);
-        });
+        window.addEventListener('keydown', (e) => keyHandler?.(e));
       }
     }
     show();

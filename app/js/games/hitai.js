@@ -261,6 +261,9 @@ export default {
     return m.t === 'bet' ? 'chip' : m.t === 'swap' || m.t === 'force' ? 'card' : 'pop';
   },
   cpuDelay(s) { return s.phase === 'end' ? 3200 : 700; }, // 札を見せる間は長めに
+  // CPU だけになった早送り（main.js）でも、脱落した人が出た回の結果はいつもどおり見せる（自分が脱落した理由が見えるように。2026-12-23 本人の決定）。
+  // この回に札を配られていて、いま抜けている人がいるかで見る
+  ffDelay(s) { return s.phase === 'end' && s.outOrder.some((p) => s.cards[p] !== null) ? 3200 : 200; },
 
   resultText(res, me, pn) {
     const top = res.winners ?? [res.winner];
@@ -490,7 +493,7 @@ export default {
         force.className = forcing ? 'btn primary' : 'btn ghost';
         force.setAttribute('aria-pressed', String(forcing));
         force.textContent = forcing ? '取り替えさせる人の札を押す（やめる）' : '🔁 取り替えさせる（1回だけ）';
-        force.onclick = () => { forceSel.on = !forceSel.on; this.render(root, s, o); };
+        force.onclick = () => { forceSel.on = !forceSel.on; this.render(root, s, { ...o, fresh: false }); };
         actions.append(force);
       }
       root.append(actions);

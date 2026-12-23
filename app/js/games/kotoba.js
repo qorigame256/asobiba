@@ -8,6 +8,8 @@
 // Claude の判断:
 //   - 1つの盤に7つの言葉を隠す（お題は kotoba-data.js から3回とも別のものを種で選ぶ）。言葉どうしは同じ字なら重なってよい。
 //     すき間はふつうのひらがなで埋め、隠した言葉がほかの場所にもう1つできてしまったら埋め直す（どの言葉も盤に1か所だけ）。
+//     同じお題の選ばなかった言葉が偶然できたときも作り直す（「言葉の一覧を隠す」で、正しい言葉がはずれになるため。2026-12-23 の点検。
+//     隠した言葉の中に含まれているものは残る。strayIn）。
 //   - 見つけた手は { t: 'find', q, w: 言葉の番号, ms }。同じ言葉を2人が見つけたら、各自の画面で測った ms の小さいほうのもの
 //     （あとから届いた手のほうが速ければ取り替える。通信の遅れでゲストが不利にならないように）。
 //   - 全部見つかったら1.5秒待って締め切る（ほかの人のもっと速い手が届く分を待つ）。結果を見せる間は3秒。
@@ -69,25 +71,38 @@ export function makeBoard(rnd, theme, hard, N = 8, count = WORDS) {
       }
     }
     if (words.length < count) continue;
+    const rest = theme[1].filter((w) => !words.some((x) => x.w === w));
+    if (strayIn(grid, rest, words, N)) continue; // 置いた字だけでもうできている（埋め直しでは消えない）
     for (let fill = 0; fill < 30; fill++) {
       const g = grid.map((x) => x || FILL[Math.floor(rnd() * FILL.length)]);
-      if (words.every((x) => countOf(g, x.w, N) === 1)) return { grid: g.join(''), words };
+      if (words.every((x) => countOf(g, x.w, N) === 1) && !strayIn(g, rest, words, N)) return { grid: g.join(''), words };
     }
   }
   throw new Error('ことばさがし: 盤が作れなかった');
 }
 
-// 盤の中に言葉が何か所あるか（8方向。逆から読んで同じ場所になるものは1か所と数える）
-export function countOf(grid, w, N = 8) {
+// 盤の中の言葉の場所（8方向。逆から読んで同じ場所になるものは1か所と数える）
+function placesOf(grid, w, N) {
   const g = typeof grid === 'string' ? [...grid] : grid;
   const ch = [...w];
-  const seen = new Set();
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) for (const [dr, dc] of ALL) {
-    const cells = ch.map((_, i) => [r + dr * i, c + dc * i]);
-    if (cells.some(([y, x]) => y < 0 || x < 0 || y >= N || x >= N)) continue;
-    if (cells.every(([y, x], i) => g[y * N + x] === ch[i])) seen.add(cellsKey(cells.map(([y, x]) => y * N + x)));
+  const seen = new Map();
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (g[r * N + c] !== ch[0]) continue;
+    for (const [dr, dc] of ALL) {
+      const cells = ch.map((_, i) => [r + dr * i, c + dc * i]);
+      if (cells.some(([y, x]) => y < 0 || x < 0 || y >= N || x >= N)) continue;
+      if (!cells.every(([y, x], i) => g[y * N + x] === ch[i])) continue;
+      const idx = cells.map(([y, x]) => y * N + x);
+      seen.set(cellsKey(idx), idx);
+    }
   }
-  return seen.size;
+  return [...seen.values()];
+}
+// 盤の中に言葉が何か所あるか
+export function countOf(grid, w, N = 8) { return placesOf(grid, w, N).length; }
+// 隠していない言葉（rest）が、隠した言葉の中のほかに読めるか
+export function strayIn(grid, rest, words, N = 8) {
+  return rest.some((w) => placesOf(grid, w, N).some((c) => !words.some((x) => c.every((v) => x.cells.includes(v)))));
 }
 
 // なぞった並び（line。始めのマスから順）で見つかる、まだ見つかっていない言葉の番号（無ければ -1）。

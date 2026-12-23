@@ -17,7 +17,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ字, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine, pickedBy } from './party.js';
 import { pointsOf } from './make10.js';
 import { KANJIPLUS, RADICALS } from './kanjiplus-data.js';
 
@@ -87,7 +87,7 @@ export default {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
     if (s.phase === 'open') {
       if ([...Array(s.n).keys()].every((p) => doneOf(s, p))) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
-      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: AFTER_MS, move: { t: 'close' } };
+      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: afterMs(qKey(s), LIMIT, AFTER_MS, GRACE_MS), move: { t: 'close' } }; // 帯が0になってから猶予を足して締め切る（2026-12-23 本人の決定。なぞなぞ早押しと同じ）
       return { key: 'open' + s.q, ms: LIMIT + GRACE_MS, move: { t: 'close' } };
     }
     if (s.phase === 'shown') return { key: 'shown' + s.q, ms: SHOWN_MS, move: { t: 'next' } };
@@ -137,6 +137,7 @@ export default {
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
   cpu(s, p) {
+    if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.qs[s.q];
     const key = qKey(s) + ':' + p;
@@ -195,8 +196,9 @@ export default {
     card.append(eq);
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかが正解！ 5秒で締め切り</div>');
-      card.append(timeBar(key, LIMIT, { secs: true }));
+      const anySolved = s.solved.some((v) => v !== null);
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${anySolved ? '' : ' style="visibility:hidden"'}>だれかが正解！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の札がずれて押しまちがえないように。シルエットクイズと同じ）
+      card.append(anySolved ? afterBar(key, LIMIT, AFTER_MS) : timeBar(key, LIMIT, { secs: true }));
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';
@@ -221,7 +223,7 @@ export default {
         if (!can || grid.dataset.sent) return;
         e.preventDefault();
         const ms = Math.round(since(key));
-        if (ms >= LIMIT) return;
+        if (ms >= LIMIT || afterOver(key, AFTER_MS)) return;
         grid.dataset.sent = '1';
         btns.forEach((y) => { y.disabled = true; });
         o.onMove({ t: 'ans', q: s.q, c, ms });

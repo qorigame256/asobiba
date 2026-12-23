@@ -1,0 +1,21 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js/main.js", "tools/probes/tenken1223-main-logic.mjs"],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/tenken1223-main-logic.mjs"],
+  "failPattern": "^AssertionError \\[ERR_ASSERTION\\]: ([^:]+):",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "人数の数字を部屋コードに拾う", "file": "app/js/main.js", "old": " ?? s.match(/部屋コード[\\s:は]*([A-Za-z0-9]{5})(?![A-Za-z0-9])/)", "new": "", "expect": ["コード"] },
+    { "name": "全角を半角にそろえない", "file": "app/js/main.js", "old": "const s = String(text).normalize('NFKC');", "new": "const s = String(text);", "expect": ["コード"] },
+    { "name": "ふりかえりの間も20秒で戻る", "file": "app/js/main.js", "old": "  if (!held && Date.now() - S.againStart >= AGAIN_MS) {", "new": "  if (Date.now() - S.againStart >= AGAIN_MS) {", "expect": ["ふりかえり"] },
+    { "name": "見終わっても数え直さない", "file": "app/js/main.js", "old": " + (held ? '#held' : '');", "new": ";", "expect": ["ふりかえり"] },
+    { "name": "ゲストの残り時間を数え直さない", "file": "app/js/main.js", "old": "  if (againHeld()) S.againSeen = {};", "new": "", "expect": ["ふりかえり"] },
+    { "name": "詳細設定で決める noUndo を見ない", "file": "app/js/main.js", "old": "game.noUndo(rulesOf(S.gameId, S.rules)) === true", "new": "false", "expect": ["待った"] },
+    { "name": "ホストが届いた待ったを受ける", "file": "app/js/main.js", "old": " || undoOff(GAMES[S.gameId])) return;", "new": ") return;", "expect": ["待った"] },
+    { "name": "履歴に伏せた名前を送る", "file": "app/js/main.js", "old": ".filter(isCpu)].map(realName);", "new": ".filter(isCpu)].map(nameOf);", "expect": ["隠す"] },
+    { "name": "最高記録に伏せた名前を送る", "file": "app/js/main.js", "old": "n: realName(id).slice(0, 30)", "new": "n: nameOf(id).slice(0, 30)", "expect": ["隠す"] },
+    { "name": "履歴の勝ちを伏せない", "file": "app/js/main.js", "old": "(S.hidden?.includes(h.i?.[k]) ? HIDDEN_NAME : n)", "new": "n", "expect": ["隠す"] }
+  ]
+}

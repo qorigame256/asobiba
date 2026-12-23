@@ -289,13 +289,16 @@ export default {
           b.className = 'tt-hand' + (s.hands[me] === h ? ' mine' : '');
           b.textContent = FACE[h];
           b.disabled = !can;
-          b.onclick = () => {
+          const pick = (e) => {
             if (!can || pad.dataset.sent) return;
+            e.preventDefault();
             pad.dataset.sent = '1';
             btns.forEach((y) => { y.disabled = true; });
             b.classList.add('mine');
             o.onMove({ t: 'hand', r: s.r, h });
           };
+          b.onpointerdown = (e) => { if (e.button === 0) pick(e); }; // 押した瞬間に選ぶ（click だと、CPU を待つ間の作り直しで消えた。2026-12-23 の点検）
+          b.onclick = (e) => { if (e.detail === 0) pick(e); }; // キーボードで押したとき
           return b;
         });
         pad.append(...btns);

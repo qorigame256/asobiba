@@ -137,7 +137,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
     const ban = banning(s);
     const key = `${s.n}:${s.r}:${ban}`;
     if (sel.key !== key) sel = { key, v: null };
@@ -306,7 +306,9 @@ export default {
     if (res) return;
     if (me === null) { note(`観戦中（${goal}段でゴール）`); return; }
     if (!o.canMove) {
-      note(ban ? `${HAND_NAME[s.bans[me]]}を出さないと予告しました。ほかの人を待っています…` : `${HAND_NAME[s.picks[me]]}で決めました。ほかの人を待っています…`);
+      const v = ban ? s.bans[me] : s.picks[me];
+      if (v === null) return; // 観戦の人が「見る画面」で選んだ人がまだ選んでいないときは、何も足さない（指スマと同じ）
+      note(`${HAND_NAME[v]}${ban ? 'を出さないと予告しました' : 'で決めました'}。ほかの人を待っています…`);
       return;
     }
 

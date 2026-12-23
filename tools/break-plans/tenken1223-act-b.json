@@ -1,0 +1,19 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1223-act-b-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/tenken1223-act-b-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: ([^:：]*)",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "大縄とび: 代わったときに過ぎた縄を飛ばさない", "file": "app/js/games/nawa.js", "old": "if (t - plan.seen >= TAKE_MS) while", "new": "if (t - plan.seen >= Infinity) while", "expect": ["大縄とび"] },
+    { "name": "弾幕回避: 前に代わったときの覚えの続きから計算する", "file": "app/js/games/danmaku.js", "old": "if (c && now - c.seen >= TAKE_SEC) c = null;", "new": "if (c && now - c.seen >= 1e9) c = null;", "expect": ["弾幕回避"] },
+    { "name": "チキンレース: 過ぎた時刻にブレーキを押したことにする", "file": "app/js/games/chicken.js", "old": "plan = { tb: Math.max(cpuBrakeAt(x), Math.min(x.T, Math.round(since(qKey(s)) - GO))) };", "new": "plan = { tb: cpuBrakeAt(x) };", "expect": ["チキンレース"] },
+    { "name": "チキンレース: ずっと遅れて代わったときの時刻に上限を付けない", "file": "app/js/games/chicken.js", "old": "Math.min(x.T, Math.round(since(qKey(s)) - GO))", "new": "Math.round(since(qKey(s)) - GO)", "expect": ["チキンレース"] },
+    { "name": "積み上げタワー: CPU の古い覚えの幅を先に使う", "file": "app/js/games/tower.js", "old": "w: s.ten ? (s.w[p] / 1000) * BASE : plan?.w ?? BASE", "new": "w: plan?.w ?? (s.ten ? (s.w[p] / 1000) * BASE : BASE)", "expect": ["積み上げタワー"] },
+    { "name": "チキンレース: 観戦の時速をその回の表から取る", "file": "app/js/games/chicken.js", "old": "  if (!ts) return `${kmh(s.rs[q])}`;", "new": "  if (!ts || me === null) return `${kmh(s.rs[q])}`;", "expect": ["チキンレース"] },
+    { "name": "ダーツ: 届く前の自分の矢を足さない", "file": "app/js/games/darts.js", "old": "darts.slice(s.darts[p].length).reduce(", "new": "darts.slice(3).reduce(", "expect": ["ダーツ"] }
+  ]
+}

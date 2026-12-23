@@ -15,9 +15,9 @@
 // 進行は難読漢字と同じ（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（正解が出たら10秒 / 全員済み1.5秒 / 制限時間）→ close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'try', q: 問題番号, text: 式（数字と + - * / ( ) だけ）, ms } / { p, t: 'pass', q }
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, keyForGame } from './util.js';
 import { MAKE10 } from './make10-data.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, replaySteps } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps } from './party.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [15, '15問']];
 const READY_MS = 3000;
@@ -237,14 +237,13 @@ export function pointsOf(solved) {
 let ui = null; // { mount, wrap, chips, note, toks, draw, submit, key }
 const cpuPlan = new Map();
 
-// PC のキーボードでも組めるように（数字・+ - * / ( )・Backspace・Enter）。入力欄を打っているときは使わない
+// PC のキーボードでも組めるように（数字・+ - * / ( )・Backspace・Enter）。入力欄や小窓を触っているときは使わない（util.js の keyForGame）
 let keysBound = false;
 function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (!ui?.press || !ui.wrap.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.activeElement?.isContentEditable) return;
+    if (!ui?.press || !ui.wrap.isConnected || !keyForGame(e, ui.wrap)) return;
     const k = e.key === 'x' || e.key === 'X' ? '*' : e.key;
     if (ui.press(k)) e.preventDefault();
   });
@@ -299,7 +298,7 @@ export default {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
     if (s.phase === 'open') {
       if ([...Array(s.n).keys()].every((p) => doneOf(s, p))) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
-      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: AFTER_MS, move: { t: 'close' } };
+      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: afterMs(qKey(s), limitOf(s), AFTER_MS, GRACE_MS), move: { t: 'close' } };
       return { key: 'open' + s.q, ms: limitOf(s) + GRACE_MS, move: { t: 'close' } };
     }
     if (s.phase === 'shown') return { key: 'shown' + s.q, ms: SHOWN_MS, move: { t: 'next' } };
@@ -355,6 +354,7 @@ export default {
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
   cpu(s, p) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
+    if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
     if (!plan) {
@@ -371,7 +371,7 @@ export default {
 
   render(root, s, o) {
     bindKeys();
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ席は、自分の席として扱わない
     const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}`;
     const shown = s.phase === 'shown' || s.phase === 'end';
     const won = s.phase === 'end' ? leaders(s.scores) : [];
@@ -387,6 +387,7 @@ export default {
     if (ui?.mount === mount && root.contains(ui.wrap)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
+      ui.bar?.(s.solved.some((v) => v !== null));
       this.note(s, me);
       return;
     }
@@ -418,7 +419,16 @@ export default {
     card.innerHTML = `${s.qs[s.q].goal ? `<div class="mk-goal">${goal} を作れ！</div>` : ''}<div class="mk-nums">${nums.map((n) => `<span class="mk-num">${n}</span>`).join('')}</div>`;
     if (s.phase === 'open') {
       since(key);
-      card.append(timeBar(key, limit, { secs: true }));
+      // だれかが解いたら、式の欄はそのままで帯だけを短い帯に替える
+      const slot = document.createElement('div');
+      card.append(slot);
+      let any = null;
+      ui.bar = (solved) => {
+        if (any === solved) return;
+        any = solved;
+        slot.replaceChildren(solved ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }));
+      };
+      ui.bar(s.solved.some((v) => v !== null));
     } else {
       const ans = document.createElement('div');
       ans.className = 'kj-answer';
@@ -533,6 +543,7 @@ export default {
       const text = textOf();
       const ms = Math.round(since(key));
       if (ms >= limit) return;
+      if (afterOver(key, AFTER_MS)) { note.textContent = '時間切れ！'; return; }
       if (!text) return;
       if (toks.filter((t) => t.k === 'n').length < 4) { note.textContent = '4つの数字を全部使ってください'; return; }
       const r = evalExpr(text);
@@ -615,7 +626,7 @@ export default {
       if (me !== null && s.solved[me] !== null) note.textContent = `正解！（${secText(s.solved[me])}）ほかの人を待っています`;
       else if (me !== null && s.passed[me]) note.textContent = 'パスしました。ほかの人を待っています';
       else if (me === null) note.textContent = '観戦中';
-      else if (someone) note.textContent = 'ほかの人が正解しました。10秒で締め切り！ 正解すれば点がもらえます';
+      else if (someone) note.textContent = 'ほかの人が正解しました。もうすぐ締め切り！ 正解すれば点がもらえます';
       else if (!note.textContent) note.textContent = `4つの数字を1回ずつ使って${goalOf(s.qs[s.q])}を作ろう`;
     } else if (s.phase === 'shown' && s.last) {
       note.textContent = s.last.winners.length ? '' : '正解した人はいませんでした';

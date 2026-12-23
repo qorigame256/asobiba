@@ -520,7 +520,6 @@ export function render(root, s, o) {
     const cls = ['sg3-cell', `r${regionOf(i)}`];
     if (s.last && !s.last.resign && s.last.t === i) cls.push('last');
     if (i === ui.from) cls.push('selected');
-    if (o.peekIn?.f === i) cls.push('peek'); // 相手の迷いが見える（2026-11-11。main.js の o.peek・o.peekIn）: 相手の選び
     if (o.peekIn?.a === i) cls.push('peek-aim');
     if (checked.has(i)) cls.push('checked');
     if (isTarget || mineToMove) cls.push('active');
@@ -572,6 +571,9 @@ export function render(root, s, o) {
   for (const g of regions) {
     for (const p of [g.SL, g.SR]) svg.append(svgEl('line', { x1: 0, y1: 0, x2: fix(p[0]), y2: fix(-p[1]), class: 'sg3-border' }));
   }
+  // 相手の迷いが見える（2026-11-11。main.js の o.peek・o.peekIn）: 相手の選び。隣のマスや駒に枠を隠されないよう、全部のマスのあとに描く
+  const pf = o.peekIn?.f;
+  if (Number.isInteger(pf) && cells[pf]) svg.append(svgEl('polygon', { points: ptsText(cells[pf].pts), class: 'sg3-peek' }));
   root.append(svg);
 
   root.append(handRow(bottom));

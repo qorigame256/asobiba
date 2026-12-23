@@ -1,0 +1,248 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1223-board-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1223-board-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "大富豪: 前の順位の範囲を見ない",
+      "file": "app/js/games/daifugo.js",
+      "old": "Number.isInteger(r) && r >= 0 && r < n)",
+      "new": "Number.isInteger(r))",
+      "expect": [
+        "大富豪: 1位の人が抜けたら前の順位を引き継がない（カード交換 true）"
+      ]
+    },
+    {
+      "name": "いろあわせ: 順位を並びの順で付ける",
+      "file": "app/js/games/colors.js",
+      "old": "const place = pts.map((v) => 1 + pts.filter((x) => x > v).length);",
+      "new": "const place = pts.map((v, p) => 1 + ranking.indexOf(p));",
+      "expect": [
+        "いろあわせ: 0点の3人は全員2位"
+      ]
+    },
+    {
+      "name": "大富豪: 順位を並びの順で付ける",
+      "file": "app/js/games/daifugo.js",
+      "old": "const place = pts.map((_, p) => placeOf(pts, p));",
+      "new": "const place = pts.map((_, p) => 1 + ranking.indexOf(p));",
+      "expect": [
+        "大富豪: 同じ合計点は同じ順位"
+      ]
+    },
+    {
+      "name": "ポーカー: 順位を並びの順で付ける",
+      "file": "app/js/games/poker.js",
+      "old": "const place = s.wins.map((v) => 1 + s.wins.filter((x) => x > v).length);",
+      "new": "const place = s.wins.map((v, p) => 1 + s.ranking.indexOf(p));",
+      "expect": [
+        "ポーカー: 同じ勝ち数は同じ順位"
+      ]
+    },
+    {
+      "name": "ポーカー（チップ）: 順位を並びの順で付ける",
+      "file": "app/js/games/poker.js",
+      "old": "(s.outAt[p] === null ? 1 + s.chips.filter",
+      "new": "(false ? 1 + s.chips.filter",
+      "expect": [
+        "ポーカー（チップ）: 同じ持ち点は同じ順位、脱落した人は後の人ほど上"
+      ]
+    },
+    {
+      "name": "戦争: 引き分けの順位を席の順で付ける",
+      "file": "app/js/games/sensou.js",
+      "old": "(aliveP(s, p) ? 1 : ranking.indexOf(p) + 1)",
+      "new": "(ranking.indexOf(p) + 1)",
+      "expect": [
+        "戦争: 引き分けで残った人は全員1位、抜けた人は続きの順位"
+      ]
+    },
+    {
+      "name": "指スマ: 抜けていない人に順位を付ける",
+      "file": "app/js/games/yubisuma.js",
+      "old": "(active(s, p) ? 2 : 1)",
+      "new": "(1 + res.ranking.indexOf(p))",
+      "expect": [
+        "指スマ: 最初に抜けた人のほかは全員同じ順位"
+      ]
+    },
+    {
+      "name": "リバーシ: 3人以上の点を渡さない",
+      "file": "app/js/games/reversi.js",
+      "old": "cells: [], scores: c };",
+      "new": "cells: [] };",
+      "expect": [
+        "リバーシ4人: 2位にも点が入る"
+      ]
+    },
+    {
+      "name": "三すくみ: 伏せ駒でも待ったを出す",
+      "file": "app/js/games/sukumi.js",
+      "old": "noUndo(rules) { return rules?.fuse === true; }",
+      "new": "noUndo(rules) { return rules?.fuse === 1; }",
+      "expect": [
+        "三すくみの駒: 隠すものがあるときだけ待ったを出さない"
+      ]
+    },
+    {
+      "name": "多数決の陣地: 一斉に置くでも待ったを出す",
+      "file": "app/js/games/tasuu.js",
+      "old": "noUndo(rules) { return rules?.together === true; }",
+      "new": "noUndo(rules) { return rules?.together === 1; }",
+      "expect": [
+        "多数決の陣地: 隠すものがあるときだけ待ったを出さない"
+      ]
+    },
+    {
+      "name": "灯りの陣取り: 隠し灯りでも待ったを出す",
+      "file": "app/js/games/akari.js",
+      "old": "noUndo(rules) { return rules?.hide === true; }",
+      "new": "noUndo(rules) { return rules?.hide === 1; }",
+      "expect": [
+        "灯りの陣取り: 隠すものがあるときだけ待ったを出さない"
+      ]
+    },
+    {
+      "name": "ひたいカード: 脱落した回も早送り",
+      "file": "app/js/games/hitai.js",
+      "old": "some((p) => s.cards[p] !== null) ? 3200 : 200",
+      "new": "some((p) => s.cards[p] !== null) ? 200 : 200",
+      "expect": [
+        "ひたいカード: 脱落した人が出た回の結果は、いつもと同じだけ見せる"
+      ]
+    },
+    {
+      "name": "ひたいカード: 前に脱落した人だけの回も止まる",
+      "file": "app/js/games/hitai.js",
+      "old": "s.outOrder.some((p) => s.cards[p] !== null)",
+      "new": "s.outOrder.length",
+      "expect": [
+        "ひたいカード: 前の回に脱落した人だけなら早送り"
+      ]
+    },
+    {
+      "name": "すごろく: 早送りで演出を待たない",
+      "file": "app/js/games/sugoroku.js",
+      "old": "return 200 + (planOf(s.last)?.total ?? 0);",
+      "new": "return 200;",
+      "expect": [
+        "すごろく: 早送りでも前の手の演出を見せ終わる"
+      ]
+    },
+    {
+      "name": "すごろく: 飛ばされた人の休みを先に消す",
+      "file": "app/js/games/sugoroku.js",
+      "old": "(v || L.skipped.includes(p))",
+      "new": "(v || false)",
+      "expect": [
+        "すごろく: 演出の間の札は振る前のマスと1回休み"
+      ]
+    },
+    {
+      "name": "すごろく: 着くマスを先に出す",
+      "file": "app/js/games/sugoroku.js",
+      "old": "(p === L.p ? L.from : v)",
+      "new": "(p === L.p ? L.to : v)",
+      "expect": [
+        "すごろく: 演出の間の札は振る前のマスと1回休み"
+      ]
+    },
+    {
+      "name": "あみだ: 足したあとの点を先に出す",
+      "file": "app/js/games/amida.js",
+      "old": "v - s.last.got[p]",
+      "new": "v",
+      "expect": [
+        "あみだ: 光がたどる間は前の回までの点"
+      ]
+    },
+    {
+      "name": "方眼紙レース: 決めただけで動かし直す",
+      "file": "app/js/games/race.js",
+      "old": "`${s.seed}:${s.phase === 'end' ? 'end' : s.k}`",
+      "new": "`${s.seed}:${s.step}`",
+      "expect": [
+        "方眼紙レース: だれかが決めただけの手では、車を動かし直さない"
+      ]
+    },
+    {
+      "name": "方眼紙レース: 休みの車も動かす",
+      "file": "app/js/games/race.js",
+      "old": "lens.map((v, p) => v > slide.lens[p])",
+      "new": "lens.map((v) => v > 1)",
+      "expect": [
+        "方眼紙レース: 走った車だけ"
+      ]
+    },
+    {
+      "name": "麻雀: 13枚の形で待ちが無くてもテンパイ",
+      "file": "app/js/games/mahjong.js",
+      "old": ": real(hand);",
+      "new": ": true;",
+      "expect": [
+        "麻雀: 一萬4枚の単騎待ちはテンパイでない"
+      ]
+    },
+    {
+      "name": "麻雀: 選んだ形で待ちが無くてもテンパイ",
+      "file": "app/js/games/mahjong.js",
+      "old": "n === 0 && !real(cut(sel)) ? 1 : n",
+      "new": "n",
+      "expect": [
+        "麻雀: 切ると待ちが無い形になる牌を選んだとき"
+      ]
+    },
+    {
+      "name": "いろあわせ: 脱落した人も「上がり」",
+      "file": "app/js/games/colors.js",
+      "old": "isOut(s, p) ? '脱落' : h.length",
+      "new": "h.length",
+      "expect": [
+        "いろあわせ: 脱落した人は「脱落」、出し切った人は「上がり」"
+      ]
+    },
+    {
+      "name": "七並べ: 失格した人も「上がり」",
+      "file": "app/js/games/sevens.js",
+      "old": "note: s.outs.includes(p) ? '失格' : h.length",
+      "new": "note: h.length",
+      "expect": [
+        "七並べ: 失格した人は「失格」"
+      ]
+    },
+    {
+      "name": "大富豪: 反則上がりの人も「上がり」",
+      "file": "app/js/games/daifugo.js",
+      "old": "note: s.fouls.includes(p) ? '最下位' : h.length",
+      "new": "note: h.length",
+      "expect": [
+        "大富豪: 反則上がりの人は「最下位」"
+      ]
+    },
+    {
+      "name": "あみだ: 読み込み直した画面でも結果を待たせる",
+      "file": "app/js/games/amida.js",
+      "old": "fresh ? now : -Infinity",
+      "new": "now",
+      "expect": [
+        "あみだ: 読み込み直した画面では待たせずに結果を出す"
+      ]
+    }
+  ]
+}

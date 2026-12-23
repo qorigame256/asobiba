@@ -109,6 +109,20 @@ export function diffAt(scene, x, y, skip = () => false) {
   return -1;
 }
 
+// 探す人が元の絵の (x, y) を押したとき（ms は触れた時刻）: 送る違いの番号 / 'found'（もう見つかった所。お手つきにしない）/ 'miss'（違いでない所）。
+// 触れてから離すまでに相手の手が届いても、自分のほうが早ければ送る（apply が ms の短い人へ付け替える。2026-12-23 の点検）
+export function tapOn(s, me, scene, x, y, ms) {
+  const plan = slowOf(s) ? planOf(s) : null;
+  const unseen = (j) => plan !== null && ms < seenAt(plan, j); // じわじわ変わる: まだ見えていない違いは外れ
+  const mine = (j) => s.got[me].includes(`${s.r}:${j}`);
+  const best = (j) => s.best[`${s.r}:${j}`];
+  const open = diffAt(scene, x, y, (j) => !!best(j) || mine(j) || unseen(j));
+  if (open >= 0) return open;
+  const faster = diffAt(scene, x, y, (j) => mine(j) || unseen(j) || !(Math.round(ms) < best(j)?.ms));
+  if (faster >= 0) return faster;
+  return diffAt(scene, x, y, unseen) >= 0 ? 'found' : 'miss';
+}
+
 function partSvg(it) {
   if (!it) return '';
   if (it.k === 'e') return `<text x="${it.x.toFixed(1)}" y="${it.y.toFixed(1)}" font-size="${it.s.toFixed(1)}" text-anchor="middle" dominant-baseline="central">${it.e}</text>`;
@@ -493,9 +507,9 @@ export default {
             if (now < ui.lockUntil) return;
             const ms = d.ms;
             if (ms > limitOf(cur)) return;
-            const i = diffAt(scene, x, y, (j) => !!cur.best[`${cur.r}:${j}`] || cur.got[me].includes(`${cur.r}:${j}`)
-              || (slow && ms < seenAt(planOf(cur), j))); // じわじわ変わる: まだ見えていない違いは外れ
-            if (i < 0) {
+            const i = tapOn(cur, me, scene, x, y, ms);
+            if (i === 'found') return;
+            if (i === 'miss') {
               ui.lockUntil = now + LOCK_MS;
               for (const sv of ui.svgs) {
                 const g = sv.querySelector('.mg-miss');

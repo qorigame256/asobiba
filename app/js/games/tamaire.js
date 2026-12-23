@@ -254,6 +254,16 @@ function drawField() {
   }
 }
 
+// CPU が代わりに打っていた分（局面の数が、この端末が送った数より多い）を足す。まだ送っていない自分の分は残す。
+// 足さないと、40秒以上抜けて戻ったあとに入れた玉が、CPU が入れた数だけ点に入らない（2026-12-23 の点検）
+export function catchUp(u, s) {
+  if (u.me === null || s.cnt[u.me] <= u.sent) return;
+  u.count += s.cnt[u.me] - u.sent;
+  u.bonus += s.bon[u.me] - u.sentB;
+  u.sent = s.cnt[u.me];
+  u.sentB = s.bon[u.me];
+}
+
 function step() {
   const { s, o } = ui.cur;
   const now = performance.now();
@@ -284,6 +294,7 @@ function step() {
     if (over || now - ui.lastSend > SEND_MS) {
       ui.lastSend = now;
       ui.sent = ui.count;
+      ui.sentB = ui.bonus;
       o.onMove(lastOf(s) ? { t: 'in', n: ui.count, b: ui.bonus } : { t: 'in', n: ui.count });
     }
   }
@@ -398,7 +409,7 @@ export default {
   },
 
   onStream(d, from) {
-    if (!ui || ui.me === null || !Array.isArray(d?.b) || from < 0 || from === ui.me || teamOf(from) !== ui.team) return;
+    if (!ui || !ui.seat || !Array.isArray(d?.b) || from < 0 || from === ui.me || teamOf(from) !== ui.team) return;
     const [x, y, vx, vy] = d.b.map(Number);
     if (![x, y, vx, vy].every(Number.isFinite) || ui.balls.length > 60) return;
     ui.balls.push({ x: clamp(x, 0, 1), y: clamp(y, 0, H), vx: clamp(vx, -4, 4), vy: clamp(vy, -4, 4), ghost: true });
@@ -406,12 +417,14 @@ export default {
 
   render(root, s, o) {
     if (s.phase === 'ready') teamIntro(root, 'tamaire:' + s.seed, o, s.n, (p) => teamOf(p), 2); // 始まる前に名前の札がチームへ分かれる（2026-11-24。party.js の teamIntro）
-    const me = o.me >= 0 ? o.me : null;
+    // 観戦の人が「見る画面」で選んだ人の席は、自分の席として扱わない（扱うと、その席に入ったあと入れた玉がしばらく点にならなかった。2026-12-23 の点検）
+    const me = o.me >= 0 && !o.watching ? o.me : null;
+    const team = o.me >= 0 ? teamOf(o.me) : null; // 見せるカゴは、見ている人のチーム
     const chips = scoreChips(o, pointsOf(s), {
       gain: false, // 玉が入るたびに出るとうるさい
       extra: (p) => `<span style="color:${teamOf(p) ? '#777' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span>`,
     });
-    const key = `${s.seed}:${me}`;
+    const key = `${s.seed}:${me}:${team}`;
     if (ui?.key === key && root.contains(ui.canvas)) {
       // 同じチームの CPU が入れた玉は、カゴの上から落として見せる
       s.cnt.forEach((v, p) => {
@@ -424,6 +437,7 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.cur = { s, o };
+      catchUp(ui, s);
       if (s.phase !== 'ready') since(goKey(s));
       return;
     }
@@ -444,7 +458,8 @@ export default {
     if (s.phase !== 'ready') since(goKey(s));
     ui = {
       key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300,
-      team: me === null ? 0 : teamOf(me), balls: [], pops: [], count: me === null ? 0 : s.cnt[me], bonus: me === null ? 0 : s.bon[me], sent: 0,
+      team: team ?? 0, seat: team !== null, balls: [], pops: [], count: me === null ? 0 : s.cnt[me], bonus: me === null ? 0 : s.bon[me],
+      sent: me === null ? 0 : s.cnt[me], sentB: me === null ? 0 : s.bon[me], // 送った数（局面から引き継ぐ。catchUp）
       lastSend: 0, lastThrow: 0, last: performance.now(), handX: 0.5,
       calm: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     };

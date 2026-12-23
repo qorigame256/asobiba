@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAMES, CATEGORIES } from '../app/js/games/index.js';
+import { CATS } from '../app/js/games/yacht.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const range = (a, b) => String.fromCodePoint(...Array.from({ length: b - a + 1 }, (_, i) => a + i));
@@ -22,10 +23,14 @@ const block = (code, start) => {
   return code.slice(i, code.indexOf('\n  },', i));
 };
 
-// 技の名前: いろあわせ・麻雀の cutin と、大富豪の effects（cutin が「・」でつないで出す）
+// 技の名前: いろあわせ・麻雀・ヨットの cutin（ヨットは役の名前 CATS も）と、大富豪の effects（cutin が「・」でつないで出す）
 const dfCode = read('games/daifugo.js');
 const cutinText = literals(block(read('games/colors.js'), 'cutin(a, b, m)')) + literals(block(read('games/mahjong.js'), 'cutin(a, b, m)'))
+  + literals(block(read('games/yacht.js'), 'cutin(a, b, m)')) + CATS.join('')
   + literals(dfCode.split('\n').filter((l) => l.includes('effects.push')).join('\n')) + '♠♥♦♣♤♡♢♧';
+
+// 上で字を集めたゲーム。cutin を持つゲームを足したら、cutinText とここに足す（足し忘れは自動確認が見る）
+const cutinGames = ['colors', 'mahjong', 'daifugo', 'yacht'];
 
 const names = Object.values(GAMES).map((g) => g.name).join('') + CATEGORIES.map((c) => c.name).join('');
 
@@ -38,4 +43,4 @@ export const FONT_TEXT = {
   dela: uniq(HIRA + KATA + ASCII + PUNCT + 'あなたのターン' + cutinText),
 };
 // 見る側（test-logic）が使う: 技の名前の文字と名前
-export const FONT_SOURCES = { names, cutinText };
+export const FONT_SOURCES = { names, cutinText, cutinGames };

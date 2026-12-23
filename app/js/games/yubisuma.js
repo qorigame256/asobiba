@@ -58,7 +58,9 @@ export default {
   result(s) {
     if (!ended(s)) return null;
     const rest = activeList(s);
-    return { winner: s.out[0], ranking: [...s.out, ...rest], loser: s.rules.end === 'last' ? rest[0] ?? null : null };
+    const res = { winner: s.out[0], ranking: [...s.out, ...rest], loser: s.rules.end === 'last' ? rest[0] ?? null : null };
+    if (s.rules.end === 'first') res.place = s.hands.map((_, p) => (active(s, p) ? 2 : 1)); // 抜けていない人は全員同じ2位（席の順で順位を付けない）
+    return res;
   },
   cpuDelay() { return 1000; },
 
@@ -159,7 +161,7 @@ export default {
       head.className = 'ys-name';
       head.textContent = nameP(p);
       const tags = [];
-      if (res) tags.push(['rank', `${res.ranking.indexOf(p) + 1}位`]);
+      if (res) tags.push(['rank', `${res.place?.[p] ?? res.ranking.indexOf(p) + 1}位`]);
       else if (out) tags.push(['rank', `${s.out.indexOf(p) + 1}番に抜けた`]);
       else if (p === s.parent) tags.push(['last', '親']);
       if (!res && !out) tags.push(s.picks[p] !== null ? ['ok', '選んだ✓'] : ['away', '考え中…']);

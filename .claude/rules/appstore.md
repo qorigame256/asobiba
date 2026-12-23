@@ -111,6 +111,7 @@ CLAUDE.md が目安の大きさを超えたため（Claude の推奨を本人が
   広告の番号は `ads.js` の `AD_UNITS` と `Info.plist` の `GADApplicationIdentifier`（いまは Google の試験用。本物の番号は本人の AdMob 登録のあと）。`Info.plist` の `SKAdNetworkItems` は Google の一覧（2026-10-22 に50件を写した。Google が足したら写し直す）。
   帯は殻の本物の画面に描かれウェブの画面を押し下げないので、知らされた高さを `--ad-h` に入れて `main` の下の余白とお知らせ（toast）の位置に足す（**画面の下に貼り付くものを足したら `--ad-h` も足す**）。
   部品は帯を隠すと高さ0、戻すと高さを知らせ、読み込みに失敗すると帯を消す（戻すときに断られたら作り直す）。同意の画面（UMP）は、配信が日本だけなので AdMob に文面を作っていないが、配る国を増やしたときのために起動のときに聞いている。
+  帯は読み込みが終わってから画面に貼られ、その前の `hideBanner` は効かず `resumeBanner` は断られる。`bannerAdSizeChanged` で、帯を出さない画面なら隠し直し（`ads.js` の `hideLate`。外すと対局の画面に帯が重なる）、読み込みの間は `showBanner` をもう一度呼ばない（`bannerLoading`。帯が2枚になりうる）。
   ブラウザで確かめるときは、上の「アプリ版として見る」の `<base>` のあとに、`window.webkit.messageHandlers.bridge` と `window.Capacitor` の `PluginHeaders`・`nativePromise`・`nativeCallback` を真似た偽物を置く（本物の `capacitor.js` がそれを通して呼ぶので、つなぎ方まで確かめられる）。
 - **「広告を消す」の課金の作り（2026-10-22。本人の決定は上の「本人が決めたことの細部」（上の「本人が決めたこと」の 3）。部品・置き場所・消すものは同日に本人が選んだ）**: 部品は `@capgo/native-purchases` 8.8.2
   （MPL-2.0。Apple の StoreKit 2 と直接やり取りし、外のサーバーへ送らない（iOS 用のコードに外への通信が無いのを確かめた）。改版がとても頻繁なので、2週間以上前の版に固定した。Claude の推奨を本人が承認。
@@ -143,6 +144,7 @@ CLAUDE.md が目安の大きさを超えたため（Claude の推奨を本人が
   - 組み分けは週を種にした乱数なので、全員の端末で同じ組になり通信は要らない。日付は端末の時計で決める（iPhone の日付を変えるとずらせる。サーバーが無いため。本人に伝えた）。
   - 部屋: ホストは `state` の `open` で自分の開いている遊びの一覧を送り、ゲストはそれで閉じた札を出す（`main.js` の `roomOpen`）。**部屋の中で遊びを替える所（選ぶ一覧・ルーレット・抽選・投票 など）を足したら `roomOpen` を通す**（通さないと、ホストが開けていない遊びに替えられる）。ホストはゲストの `pickGame` も自分の開いている遊びでなければ受け付けない。
   - 商品の番号は `ads.js` の `ALL_GAMES_ID`（`…asobiba.allgames`）・`PICK5_ID`（`…asobiba.pick5`）・`SET_ID`（`…asobiba.allgamesnoads`。「広告を消す」も兼ねる）。**App Store Connect に「非消耗型」で3つ登録する（本人の作業）。**
+  - 券を返金したら、選んだ5本は閉じる（`unlock.js` の `picks`。2026-12-23 の点検。選んだ記録は消さず、買い直すと同じ5本が戻る。iPhone に聞けるまでは開けておく）。
   - アプリ版のふりで動かす台本（`tools/app-sweep.mjs`・`tools/store-shots.mjs`）は「全部の遊び」を買ってある偽物を置く（閉じた遊びで止まらないため）。閉じ方と広告・券・買い物の画面は `tools/probes/unlock-shots.mjs` が見る。
 - **アイコンと起動画面の作り（2026-10-22。Claude の判断）**: アイコンはウェブ版のホーム画面に追加のアイコンと同じ絵（橙の地にマルバツの盤）。起動画面はクリーム色（`--bg`）の地の真ん中に角を丸めたアイコンを置くだけで、字は入れない（Apple の勧め）。
   どちらも `tools/make-icons.py` が `native/ios/App/App/Assets.xcassets/` に書く（`AppIcon.appiconset` の 1024 四方1枚と、`Splash.imageset` の 2732 四方3枚。ファイル名は Capacitor の雛形のまま）。

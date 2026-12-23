@@ -19,7 +19,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（なぞなぞ早押しと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ数, ms }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine, pickedBy } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -388,7 +388,7 @@ export default {
       }
       if (can0) {
         keyHandler = (e) => {
-          if (!pad.isConnected) return;
+          if (!pad.isConnected || !keyForGame(e, wrap)) return;
           if (e.key >= '0' && e.key <= '9') press(e.key);
           else if (e.key === 'Backspace') press('del');
           else if (e.key === 'Enter') press('ok');
@@ -398,11 +398,7 @@ export default {
         // 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
         if (!keysHooked) {
           keysHooked = true;
-          window.addEventListener('keydown', (e) => {
-            if (!keyHandler || e.ctrlKey || e.metaKey || e.altKey) return;
-            if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return;
-            keyHandler(e);
-          });
+          window.addEventListener('keydown', (e) => keyHandler?.(e));
         }
       }
       show();

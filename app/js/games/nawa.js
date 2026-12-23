@@ -64,6 +64,7 @@ function finish(s) {
 }
 
 const cpuPlan = new Map();
+const TAKE_MS = 1500; // CPU に見られていない間がこれより空いた席は、代わりに打ち始めた所と見る（裏に回ったタブの1秒おきより長くする）
 let loc = null; // この端末の跳んだ記録 { key, presses, judged, missSent }
 let ui = null;
 let keysBound = false;
@@ -143,9 +144,12 @@ export default {
     if (s.phase !== 'play' || !alive(s, p)) return null;
     const pk = key(s) + ':' + p;
     let plan = cpuPlan.get(pk);
-    if (!plan) { plan = { next: 0 }; cpuPlan.set(pk, plan); if (cpuPlan.size > 100) cpuPlan.delete(cpuPlan.keys().next().value); }
+    if (!plan) { plan = { next: 0, seen: -Infinity }; cpuPlan.set(pk, plan); if (cpuPlan.size > 100) cpuPlan.delete(cpuPlan.keys().next().value); }
     const t = since(key(s) + ':play');
     const T = timesOf(s.rules);
+    // 抜けた人の代わりに途中から跳ぶときは、もう過ぎた縄を数えない（前は過ぎた分をまとめて判定して、すぐ脱落した。2026-12-23 の点検）
+    if (t - plan.seen >= TAKE_MS) while (plan.next < BEATS && t >= T[plan.next] + LATE + 30) plan.next++;
+    plan.seen = t;
     while (plan.next < BEATS && t >= T[plan.next] + LATE + 30) {
       const k = plan.next++;
       if (Math.random() < cpuMissRate(k, T)) return { t: 'miss', k };

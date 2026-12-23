@@ -100,6 +100,13 @@ const PRED_MS = 1000; // 先取りのあと、前の持ち主から受け取っ�
 //   - 同時のゴール（送ってきた端末が、同じパックでのほかの席の失点をまだ知らなかった）は、どの端末でも番号の小さい席の陣地に置く（mergeLost）。
 //   - それでも持ち主が食い違ったまま CLASH_MS（通信の遅れが大きいときはその分のばす）続いたら、席の番号の小さい端末に合わせる（settleOwners）。
 const CLASH_MS = 800;
+// 2026-12-23 の点検（#58。Claude の判断。本物の中継サーバーでは測れていない）: 打ち返した直後に、相手がその前に送っていた「渡した」の知らせ（受け取ったと分かるまで送り直す）が届くと、
+//   新しい受け渡しと取り違えて持ち主に戻り、パックが自分のゴールの近くへ飛んで戻っていた。パックごとに受け渡しの番号（net.ver。知らせの v）を持つ:
+//   - 渡す・先取り・失点の置き直し・だれも動かしていないときの引き取りで1つ進める。自分の番号より古い知らせの持ち主と位置は使わない（said は食い違いを見るために番号ごと覚える）。
+//   - 本当の持ち主は、自分より進んだ番号が届いたら、持ったままその番号に追いつく（相手の先取りが外れて番号だけ進んだとき、相手がこちらの位置を捨て続けないように）。
+//   - 先取り・食い違いで譲る端末は、番号を譲る相手の番号に戻す（戻さないと、相手が追いつくまで位置を受け取れない）。
+//     ただし次に進めるときは、これまでに見た・付けたいちばん大きい番号（net.top）の次にする（同じ番号を2回付けると、相手の渡し直しと同じ番号になって見分けられない）。
+//   「渡した相手が受け取ったと分かる」のも番号まで見る（前の打ち合いのときの返事で、受け取ったと思わないように）。
 const GOAL_PAUSE = 1.2;
 const FLASH = 1.4; // ゴールのとき盤を光らせる秒数（2026-11-03 本人の依頼「点数が入ったかをわかりやすく」）
 
@@ -1187,11 +1194,12 @@ function mount(root, opts) {
 
   // owners = パックごとの持ち主の席。handed = パックごとの、自分が持ち主を渡した席（受け取ったと分かるまでパックの位置を送り続ける）。
   // said = 席 → その席を動かしている端末が思っているパックごとの持ち主。heard = 席 → 最後にその席の端末から届いた時刻。
-  // ep = 「もう一回」の回数（点数は ep ではなく st.lost で合わせる）
+  // ep = 「もう一回」の回数（点数は ep ではなく st.lost で合わせる）。ver = パックごとの受け渡しの番号・saidV = said のときの番号（先頭の CLASH_MS の下）
   const startOwners = () => (pucks === 2 ? [0, 1] : [0]);
   const net = {
     started: false, owners: startOwners(), ep: 0, lastSend: 0, lastPing: 0, rtt: null, rttMax: 0, rtts: [], handed: startOwners().map(() => -1), pred: startOwners().map(() => null), said: {}, heard: {},
     lastHi: 0, quietShown: false, id: Math.random().toString(36).slice(2),
+    ver: startOwners().map(() => 0), top: startOwners().map(() => 0), saidV: {},
     drv: {}, // 席 → その席を動かしている端末が動かしている席の一覧（settleOwners）
     clash: [], // パックごとの、持ち主の食い違い { key: 食い違いの形, at: 見つけた時刻 }（settleOwners）
     mt: {}, // 席 → ほかの端末のマレットを動かす途中 { fx, fy: 動き始めの位置, t0: 動き始め, dur: かける時間, at: 最後に届いた時刻 }（towardMallet）
@@ -1209,7 +1217,10 @@ function mount(root, opts) {
     net.owners = startOwners();
     net.handed = net.owners.map(() => -1);
     net.pred = net.owners.map(() => null);
+    net.ver = net.owners.map(() => 0);
+    net.top = net.owners.map(() => 0);
     net.said = {};
+    net.saidV = {};
     net.drv = {};
     net.clash = [];
     net.mt = {};
@@ -1254,7 +1265,9 @@ function mount(root, opts) {
   // 決着したあとは新しいゴールが起きないので、ここで増えるのは行き違った失点だけ。
   // 制限時間の延長（同点で次の1点まで）で同じことが起きると、合わせた点はまた同点になる。そのときは決着を取り消して延長を続ける
   // （2026-11-16 の Codex の点検。前は決着のままで、2台とも「あなたの負け」が残り、試合も再開しなかった）。入れられたパックは下のふつうの合わせ方で置き直す
-  function mergeLost(l, gi) {
+  const bumpVer = (i) => { net.ver[i] = net.top[i] = Math.max(net.top[i], net.ver[i]) + 1; };
+  // vs = 送ってきた端末の受け渡しの番号。置き直したパックの番号を合わせる（同時のゴールは両方の端末が大きい方にそろう）
+  function mergeLost(l, gi, vs) {
     if (!Array.isArray(l) || l.length !== n) return;
     if (st.over) {
       const late = lateOver(n, st.lost, l, limit, target);
@@ -1278,6 +1291,7 @@ function mount(root, opts) {
       changed = c;
       const i = Array.isArray(gi) && Number.isInteger(gi[c]) && gi[c] >= 0 && gi[c] < st.pucks.length ? gi[c] : 0;
       st.goalPuck[c] = i;
+      if (Number.isInteger(vs?.[i])) net.ver[i] = Math.max(net.ver[i], vs[i]);
       // 同時のゴール（2026-11-16）: 送ってきた端末がまだ知らない、同じパックでのほかの席 d の失点がある（2台がほぼ同時に自分の陣地で決められた）なら、
       // 届いた順によらず番号の小さい席の陣地に置く（d が小さければ、d の失点で置いたままにする）
       const rival = seats().find((d) => d !== c && st.goalPuck[d] === i && Number.isInteger(l[d]) && l[d] < st.lost[d]);
@@ -1309,7 +1323,7 @@ function mount(root, opts) {
       showStatus();
     }
     if (d.k === 'restart' && d.ep > net.ep) onlineReset(d.ep);
-    if (d.k === 'goal' && d.ep === net.ep) mergeLost(d.l, d.gi);
+    if (d.k === 'goal' && d.ep === net.ep) mergeLost(d.l, d.gi, d.v);
     if (d.k === 'timeup' && d.ep === net.ep) setTimeUp();
     if (d.k === 's' && by.length) {
       // ほかの端末が「もう一回」を始めていた（知らせが落ちた・こちらが途中で再読み込みした）
@@ -1317,34 +1331,46 @@ function mount(root, opts) {
       if (d.ep !== net.ep) return;
       // マレットの位置は試合の番号を合わせてから受け取る（前の試合の位置で動かさない・始め直しで受け取った位置を消さない。2026-11-24 の Codex の点検）
       if (Array.isArray(d.m)) for (const e of d.m) if (Array.isArray(e) && by.includes(e[0]) && !dv.includes(e[0])) towardMallet(e[0], e[1], e[2], now);
-      mergeLost(d.l, d.gi);
+      mergeLost(d.l, d.gi, d.v);
       if (d.tu) setTimeUp(); // 時間切れの知らせが落ちていた（失点を合わせてから決着を見る）
       const os = Array.isArray(d.o) ? d.o : [];
-      for (const p of by) { net.said[p] = os; net.drv[p] = by; } // その端末がいま誰を持ち主だと思っているか・どの席を動かしているか
-      if (!Array.isArray(d.p)) return;
-      d.p.forEach((e, i) => {
-        if (!Array.isArray(e) || i >= st.pucks.length) return;
-        const o = os[i];
-        const pr = net.pred[i];
-        if (pr && dv.includes(net.owners[i]) && by.includes(pr.from)) {
-          if (dv.includes(o)) net.pred[i] = null; // 前の持ち主が、こちらへ渡したと分かった
-          else { // 前の持ち主がまだ自分の陣地で持っている（向こうで打ち返していた）か、ほかの席へ渡した: 譲る（届く途中の古い位置なら何もしない）
-            const next = advance({ x: e[0], y: e[1], vx: e[2], vy: e[3] }, lead() * 1.5);
-            if (Number.isInteger(o) && o >= 0 && o < n && (o !== pr.from || T.zone(next) === o)) {
-              net.owners[i] = o;
-              net.pred[i] = null;
-              setPuck(i, advance({ x: e[0], y: e[1], vx: e[2], vy: e[3] }, lead()));
-            }
-            return;
-          }
-        }
-        // 持ち主を渡された・持ち主から位置が届いた（自分が持ち主の間は、ほかから届いた位置を使わない）
-        if (!dv.includes(net.owners[i]) && (dv.includes(o) || by.includes(o))) {
-          net.owners[i] = o;
-          setPuck(i, advance({ x: e[0], y: e[1], vx: e[2], vy: e[3] }, lead()));
-        }
-      });
+      const vs = net.ver.map((v, i) => (Number.isInteger(d.v?.[i]) ? d.v[i] : v)); // 番号の無い前の版の端末からの知らせは、古いと見ない
+      for (const p of by) { net.said[p] = os; net.saidV[p] = vs; net.drv[p] = by; } // その端末がいま誰を持ち主だと思っているか・どの席を動かしているか
+      vs.forEach((v, i) => { net.top[i] = Math.max(net.top[i], v); });
+      receivePucks(d, os, vs, by, dv);
+      // 自分が持ち主のままなら、進んだ番号に追いつく（位置の付いていない知らせでも）
+      net.owners.forEach((o, i) => { if (dv.includes(o) && !net.pred[i]) net.ver[i] = Math.max(net.ver[i], vs[i]); });
     }
+  }
+
+  // 位置の知らせのうちパックの分。os = 送ってきた端末の思う持ち主・vs = その受け渡しの番号・by = その端末が動かしている席
+  function receivePucks(d, os, vs, by, dv) {
+    if (!Array.isArray(d.p)) return;
+    d.p.forEach((e, i) => {
+      if (!Array.isArray(e) || i >= st.pucks.length) return;
+      const o = os[i];
+      const pr = net.pred[i];
+      if (vs[i] < (pr ? pr.ver : net.ver[i])) return; // 受け渡しの前に送られた古い知らせ（先取りの間は、先取りする前の番号と比べる）
+      if (pr && dv.includes(net.owners[i]) && by.includes(pr.from)) {
+        if (dv.includes(o)) { net.pred[i] = null; net.ver[i] = Math.max(net.ver[i], vs[i]); } // 前の持ち主が、こちらへ渡したと分かった
+        else { // 前の持ち主がまだ自分の陣地で持っている（向こうで打ち返していた）か、ほかの席へ渡した: 譲る（届く途中の古い位置なら何もしない）
+          const next = advance({ x: e[0], y: e[1], vx: e[2], vy: e[3] }, lead() * 1.5);
+          if (Number.isInteger(o) && o >= 0 && o < n && (o !== pr.from || T.zone(next) === o)) {
+            net.owners[i] = o;
+            net.ver[i] = vs[i];
+            net.pred[i] = null;
+            setPuck(i, advance({ x: e[0], y: e[1], vx: e[2], vy: e[3] }, lead()));
+          }
+          return;
+        }
+      }
+      // 持ち主を渡された・持ち主から位置が届いた（自分が持ち主の間は、ほかから届いた位置を使わない）
+      if (!dv.includes(net.owners[i]) && (dv.includes(o) || by.includes(o))) {
+        net.owners[i] = o;
+        net.ver[i] = vs[i];
+        setPuck(i, advance({ x: e[0], y: e[1], vx: e[2], vy: e[3] }, lead()));
+      }
+    });
   }
 
   // 持ち主の食い違いを直す（2026-11-16。先頭の CLASH_MS の説明）。ほかの端末の知らせ（said・drv）と自分の思う持ち主が、次のどちらかのまま待ち時間を過ぎたら直す:
@@ -1380,6 +1406,9 @@ function mount(root, opts) {
       if (c?.key !== key) { net.clash[i] = { key, at: now }; continue; }
       if (to === null || now - c.at < wait) continue;
       net.owners[i] = to;
+      // 引き取るときは番号を進める。譲るときは、譲る相手の番号に合わせる
+      if (dv.includes(to)) bumpVer(i);
+      else net.ver[i] = net.saidV[to][i];
       net.handed[i] = -1;
       net.pred[i] = null;
       net.clash[i] = null;
@@ -1460,7 +1489,7 @@ function mount(root, opts) {
           if (T.step(q, [], h, ev) !== null) { q.vx = 0; q.vy = 0; } // ほかの陣地のゴールの判定はその陣地の端末に任せる
           // 先取り: 見込みの動きで自分の陣地に入ってきたら、渡す知らせを待たずに持ち主になる（自分のマレットで打てるように）
           const z = T.zone(q);
-          if (dv.includes(z) && net.owners[i] >= 0) { net.pred[i] = { from: net.owners[i], at: performance.now() }; net.owners[i] = z; net.handed[i] = -1; }
+          if (dv.includes(z) && net.owners[i] >= 0) { net.pred[i] = { from: net.owners[i], at: performance.now(), ver: net.ver[i] }; net.owners[i] = z; bumpVer(i); net.handed[i] = -1; }
           continue;
         }
         const c = T.step(q, dv.map((p) => st.mallets[p]), h, ev);
@@ -1469,35 +1498,39 @@ function mount(root, opts) {
           st.goalPuck[c] = i;
           serveAt(c, i);
           net.owners[i] = c;
+          bumpVer(i);
           net.handed[i] = -1;
           net.pred[i] = null;
-          opts.send({ k: 'goal', ep: net.ep, l: st.lost.slice(), gi: st.goalPuck.slice(), c: dv }, true);
+          opts.send({ k: 'goal', ep: net.ep, v: net.ver.slice(), l: st.lost.slice(), gi: st.goalPuck.slice(), c: dv }, true);
           afterGoal(c);
           continue;
         }
         const z = T.zone(q);
         if (z !== net.owners[i]) {
           net.owners[i] = z;
-          if (!dv.includes(z)) { net.handed[i] = z; sendState(now, true, dv); }
+          bumpVer(i);
+          if (!dv.includes(z)) { net.handed[i] = z; net.pred[i] = null; sendState(now, true, dv); } // 先取りのまま打ち返したときも、もう自分は持っていない
         }
       }
     }
     bumpSound(ev);
-    const holding = net.owners.some((o, i) => dv.includes(o) || (net.handed[i] === o && net.said[o]?.[i] !== o));
+    const holding = net.owners.some((o, i) => dv.includes(o) || unheard(i));
     // ev.hit は、この端末が動かしているマレットが、この端末が持っているパックを打った強さ（パックどうしの当たり（bumpPucks）も入る。すぐ送る。先頭の HIT_GAP_MS の説明。
     // HIT_GAP_MS があるので、すぐ送る分を足しても1秒8通の内に収まる）
     const hitNow = ev.hit > HIT_SEND && now - net.lastSend >= HIT_GAP_MS;
     if (dv.length && (hitNow || now - net.lastSend >= (holding ? SEND_MS : SEND_IDLE_MS))) sendState(now, false, dv);
   }
 
+  // パック i を渡した相手が、まだ受け取ったと言っていない
+  const unheard = (i) => { const o = net.owners[i]; return net.handed[i] === o && !(net.said[o]?.[i] === o && net.saidV[o][i] >= net.ver[i]); };
   function sendState(now, handoff, dv) {
     net.lastSend = now;
-    const d = { k: 's', ep: net.ep, o: net.owners.slice(), c: dv, m: dv.map((p) => [p, r4(st.mallets[p].x), r4(st.mallets[p].y)]), l: st.lost.slice(), gi: st.goalPuck.slice() };
+    const d = { k: 's', ep: net.ep, o: net.owners.slice(), v: net.ver.slice(), c: dv, m: dv.map((p) => [p, r4(st.mallets[p].x), r4(st.mallets[p].y)]), l: st.lost.slice(), gi: st.goalPuck.slice() };
     // パックの位置を付けるのは、自分が持ち主のとき・持ち主を渡したのに相手がまだ受け取っていないとき
     // （渡す知らせが1通落ちても、次の送信で渡し直せるように）
     const ps = st.pucks.map((q, i) => {
       const o = net.owners[i];
-      const send = dv.includes(o) || (net.handed[i] === o && net.said[o]?.[i] !== o);
+      const send = dv.includes(o) || unheard(i);
       return send ? [r4(q.x), r4(q.y), r4(q.vx), r4(q.vy)] : null;
     });
     if (ps.some(Boolean)) d.p = ps;

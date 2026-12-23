@@ -233,7 +233,8 @@ export default {
     if (me === null) return;
     const head = document.createElement('div');
     head.className = 'cc-hand-head';
-    head.textContent = o.canMove ? '出す数字の札を選ぶ（同じ数字を出した人とは打ち消し合います）' : `${s.bids[me]} を出しました。ほかの人を待っています…`;
+    head.textContent = o.canMove ? '出す数字の札を選ぶ（同じ数字を出した人とは打ち消し合います）'
+      : s.bids[me] === null ? '札を選んでいます…' : `${s.bids[me]} を出しました。ほかの人を待っています…`; // 観戦の人がこの席の画面を見ているとき、まだ出していないことがある
     root.append(head);
     const row = document.createElement('div');
     row.className = 'sr-hand';

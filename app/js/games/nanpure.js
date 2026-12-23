@@ -257,7 +257,7 @@ export default {
         if (s.solved[p] !== null) return `<span class="pt-ok">解いた！ ${secText(s.solved[p])}</span>`;
         if (s.passed[p]) return '<span class="pt-ng">あきらめ</span>';
         const done = cnt > 1 ? `${progOf(s, p)}/${cnt}問` : '';
-        if (p === me || !progress.has(p)) return done ? `<span>${done}</span>` : '';
+        if ((p === me && !o.watching) || !progress.has(p)) return done ? `<span>${done}</span>` : '';
         return `<span>${done ? done + ' ' : ''}${Math.floor((Math.max(0, progress.get(p) - progOf(s, p) * blanks) / blanks) * 100)}%</span>`;
       };
       const c = scoreChips(o, s.solved.map(() => 0), { won: res?.winners ?? [], extra, steady: true });
@@ -265,7 +265,7 @@ export default {
       return c;
     };
     const mine = me !== null ? Math.min(progOf(s, me), cnt - 1) : 0; // この端末が解いている問題
-    const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}`; // 動かせるかが変わったら作り直す（観戦から席に入ったとき）
+    const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}:${!!o.watching}`; // 動かせるかが変わったら作り直す（観戦から席に入ったとき）
     // 見ているほかの人の盤も描き直す（その人の完成の手が届いたら、送りっぱなしの盤が欠けていても答えの盤にする。2026-11-24 の Codex の点検）
     if (ui?.mount === mount && root.contains(ui.wrap)) { ui.s = s; ui.refresh(); ui.paintBoard?.(watch.p); return; }
 
@@ -361,7 +361,7 @@ export default {
       keys.forEach((b, k) => { const d = done.has(k + 1); b.disabled = d; b.classList.toggle('done', d); });
       const filled = loc.cells.filter((v, i) => v && !q.puzzle[i]).length;
       if (s.phase !== 'open') note.textContent = '';
-      else if (me === null) note.textContent = '観戦中';
+      else if (mineSeat === null) note.textContent = '観戦中'; // ほかの人の画面を見ているときも（me にその席が来る。2026-12-23 の点検）
       else if (s.solved[me] !== null) note.textContent = `解けた！（${secText(s.solved[me])}）ほかの人を待っています`;
       else if (s.passed[me]) note.textContent = 'あきらめました。ほかの人を待っています';
       else if (filled === blanks) note.textContent = s.rules.hint ? '全部埋まったけれど、赤い数字がちがいます' : '全部埋まったけれど、どこかがちがいます（まちがいの場所は教えません）';

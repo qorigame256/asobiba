@@ -1,0 +1,27 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1223-keys-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/tenken1223-keys-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    { "name": "あっち向いてホイ: まだ選んでいない人でも字を出す", "file": "app/js/games/acchi.js", "old": "if (v === null) return;", "new": "if (v === undefined) return;" },
+    { "name": "じゃんけん階段: まだ選んでいない人でも字を出す", "file": "app/js/games/kaidan.js", "old": "if (v === null) return;", "new": "if (v === undefined) return;" },
+    { "name": "ヒット＆ブロー: まだ予想していない人でも字を出す", "file": "app/js/games/hitblow.js", "old": "s.mode === 'turn' || s.pending[me] !== null)", "new": "s.mode === 'turn' || s.pending[me] !== undefined)" },
+    { "name": "フラッシュ暗算: 速さの線にまちがえた人も並べる", "file": "app/js/games/anzan.js", "old": "(a && a.v === right ? a.ms : null)), key)", "new": "(a ? a.ms : null)), key)" },
+    { "name": "10を作れ: 締め切りの猶予をなくす", "file": "app/js/games/make10.js", "old": "limitOf(s), AFTER_MS, GRACE_MS)", "new": "limitOf(s), AFTER_MS, 0)" },
+    { "name": "10を作れ: 帯が0になっても答えを送る", "file": "app/js/games/make10.js", "old": "if (afterOver(key, AFTER_MS)) {", "new": "if (afterOver(key, Infinity)) {" },
+    { "name": "10を作れ: 帯が0になっても CPU が答える", "file": "app/js/games/make10.js", "old": "if (afterOver(qKey(s), AFTER_MS)) return null;", "new": "if (afterOver(qKey(s), Infinity)) return null;" },
+    { "name": "10を作れ: 解いた人が出ても帯を替えない", "file": "app/js/games/make10.js", "old": "slot.replaceChildren(solved ? afterBar", "new": "slot.replaceChildren(false ? afterBar" },
+    { "name": "10を作れ: 観戦で見ている人の席を自分の席として扱う", "file": "app/js/games/make10.js", "old": "o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が", "new": "o.me >= 0 ? o.me : null; // 観戦の人が" },
+    { "name": "小窓が開いていてもゲームがキーを使う", "file": "app/js/games/util.js", "old": "if (document.querySelector('.invite-pop:not(.closing)')) return false;", "new": "if (document.querySelector('.invite-pop:not(.closing)')) return true;" },
+    { "name": "もう使われた Enter でも送る", "file": "app/js/games/util.js", "old": "if (e.defaultPrevented || e.ctrlKey", "new": "if (e.ctrlKey" },
+    { "name": "盤の外のボタンの上の Enter をゲームが使う", "file": "app/js/games/util.js", "old": "if (e.key === 'Enter') return false;", "new": "if (e.key === 'Enter') return true;" },
+    { "name": "盤の中のボタンの上の Enter を使わない", "file": "app/js/games/util.js", "old": "if (board.contains(t)) return true;", "new": "if (board.contains(t)) return false;" },
+    { "name": "打ち始めても盤の外のボタンの選びを外さない", "file": "app/js/games/util.js", "old": ".test(e.key)) t.blur?.();", "new": ".test('')) t.blur?.();" },
+    { "name": "角度あわせだけ共通の判定を通さない", "file": "app/js/games/kakudo.js", "old": "!keyForGame(e, wrap)", "new": "false" }
+  ]
+}

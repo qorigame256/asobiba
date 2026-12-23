@@ -23,11 +23,14 @@
 //     （k = 描く人のこの回の手の数。同じ手が2回届いても2回目は反則になる）
 //     { p, t: 'guess', n: その人のこの回の答えの数, text } / 進行役（p = -1）: { t: 'end', turn } / { t: 'next', turn }
 //     お題を選ぶ: { p, t: 'choose', k, i: 0 か 1 } / 進行役の時間切れ: { t: 'choose', turn }（1つ目に決める）
+//     部屋を出た当てる人の席（CPU が送る）: { p, t: 'skip', turn }（この回は降りる。局面の out に入れ、当てた人と合わせて全員になったら回を終える）
+// ほかの人の答えとぶつかると、ホストの一覧に合わせた描く人の局面から、送ったばかりの線が一度消える。そのまま描き続けると手の番号 k が重なって
+// 線が弾かれるので、描く人の端末は送った手を drawQueue に持ち、画面と k はそれを足した局面で決め、届いていない分は順に送り直す（2026-12-23 の点検）
 
 import { mulberry32, shuffle, esc, askSure } from './util.js';
 import { kana, scoreChips, leaders, ranks, winnersText, timeBar, since } from './party.js';
 import { TOPICS } from './oekaki-data.js';
-import { shown } from '../filter.js';
+import { shown, isBad } from '../filter.js';
 
 export const COLORS = ['#2d2a26', '#e04b3c', '#2f6fb3', '#3a9d55', '#e8a913', '#8a5a35', '#ffffff'];
 const COLOR_NAMES = ['黒', '赤', '青', '緑', '黄', '茶', '消しゴム'];
@@ -103,6 +106,56 @@ export function hintText(reading, elapsed, limit, on) {
 
 const clone = (s) => ({ ...s, strokes: s.strokes.slice(), scores: s.scores.slice(), correct: s.correct.slice(), chat: s.chat.slice(), gn: s.gn.slice() });
 
+// 描く人の端末が持つ「この回に送った手」の列。画面に頼らない（時計と時限は差し替えられる）。
+//   sync(局面, 回の鍵, 送る関数) … 届いた局面に、まだ入っていない自分の手を足した局面を返す。足りない分は順に送り直す（同じ k なので、2回届いても1回だけ入る）
+//   add(局面, 手) … k を付けて送り、当てたあとの局面を返す（当てられない手なら null）
+const RESEND_WAIT = 400; // 送ったのに局面に無い手を送り直すまで（たいていはホストの足し直しで戻ってくる）
+const RESEND_GAP = 150; // 続けて送るときの間（中継サーバーは1秒10通まで。net.js の sendBudget の8通に収める）
+export function drawQueue(game, { now = () => performance.now(), later = (f, ms) => setTimeout(f, ms), cancel = (t) => clearTimeout(t) } = {}) {
+  let key = null, base = 0, list = [], next = 0, at = -Infinity, timer = null, real = null, out = null;
+  // まだ局面に入っていない手の数（回が終わっていれば 0）
+  const late = () => (real && (real.phase === 'draw' || real.phase === 'choose') ? base + list.length - real.dn : 0);
+  const plan = (ms) => { cancel(timer); timer = later(() => { timer = null; push(); }, ms); };
+  const push = () => {
+    if (late() <= 0) return;
+    const { dn } = real;
+    next = Math.max(next, dn + 1);
+    at = now();
+    out(list[dn - base]); // 通れば描き直しから sync が呼ばれて real が進む
+    if (late() > 0 && timer === null) plan(real.dn > dn ? RESEND_GAP : RESEND_WAIT);
+  };
+  const check = () => {
+    if (late() <= 0) { cancel(timer); timer = null; } else if (real.dn >= next) plan(Math.max(0, RESEND_GAP - (now() - at))); // まだ一度も送っていない手
+    else if (timer === null) plan(RESEND_WAIT);
+  };
+  return {
+    sync(s, k, send) {
+      real = s;
+      out = send;
+      if (k !== key || s.dn < base || s.dn > base + list.length) { key = k; base = s.dn; list = []; next = base; } // 別の回・再読み込みのあと
+      let v = s;
+      if (late() > 0) {
+        for (const m of list.slice(s.dn - base)) {
+          const n = game.apply(v, { ...m, p: s.turn });
+          if (!n) { list.length = v.dn - base; next = Math.min(next, v.dn); break; } // お題が時間切れで先に決まっていた など
+          v = n;
+        }
+      }
+      check();
+      return v;
+    },
+    add(v, m) {
+      const mv = { ...m, k: v.dn };
+      const n = game.apply(v, { ...mv, p: v.turn });
+      if (!n) return null;
+      list.push(mv);
+      if (late() === 1) push(); else check();
+      return n;
+    },
+    stop() { cancel(timer); timer = null; real = null; },
+  };
+}
+
 function newTurn(s) {
   s.phase = s.pick ? 'choose' : 'draw';
   s.strokes = [];
@@ -110,6 +163,7 @@ function newTurn(s) {
   s.dn = 0;
   s.ver += 1;
   s.correct = [];
+  delete s.out; // この回を降りた席（部屋を出た人。いるときだけ持つ）
   s.chat = [];
   s.gn = Array(s.n).fill(0);
 }
@@ -121,6 +175,9 @@ function choose(s, i) {
   s.phase = 'draw';
 }
 
+// 当てる人が全員、当てたか降りたか
+const allDone = (s) => s.correct.length + (s.out?.length ?? 0) >= s.n - 1;
+
 function endTurn(s, why) {
   s.phase = 'show';
   s.why = why;
@@ -128,7 +185,7 @@ function endTurn(s, why) {
   s.history = s.history.concat({ drawer: s.turn, topic: s.topics[s.turn], correct: s.correct.slice(), strokes: s.strokes });
 }
 
-export default {
+const game = {
   id: 'oekaki',
   name: 'お絵描き当て',
   icon: '🎨',
@@ -171,7 +228,7 @@ export default {
     if (this.ended(s) || p < 0 || p >= s.n) return false;
     if (s.phase === 'choose') return p === s.turn; // 選ぶ間は描く人だけ
     if (s.phase !== 'draw') return false;
-    return p === s.turn || !s.correct.includes(p);
+    return p === s.turn || !(s.correct.includes(p) || s.out?.includes(p));
   },
   referee(s) {
     if (this.ended(s)) return null;
@@ -180,9 +237,12 @@ export default {
     return { key: `show:${s.turn}`, ms: SHOW_MS, move: { t: 'next', turn: s.turn } };
   },
   cpuDelay() { return 1500; },
-  // CPU は入らないので、ここに来るのは部屋を出た人の席だけ。描く人が出たら、その回を終える
+  // CPU は入らないので、ここに来るのは部屋を出た人の席だけ。描く人が出たら、その回を終える。当てる人が出たら、その回は降りる（残りの人が当てたら時間を待たずに次へ）
   // （お題を選ぶ間は何もしない。進行役が10秒で1つ目に決め、そのあと終える）
-  cpu(s, p) { return p === s.turn && s.phase === 'draw' ? { t: 'giveup', k: s.dn } : null; },
+  cpu(s, p) {
+    if (s.phase !== 'draw') return null;
+    return p === s.turn ? { t: 'giveup', k: s.dn } : { t: 'skip', turn: s.turn };
+  },
   sound(a, b, m, me) {
     if (m.t === 'guess') return b.correct.length > a.correct.length ? 'correct' : m.p === me ? 'wrong' : null;
     if (m.t === 'next') return b.turn === me ? 'turn' : 'pop';
@@ -268,6 +328,12 @@ export default {
       s.dn += 1;
       return s;
     }
+    if (m.t === 'skip') {
+      if (m.turn !== s.turn) return null;
+      s.out = [...(s.out ?? []), m.p];
+      if (allDone(s)) endTurn(s, s.correct.length ? 'all' : 'gone');
+      return s;
+    }
     if (m.t !== 'guess' || m.n !== s.gn[m.p] || typeof m.text !== 'string') return null;
     const text = m.text.trim().slice(0, MAX_TEXT);
     if (!text) return null;
@@ -279,7 +345,7 @@ export default {
       s.scores[m.p] += GUESS_PT[rank] ?? 5;
       s.scores[s.turn] += DRAWER_PT;
       s.chat.push({ p: m.p, ok: true });
-      if (s.correct.length >= s.n - 1) endTurn(s, 'all');
+      if (allDone(s)) endTurn(s, 'all');
     } else {
       s.chat.push({ p: m.p, text });
     }
@@ -292,6 +358,8 @@ export default {
     const res = this.result(s);
     const key = res ? `${s.seed}:end` : `${s.seed}:${s.turn}`;
     if (ui.key !== key || ui.root !== root || !root.contains(ui.topic)) build(root, s, key, res);
+    // 描く人の画面は、まだ局面に入っていない自分の手も足して描く（先頭の drawQueue の説明）
+    if (!res && me === s.turn && !o.watching) s = queue.sync(s, `${key}:${me}`, (m) => { if (ui.canvas.isConnected) ui.o.onMove(m); else queue.stop(); });
     ui.s = s;
     ui.o = o;
     const isDrawer = !res && me === s.turn && s.phase === 'draw';
@@ -365,15 +433,19 @@ export default {
     ui.form.hidden = !canGuess;
     if (!res && me !== null && me !== s.turn && s.correct.includes(me) && s.phase === 'draw') {
       ui.note.textContent = '正解！ ほかの人が当てるのを待っています';
+    } else if (!res && me !== null && !o.watching && s.out?.includes(me) && s.phase === 'draw') {
+      ui.note.textContent = '次の回から答えられます'; // 部屋を出ている間に、この回を降りた
     } else {
       ui.note.textContent = '';
     }
   },
 };
+export default game;
 
 /* ---------- 画面の部品（描き直しで消えないよう、回ごとに1回だけ作る） ---------- */
 
 const ui = { key: null };
+const queue = drawQueue(game);
 
 // お題の欄（お題・文字数とヒント・答え）。render と、ヒントを出す時刻の両方から呼ぶ。同じ中身なら書き換えない
 function showTopic() {
@@ -387,9 +459,9 @@ function showTopic() {
   } else if (s.phase === 'choose') {
     html = isChooser()
       ? '<div class="um-label">描くお題を選んでください（ほかの人には見えません）</div><small>10秒たつと左のお題に決まります</small>'
-      : `<div class="um-label">${esc(nameP(s.turn))}がお題を選んでいます…</div><small>選び終わったら、絵が描かれ始めます</small>`;
+      : `<div class="um-label">${esc(o.names[s.turn])}がお題を選んでいます…</div><small>選び終わったら、絵が描かれ始めます</small>`;
   } else if (s.phase === 'show') {
-    const why = s.why === 'all' ? '全員が当てました！' : s.why === 'giveup' ? '描く人があきらめました' : '時間切れ';
+    const why = s.why === 'all' ? '全員が当てました！' : s.why === 'giveup' ? '描く人があきらめました' : s.why === 'gone' ? '当てる人がいなくなりました' : '時間切れ';
     html = `<div class="um-label">${why}</div><div class="oe-word">答えは「${esc(t[0])}」</div>`;
   } else if (isDrawer) {
     html = `<div class="um-label">あなたが描くお題（ほかの人には見えません）</div><div class="oe-word">${esc(t[0])}</div><small>文字は書かないでください</small>`;
@@ -401,7 +473,7 @@ function showTopic() {
   }
   if (ui.topicHtml !== html) { ui.topic.innerHTML = html; ui.topicHtml = html; }
 }
-const isChooser = () => ui.o.me === ui.s.turn && ui.o.me >= 0;
+const isChooser = () => ui.o.me === ui.s.turn && ui.o.me >= 0 && !ui.o.watching;
 
 function build(root, s, key, res) {
   root.innerHTML = '';
@@ -522,7 +594,7 @@ function build(root, s, key, res) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || !ui.o?.canMove) return;
-    input.value = '';
+    if (!isBad(text)) input.value = ''; // 使えない言葉なら、言いかえられるように残す（お知らせは main.js が出す）
     const me = ui.o.me;
     ui.o.onMove({ t: 'guess', n: ui.s.gn[me], text });
     input.focus();
@@ -540,10 +612,12 @@ function syncTools() {
   ui.tools.querySelectorAll('.oe-width').forEach((b, i) => b.classList.toggle('on', i === ui.w));
 }
 
-// 描く人の手を送る（k は送る時点の局面の手の数）
+// 描く人の手を送る（k は drawQueue が付ける）
 function send(m) {
   if (!ui.o?.canMove) return;
-  ui.o.onMove({ ...m, k: ui.s.dn });
+  const next = queue.add(ui.s, m);
+  // 前の手が届くのを待っている間は描き直しが来ないので、ここで進める（すぐ送れたときは、描き直しがもう同じ所まで進めている）
+  if (next && next.dn > ui.s.dn) { ui.s = next; paint(next, !!ui.o.hidden?.[next.turn]); }
 }
 
 function strokeTo(ctx, pts, c, w) {

@@ -1,0 +1,23 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1223-talk-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/tenken1223-talk-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    { "name": "ウミガメ: 核心だけの解答を見ない（#98）", "file": "app/js/games/umigame.js", "old": "return has(t, k.core ?? []) || k.need", "new": "return k.need", "expect": ["ウミガメ: 核心が合っていれば正解・関係ない解答は不正解"] },
+    { "name": "ウミガメ: ng の言葉を見ない（#98）", "file": "app/js/games/umigame.js", "old": "if (has(t, k.ng ?? [])) return false;", "new": "if (has(t, [])) return false;", "expect": ["ウミガメ: 核心が合っていれば正解・関係ない解答は不正解"] },
+    { "name": "ウミガメ: 遅刻に拍手の「しま」を戻す（#97）", "file": "app/js/games/umigame-data.js", "old": "'入れな', '閉', /", "new": "'入れな', '閉', 'しま', /", "expect": ["ウミガメ: 関係ない質問に「はい」と答えない"] },
+    { "name": "ウミガメ: 割れた皿の「けが」を「だけが」にも当てる（#97）", "file": "app/js/games/umigame-data.js", "old": "'割れ', /(^|[がはもにでん人客大])けが/", "new": "'割れ', 'けが'", "expect": ["ウミガメ: 関係ない質問に「はい」と答えない"] },
+    { "name": "お絵描き当て: 滑り台を正解から外す（#103）", "file": "app/js/games/oekaki-data.js", "old": "'すべりだい', '滑り台'", "new": "'すべりだい', '滑りだい'", "expect": ["お絵描き当て: 「滑り台」は「すべり台」の正解"] },
+    { "name": "以心伝心: 給食の「から揚げ」を外す（#103）", "file": "app/js/games/ishin-data.js", "old": "['ソフトめん', 'ソフト麺'], ['からあげ', '唐揚げ', 'から揚げ'", "new": "['ソフトめん', 'ソフト麺'], ['からあげ', '唐揚げ', 'から上げ'" , "expect": ["以心伝心: 給食で人気のメニューといえば？ の から揚げ・唐揚げ は同じ答え"] },
+    { "name": "以心伝心: 「さ」にザリガニを戻す（#106）", "file": "app/js/games/ishin-data.js", "old": "['サソリ', '蠍']", "new": "['ザリガニ']" },
+    { "name": "お絵描き当て: 正解のときに降りた人を数えない（#35）", "file": "app/js/games/oekaki.js", "old": "if (allDone(s)) endTurn(s, 'all');", "new": "if (s.correct.length >= s.n - 1) endTurn(s, 'all');", "expect": ["お絵描き当て: 残りの人が当てたら次へ"] },
+    { "name": "お絵描き当て: 降りた席を次の回に持ち越す（#35）", "file": "app/js/games/oekaki.js", "old": "delete s.out;", "new": "void s.out;", "expect": ["お絵描き当て: 次の回は元どおり"] },
+    { "name": "お絵描き当て: 届いた局面の手の数で番号を付ける（#116）", "file": "app/js/games/oekaki.js", "old": "if (k !== key || s.dn < base ||", "new": "if (k !== key || s.dn < base + list.length ||" },
+    { "name": "お絵描き当て: 送り直さない（#116）", "file": "app/js/games/oekaki.js", "old": "    else if (timer === null) plan(RESEND_WAIT);\n", "new": "    else if (timer === undefined) plan(RESEND_WAIT);\n" }
+  ]
+}

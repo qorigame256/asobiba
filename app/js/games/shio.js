@@ -313,7 +313,7 @@ export default {
         b.className = 'btn secondary' + (ui.act === a ? ' on' : '');
         b.textContent = label;
         b.setAttribute('aria-pressed', ui.act === a ? 'true' : 'false');
-        b.onclick = () => { ui = { ...ui, act: a }; this.render(root, s, o); };
+        b.onclick = () => { ui = { ...ui, act: a }; this.render(root, s, { ...o, fresh: false }); }; // 選んだだけなので、前の手の動きをくり返さない
         bar.append(b);
       });
       if (canEbb(s)) { // 引き潮（詳細設定 ebb）: 押したらすぐ打つ（マスを選ばない手。重さの手番の「待つ」と同じ形）
@@ -328,7 +328,7 @@ export default {
     const grid = document.createElement('div');
     grid.className = 'sio-grid';
     const washedAt = new Map((o.fresh ? s.washed ?? [] : []).map((w) => [w.c, w.q]));
-    // 潮が上がる瞬間（上の riseTimes の節）。同じ手で描き直したとき（置く・盛る・掘るを選び直した など。o.fresh のまま）は2回出さない。
+    // 潮が上がる瞬間（上の riseTimes の節）。同じ手を o.fresh のまま描き直しても2回出さない。
     // 波は盤の ::after に描く（盤に子を足すと、main.js の ghostOne が押せない形の盤と並びを比べられなくなる）
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const riseKey = `${s.seed}:${s.ply}`;

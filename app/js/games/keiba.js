@@ -214,6 +214,8 @@ const netEl = (s, p) => {
 };
 const knowFor = (s, view) => (hiddenOf(s) ? (view === null ? [] : knownOf(s.seed, s.round, view)) : null);
 
+let ui = null; // いま出している欄 { mount, wrap, chips }
+
 export default {
   id: 'keiba',
   name: '競馬の予想',
@@ -342,10 +344,6 @@ export default {
     const colors = Array.from({ length: s.n }, (_, p) => SEAT_COLORS[p % SEAT_COLORS.length]);
     const res = this.result(s);
     const over = s.phase === 'shown' || s.phase === 'end';
-    root.innerHTML = '';
-    root.className = 'board kba';
-    const wrap = mk('div', 'kj-wrap');
-    root.append(wrap);
     const extra = (p) => {
       if (s.phase === 'tip') return s.tips[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase === 'bet') return s.bets[p] !== null ? '<span class="pt-ok">✔</span>' : '';
@@ -354,6 +352,16 @@ export default {
     };
     const chips = scoreChips(o, s.pts, { won: res ? res.winners : [], extra, steady: true });
     [...chips.children].forEach((c, p) => c.style.setProperty('--seat', colors[p])); // 賭けの札・▼ と同じ色の線
+    // 賭ける・おすすめの間は、自分の側が同じなら名前の札だけ替えて欄を残す（CPU を待つ間に何度も作り直すと、押して離す間にボタンが入れ替わって
+    // 「＋」が効かなかった。2026-12-23 の点検。「これで決まり」は戻せないので、押した瞬間に効かせる形にはしない）
+    const mount = s.phase !== 'tip' && s.phase !== 'bet' ? null
+      : JSON.stringify([s.seed, s.round, s.phase, o.me, me, !!o.canMove, me === null ? null : [s.bets[me], s.tips?.[me] ?? null], o.names]);
+    if (mount && ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; return; }
+    root.innerHTML = '';
+    root.className = 'board kba';
+    const wrap = mk('div', 'kj-wrap');
+    root.append(wrap);
+    ui = { mount, wrap, chips };
     wrap.append(chips);
     wrap.append(courseHead(s));
     if (s.phase === 'tip') this.renderTip(wrap, s, o, me, view);

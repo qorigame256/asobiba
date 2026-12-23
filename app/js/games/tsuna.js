@@ -7,9 +7,11 @@
 //   - チームは席の番号で決める（偶数の席が赤＝左、奇数の席が白＝右。玉入れと同じ）。
 //   - 綱の位置 ＝（赤の連打の合計 − 白の連打の合計）÷（1チームの人数 × 20）。1 で赤の勝ち、−1 で白の勝ち。
 //     1人が1秒に7回押す人と5回の人の1対1なら、10秒ほどで決まる見込み。
-//   - 連打の数は各自の端末で数え、0.4秒ごとにその人のこれまでの合計を手として送る（1回ずつ送ると手の一覧が長くなりすぎるため。玉入れと同じ考え）。
-//     1つの手で増やせるのは40回まで（作りかえた端末からの細工を少し防ぐ）。時間は各自の端末で「始まりの合図が届いてから」を測る。
-//   - 30秒たったら押せなくなり、ホストは30秒の1.5秒あとに締め切る（遅れて届く手を待つ）。綱が真ん中ちょうどなら引き分け。
+//   - 連打の数は各自の端末で数え、送る間隔（sendMsOf。2人なら0.4秒）ごとにその人のこれまでの合計を手として送る（1回ずつ送ると手の一覧が長くなりすぎるため。玉入れと同じ考え）。
+//     1つの手で増やせるのは40回まで（間隔が長いときは1秒25回分。maxStepOf。作りかえた端末からの細工を少し防ぐ）。時間は各自の端末で「始まりの合図が届いてから」を測る。
+//   - 送る間隔は席の数で延ばす（2026-12-23 の点検）: ホストはゲストの手を全員へ送り直し、CPU の手も送るので、全員が0.4秒おきだと4人から中継サーバーの上限（1秒に10通）を超え、
+//     ほかの人の引きが止まって見えた。席の数 ÷ 5 秒（4人 0.8秒・6人 1.2秒・10人 2秒）にし、同時に押し始めても重ならないよう、送る時刻も席ごとにずらす（slotAt）。数え直しは tools/send-rate.mjs。
+//   - 30秒たったら押せなくなり、残りの連打は次の送る時刻に送る。ホストは30秒の「送る間隔＋1.1秒」あとに締め切る（遅れて届く手を待つ。graceOf）。綱が真ん中ちょうどなら引き分け。
 //   - CPU は1秒に4〜6回ほど押す（人が本気で押すより少し遅い）。
 //   - 詳細設定「綱の重さ」（2026-10-30 の31回目の案。本人が選んだ。分かれ目は Claude の判断）: 軽い・ふつう（最初）・重い。上の「×20」を 12・20・32 に変える
 //     （1秒に7回と5回の1対1で、およそ6秒・10秒・16秒で決まる見込み）。30秒の制限はどれも同じ。
@@ -26,11 +28,14 @@ import { since, scoreChips, teamIntro } from './party.js';
 
 const READY_MS = 3000;
 const PLAY_MS = 30000;
-const GRACE_MS = 1500;
-const SEND_MS = 400;
+const SEND_MS = 400; // いちばん短い送る間隔
+export const sendMsOf = (s) => Math.max(SEND_MS, s.n * 200); // 席の数で延ばす（ファイルの先頭）
+export const graceOf = (s) => sendMsOf(s) + 1100; // 最後の送りは押せなくなってから間隔1回分までかかる。残りは通信の遅れの分
+// 席 p の、始まってから t ミリ秒の時点での送る番の番号（−1 はまだ）。番の始まりは席ごとに間隔 ÷ 席の数ずつずれる
+export const slotAt = (s, p, t) => Math.floor(t / sendMsOf(s) - (p + 1) / s.n);
 const WEIGHTS = { light: 12, normal: 20, heavy: 32 }; // 1チームの1人あたり、端まで引くのに要る連打の差
 const perOf = (s) => WEIGHTS[s.rules?.weight] ?? WEIGHTS.normal;
-const MAX_STEP = 40;
+export const maxStepOf = (s) => Math.max(40, Math.ceil(sendMsOf(s) / 40));
 export const TEAM = ['赤', '白', '青'];
 export const teamsOf = (s) => (Number(s.rules?.teams) === 3 ? 3 : 2);
 const teamOf = (p, k = 2) => p % k;
@@ -55,6 +60,8 @@ export function knotOf(n, taps, per = WEIGHTS.normal) {
   const pull = T.map((v, t) => (v - (T[(t + 1) % 3] + T[(t + 2) % 3]) / 2) / (head * per));
   return { x, y, pull };
 }
+// 綱が端まで来ているか
+const reached = (s, taps) => (teamsOf(s) === 3 ? Math.max(...knotOf(s.n, taps, perOf(s)).pull) : Math.abs(ropeOf(s.n, taps, perOf(s)))) >= 1;
 // 3チームでいまいちばん引いているチーム（同じならいない＝ null）
 const leadOf = (pull) => {
   const top = Math.max(...pull);
@@ -63,7 +70,7 @@ const leadOf = (pull) => {
 
 /* ---------- 画面 ---------- */
 
-let ui = null; // { key, me, count, sent, lastSend, rope, flag, btn, info, cur: { s, o } }
+let ui = null; // { key, me, count, sent, slot, lastSend, rope, flag, btn, info, cur: { s, o } }
 
 function hit() {
   if (!ui || !ui.btn.isConnected) return;
@@ -124,11 +131,17 @@ function loop(token) {
   if (ui !== token || !ui.btn.isConnected) return;
   const { s, o } = ui.cur;
   const now = performance.now();
-  // 押した合計をまとめて送る
-  if (ui.me !== null && s.phase === 'play' && o.canMove && ui.count > Math.max(s.taps[ui.me], ui.sent) && now - ui.lastSend > SEND_MS) {
-    ui.lastSend = now;
-    ui.sent = Math.min(ui.count, Math.max(s.taps[ui.me], ui.sent) + MAX_STEP);
-    o.onMove({ t: 'tap', n: ui.sent });
+  // 押した合計をまとめて、自分の送る番に送る。自分の連打で綱が端まで来たときだけは、番を待たない
+  if (ui.me !== null && s.phase === 'play' && o.canMove) {
+    const slot = slotAt(s, ui.me, since(goKey(s)));
+    const turn = slot > ui.slot;
+    ui.slot = slot;
+    const had = Math.max(s.taps[ui.me], ui.sent);
+    if (ui.count > had && (turn || (now - ui.lastSend >= SEND_MS && reached(s, s.taps.map((v, p) => (p === ui.me ? ui.count : v)))))) {
+      ui.lastSend = now;
+      ui.sent = Math.min(ui.count, had + maxStepOf(s));
+      o.onMove({ t: 'tap', n: ui.sent });
+    }
   }
   draw();
   if (s.phase !== 'end') requestAnimationFrame(() => loop(token));
@@ -189,7 +202,7 @@ export default {
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'go' } };
-    if (s.phase === 'play') return { key: 'play', ms: PLAY_MS + GRACE_MS, move: { t: 'end' } };
+    if (s.phase === 'play') return { key: 'play', ms: PLAY_MS + graceOf(s), move: { t: 'end' } };
     return null;
   },
 
@@ -207,7 +220,7 @@ export default {
       return null;
     }
     if (s0.phase !== 'play' || m.t !== 'tap' || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n) return null;
-    if (!Number.isInteger(m.n) || m.n <= s0.taps[m.p] || m.n > s0.taps[m.p] + MAX_STEP) return null;
+    if (!Number.isInteger(m.n) || m.n <= s0.taps[m.p] || m.n > s0.taps[m.p] + maxStepOf(s0)) return null;
     const s = clone(s0);
     s.step += 1;
     s.taps[m.p] = m.n;
@@ -221,19 +234,22 @@ export default {
     return s;
   },
 
-  // CPU: 0.4秒ごとに1〜3回ぶん（1秒に4〜6回ほど）足す
+  // CPU: 1秒に4〜6回ほど押した分を、人と同じく自分の送る番にまとめて足す（ホストが送るので、人の手と同じく数に入る）
   cpuDelay(s) { return s.phase === 'play' ? 120 : 500; },
   cpu(s, p) {
-    if (s.phase !== 'play' || since(goKey(s)) >= PLAY_MS) return null;
+    if (s.phase !== 'play') return null;
     const key = `${s.seed}:${p}`;
-    const now = performance.now();
-    if (!cpuNext.has(key)) cpuNext.set(key, { at: now + 400, rate: 4 + Math.random() * 2, carry: 0 });
-    const c = cpuNext.get(key);
-    if (now < c.at) return null;
-    c.carry += c.rate * 0.4;
-    c.at = now + 400;
+    const t = since(goKey(s));
+    const slot = slotAt(s, p, t);
+    let c = cpuNext.get(key);
+    if (!c || slot < c.slot) cpuNext.set(key, c = { slot, at: t, rate: 4 + Math.random() * 2, carry: 0 });
+    if (slot === c.slot) return null;
+    const from = Math.max(c.at, t - sendMsOf(s) - 500); // 人が席に戻っていた間の分は足さない（代打に入り直した瞬間に綱が大きく動かないように）
+    c.carry += (c.rate * Math.max(0, Math.min(t, PLAY_MS) - from)) / 1000; // 30秒より後は押さない
+    c.slot = slot;
+    c.at = t;
     if (cpuNext.size > 40) cpuNext.delete(cpuNext.keys().next().value);
-    const k = Math.floor(c.carry);
+    const k = Math.min(maxStepOf(s), Math.floor(c.carry));
     if (k < 1) return null;
     c.carry -= k;
     return { t: 'tap', n: s.taps[p] + k };
@@ -311,7 +327,7 @@ export default {
     root.append(chips, field, btn, note);
     since(`tsuna:${s.seed}:ready`);
     if (s.phase !== 'ready') since(goKey(s));
-    ui = { key, me, count: me === null ? 0 : s.taps[me], sent: 0, lastSend: 0, rope, flag, tri, knot, ropes, btn, info, chips, cur: { s, o } };
+    ui = { key, me, count: me === null ? 0 : s.taps[me], sent: 0, slot: s.phase === 'play' && me !== null ? slotAt(s, me, since(goKey(s))) : -1, lastSend: 0, rope, flag, tri, knot, ropes, btn, info, chips, cur: { s, o } };
     loop(ui);
   },
 };

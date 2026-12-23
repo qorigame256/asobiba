@@ -56,7 +56,7 @@ const placeOf = (pos) => pos.map((v) => 1 + pos.filter((w) => w > v).length);
 // 走る人の位置。端から 15px は余白にし、0% でも人形が帯の外へはみ出さないようにする（2026-11-17 見た目の点検。0% で人形の半分が帯の左の外に出ていた）
 const manLeft = (v, L) => `calc(15px + (100% - 30px) * ${Math.min(L, v) / L})`;
 
-let run = null; // この端末の、いまの回の様子 { key, walked, holding, out, sent }
+let run = null; // この端末の、いまの回の様子 { key, walked, holding, pid（押している指）, out, sent }
 let live = new Map(); // ほかの人がいまの回で進んだ長さ（見た目だけ）
 const cpuPlan = new Map();
 let ui = null;
@@ -66,9 +66,14 @@ let spaceHeld = false;
 function bindKeys() {
   if (bound || typeof document === 'undefined') return;
   bound = true;
-  const up = () => { if (run) run.holding = spaceHeld; };
-  document.addEventListener('pointerup', () => { if (run) run.press = false; up(); });
-  document.addEventListener('pointercancel', () => { if (run) run.press = false; up(); });
+  // 押し始めた指を離したときだけ止まる（持ち手の指など、ほかの指が触れて離れても止まらない。2026-12-23 の点検）
+  const up = (e) => {
+    if (!run || (run.press && run.pid !== e.pointerId)) return;
+    run.press = false;
+    run.holding = spaceHeld;
+  };
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || !ui?.wrap.isConnected || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
     e.preventDefault();
@@ -296,7 +301,7 @@ export default {
     const c = human ? null : cycleOf(s.seed, s.k);
     const iOni = me !== null && me === oniP; // 人の鬼の回で、自分が鬼
     // 席が変わったら（観戦から空いた席に入ったなど）測り直す。鍵だけで見ると、観戦中の「送った」のまま押せなかった（2026-10-28 Codex の点検の指摘）
-    if (run?.key !== key || run.me !== me) { run = { key, me, walked: 0, holding: spaceHeld, press: false, out: false, sent: iOni || s.sub[me] !== null, turned: false, turnAt: null, turnSent: false }; live = new Map(); }
+    if (run?.key !== key || run.me !== me) { run = { key, me, walked: 0, holding: spaceHeld, press: false, pid: null, out: false, sent: iOni || s.sub[me] !== null, turned: false, turnAt: null, turnSent: false }; live = new Map(); }
     since(key);
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -315,7 +320,12 @@ export default {
       ui.oniKey = turnNow;
     } else {
       btn.textContent = '🏃 押している間すすむ';
-      btn.onpointerdown = (e) => { e.preventDefault(); run.press = true; run.holding = true; };
+      btn.onpointerdown = (e) => {
+        e.preventDefault();
+        if (!run.press || e.isPrimary) run.pid = e.pointerId; // 押している間の2本目の指には替えない（isPrimary は、ほかに触れている指が無いとき）
+        run.press = true;
+        run.holding = true;
+      };
     }
     if (me !== null) wrap.append(btn);
     wrap.append(note);

@@ -18,6 +18,9 @@ export function since(key) {
 }
 export const seen = (key) => shownAt.has(key);
 
+// 名前を n 字までに切る。String の slice で切ると、🔰 などの絵文字が半分に割れて文字化けした（2026-12-23 の点検）
+export const cutName = (name, n) => [...String(name ?? '')].slice(0, n).join('');
+
 // 答え合わせ用に文字をそろえる: 全角半角・カタカナ→ひらがな・空白や記号を取る
 export function kana(text) {
   return String(text ?? '')
@@ -75,7 +78,7 @@ export function pickedBy(btn, said, c, me, o) {
     const t = document.createElement('span');
     t.className = 'pk-tok' + (p === me ? ' me' : '') + (fresh ? ' drop' : '');
     t.style.animationDelay = (i * 0.12) + 's';
-    t.textContent = p === me && !o.watching ? 'あなた' : String(o.names?.[p] ?? '').slice(0, 6); // 観戦で見ている人は、印だけ付けて名前で出す（scoreChips と同じ。2026-11-24 の2回目の Codex の点検）
+    t.textContent = p === me && !o.watching ? 'あなた' : cutName(o.names?.[p], 6); // 観戦で見ている人は、印だけ付けて名前で出す（scoreChips と同じ。2026-11-24 の2回目の Codex の点検）
     row.append(t);
   });
   btn.append(row);
@@ -651,7 +654,7 @@ export function teamIntro(host, key, o, n, teamOf, k) {
       const t = teamOf(p);
       const c = document.createElement('div');
       c.className = 'team-chip';
-      c.textContent = p === o.me && !o.watching ? 'あなた' : String(o.names?.[p] ?? '').slice(0, 8);
+      c.textContent = p === o.me && !o.watching ? 'あなた' : cutName(o.names?.[p], 8);
       c.style.top = (rows[t] * 34) + 'px';
       c.style.left = '50%';
       rows[t] += 1;

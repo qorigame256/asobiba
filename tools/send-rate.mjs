@@ -12,7 +12,7 @@
 //   描き替えの回数」を出す。種類の名前は、live はゲームの中の種類（live:s など）、stream は中身の鍵（雪合戦の stream:a,t など）まで付ける。
 // 操作（人の端末ごと。NO_INPUT でなければ）: エアホッケー・弾幕回避はマウスを自分の側で回し続ける（弾幕回避は押したまま）/ 紙相撲は TAP_HZ でトン /
 //   雪合戦は 0.35秒ごとに盤の上の側と下の側を交互に押す（歩く・投げる）/ ミニゴルフは盤のまんなかから向きをばらばらに引いて離す（打てるたびに打つ）/
-//   消しゴム落としは自分の番に押したまま3秒ゆらしてから離す（順番にはじくの狙いの矢印）/ スロットカーは TAP_HZ で押す・離すをくり返す。ほかのゲームは操作しない。
+//   消しゴム落としは自分の番に押したまま3秒ゆらしてから離す（順番にはじくの狙いの矢印）/ 綱引き連打は 135〜150ms おきに連打 / スロットカーは TAP_HZ で押す・離すをくり返す。ほかのゲームは操作しない。
 // 見方: 「直近1秒の最多」が 8 以下なら見張りは1通も捨てない（9通目の qos 0 から捨てる）。捨てた数が 0 でなければ、そのゲームの送る間隔を見直す。
 // 終了コード: play-two.mjs と同じ（0＝測れた）。
 
@@ -29,6 +29,16 @@ const direct = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).h
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function drive(game, page, stopAt, tapHz) {
+  if (game === 'tsuna') { // 連打のボタンを 135〜150ms おきに押し続ける（2026-12-23。canvas が無い）
+    await page.evaluate(async (ms) => {
+      const end = performance.now() + ms;
+      while (performance.now() < end) {
+        document.querySelector('.ts-btn')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 135 + Math.random() * 15));
+      }
+    }, stopAt - Date.now());
+    return null;
+  }
   const box = await page.locator('#board canvas').first().boundingBox().catch(() => null);
   if (!box) return 'canvas が無い';
   const cx = box.x + box.width / 2;

@@ -331,6 +331,7 @@ if (!TESTDATA || !fs.existsSync(TESTDATA)) {
   {
     const s = table(['6666s345m678m123p7z', '1111m234p567p789s', '', '']);
     check('5枚目の一萬だけを待つ形は聴牌でない', T.waitsOf(s, 1).length === 0, JSON.stringify(T.waitsOf(s, 1)));
+    check('5枚目だけを待つ形は「テンパイ」と出さない', T.shantenView(s, 1).n === 1, JSON.stringify(T.shantenView(s, 1)));
     check('5枚目の六索だけを待つ形（中を切る）ではリーチできない', !T.turnOptions(s).riichi.includes(E.kindOf('7z')), JSON.stringify(T.turnOptions(s).riichi));
     const t = table(['6665s345m678m123p7z', '', '', '']);
     check('4枚目までの待ちがあればリーチできる（比べる形）', T.turnOptions(t).riichi.includes(E.kindOf('7z')), JSON.stringify(T.turnOptions(t).riichi));

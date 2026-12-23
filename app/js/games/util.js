@@ -193,6 +193,21 @@ export function askSure(text, yes = 'はい', no = 'やめる') {
 }
 export const mayFocus =() => !matchMedia('(pointer: coarse)').matches && !document.activeElement?.closest?.('select, .invite-pop');
 
+// 打ったキーをゲームが使ってよいか（2026-12-23 の点検。数字を打って Enter で決めるゲーム）。board = ゲームの盤の入れ物。
+// 確認の小窓の「残る」で Enter を押すと、小窓は閉じずに裏で答えが送られていた。小窓が開いている間・入力欄を触っている間・盤の外のボタンの上の Enter は、ゲームで使わない。
+// 盤の外のボタンが選ばれたまま数字を打ち始めたら、遊びに戻ったとみて選びを外す（そのあとの Enter がボタンでなく答えになるように）
+export function keyForGame(e, board) {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return false; // ほかの受け口がもう使ったキーは使わない
+  if (document.querySelector('.invite-pop:not(.closing)')) return false;
+  const t = e.target?.closest?.('a, button, input, select, textarea, summary, [contenteditable], [tabindex]:not([tabindex="-1"])');
+  if (!t) return true;
+  if (t.matches('input, select, textarea, [contenteditable]')) return false;
+  if (board.contains(t)) return true;
+  if (e.key === 'Enter') return false;
+  if (/^([0-9+\-*/()=x]|Backspace|Arrow(Left|Right))$/i.test(e.key)) t.blur?.();
+  return true;
+}
+
 // 指でつまんで動かす（2026-11-17 本人の選択。room.md「UI・UX の8回目」。将棋の仲間・はさみ将棋）: 駒を押したまま 8px 以上動かすと「つまんだ」ことにし、
 // ゲームの pick() でその駒を選んだ形に描き直させ（行ける所が光る）、駒の写しを指の下に浮かべて付いてこさせる。指を離した所の data-drop の物を drop(その値) に渡す
 // （行けない所なら null）。いままでの「押して→行き先を押す」はそのまま（動かさずに離せば、今までどおりの click になる）。

@@ -390,8 +390,9 @@ export default {
   render(root, s, o) {
     bindKeys();
     const me = o.me >= 0 ? o.me : null;
-    // だれかがそろえた（締め切りの表示が変わる）・動かせるかが変わったときも作り直す（動かしかけの盤は loc に残る）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${s.solved.some((v) => v !== null)}:${!!o.canMove}`;
+    // 動かせるかが変わったときも作り直す（動かしかけの盤は loc に残る）。だれかがそろえたかは入れない（入れると、なでている途中の指が切れる。数字つなぎ・時計あわせと同じ。2026-12-23 の点検）
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${!!o.canMove}`;
+    const anySolved = s.solved.some((v) => v !== null);
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
       if (s.phase === 'open') return s.solved[p] !== null ? '<span class="pt-ok">そろった！</span>' : s.passed[p] ? '<span class="pt-ng">あきらめ</span>' : '';
@@ -400,7 +401,7 @@ export default {
       return s.last.pts[p] ? `<span class="pt-extra">△ +${s.last.pts[p]}</span>` : '<span class="pt-ng">―</span>';
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; ui.s = s; ui.paintOthers?.(); return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; ui.s = s; if (ui.bar && ui.anySolved !== anySolved) { ui.anySolved = anySolved; ui.bar(); } ui.paintOthers?.(); return; }
 
     root.innerHTML = '';
     root.className = 'board kj sl';
@@ -424,10 +425,15 @@ export default {
     if (s.phase === 'open') {
       since(key);
       // だれかがそろえたら、ホストが締め切るまでの20秒（制限時間のほうが先ならそちら）を出す（前は締め切られるまで「残り130秒」などのままだった。2026-10-28 Codex の点検の指摘）
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかがそろえた！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, limit, AFTER_MS));
-      } else card.append(timeBar(key, limit, { secs: true }));
+      const box = document.createElement('div');
+      card.append(box);
+      ui.anySolved = anySolved;
+      // 「だれかがそろえた！」の行はいつも場所を取っておく（出たときに盤が下へずれて、なでている札が変わらないように）
+      ui.bar = () => box.replaceChildren(
+        Object.assign(document.createElement('div'), { className: 'kj-sub', textContent: ui.anySolved ? 'だれかがそろえた！ もうすぐ締め切り' : '\u00a0' }),
+        ui.anySolved ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }),
+      );
+      ui.bar();
     }
     const n = s.size;
     const start = s.qs[s.q].board;
@@ -438,7 +444,7 @@ export default {
     if (s.phase !== 'open') {
       const t = document.createElement('div');
       t.className = 'kj-sub';
-      t.textContent = s.last.winners.length ? `いちばん速かったのは ${s.last.winners.map((p) => (p === me ? 'あなた' : o.names[p])).join('・')}${route ? `（${route.length}手を早送り）` : ''}` : 'だれもそろえられませんでした（合っている札の数が点）';
+      t.textContent = s.last.winners.length ? `いちばん速かったのは ${s.last.winners.map((p) => (p === me && !o.watching ? 'あなた' : o.names[p])).join('・')}${route ? `（${route.length}手を早送り）` : ''}` : 'だれもそろえられませんでした（合っている札の数が点）';
       card.append(t);
     }
     if (loc?.key !== key) loc = { key, board: start.slice(), seq: '', sent: false, part: countOk(start), partN: 0, partTimer: null, hint: null };
@@ -526,7 +532,7 @@ export default {
       // 制限時間を過ぎたら動かさない（締め切りまでの間に動かした札が部分点に入っていた。2026-11-24 の Codex の点検）。
       // だれかがそろえたあとは、短くなった残り時間の帯（afterBar の ':after'）が0になったら動かさない（同日の2回目の点検）
       if (!playing || loc.sent || i < 0 || since(key) >= limit) return false;
-      if (s.solved.some((v) => v !== null) && since(key + ':after') >= AFTER_MS) return false;
+      if (ui.s.solved.some((v) => v !== null) && since(key + ':after') >= AFTER_MS) return false; // 作ったときの s でなく、いちばん新しい局面を見る
       const d = letterFor(loc.board, i, D);
       const nb = moveBlank(loc.board, n, d);
       if (!nb) return false;
@@ -669,7 +675,7 @@ export default {
     const list = document.createElement('ol');
     s.log.forEach((x, q) => {
       const li = document.createElement('li');
-      const fast = x.winners.map((p) => (p === me ? 'あなた' : o.names?.[p] ?? ''));
+      const fast = x.winners.map((p) => (p === me && !o.watching ? 'あなた' : o.names?.[p] ?? ''));
       const mine = me === null ? '' : x.solved[me] !== null ? `⭕ ${secText(x.solved[me])}` : x.pts?.[me] ? `△ ${x.pts[me]}点` : '❌';
       li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>${mine}</span><span class="mk-rv-who">${fast.length ? '⚡' + esc(fast.join('・')) : '―'}</span>`;
       list.append(li);

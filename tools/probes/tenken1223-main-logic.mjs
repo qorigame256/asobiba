@@ -1,0 +1,210 @@
+// 2026-12-23 の網羅点検の直しのうち、main.js の席の引き継ぎと復帰・もう一回・待った・部屋コード・「隠す」の、画面に頼らない部分の確認（node tools/probes/tenken1223-main-logic.mjs。1秒ほど）。
+// main.js は画面が無いと読めないので、確かめる関数の字だけを切り出し、まわりを代用品にして動かす。通信と画面をとおした確かめは tenken1223-main.mjs と tenken1223-main2.mjs。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const src = fs.readFileSync(new URL('../../app/js/main.js', import.meta.url), 'utf8');
+const pick = (re, name) => { const m = re.exec(src); assert.ok(m, `main.js に ${name} が無い`); return m[0]; };
+const fn = (name) => pick(new RegExp(`^function ${name}\\([\\s\\S]*?^}$`, 'm'), name);
+const line = (name) => pick(new RegExp(`^const ${name} = .*$`, 'm'), name);
+
+const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+// S と代用品を持つ、1つの画面。sent = 送ったもの、toasts = 出したお知らせ
+function screen(S) {
+  const w = { S, sent: [], toasts: [], local: store(), session: store() };
+  const names = ['loadRoom', 'saveRoom', 'forgetRoom', 'saveLastRoom', 'forgetLastRoom', 'savedRoom', 'takeSeat', 'replaceMember', 'startRound', 'sitNote'];
+  const body = `
+    const HEARTBEAT_MS = 5000, TAB_ID = 'tab', isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
+    let ownLast = null;
+    const GAMES = { daifugo: { multi: true, result: () => null }, oni: { multi: true, result: () => null }, tictactoe: { result: () => null } };
+    const localStorage = w.local, sessionStorage = w.session;
+    const send = (m) => w.sent.push(m), sendState = () => w.sent.push({ type: 'state' }), toast = (t) => w.toasts.push(t), render = () => {};
+    const nameOf = (id) => S.names[id] ?? 'ゲスト', replay = () => ({}), lineup = () => ({ humans: S.members, cpus: S.cpus });
+    const teamGroups = () => null, shuffleIds = (a) => a.slice().reverse(), seatColorsFor = () => null, keepColors = () => {}, randomSeed = () => 1;
+    let S = w.S;
+    ${['SAVED_FIELDS', 'roomKey', 'LAST_KEY', 'LAST_AT_KEY', 'readJson', 'takenByOther', 'lastFresh', 'notInYet'].map(line).join('\n')}
+    ${pick(/^const vacantSeats = [\s\S]*?;$/m, 'vacantSeats')}
+    ${names.map(fn).join('\n')}
+    return { ${names.join(', ')} };`;
+  return Object.assign(w, new Function('w', body)(w));
+}
+const online = (x) => ({ mode: 'online', code: 'ABCDE', isHost: true, myId: 'h', gameId: 'tictactoe', round: 3, moves: [], members: ['h', 'a', 'x'], names: { h: 'ホスト', a: 'あ', b: 'び', x: 'エ' }, order: ['h', 'a', 'b'], seen: {}, cpuKeys: {}, ...x });
+
+// もう席にいる人がまた「代わりに入る」を頼んだら、席の知らせを送り直す（#64）
+{
+  const w = screen(online());
+  assert.equal(w.takeSeat('x', 2, 'tictactoe', 3), true);
+  assert.deepEqual(w.S.order, ['h', 'a', 'x']);
+  w.sent.length = 0;
+  assert.equal(w.takeSeat('x', 2, 'tictactoe', 3), false);
+  assert.deepEqual(w.sent, [{ type: 'state' }], '席: もう席にいる人には送り直す');
+  w.sent.length = 0;
+  assert.equal(w.takeSeat('z', 1, 'tictactoe', 3), false);
+  assert.deepEqual(w.sent, [], '席: 部屋にいない人には送らない');
+}
+
+// 入り直した人の連勝・前の順位・「隠す」が新しい id に替わる（#60・#69・#113）
+{
+  const w = screen(online({ hidden: ['a'], viewId: 'a', again: { round: 3, ids: ['a'], v: 1 }, carry: { h: 0, a: 1, b: 2 }, streak: { key: 'tictactoe:a,b,h', counted: 'tictactoe:3', wins: { a: 3, b: 0, h: 0 } } }));
+  w.replaceMember('a', 'z', 'あ');
+  assert.deepEqual(w.S.streak, { key: 'tictactoe:b,h,z', counted: 'tictactoe:3', wins: { z: 3, b: 0, h: 0 } }, '入り直し: 連勝');
+  assert.deepEqual(w.S.carry, { h: 0, z: 1, b: 2 }, '入り直し: 前の順位');
+  assert.deepEqual(w.S.hidden, ['z'], '入り直し: 隠す');
+  assert.equal(w.S.viewId, 'z', '入り直し: 盤の下に来る人');
+  assert.deepEqual(w.S.again, { round: 3, ids: ['z'], v: 1 }, '入り直し: もう一回の OK');
+  assert.deepEqual(w.S.swaps, { a: 'z' }, '入り直し: ゲストへ知らせる組');
+  w.replaceMember('z', 'y', 'あ');
+  assert.deepEqual(w.S.swaps, { a: 'y', z: 'y' }, '入り直し: 2回入り直しても前の id からたどれる');
+  const st = screen(online({ streak: { key: 'tictactoe:stay', counted: '', wins: { a: 2 } } }));
+  st.replaceMember('a', 'z', 'あ');
+  assert.equal(st.S.streak.key, 'tictactoe:stay', '入り直し: 勝ち残りの連勝の鍵はそのまま');
+}
+
+// 席の人が替わったお知らせ。同じ人の入り直し（前の id の名前がもう無い）では出さない（#61）
+{
+  const w = screen(online({ isHost: false, myId: 'h' }));
+  w.sitNote({ order: ['h', 'z', 'b'], names: { h: 'ホスト', z: 'あ', b: 'び' } });
+  assert.deepEqual(w.toasts, [], 'お知らせ: 入り直しでは出さない');
+  w.sitNote({ order: ['h', 'a', 'x'], names: { h: 'ホスト', a: 'あ', b: 'び', x: 'エ' } });
+  assert.deepEqual(w.toasts, ['エが び の代わりに入りました'], 'お知らせ: 代わりに入ったら出す');
+}
+
+// 大富豪は人数が同じときだけ前の順位を渡す。鬼ごっこの回数は人数が減っても渡す（#67）
+{
+  const run = (gameId, carry) => { const w = screen(online({ gameId, order: null, cpus: 0, members: ['h', 'a', 'x'], carry })); w.startRound(); return w.S.prev; };
+  assert.deepEqual(run('daifugo', { h: 0, a: 1, x: 2 }), [2, 1, 0], '大富豪: 同じ人数なら渡す');
+  assert.equal(run('daifugo', { h: 0, a: 1, x: 2, cpu1: 3 }), null, '大富豪: 最下位が抜けたら渡さない');
+  assert.deepEqual(run('oni', { h: 0, a: 1, x: 1, cpu1: 3 }), [1, 1, 0], '鬼ごっこ: 人数が減っても渡す');
+}
+
+// 部屋を作った人の復帰（#59）と、選んだ人数の覚え（#63）
+{
+  const host = screen(online({ playersSet: { tictactoe: true } }));
+  host.saveRoom();
+  const last = () => JSON.parse(host.local.getItem('bg-last-room'));
+  assert.deepEqual(last().data.playersSet, { tictactoe: true }, '覚え: 自分で選んだ人数');
+  // 同じ端末の新しいタブ
+  const t = screen({ mode: 'online', code: 'ABCDE', isHost: false, myId: 'n', gameId: null, members: [] });
+  for (const k of ['bg-last-room', 'bg-last-room-at']) t.local.setItem(k, host.local.getItem(k));
+  t.saveRoom();
+  assert.equal(JSON.parse(t.local.getItem('bg-last-room')).data.myId, 'h', '復帰: まだ入れていない部屋の中身で覚えを消さない');
+  assert.equal(t.savedRoom('ABCDE').isHost, false, '復帰: 前のタブの印が新しい間は別の人として入る');
+  t.local.setItem('bg-last-room-at', JSON.stringify({ code: 'ABCDE', id: 'h', at: Date.now() - 16000, tab: 'old' }));
+  assert.equal(t.savedRoom('ABCDE').myId, 'h', '復帰: 印が切れていれば作った人として戻る');
+  assert.equal(t.savedRoom('ZZZZZ'), null, '復帰: 別の部屋には使わない');
+  t.forgetRoom('ABCDE');
+  assert.ok(t.local.getItem('bg-last-room'), '復帰: 入れないままやめても覚えは残る');
+  host.forgetRoom('ABCDE');
+  assert.equal(host.local.getItem('bg-last-room'), null, '復帰: 自分で部屋を出たら覚えを消す');
+}
+
+// 部屋コードの欄: 招待の文の人数の数字を拾わない・全角も通す（#72・#73）
+{
+  const codeFrom = new Function(`${line('CODE_LEN')}\n${fn('codeFrom')}\nreturn codeFrom;`)();
+  for (const [text, want] of [
+    ['四目並べで対戦しよう！ いま1人・あと1人入れます。部屋コード: K7QX2', 'K7QX2'],
+    ['大富豪で対戦しよう！ いま3人・あと7人入れます（3〜10人）。部屋コード: k7qx2', 'K7QX2'],
+    ['部屋コード： Ｋ７ＱＸ２', 'K7QX2'], ['部屋コードは K7QX2 です', 'K7QX2'], ['部屋コード K7QX2', 'K7QX2'],
+    ['10を作れで対戦しよう！ 部屋コード: K7QX2 https://example.com/?room=ABCDE', 'ABCDE'],
+    ['Ｋ７ＱＸ２', 'K7QX2'], ['k7q', 'K7Q'], ['K7 QX2', 'K7QX2'], ['', ''],
+  ]) assert.equal(codeFrom(text), want, `コード: ${text}`);
+}
+
+// 時計と予約を自分で進める画面（もう一回・待った・名前）
+function clocked(S) {
+  const w = { S, sent: [], toasts: [], rounds: [], now: 1000, timers: [] };
+  const games = {
+    tictactoe: { record: null, result: () => ({}) }, fuse: { noUndo: (r) => r.fuse === true, result: () => null }, kaisen: { noUndo: true, result: () => null },
+    tama: { record: { of: (st, p) => 5 - p }, result: () => ({}) },
+  };
+  const names = ['checkAgain', 'setHostReview', 'onReviewMsg', 'onUndo', 'doUndo', 'nameOf', 'realName', 'countResult'];
+  const body = `
+    const Date = { now: () => w.now };
+    const setTimeout = (f, ms) => { const t = { f, at: w.now + ms }; w.timers.push(t); return t; }, clearTimeout = (t) => { w.timers = w.timers.filter((x) => x !== t); };
+    const GAMES = w.games, MARKS = ['', '🐱'], MAX_MEMBERS = 10, isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
+    const send = (m) => w.sent.push(m), sendState = () => {}, sendMoves = () => {}, saveRoom = () => {}, render = () => {}, toast = (t) => w.toasts.push(t);
+    const newRound = (g, o) => { w.rounds.push(o ?? {}); S.round += 1; };
+    const replay = () => ({}), rulesOf = (g, r) => r[g] ?? {}, mask = (t) => t, cpuName = () => '🤖ガジェ丸', cpuControlled = isCpu;
+    const winnersOf = () => w.won, seatPoints = (r, n) => Array(n).fill(0), streakKey = () => 'k', recordKey = (g) => 'tama|', roundOrder = () => S.order ?? [];
+    let S = w.S;
+    ${['HIDDEN_NAME', 'HISTORY_MAX', 'historyNames', 'AGAIN_MS', 'againNeed', 'againIds', 'againVer', 'againHeld', 'resultKey', 'reviewKey', 'reviewing', 'undoApprovers', 'undoOff', 'undoKey'].map(line).join('\n')}
+    ${names.map(fn).join('\n')}
+    return { ${names.join(', ')}, historyNames, againHeld };`;
+  w.games = games;
+  w.won = [];
+  w.go = (ms) => { // 時計を進め、来た予約を順に動かす
+    const to = w.now + ms;
+    for (;;) {
+      const t = w.timers.filter((x) => x.at <= to).sort((a, b) => a.at - b.at)[0];
+      if (!t) break;
+      w.timers = w.timers.filter((x) => x !== t);
+      w.now = Math.max(w.now, t.at);
+      t.f();
+    }
+    w.now = to;
+  };
+  return Object.assign(w, new Function('w', body)(w));
+}
+
+// ふりかえり: 部屋を作った人が見ている間は待合室へ戻る20秒を止め、見終わってから数え直す（#66）
+{
+  const w = clocked(online({ seed: 1, moves: [1, 2, 3], members: ['h', 'a'], order: ['h', 'a'] }));
+  const key = 'tictactoe:3:1';
+  w.checkAgain();
+  w.go(15000);
+  w.S.review = { key, k: 0 };
+  w.checkAgain();
+  w.go(60000);
+  w.checkAgain();
+  w.go(1000);
+  assert.deepEqual(w.rounds, [], 'ふりかえり: 見ている間は待合室へ戻らない');
+  w.S.review.k = 3;
+  w.checkAgain();
+  w.go(19000);
+  assert.deepEqual(w.rounds, [], 'ふりかえり: 見終わったら20秒を数え直す');
+  w.go(1200);
+  assert.deepEqual(w.rounds, [{ lobby: true }], 'ふりかえり: 数え直した20秒で待合室へ');
+  // 全員の OK は、見ている間でもすぐ通る
+  const v = clocked(online({ seed: 1, moves: [1, 2, 3], members: ['h', 'a'], order: ['h', 'a'], again: { round: 3, ids: ['h', 'a'], v: 0 } }));
+  v.S.review = { key, k: 1 };
+  v.checkAgain();
+  v.go(10);
+  assert.deepEqual(v.rounds, [{}], 'ふりかえり: 全員の OK で始まる');
+  // ゲストの画面: ホストの合図で止まり、見終わりで数え直し
+  const g = clocked(online({ isHost: false, myId: 'a', seed: 1, moves: [1, 2, 3], members: ['h', 'a'], order: ['h', 'a'], againSeen: { x: 5 } }));
+  g.S.review = { key, k: 0 };
+  assert.equal(g.againHeld(), false, 'ふりかえり: ゲストが自分で見ていても止めない');
+  g.onReviewMsg({ from: 'h', key, k: 1 });
+  assert.equal(g.againHeld(), true, 'ふりかえり: ホストが見ている間はゲストの残り時間も止まる');
+  assert.deepEqual(g.S.againSeen, {}, 'ふりかえり: ゲストの残り時間も数え直す');
+  g.onReviewMsg({ from: 'h', key, k: 3 });
+  assert.equal(g.againHeld(), false, 'ふりかえり: ホストが見終わったら動く');
+}
+
+// 待った: ゲームの noUndo は true か、詳細設定で決める関数（#22）。ホストは届いた頼みも受けない
+{
+  const ask = (gameId, rules) => {
+    const w = clocked(online({ gameId, rules: { [gameId]: rules }, moves: [1, 2], order: ['a', 'cpu1'], members: ['h', 'a'] }));
+    w.onUndo({ type: 'undo', act: 'ask', from: 'a', gameId, round: 3, u: 0, len: 0 });
+    return w.S.moves.length;
+  };
+  assert.equal(ask('fuse', { fuse: true }), 2, '待った: 伏せ駒ありでは戻さない');
+  assert.equal(ask('fuse', { fuse: false }), 0, '待った: 伏せ駒なしなら戻す');
+  assert.equal(ask('kaisen', {}), 2, '待った: いつも出さないゲーム');
+  assert.equal(ask('tictactoe', {}), 0, '待った: ふつうのゲームは戻す');
+}
+
+// 隠した人: ほかの人へ送る履歴と最高記録には元の名前を入れ、見る人の画面で伏せる（#111）
+{
+  const w = clocked(online({ gameId: 'tama', rules: {}, order: ['cpu1', 'a', 'h'], hidden: ['a'], marks: { a: '🐱' } }));
+  w.won = [0, 1];
+  w.countResult({}, {}, w.games.tama);
+  assert.deepEqual(w.S.history[0], { g: 'tama', w: ['🐱 あ', '🤖ガジェ丸'], i: ['a'], p: ['a', 'h'] }, '隠す: 履歴は元の名前・人が先');
+  assert.deepEqual(w.S.tally.best['tama|'].map((x) => x.n), ['🐱 あ', 'ホスト'], '隠す: 最高記録は元の名前');
+  assert.equal(w.nameOf('a'), '🙈 隠した人', '隠す: 自分の画面では伏せる');
+  assert.deepEqual(w.historyNames(w.S.history[0]), ['🙈 隠した人', '🤖ガジェ丸'], '隠す: 履歴の勝ちも自分の画面で伏せる');
+  w.S.hidden = [];
+  assert.deepEqual(w.historyNames(w.S.history[0]), ['🐱 あ', '🤖ガジェ丸'], '隠す: やめたら元の名前に戻る');
+}
+
+console.log('tenken1223-main-logic OK');

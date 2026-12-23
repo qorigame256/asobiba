@@ -1,0 +1,24 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": ["app", "tools/play-common.mjs", "tools/play-two.mjs", "tools/serve.js", "tools/probe-kit.mjs", "tools/run-checks.mjs", "tools/probes/tenken1223-main2.mjs"],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": ["node", "tools/run-checks.mjs", "tools/probes/tenken1223-main2.mjs"],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "ふりかえりのもう一回が今までのボタン", "file": "app/js/main.js", "old": "  if (S.mode === 'online' && againNeed().length) { appendAgain(); checkAgain(); }", "new": "  if (false) { appendAgain(); checkAgain(); }", "expect": ["review"] },
+    { "name": "時間切れにタグが混じる", "file": "app/js/main.js", "old": "`⏰ ${game.players[col(p)]}の時間切れ`", "new": "`⏰ ${seatMark(game, p)}の時間切れ`", "expect": ["limit"] },
+    { "name": "CPU の席の札で入れ替えない", "file": "app/js/main.js", "old": "if (j !== null) next[j] = pick[i];", "new": "if (j !== null && v !== 'cpu') next[j] = pick[i];", "expect": ["seat"] },
+    { "name": "待ったを出す", "file": "app/js/main.js", "old": "  if (undoOff(game)) return;", "new": "", "expect": ["undo"] },
+    { "name": "変換の途中に欄を書き換える", "file": "app/js/main.js", "old": "(e) => { if (e.isComposing) { clearTimeout(joinTimer); showCodeBoxes(); } else takeJoinCode(); }", "new": "takeJoinCode", "expect": ["code"] }
+  ]
+}

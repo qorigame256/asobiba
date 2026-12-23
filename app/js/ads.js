@@ -48,6 +48,7 @@ let ready = false; // 広告を頼んでよい
 let wantBanner = false;
 let bannerOn = false; // 帯広告を出している（隠しているときは false）
 let bannerMade = false; // showBanner で作った（2回目からは resumeBanner で戻す）
+let bannerLoading = false; // 作った帯を読み込んでいる間（まだ貼られていないので resumeBanner は断られる）
 let loaded = false; // 全画面広告を用意できている
 let loading = false;
 let counted = 0; // 前の全画面広告のあとに決着した対局の数
@@ -101,9 +102,13 @@ async function startAds() {
   if (!admob || !window.Capacitor?.isPluginAvailable?.('AdMob')) { admob = null; return; }
   try {
     // 部品は、帯を出す・戻すと高さを、隠す・読み込みに失敗すると0を知らせる。隠したあとの0は、こちらで先に0にしてあるので見なくてよい
-    await admob.addListener('bannerAdSizeChanged', (s) => { if (bannerOn) setInset(Math.ceil(s?.height ?? 0)); });
+    await admob.addListener('bannerAdSizeChanged', (s) => {
+      if (s?.height > 0) bannerLoading = false;
+      if (bannerOn) setInset(Math.ceil(s?.height ?? 0));
+      else if (s?.height > 0) hideLate();
+    });
     // 読み込みに失敗すると部品が帯を消すので、次に出すときは作り直す
-    await admob.addListener('bannerAdFailedToLoad', () => { bannerMade = false; });
+    await admob.addListener('bannerAdFailedToLoad', () => { bannerMade = false; bannerLoading = false; });
     await admob.addListener('interstitialAdLoaded', () => { loaded = true; loading = false; });
     await admob.addListener('interstitialAdFailedToLoad', () => { loaded = false; loading = false; });
     // ヨーロッパなどで要る同意の画面（Google の UMP）。配信は日本だけなので AdMob に文面は作っていないが、配る国を増やしたときのために聞いておく
@@ -129,7 +134,7 @@ async function startAds() {
 // 🔇 のときは広告の音も消す
 export function setAdsMuted(muted) {
   muted0 = !!muted;
-  if (ready) admob.setApplicationMuted({ muted: !!muted }).catch(() => {});
+  if (ready || rewardOnly) admob.setApplicationMuted({ muted: !!muted }).catch(() => {});
 }
 
 // 帯広告を出す画面（ホーム・待合室）かどうか。画面が替わるたびに呼ぶ
@@ -139,6 +144,13 @@ export function setBanner(on) {
 }
 
 let syncing = Promise.resolve();
+// 帯を出さない画面へ移ったあとで、頼んであった帯の読み込みが終わった: 読み込みの前の hideBanner は、まだ貼られていない帯には効かないので隠し直す（対局の画面に帯が重なっていた）
+function hideLate() {
+  syncing = syncing.then(async () => {
+    if (bannerOn) return; // 待つ間に帯を出す画面へ戻った
+    try { await admob.hideBanner(); } catch (e) { console.warn('帯広告', e); }
+  });
+}
 function syncBanner() {
   if (!ready) return;
   syncing = syncing.then(async () => {
@@ -148,8 +160,12 @@ function syncBanner() {
       if (want) {
         bannerOn = true;
         let shown = false;
-        if (bannerMade) shown = await admob.resumeBanner().then(() => true, () => false); // 帯が無くなっていると断られる
-        if (!shown) { await admob.showBanner({ adId: AD_UNITS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0 }); bannerMade = true; }
+        if (bannerMade && bannerLoading) shown = true; // 読み込みが終われば出る。もう1つ作ると帯が2枚になり、隠すときに1枚残りうる
+        else if (bannerMade) shown = await admob.resumeBanner().then(() => true, () => false); // 帯が無くなっていると断られる
+        if (!shown) {
+          bannerMade = bannerLoading = true; // 頼む前に付ける（失敗の知らせが先に届いても消せるように）
+          await admob.showBanner({ adId: AD_UNITS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0 }).catch((e) => { bannerMade = bannerLoading = false; throw e; });
+        }
       } else {
         bannerOn = false;
         setInset(0); // 先に下をあけるのをやめる（隠したあとで中身が下に寄るのを待たない）

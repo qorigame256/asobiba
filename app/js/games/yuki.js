@@ -31,7 +31,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready →(3秒)→ go → play →(時間＋待ち)→ end。片方のチームが全員脱落したら、その手で end。
 // 手: { p: -1, t: 'go' | 'end' } / { p, t: 'hit', k, by, b } / { p, t: 'rescue', q }（助け合いのときだけ）
 
-import { since, scoreChips, teamIntro } from './party.js';
+import { since, scoreChips, teamIntro, cutName } from './party.js';
 import { fitCanvas, toBoard, clamp } from './action.js';
 
 export const H = 1.3;
@@ -290,7 +290,7 @@ function draw() {
     ctx.font = `${Math.max(10, k * 0.03)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#334';
-    const nm = p === ui.me ? 'あなた' : String(o.names?.[p] ?? '').slice(0, 6);
+    const nm = p === ui.me ? 'あなた' : cutName(o.names?.[p], 6);
     ctx.fillText(nm, x * k, (y + PR + (p === ui.me ? 0.042 : 0.032)) * k); // 自分は雪玉の用意の輪の外側に（2026-11-17 見た目の点検。輪に字が重なっていた）
     // 雪玉の用意（自分だけ。輪が一周したら投げられる）
     if (p === ui.me && playing(s)) {
@@ -348,7 +348,7 @@ function draw() {
       ctx.beginPath();
       ctx.arc(a[0] * k, a[1] * k, (PR + 0.012) * k, 0, Math.PI * 2);
       ctx.stroke();
-      const nm = String(o.names?.[hitMe ? ui.fx.from : ui.fx.to] ?? '').slice(0, 6);
+      const nm = cutName(o.names?.[hitMe ? ui.fx.from : ui.fx.to], 6);
       const label = hitMe ? nm + 'の雪玉！' : nm + 'に当てた！';
       ctx.font = `bold ${Math.max(12, k * 0.04)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
       ctx.textAlign = 'center';

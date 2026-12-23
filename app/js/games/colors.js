@@ -379,7 +379,8 @@ export default {
     const pts = s.match.pts;
     const ranking = pts.map((_, p) => p).sort((a, b) => pts[b] - pts[a] || a - b);
     const top = ranking.filter((p) => pts[p] === pts[ranking[0]]);
-    return top.length > 1 ? { winner: ranking[0], winners: top, ranking, pts } : { winner: ranking[0], ranking, pts };
+    const place = pts.map((v) => 1 + pts.filter((x) => x > v).length); // 同じ点なら同じ順位（判子と音が並びの順で分かれないように）
+    return top.length > 1 ? { winner: ranking[0], winners: top, ranking, pts, place } : { winner: ranking[0], ranking, pts, place };
   },
   resultText(res, me, pn) {
     if (!res.pts) return res.winner === me ? 'あなたの勝ち！🎉' : `${pn(res.winner)}の勝ち！`;
@@ -389,8 +390,8 @@ export default {
       return `${names}が同じ点で優勝！（${pt(res.winners[0])}）${res.winners.includes(me) ? '🎉' : ''}`;
     }
     if (me >= 0) {
-      const i = res.ranking.filter((q) => res.pts[q] > res.pts[me]).length; // 同じ点なら同じ順位
-      return i === 0 ? `あなたの優勝！🎉（${pt(me)}）` : `あなたは${i + 1}位（${pt(me)}）。優勝は${pn(res.winner)}（${pt(res.winner)}）`;
+      const i = res.place[me];
+      return i === 1 ? `あなたの優勝！🎉（${pt(me)}）` : `あなたは${i}位（${pt(me)}）。優勝は${pn(res.winner)}（${pt(res.winner)}）`;
     }
     return `${pn(res.winner)}の優勝！（${pt(res.winner)}）`;
   },
@@ -679,10 +680,10 @@ export default {
   },
 
   // 観戦の人の「みんなの手札を開く」（2026-11-19 の UI・UX の10回目。room.md）: 全員の手札を開いた欄（cards.js の peekBox）。main.js が観戦の人の画面の盤の下に足す
-  peekHands(s, o) { return peekBox(s.hands.map((h, p) => ({ name: o.names[p], cards: h.map((c) => cardEl(c)), note: h.length ? '' : '上がり' }))); },
+  peekHands(s, o) { return peekBox(s.hands.map((h, p) => ({ name: o.names[p], cards: h.map((c) => cardEl(c)), note: isOut(s, p) ? '脱落' : h.length ? '' : '上がり' }))); },
 
   render(root, s, o) {
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const myTurn = o.canMove;

@@ -160,9 +160,9 @@ export default {
     const pk = key(s) + ':' + p;
     let plan = cpuPlan.get(pk);
     const t = since(key(s) + ':play');
-    // ホストが開き直すと覚えが消えるので、局面の高さから続ける（幅は真ん中に積んできたことにする）
+    // ホストが開き直すと覚えが消えるので、局面の高さから続ける（真ん中に積んできたことにする。10段勝負の幅は局面から取る。CPU の覚えは、間に本人が積んでいると古い）
     if (!plan || plan.k < s.h[p] || (plan.k > s.h[p] && plan.last?.k !== s.h[p])) {
-      plan = { k: s.h[p], x: 0, w: plan?.w ?? (s.ten ? (s.w[p] / 1000) * BASE : BASE), at: t + 800 + Math.random() * 800, last: null };
+      plan = { k: s.h[p], x: 0, w: s.ten ? (s.w[p] / 1000) * BASE : plan?.w ?? BASE, at: t + 800 + Math.random() * 800, last: null };
       cpuPlan.set(pk, plan);
       if (cpuPlan.size > 100) cpuPlan.delete(cpuPlan.keys().next().value);
     }

@@ -1,0 +1,24 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js/main.js", "tools/probes/tenken1223-main-logic.mjs"],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/tenken1223-main-logic.mjs"],
+  "failPattern": "^AssertionError \\[ERR_ASSERTION\\]: ([^:]+):",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "もう席にいる人に送り直さない", "file": "app/js/main.js", "old": "{ sendState(); return false; } // もう席に", "new": "{ return false; } // もう席に", "expect": ["席"] },
+    { "name": "連勝の鍵を替えない", "file": "app/js/main.js", "old": ".map((s) => s.split(',').map(swap).sort().join(','))", "new": "", "expect": ["入り直し"] },
+    { "name": "前の順位を替えない", "file": "app/js/main.js", "old": "S.carry = rekey(S.carry);", "new": "S.carry = S.carry;", "expect": ["入り直し"] },
+    { "name": "隠すを替えない", "file": "app/js/main.js", "old": "S.hidden = S.hidden.map(swap);", "new": "S.hidden = S.hidden.slice();", "expect": ["入り直し"] },
+    { "name": "もう一回の OK を替えない", "file": "app/js/main.js", "old": "ids: S.again.ids.map(swap) };", "new": "ids: S.again.ids };", "expect": ["入り直し"] },
+    { "name": "盤の下に来る人を替えない", "file": "app/js/main.js", "old": "S.viewId = swap(S.viewId);", "new": "", "expect": ["入り直し"] },
+    { "name": "2回目の入り直しをたどらない", "file": "app/js/main.js", "old": ".map(([k, v]) => [k, swap(v)]), [old, neu]]", "new": ", [old, neu]]", "expect": ["入り直し"] },
+    { "name": "入り直しでも代わりに入ったと言う", "file": "app/js/main.js", "old": " && msg.names?.[S.order[i]]);", "new": ");", "expect": ["お知らせ"] },
+    { "name": "大富豪の人数を見ない", "file": "app/js/main.js", "old": "Object.keys(S.carry).length === order.length", "new": "true", "expect": ["大富豪"] },
+    { "name": "選んだ人数を覚えない", "file": "app/js/main.js", "old": "'teams', 'playersSet', 'swaps'];", "new": "'teams', 'swaps'];", "expect": ["覚え"] },
+    { "name": "入れていない部屋の中身も覚える", "file": "app/js/main.js", "old": "  if (notInYet()) return; // まだ入れて", "new": "  // まだ入れて", "expect": ["復帰"] },
+    { "name": "前のタブが動いていても作った人で入る", "file": "app/js/main.js", "old": "last.data.myId && !lastFresh(readJson(LAST_AT_KEY), code)", "new": "last.data.myId", "expect": ["復帰"] },
+    { "name": "ほかの人の覚えも消す", "file": "app/js/main.js", "old": "(!id || last.data?.myId === id)", "new": "true", "expect": ["復帰"] }
+  ]
+}

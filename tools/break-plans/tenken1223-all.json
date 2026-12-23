@@ -1,0 +1,41 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/check-private.mjs",
+    "tools/probes"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "全体の検査から組ごとの台本が流れている（10を作れの記号のボタンを弱い指定に戻す）",
+      "file": "app/css/style.css",
+      "old": ".board button.btn.mk-key {",
+      "new": ".board .mk-key {",
+      "expect": [
+        "tenken1223-css-logic.mjs が落ちた"
+      ]
+    }
+  ]
+}

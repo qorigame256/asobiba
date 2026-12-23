@@ -359,7 +359,9 @@ export default {
       pass.type = 'button';
       pass.className = 'btn ghost kj-pass';
       pass.textContent = 'あきらめる（この問題をとばす）';
-      pass.onclick = () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
+      const giveUp = () => { if (pass.disabled) return; pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
+      pass.onpointerdown = (e) => { if (e.button !== 0) return; e.preventDefault(); giveUp(); }; // かけらと同じく押した瞬間に（click だと、CPU を待つ間の作り直しで消えた。2026-12-23 の点検）
+      pass.onclick = (e) => { if (e.detail === 0) giveUp(); }; // キーボードで押したとき
       row.append(pass);
       wrap.append(row);
     }

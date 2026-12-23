@@ -256,6 +256,7 @@ export default {
     CPU_SETTING,
   ],
   noPeek(rules) { return rules?.hide === true; }, // 隠し灯りがあるときは「相手の迷いを見せる」を使わない（main.js の peekOn）
+  noUndo(rules) { return rules?.hide === true; }, // 隠し灯りがあるときは「待った」を出さない（見つけた場所を知ったまま置き直せてしまうため。2026-12-23 本人の決定）
   // 2回押して置くの薄い灯り（main.js の ghostOne）を、最後の1つでは出さない（当てた局面は決着で、まだ見えない隠し灯りが開くため）
   noGhost(s) {
     if (!s.hide) return false;

@@ -1,0 +1,176 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1223-act-a-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1223-act-a-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "名前を String の slice で切る",
+      "file": "app/js/games/party.js",
+      "old": "[...String(name ?? '')].slice(0, n).join('')",
+      "new": "String(name ?? '').slice(0, n)",
+      "expect": [
+        "名前: 🔰 が半分に割れない"
+      ]
+    },
+    {
+      "name": "玉入れ: 見ている人を自分の席と見る",
+      "file": "app/js/games/tamaire.js",
+      "old": "const me = o.me >= 0 && !o.watching ? o.me : null;",
+      "new": "const me = o.me >= 0 ? o.me : null;",
+      "expect": [
+        "玉入れ: 観戦で見ている人を「あなた」と書かない"
+      ]
+    },
+    {
+      "name": "玉入れ: 描き直しで代打の分を合わせない",
+      "file": "app/js/games/tamaire.js",
+      "old": "      catchUp(ui, s);\n",
+      "new": "      void s;\n",
+      "expect": [
+        "玉入れ: 代打のあとに入れた玉が点になる"
+      ]
+    },
+    {
+      "name": "玉入れ: 観戦の画面に仲間の玉を出さない",
+      "file": "app/js/games/tamaire.js",
+      "old": "!ui || !ui.seat ||",
+      "new": "!ui || ui.me === null ||",
+      "expect": [
+        "玉入れ: 観戦で見ている人のチームの玉が見える"
+      ]
+    },
+    {
+      "name": "2色爆弾: 見ている人を自分の席と見る",
+      "file": "app/js/games/bombs.js",
+      "old": "const me = o.me >= 0 && !o.watching ? o.me : null;",
+      "new": "const me = o.me >= 0 ? o.me : null;",
+      "expect": [
+        "2色爆弾: 観戦で見ている人の席を自分の席として扱わない"
+      ]
+    },
+    {
+      "name": "2色爆弾: 止まっていた間を飛ばさない",
+      "file": "app/js/games/bombs.js",
+      "old": "  skipStop(ui, s, sec, stop, now);\n",
+      "new": "  void stop;\n",
+      "expect": [
+        "2色爆弾: 50秒止まって戻った直後に爆発しない"
+      ]
+    },
+    {
+      "name": "2色爆弾: 代打の爆発を合わせない",
+      "file": "app/js/games/bombs.js",
+      "old": "      catchUp(ui, s, performance.now());\n",
+      "new": "      void s;\n",
+      "expect": [
+        "2色爆弾: 代打のあとの自分の爆発が局面に入る"
+      ]
+    },
+    {
+      "name": "だるまさん: どの指が離れても止まる",
+      "file": "app/js/games/daruma.js",
+      "old": "if (!run || (run.press && run.pid !== e.pointerId)) return;",
+      "new": "if (!run || !e) return;",
+      "expect": [
+        "だるまさん: ほかの指が離れても進む"
+      ]
+    },
+    {
+      "name": "だるまさん: 2本目の指に替わる",
+      "file": "app/js/games/daruma.js",
+      "old": "if (!run.press || e.isPrimary) run.pid",
+      "new": "if (e) run.pid",
+      "expect": [
+        "だるまさん: ボタンに触れた2本目の指が離れても進む"
+      ]
+    },
+    {
+      "name": "ビーチ: 旗を持っている間は送らない",
+      "file": "app/js/games/beach.js",
+      "old": "if (me && (o.canMove || (holding(s, ui.me) >= 0 && !o.sub?.[ui.me]))) a.push(",
+      "new": "if (me && o.canMove) a.push(",
+      "expect": [
+        "ビーチ: 旗を持っている間も位置を送る（1秒に5通まで。0）"
+      ]
+    },
+    {
+      "name": "ビーチ: 代打の席も送る",
+      "file": "app/js/games/beach.js",
+      "old": " && !o.sub?.[ui.me])",
+      "new": "&& true)",
+      "expect": [
+        "ビーチ: CPU が代わりに打っている席は送らない"
+      ]
+    },
+    {
+      "name": "ビーチ: フライングの字を残す",
+      "file": "app/js/games/beach.js",
+      "old": "    ui.lockUntil = now + LOCK_MS;\n",
+      "new": "    ui.lockUntil = now + LOCK_MS;\n    ui.msg = 'フライング！ 1秒待って';\n",
+      "expect": [
+        "ビーチ: 1秒たったらフライングの字が消える"
+      ]
+    },
+    {
+      "name": "スイカ割り: 見ている人の声を「あなた」と書く",
+      "file": "app/js/games/suika.js",
+      "old": "x.p === (o.me >= 0 && !o.watching ? o.me : -1) ?",
+      "new": "x.p === (o.me >= 0 ? o.me : -1) ?",
+      "expect": [
+        "スイカ割り: 観戦で見ている人の声は、その人の名前で出す"
+      ]
+    },
+    {
+      "name": "2色爆弾: いつでも送り直す",
+      "file": "app/js/games/bombs.js",
+      "old": "const again = ui.live || ui.wrap.clientWidth !== ui.boxW;",
+      "new": "const again = true;",
+      "expect": [
+        "2色爆弾: 脱落したあとは、帯が縮んだだけで引き戻さない"
+      ]
+    },
+    {
+      "name": "2色爆弾: 盤が切れていても送らない",
+      "file": "app/js/games/bombs.js",
+      "old": "  centerInView(ui.wrap, ui.spacer);\n",
+      "new": "  void centerInView;\n",
+      "expect": [
+        "2色爆弾: 盤の下が切れていたら送る"
+      ]
+    },
+    {
+      "name": "ビーチ: いつでも送り直す",
+      "file": "app/js/games/beach.js",
+      "old": "const again = ui.live || ui.wrap.clientWidth !== ui.boxW;",
+      "new": "const again = true;",
+      "expect": [
+        "ビーチ: 脱落したあとは、帯が縮んだだけで引き戻さない"
+      ]
+    },
+    {
+      "name": "ビーチ: 盤が切れていても送らない",
+      "file": "app/js/games/beach.js",
+      "old": "  centerInView(ui.wrap, ui.spacer);\n",
+      "new": "  void centerInView;\n",
+      "expect": [
+        "ビーチ: 盤の下が切れていたら送る"
+      ]
+    }
+  ]
+}

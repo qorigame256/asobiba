@@ -1,0 +1,21 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1223-quick-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/tenken1223-quick-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "シルエットの締め切りから猶予を外す", "file": "app/js/games/kage.js", "old": "ms: afterMs(qKey(s), LIMIT, AFTER_MS, GRACE_MS)", "new": "ms: AFTER_MS", "expect": ["シルエット: 締め切りに猶予1.5秒を足す"] },
+    { "name": "漢字たし算の締め切りから猶予を外す", "file": "app/js/games/kanjiplus.js", "old": "ms: afterMs(qKey(s), LIMIT, AFTER_MS, GRACE_MS)", "new": "ms: AFTER_MS", "expect": ["漢字たし算: 締め切りに猶予1.5秒を足す"] },
+    { "name": "まんなかの漢字が制限時間を越えて待つ", "file": "app/js/games/mannaka.js", "old": "ms: afterMs(qKey(s), LIMIT, AFTER_MS, GRACE_MS)", "new": "ms: AFTER_MS + GRACE_MS", "expect": ["まんなか: 制限時間＋猶予より長く待たない"] },
+    { "name": "ならべかえの CPU が猶予の間に答える", "file": "app/js/games/narabe.js", "old": "if (afterOver(qKey(s), AFTER_MS)) return null;", "new": "if (false) return null;", "expect": ["ならべかえ: 帯が0になったら CPU は答えない"] },
+    { "name": "難読漢字の CPU が猶予の間に答える", "file": "app/js/games/kanji.js", "old": "if (afterOver(qKey(s), AFTER_MS)) return null;", "new": "if (false) return null;", "expect": ["難読漢字: 帯が0になったら CPU は答えない"] },
+    { "name": "眼鏡の別の読みを外す", "file": "app/js/games/kanji-data.js", "old": "眼鏡:めがね/がんきょう", "new": "眼鏡:めがね", "expect": ["難読漢字: 眼鏡 は がんきょう でも正解"] },
+    { "name": "ふぐの影に さかな を並べる", "file": "app/js/games/kage.js", "old": "ふぐ: ['さかな']", "new": "ふぐ: []", "expect": ["シルエット: ふぐの影に さかな が並ばない"] },
+    { "name": "ふね を総称に戻す", "file": "app/js/games/kage-data.js", "old": "'きゃくせん'", "new": "'ふね'", "expect": ["シルエット: ふねの影に具体名が並ばない"] },
+    { "name": "たまごやき に戻す", "file": "app/js/games/narabe-data.js", "old": "'いなりずし'", "new": "'たまごやき'", "expect": ["ならべかえ: 「やきたまご」とも並べられる言葉が無い"] }
+  ]
+}

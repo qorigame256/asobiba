@@ -328,6 +328,7 @@ export default {
     return next;
   },
 
+  noUndo(rules) { return rules?.fuse === true; }, // 伏せ駒があるときは「待った」を出さない（開いた手を見てから打ち直せてしまうため。2026-12-23 本人の決定）
   result(s) { return s.won; },
 
   sound(a, b, m) { return b.last?.took !== null && b.last?.took !== undefined ? 'punch' : 'place'; },
@@ -348,7 +349,7 @@ export default {
   },
 
   render(root, s, o) {
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const over = !!s.won || s.gave !== undefined;
     const key = `${s.seed}:${s.ply}:${o.me}`; // 種を入れないと、始め直した対局に前に選んだ駒が残る
     if (ui.key !== key) ui = { key, from: null };
@@ -362,7 +363,7 @@ export default {
     const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0;
     const cellAt = (k) => (bottom === 0 ? k : CELLS - 1 - k);
 
-    // ぶつかりの動き（下の clashFx）。同じ手で描き直したとき（駒を選んだ など。o.fresh のまま）は2回出さない
+    // ぶつかりの動き（下の clashFx）。同じ手を o.fresh のまま描き直しても2回出さない
     const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fxKey = `${s.seed}:${s.ply}`;
     // 新しい手でない描き直し（「↺ さっきの手」の1手前の画面 など）で覚えを消す。消さないと、さっきの手をもう一度見せるときにぶつからなかった（2026-11-30 の Codex の点検。海戦ゲームの fxKey と同じ）

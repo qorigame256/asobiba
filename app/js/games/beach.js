@@ -33,8 +33,8 @@
 // 手: { p, t: 'grab', r: 何回目か, f: 旗の番号, ms } / { p: -1, t: 'close', r }（ホストの締め切り）
 
 import { mulberry32, shuffle } from './util.js';
-import { since, leftFlash } from './party.js';
-import { fitCanvas, toBoard, clamp, SEAT_COLORS } from './action.js';
+import { since, leftFlash, cutName } from './party.js';
+import { fitCanvas, toBoard, clamp, centerInView, SEAT_COLORS } from './action.js';
 import { play } from '../sound.js';
 
 export const H = 1.3; // 砂浜の縦（横を1として）
@@ -222,7 +222,6 @@ function press(e) {
   const react = ui.whistleAt === null ? -1 : now - ui.whistleAt;
   if (react < MIN_MS) {
     ui.lockUntil = now + LOCK_MS;
-    ui.msg = 'フライング！ 1秒待って';
     play('wrong');
     return;
   }
@@ -304,7 +303,8 @@ function step() {
   if (now - ui.lastSend >= SEND_MS && t >= tm.intro) {
     ui.lastSend = now;
     const a = [];
-    if (me && o.canMove) a.push([ui.me, +me.x.toFixed(3), +me.y.toFixed(3), me.st]);
+    // 旗を持っている間は canMove が false。ここで止めると、ほかの人の画面で旗の手前に立ったまま残った（2026-12-23 の点検）。CPU が代わりに打っている席は送らない
+    if (me && (o.canMove || (holding(s, ui.me) >= 0 && !o.sub?.[ui.me]))) a.push([ui.me, +me.x.toFixed(3), +me.y.toFixed(3), me.st]);
     for (const p of cpus) { const q = posOf(p); if (q) a.push([p, +q.x.toFixed(3), +q.y.toFixed(3), q.st]); }
     if (a.length && o.stream) o.stream({ r: s.r, a });
   }
@@ -395,7 +395,7 @@ function draw() {
   ctx.stroke();
   ctx.setLineDash([]);
   const me = ui.me;
-  const name = (p) => (p === me ? 'あなた' : [...String(o.names?.[p] ?? '')].slice(0, 6).join(''));
+  const name = (p) => (p === me ? 'あなた' : cutName(o.names?.[p], 6));
   const run = s.phase === 'run';
   // 前の回の結果（次の回が始まるまでと、終わったあと）は、その回の砂浜で見せる（演出の節）
   if (s.last && (s.phase === 'end' || since(keyOf(s)) < timing(s).intro)) { drawLast(ctx, k, s, s.last, name); return; }
@@ -503,7 +503,7 @@ function drawLast(ctx, k, s, L, name) {
   // 見出し（海の帯の上に1行）
   const head = `${L.r}回目` + (s.mode === 'count' ? '' : L.redo ? ' … だれも取れず、やり直し' : ` … ${L.out.map(name).join('・')}が取れなかった`);
   ctx.font = `bold ${Math.max(12, k * 0.038)}px ${FONT}`;
-  const text = head.length > 26 ? head.slice(0, 25) + '…' : head;
+  const text = [...head].length > 26 ? cutName(head, 25) + '…' : head;
   const w = Math.min(k * 0.94, ctx.measureText(text).width + k * 0.06);
   ctx.fillStyle = 'rgba(255, 255, 255, .95)';
   ctx.beginPath();
@@ -540,8 +540,20 @@ function loop(token) {
 
 function resize() {
   if (!ui?.canvas.isConnected) return;
+  // 送り直すのは、遊んでいる間と幅が変わったときだけ（脱落のあとや結果を見て自分で送ると、スマホはアドレスの帯が縮んで resize が来る。そのたびに送ると引き戻される）
+  const again = ui.live || ui.wrap.clientWidth !== ui.boxW;
+  if (again && ui.moved) { ui.moved = false; ui.spacer.style.height = ''; window.scrollTo(0, 0); } // 送った分を戻してから測る
   ui.scale = fitCanvas(ui.canvas, ui.ctx, H, { below: 24 });
   ui.boxW = ui.wrap.clientWidth;
+  if (again) setTimeout(showAll, 0);
+}
+// スマホの横画面などで盤の上か下が切れているときだけ、盤が全部見える所へ送る（遊んでいる間は自分で送れないため。2026-12-23 の点検）
+function showAll() {
+  if (!ui?.canvas.isConnected || ui.cur.s.phase === 'end') return;
+  const r = ui.canvas.getBoundingClientRect();
+  if (r.top >= 0 && r.bottom <= window.innerHeight) return;
+  ui.moved = true;
+  centerInView(ui.wrap, ui.spacer);
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', resize);
 
@@ -695,13 +707,15 @@ export default {
       else if (ui.self && ui.sent && triedFlag(s, me, ui.sent.f) && ownerOf(s, ui.sent.f) !== me) {
         // 飛びこんだ旗を取られた（先に取られていた・あとから速い手が届いた）: 起き上がって走り直す
         const who = ownerOf(s, ui.sent.f);
-        ui.msg = `${who >= 0 ? String(o.names[who] ?? '').slice(0, 6) : 'ほかの人'}に取られた！`;
+        ui.msg = `${who >= 0 ? cutName(o.names[who], 6) : 'ほかの人'}に取られた！`;
         setTimeout(() => { if (ui?.msg?.endsWith('に取られた！')) ui.msg = ''; }, 1500);
         ui.sent = null;
         Object.assign(ui.self, { mode: 'rise', st: 1, riseUntil: performance.now() + TAKEN_RISE });
         play('wrong');
       }
-      ui.wrap.classList.toggle('ac-live', s.phase === 'run' && !!ui.self);
+      const live = s.phase === 'run' && !!ui.self;
+      if (ui.wrap.classList.toggle('ac-live', live) && !ui.live) setTimeout(showAll, 0);
+      ui.live = live;
       since(keyOf(s));
       return;
     }
@@ -716,13 +730,14 @@ export default {
     note.className = 'ac-note';
     note.textContent = me === null ? '観戦中' : '笛が鳴ったら押して起き、押したまま指の方へ走る。旗に触れたら取れる';
     wrap.append(canvas);
-    root.append(chips, wrap, note);
+    const spacer = document.createElement('div'); // ページの下が足りずに真ん中まで送れないときの余白
+    root.append(chips, wrap, note, spacer);
     if (s.phase !== 'end') window.scrollTo(0, 0);
     since(keyOf(s));
-    ui = { key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300, last: performance.now(), lastSend: 0, ptr: null,
+    ui = { key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300, last: performance.now(), lastSend: 0, ptr: null, spacer, moved: false, live: false,
       calm: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches };
     resetRound(s);
-    wrap.classList.toggle('ac-live', s.phase === 'run' && !!ui.self);
+    ui.live = wrap.classList.toggle('ac-live', s.phase === 'run' && !!ui.self);
     resize();
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();

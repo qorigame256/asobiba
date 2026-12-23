@@ -80,6 +80,15 @@ export function cpuBrakeAt(x, rnd = Math.random) {
   return Math.max(300, Math.round((D - slideOf(x) - aim) / vOf(x) + noise));
 }
 const kmh = (x) => Math.round((D / x.T) * 3600); // m/ms → km/h
+// ふりかえりの時速。順番に走るでは速さが人ごとなので、観戦（me が null）では走った人の幅で出す
+export function speedText(s, q, me) {
+  const ts = s.log[q].ts;
+  if (!ts) return `${kmh(s.rs[q])}`;
+  if (me !== null) return `${kmh({ T: ts[me] })}`;
+  const v = ts.map((T) => kmh({ T }));
+  const lo = Math.min(...v), hi = Math.max(...v);
+  return lo === hi ? `${lo}` : `${lo}〜${hi}`;
+}
 // 順番に走る: q 回目の走る順と、席ごとの崖に着くまでの時間
 export function turnRound(seed, q, n) {
   const rnd = mulberry32((seed * 197 + q * 7919 + 13) >>> 0);
@@ -209,7 +218,7 @@ export default {
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
     if (!plan) {
-      plan = { tb: cpuBrakeAt(x) };
+      plan = { tb: Math.max(cpuBrakeAt(x), Math.min(x.T, Math.round(since(qKey(s)) - GO))) }; // 走っている途中で代わったときは、過ぎた時刻に押したことにしない（崖から落ちた車が手前に戻って勝った）
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
@@ -417,7 +426,7 @@ export default {
       const r = me === null ? null : x.res[me];
       const mine = r === null ? '' : r.fell ? `💥 落ちた${x.pts[me] < 0 ? ` ${x.pts[me]}` : ''}` :`あと ${r1(D - r.pos)}m${x.pts[me] ? ` +${x.pts[me]}` : ''}`;
       const best = x.res.filter((e) => !e.fell).map((e) => r1(D - e.pos));
-      li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>時速 ${kmh(x.ts && me !== null ? { T: x.ts[me] } : s.rs[q])}km</span><span>${mine}</span><span class="mk-rv-who">${best.length ? `いちばん あと ${Math.min(...best)}m` : '全員落ちた'}</span>`;
+      li.innerHTML = `<span class="mk-rv-n">${q + 1}</span><span>時速 ${speedText(s, q, me)}km</span><span>${mine}</span><span class="mk-rv-who">${best.length ? `いちばん あと ${Math.min(...best)}m` : '全員落ちた'}</span>`;
       list.append(li);
     });
     box.append(sum, list);

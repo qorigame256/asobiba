@@ -202,13 +202,13 @@ export default {
   },
 
   // 観戦の人の「みんなの手札を開く」（2026-11-19 の UI・UX の10回目。room.md）: 全員の手札を開いた欄（cards.js の peekBox）。main.js が観戦の人の画面の盤の下に足す
-  peekHands(s, o) { return peekBox(s.hands.map((h, p) => ({ name: o.names[p], cards: h.map((c) => cardEl(c)), note: h.length ? '' : '上がり' }))); },
+  peekHands(s, o) { return peekBox(s.hands.map((h, p) => ({ name: o.names[p], cards: h.map((c) => cardEl(c)), note: s.outs.includes(p) ? '失格' : h.length ? '' : '上がり' }))); },
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     // ジョーカーを押したら、置く所を場から選ぶ（同じ局面の間だけ覚えておく）
     const picking = pickJoker === `${s.step}:${me}` && o.canMove;
-    const redraw = () => this.render(root, s, o);
+    const redraw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const res = this.result(s);
     root.innerHTML = '';

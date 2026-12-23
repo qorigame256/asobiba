@@ -1537,7 +1537,7 @@ console.log('daifugo games', dgames);
   assert.equal(D.apply(n2, { p: 0, t: 'next' }), null, '配ったあとは「次の回へ」を押せない');
   // 最後の回: 合計点の多い順（同じ点なら最後の回の順位）。いちばん多い人が2人以上なら全員の勝ち
   t = dplay(dplay(mb([0, 3, 0], 3), 0, ['s3']), 1, ['h4']);
-  assert.deepEqual([t.phase, t.match.final, D.result(t)], ['done', true, { winner: 1, ranking: [1, 0, 2], pts: [2, 4, 0] }], '合計点で順位');
+  assert.deepEqual([t.phase, t.match.final, D.result(t)], ['done', true, { winner: 1, ranking: [1, 0, 2], pts: [2, 4, 0], place: [2, 1, 3] }], '合計点で順位');
   assert.equal(D.resultText(D.result(t), 0, (p) => 'P' + p), 'あなたは2位（2点）。優勝はP1（4点）');
   assert.deepEqual([0, 1, 2].map((p) => D.carry(t, p)), [1, 0, 2], '次の対局へは合計点の順で引き継ぐ');
   assert.equal(D.apply(t, { p: 0, t: 'next' }), null, '最後の回のあとは次の回が無い');
@@ -4110,13 +4110,13 @@ assert.notEqual(GM.cpu(s, 0, { cpu: 'strong' }), 3, 'ぴったり五目の CPU �
   t = ref(t, 'close'); // 2 は時間切れ
   assert.deepEqual([t.last.res, t.lives, t.best, t.phase], [['ok', 'ng', 'late'], [1, 0, 0], [3, 0, 0], 'end'], '間違い・時間切れは脱落。1人残れば終わり');
   assert.deepEqual(KM.result(t).winners, [0], '残った人の勝ち');
-  // 全員が同じ回で脱落したら同点。3回まで間違えられる
+  // 全員が同じ回で脱落したら同点。3回で脱落も選べる
   k = ref(ref(KM.init(2, 5, { rules: {} }), 'go'), 'open');
   t = ref(KM.apply(KM.apply(k, { p: 0, t: 'in', r: 0, keys: [(k.seq[0] + 1) % 4] }), { p: 1, t: 'in', r: 0, keys: [(k.seq[0] + 2) % 4] }), 'close');
   assert.deepEqual(KM.result(t).winners, [0, 1], '全員が同じ回で脱落したら同点');
   k = ref(ref(KM.init(2, 5, { rules: { lives: 3 } }), 'go'), 'open');
   t = ref(KM.apply(k, { p: 0, t: 'in', r: 0, keys: k.seq.slice(0, 3) }), 'close');
-  assert.deepEqual([t.lives, t.phase], [[3, 2], 'shown'], '3回までなら続く');
+  assert.deepEqual([t.lives, t.phase], [[3, 2], 'shown'], '3回で脱落: 1回目の間違いでは続く');
   t = ref(ref(t, 'go'), 'open');
   assert.equal(t.seq.slice(0, 4).length, 4);
   assert.ok(KM.apply(t, { p: 1, t: 'in', r: 1, keys: t.seq.slice(0, 4) }), '次の回は1つ長い');
@@ -7417,7 +7417,7 @@ await heavy('10を作れ', 1.6, async () => {
   s = M.apply(s, { p: 1, t: 'try', q: 0, text: ex, ms: 4000 });
   assert.equal(M.apply(s, { p: 1, t: 'try', q: 0, text: ex, ms: 4000 }), null, '同じ手が2回届いても1回');
   s = M.apply(s, { p: 2, t: 'pass', q: 0 });
-  assert.equal(M.referee(s).ms, 10000, '誰かが正解したら10秒で締め切る');
+  assert.equal(Math.round(M.referee(s).ms / 100), 115, '誰かが正解したら10秒＋猶予1.5秒で締め切る');
   s = M.apply(s, { p: 0, t: 'try', q: 0, text: ex, ms: 2000 });
   assert.equal(M.referee(s).ms, 1500, '全員が正解かパスなら1.5秒');
   s = M.apply(s, { p: -1, t: 'close' });
@@ -10398,7 +10398,7 @@ await heavy('展開図あて', 10.9, async () => {
   assert.equal(M.apply(s, { p: 0, t: 'ans', q: 0, c: right, ms: 400 }), null, 'まんなかの漢字: 答えられるのは1回だけ');
   assert.equal(M.apply(s, { p: 1, t: 'ans', q: 0, c: '鬱', ms: 400 }), null, 'まんなかの漢字: 札にない字は弾く');
   s = M.apply(s, { p: 1, t: 'ans', q: 0, c: right, ms: 900 });
-  assert.equal(M.referee(s).ms, 5000, 'まんなかの漢字: だれかが正解したら5秒で締め切り');
+  assert.equal(M.referee(s).ms, 6500, 'まんなかの漢字: だれかが正解したら5秒＋猶予1.5秒で締め切り');
   s = M.apply(s, { p: 2, t: 'ans', q: 0, c: right, ms: 700 });
   s = M.apply(s, { p: -1, t: 'close' });
   assert.deepEqual(s.scores, [0, 2, 3], 'まんなかの漢字: 速い順に3・2点、まちがいは0点');
@@ -11790,11 +11790,12 @@ await heavy('ことばさがし', 4, async () => {
   s4.qs.forEach((x) => assert.equal(x.opts.length, 4, '36回目: シルエットは最初4択'));
   {
     // 4択の札は36回目の案より前（90a9332 の kage.js）と全く同じ。値はその版で種1〜30の問題と札を並べて作った（2026-11-06。
-    // 前は今の版どうしを比べていて、札の選び方が前から変わっても落ちなかった。Codex の点検の指摘）
+    // 前は今の版どうしを比べていて、札の選び方が前から変わっても落ちなかった。Codex の点検の指摘）。
+    // 2026-12-23 に名前2つ（きゃくせん・じょうようしゃ）と、ふぐ・さめ と さかな を並べない決まりで値を取り直した
     const { createHash } = await import('node:crypto');
     const all = [];
     for (let seed = 1; seed <= 30; seed++) all.push(SK.init(3, seed).qs.map((x) => [x.i, x.opts]));
-    assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16), 'ade9adc911b77542', '36回目: シルエットの4択は前と全く同じ札');
+    assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16), '6e92a0837336837d', '36回目: シルエットの4択は前と全く同じ札');
     assert.deepEqual(s4.qs.map((x, q) => skChoices(21, q, x.i, 4)), s4.qs.map((x) => x.opts), '36回目: 札は choicesOf の4択と同じ');
   }
   for (let seed = 1; seed <= 40; seed++) {
@@ -16426,6 +16427,22 @@ await import('./probes/uiux37-logic.mjs');
 await import('./probes/uiux38-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
+// 2026-12-23 の網羅点検の直し（組ごとの12本。何を見ているかは各ファイルの先頭）と、公開リポジトリに PC のユーザーフォルダの場所とユーザー名が混ざっていないか（壊す確認の写しは Git の外なので飛ばす）。
+// 時計・乱数・document を偽物に替えたまま終わる台本があるので、import でなく1本ずつ別のプロセスで流す
+await heavy('2026-12-23 の網羅点検の直し', 12, async () => {
+  const { existsSync } = await import('node:fs');
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const run = (f) => spawnSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url))], { encoding: 'utf8' });
+  for (const k of ['main', 'css', 'act-a', 'act-b', 'net', 'keys', 'quick', 'press', 'talk', 'quizb', 'board', 'app']) {
+    const r = run(`./probes/tenken1223-${k}-logic.mjs`);
+    if (r.status !== 0) process.stderr.write(r.stderr);
+    assert.equal(r.status, 0, `tenken1223-${k}-logic.mjs が落ちた`);
+  }
+  if (!existsSync(new URL('../.git', import.meta.url))) return;
+  const p = run('./check-private.mjs');
+  assert.equal(p.status, 0, p.stderr);
+});
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）
 else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');

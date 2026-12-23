@@ -155,7 +155,7 @@ export default {
   //   予測変換が強すぎる: 1回の入力で3文字以上増えたら予測変換（候補から選んだ）と見て、入れる前に戻す（PREDICT_JUMP。Claude の判断。
   //     ふつうに打つと1回に増えるのは1〜2文字。漢字に変換すると文字は減るので引っかからない。貼り付けも同じく戻る）。
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ人の席は、自分の席にしない（押せないボタンや入力欄を出さない）
     const shown = s.phase === 'shown' || s.phase === 'end';
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
@@ -227,8 +227,9 @@ export default {
         if (s.phase === 'open' && !mine) {
           const q = s.q;
           const key = qKey(s);
+          const mineUi = ui; // 始め直したら ui が作り直されるので、前の対局の時間切れは捨てる
           setTimeout(() => {
-            if (!ui?.input || ui.cur.s.q !== q || ui.cur.s.phase !== 'open' || ui.sentQ === q) return;
+            if (ui !== mineUi || !ui.input || ui.cur.s.q !== q || ui.cur.s.phase !== 'open' || ui.sentQ === q) return;
             ui.locked = true;
             ui.form.querySelector('button').disabled = true;
             ui.note.textContent = '時間切れ！';

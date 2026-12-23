@@ -266,7 +266,16 @@ export default {
       note.textContent = 'たたけた！ ほかの人を待っています';
       return;
     }
-    if (me === null) { note.textContent = '観戦中'; return; }
+    if (me === null) {
+      note.textContent = '観戦中';
+      const watchDots = () => { // 観戦でも、お手本に合わせて点を付ける
+        if (!dots.isConnected) return;
+        showDots();
+        if (since(key) < open) setTimeout(watchDots, 50);
+      };
+      watchDots();
+      return;
+    }
     const btn = document.createElement('button');
     btn.className = 'btn primary rz-tap';
     btn.textContent = 'たたく';

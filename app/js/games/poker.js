@@ -439,11 +439,14 @@ export default {
       // 回数制で最後に持ち点が同じなら同点優勝（2026-11-19 本人の決定。前は席の番号が小さい人）。1人だけ残って終わったときは必ず1人
       const most = s.chips[s.ranking[0]];
       const tied = s.ranking.filter((p) => s.outAt[p] === null && s.chips[p] === most);
-      return tied.length > 1 ? { winner: null, winners: tied, ranking: s.ranking } : { winner: s.ranking[0], ranking: s.ranking };
+      // 席ごとの順位: 残っている人は持ち点で（同じなら同じ順位）、脱落した人は並びの順のまま
+      const place = range(s.n).map((p) => (s.outAt[p] === null ? 1 + s.chips.filter((v, q) => s.outAt[q] === null && v > s.chips[p]).length : s.ranking.indexOf(p) + 1));
+      return tied.length > 1 ? { winner: null, winners: tied, ranking: s.ranking, place } : { winner: s.ranking[0], ranking: s.ranking, place };
     }
     const top = Math.max(...s.wins);
     const winners = s.ranking.filter((p) => s.wins[p] === top);
-    return { winner: winners.length === 1 ? winners[0] : null, winners, ranking: s.ranking, pts: s.wins.slice() };
+    const place = s.wins.map((v) => 1 + s.wins.filter((x) => x > v).length); // 同じ勝ち数なら同じ順位
+    return { winner: winners.length === 1 ? winners[0] : null, winners, ranking: s.ranking, pts: s.wins.slice(), place };
   },
   startSound: 'shuffle',
   // 効果音（sound.js の名前）。a = 前の局面、b = 今の局面、m = 打たれた手、me = 自分の番号
@@ -460,8 +463,8 @@ export default {
       return `${res.winners.map(pn).join('・')}が同点で優勝！`;
     }
     if (me >= 0) {
-      const i = res.ranking.indexOf(me);
-      return i === 0 ? 'あなたの優勝！🎉' : `あなたは${i + 1}位`;
+      const i = res.place[me];
+      return i === 1 ? 'あなたの優勝！🎉' : `あなたは${i}位`;
     }
     return `${pn(res.winner)}の優勝！`;
   },

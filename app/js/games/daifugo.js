@@ -437,7 +437,8 @@ export default {
     const hands = Array.from({ length: n }, () => []);
     deck.forEach((c, i) => hands[i % n].push(c));
     hands.forEach(sortHand);
-    const ok = Array.isArray(prev) && prev.length === n && prev.every(Number.isInteger) && new Set(prev).size === n;
+    // 前の順位は 0〜人数-1 がそろっているときだけ使う（人数が減って歯抜けになると、カード交換で例外・番が -1 になった。2026-12-23 の点検）
+    const ok = Array.isArray(prev) && prev.length === n && prev.every((r) => Number.isInteger(r) && r >= 0 && r < n) && new Set(prev).size === n;
     const s = {
       n, rules: { ...rules }, hands, field: null, by: null, passed: Array(n).fill(false), out: [], fouls: [],
       rev: false, back: false, lock: null, turn: 0, phase: 'play', gives: [], swaps: [],
@@ -486,7 +487,8 @@ export default {
     const ranking = matchOrder(s);
     const pts = s.match.pts;
     const top = ranking.filter((p) => pts[p] === pts[ranking[0]]);
-    return top.length > 1 ? { winner: ranking[0], winners: top, ranking, pts } : { winner: ranking[0], ranking, pts };
+    const place = pts.map((_, p) => placeOf(pts, p)); // 同じ点なら同じ順位（判子と音が並びの順で分かれないように）
+    return top.length > 1 ? { winner: ranking[0], winners: top, ranking, pts, place } : { winner: ranking[0], ranking, pts, place };
   },
   startSound: 'shuffle',
   // 効果音（sound.js の名前）。a = 前の局面、b = 今の局面、m = 打たれた手、me = 自分の番号
@@ -543,7 +545,7 @@ export default {
       const pt = (p) => `${res.pts[p]}点`;
       if (res.winners) return `${res.winners.map(pn).join('・')}が同じ点で優勝！（${pt(res.winners[0])}）${res.winners.includes(me) ? '🎉' : ''}`;
       if (me >= 0) {
-        const i = placeOf(res.pts, me);
+        const i = res.place[me];
         return i === 1 ? `あなたの優勝！🎉（${pt(me)}）` : `あなたは${i}位（${pt(me)}）。優勝は${pn(res.winner)}（${pt(res.winner)}）`;
       }
       return `${pn(res.winner)}の優勝！（${pt(res.winner)}）`;
@@ -735,7 +737,7 @@ export default {
   },
 
   // 観戦の人の「みんなの手札を開く」（2026-11-19 の UI・UX の10回目。room.md）: 全員の手札を開いた欄（cards.js の peekBox）。main.js が観戦の人の画面の盤の下に足す
-  peekHands(s, o) { return peekBox(s.hands.map((h, p) => ({ name: o.names[p], cards: h.map((c) => cardEl(c)), note: h.length ? '' : '上がり' }))); },
+  peekHands(s, o) { return peekBox(s.hands.map((h, p) => ({ name: o.names[p], cards: h.map((c) => cardEl(c)), note: s.fouls.includes(p) ? '最下位' : h.length ? '' : '上がり' }))); },
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
@@ -744,7 +746,7 @@ export default {
     const endTitles = titles(s.n);
     const key = `${s.step}:${me}`;
     if (sel.key !== key) sel = { key, cards: [] };
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
 
     root.innerHTML = '';
     root.className = 'board df';

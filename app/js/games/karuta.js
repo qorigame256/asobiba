@@ -171,7 +171,7 @@ export default {
 
   render(root, s, o) {
     if (s.rules.voice && preloaded !== s.seed) { preloaded = s.seed; preloadVoice(s.reads.map((i) => KOTOWAZA[i][2])); }
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦で見ている人は「あなた」にしない
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
       if (s.phase === 'open') return s.got[p] !== null ? '<span class="pt-ok">押した！</span>' : s.miss[p] ? '<span class="pt-ng">お手つき</span>' : s.rest?.[p] ? '<span class="pt-ng">💤 休み</span>' : '';

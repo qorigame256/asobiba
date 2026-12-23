@@ -689,7 +689,7 @@ function drawBubbles(g, W, H, o, now, big, at) {
     const side = r() < 0.5 ? -1 : 1; // 見ている人の画面では、割る人の左右に出す（上に出すとスイカが隠れるため）
     const bx = at ? clamp(at.x + side * (62 + r() * 40), 50, W - 50) : W * (0.16 + r() * 0.68);
     const by = at ? at.y + 10 + (r() - 0.5) * 50 - age * 20 : H * (0.14 + r() * 0.36) - age * 18;
-    const nm = x.p === (o.me >= 0 ? o.me : -1) ? 'あなた' : [...String(o.names?.[x.p] ?? '')].slice(0, 5).join('');
+    const nm = x.p === (o.me >= 0 && !o.watching ? o.me : -1) ? 'あなた' : [...String(o.names?.[x.p] ?? '')].slice(0, 5).join('');
     const word = WORDS[x.v];
     g.globalAlpha = Math.max(0, 1 - age * age);
     const fs = big ? 26 : 15;

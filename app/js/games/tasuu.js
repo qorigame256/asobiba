@@ -572,6 +572,7 @@ export default {
     CPU_SETTING,
   ],
   noPeek(rules) { return rules?.together === true; }, // 一斉に置くときは「相手の迷いを見せる」を使わない（main.js の peekOn）
+  noUndo(rules) { return rules?.together === true; }, // 一斉に置くときは「待った」を出さない（開いた選びを見てから選び直せてしまうため。2026-12-23 本人の決定）
   // 2回押して置くの薄い石（main.js の ghostOne）を、回がそろう手では出さない（当てた局面にはほかの人の選びが開いているため）
   noGhost(s) { return !!s.tog && s.pend.filter((x) => x === null).length === 1; },
 
@@ -752,10 +753,10 @@ export default {
         const can = shiftFrom === null ? shiftList.some((m) => Math.floor((m - SHIFT) / ZONES) === i) : shiftFrom !== i;
         if (shiftFrom === i) {
           box.classList.add('tsu-from', 'p' + col(me));
-          box.onclick = () => { shiftSel.from = null; this.render(root, s, o); };
+          box.onclick = () => { shiftSel.from = null; this.render(root, s, { ...o, fresh: false }); };
         } else if (can) {
           box.classList.add('playable', 'p' + col(me));
-          box.onclick = shiftFrom === null ? () => { shiftSel.from = i; this.render(root, s, o); } : () => o.onMove(SHIFT + shiftFrom * ZONES + i);
+          box.onclick = shiftFrom === null ? () => { shiftSel.from = i; this.render(root, s, { ...o, fresh: false }); } : () => o.onMove(SHIFT + shiftFrom * ZONES + i);
         } else {
           box.tabIndex = -1;
           box.classList.add('tsu-dim');
@@ -782,7 +783,7 @@ export default {
       b.className = 'btn small tsu-bigbtn ' + (useBig ? 'primary' : 'secondary');
       b.setAttribute('aria-pressed', String(useBig));
       b.innerHTML = `<span class="tsu-stone big p${col(me)}"></span>${useBig ? '大きな石で置く（陣地を押す）' : '大きな石で置く（1回だけ・2つ分）'}`;
-      b.onclick = () => { bigSel.on = !bigSel.on; if (bigSel.on) shiftSel.on = false; this.render(root, s, o); };
+      b.onclick = () => { bigSel.on = !bigSel.on; if (bigSel.on) shiftSel.on = false; this.render(root, s, { ...o, fresh: false }); };
       acts.append(b);
     }
     if (canShift) {
@@ -791,7 +792,7 @@ export default {
       b.className = 'btn small tsu-bigbtn ' + (useShift ? 'primary' : 'secondary');
       b.setAttribute('aria-pressed', String(useShift));
       b.textContent = !useShift ? '↔ 石を動かす（1回だけ）' : shiftFrom === null ? '↔ 動かす石の陣地を押す（やめる）' : '↔ 行き先の陣地を押す（やめる）';
-      b.onclick = () => { shiftSel.on = !shiftSel.on; shiftSel.from = null; if (shiftSel.on) bigSel.on = false; this.render(root, s, o); };
+      b.onclick = () => { shiftSel.on = !shiftSel.on; shiftSel.from = null; if (shiftSel.on) bigSel.on = false; this.render(root, s, { ...o, fresh: false }); };
       acts.append(b);
     }
     if (canBig || canShift || s.big || s.shift) root.append(acts);

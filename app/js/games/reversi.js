@@ -301,7 +301,7 @@ export default {
       const c = count(s.board, s.n);
       const most = Math.max(...c);
       const top = c.flatMap((v, p) => (v === most ? [p] : []));
-      return { winner: top.length === 1 ? top[0] : null, cells: [] };
+      return { winner: top.length === 1 ? top[0] : null, cells: [], scores: c }; // scores: 成績表の順位で点
     }
     const [b, w] = count(s.board);
     return { winner: b === w ? null : b > w ? 0 : 1, cells: [] };

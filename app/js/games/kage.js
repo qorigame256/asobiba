@@ -8,13 +8,13 @@
 //   - 問題は種で全部の絵から選ぶ（同じ対局で同じ絵は出さない）。まちがいの3つも種で選ぶので全員同じ。
 //   - 影は CSS の filter（brightness(0)）で作る。答えを見せるときに色の付いた絵に戻す。
 //   - CPU は2.5〜9秒で答え、6割5分当てる（6択のときは5割5分。人にとっても難しくなるので、CPU だけ強くならないように）。
-//   - 詳細設定「答えの数」（2026-11-06 の36回目の案。鍵は choice）: 4択（最初）・6択。6択はまちがいを同じ仲間から5つ選ぶ（いちばん少ない仲間でも10あるので足りる）。
+//   - 詳細設定「答えの数」（2026-11-06 の36回目の案。鍵は choice）: 4択（最初）・6択。6択はまちがいを同じ仲間から5つ選ぶ（いちばん少ない仲間でも、一緒に並べない名前を除いて7つあるので足りる）。
 //     まちがいを選ぶ乱数の進み方は4択と同じなので、4択の問題は前と全く同じ。6択の札は3列に並べる。おまかせでは抽選しない（main.js の KEEP_KEYS の choice。難しさなので）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（まんなかの漢字と同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ名前, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine, pickedBy } from './party.js';
 import { pointsOf } from './make10.js';
 import { KAGE, KINDS } from './kage-data.js';
 
@@ -31,11 +31,13 @@ const AFTER_MS = 4000;
 const qKey = (s, q = s.q) => `kage:${s.seed}:${q}`;
 const clone = (s) => ({ ...s, scores: s.scores.slice(), solved: s.solved.slice(), miss: s.miss.slice() });
 const doneOf = (s, p) => s.solved[p] !== null || s.miss[p];
+// 一緒に並べない名前（「さかな」は ふぐ・さめ の影でも正しく聞こえる。2026-12-23 の網羅点検）
+const CLASH = { さかな: ['ふぐ', 'さめ'], ふぐ: ['さかな'], さめ: ['さかな'] };
 // 4つの答えの札（正しい名前と、同じ仲間のほかの名前3つ）。種と何問目かから作るので全員同じ
 export function choicesOf(seed, q, i, count = 4) {
   const [, name, kind] = KAGE[i];
   const rnd = mulberry32((seed * 151 + q * 23 + 5) >>> 0);
-  const pool = shuffle(KAGE.filter(([, n, k]) => k === kind && n !== name).map(([, n]) => n), rnd).slice(0, count - 1);
+  const pool = shuffle(KAGE.filter(([, n, k]) => k === kind && n !== name).map(([, n]) => n), rnd).filter((n) => !CLASH[name]?.includes(n)).slice(0, count - 1); // 混ぜてから外す（ほかの問題の札は前と同じまま）
   return shuffle([name, ...pool], rnd);
 }
 const cpuPlan = new Map();
@@ -84,7 +86,7 @@ export default {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
     if (s.phase === 'open') {
       if ([...Array(s.n).keys()].every((p) => doneOf(s, p))) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
-      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: AFTER_MS, move: { t: 'close' } };
+      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: afterMs(qKey(s), LIMIT, AFTER_MS, GRACE_MS), move: { t: 'close' } }; // 帯が0になってから猶予を足して締め切る（2026-12-23 本人の決定。なぞなぞ早押しと同じ）
       return { key: 'open' + s.q, ms: LIMIT + GRACE_MS, move: { t: 'close' } };
     }
     if (s.phase === 'shown') return { key: 'shown' + s.q, ms: SHOWN_MS, move: { t: 'next' } };
@@ -134,6 +136,7 @@ export default {
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
   cpu(s, p) {
+    if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.qs[s.q];
     const key = qKey(s) + ':' + p;
@@ -186,8 +189,8 @@ export default {
     if (s.phase === 'open') {
       since(key);
       const anySolved = s.solved.some((v) => v !== null);
-      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${anySolved ? '' : ' style="visibility:hidden"'}>だれかが正解！ 4秒で締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の札がずれて押しまちがえないように。2026-11-18 の Codex の点検）
-      card.append(timeBar(key, LIMIT, { secs: true }));
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${anySolved ? '' : ' style="visibility:hidden"'}>だれかが正解！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の札がずれて押しまちがえないように。2026-11-18 の Codex の点検）
+      card.append(anySolved ? afterBar(key, LIMIT, AFTER_MS) : timeBar(key, LIMIT, { secs: true }));
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';
@@ -212,7 +215,7 @@ export default {
         if (!can || grid.dataset.sent) return;
         e.preventDefault();
         const ms = Math.round(since(key));
-        if (ms >= LIMIT) return;
+        if (ms >= LIMIT || afterOver(key, AFTER_MS)) return;
         grid.dataset.sent = '1';
         btns.forEach((y) => { y.disabled = true; });
         o.onMove({ t: 'ans', q: s.q, c, ms });

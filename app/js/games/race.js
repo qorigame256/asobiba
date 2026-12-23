@@ -131,6 +131,19 @@ function plan(c, car, depth) {
   return best;
 }
 
+// 車が滑る動き: 一斉に動いた手の画面を初めて描いたときに始め、描き直しでは続きから動かす。だれかが「決めた」だけの手では始めない（2026-12-23 の点検。前は1人決めるたびに
+// 全部の車が1手前へ戻って滑り直した）。moved = この手で走った跡が伸びた車（休み・ぶつかった車は動かさない）
+const SLIDE_MS = 450;
+let slide = { seed: null, key: '', t0: -Infinity, lens: [], moved: [] };
+export function slideOf(s, fresh, now) {
+  const key = `${s.seed}:${s.phase === 'end' ? 'end' : s.k}`;
+  if (slide.key !== key) {
+    const lens = s.trails.map((t) => t.length);
+    slide = { seed: s.seed, key, t0: fresh ? now : -Infinity, lens, moved: slide.seed === s.seed ? lens.map((v, p) => v > slide.lens[p]) : lens.map(() => false) };
+  }
+  return { ago: now - slide.t0, moved: slide.moved };
+}
+
 export default {
   id: 'race',
   name: '方眼紙レース',
@@ -353,15 +366,16 @@ export default {
       }
     }
     // 車
+    const sl = slideOf(s, o.fresh, Date.now());
     s.cars.forEach((car, p) => {
       if (car.fin && s.phase !== 'end') return;
       const g = el('circle', { cx: car.x + 0.5, cy: car.y + 0.5, r: 0.4, fill: SEAT_COLORS[p], class: 'rc-car' + (p === me ? ' me' : '') + (car.crash ? ' crash' : '') });
       const t = s.trails[p];
-      if (o.fresh && t.length >= 2 && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      if (sl.moved[p] && sl.ago < SLIDE_MS && t.length >= 2 && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
         const [px, py] = t[t.length - 2];
         for (const [attr, from, to] of [['cx', px + 0.5, car.x + 0.5], ['cy', py + 0.5, car.y + 0.5]]) {
           if (from === to) continue;
-          el('animate', { attributeName: attr, from, to, dur: '0.45s', fill: 'freeze' }, g);
+          el('animate', { attributeName: attr, from, to, begin: `${-sl.ago / 1000}s`, dur: `${SLIDE_MS / 1000}s`, fill: 'freeze' }, g);
         }
       }
       if (car.crash) el('text', { x: car.x + 0.5, y: car.y + 0.2, class: 'rc-boom' }).textContent = '💥';

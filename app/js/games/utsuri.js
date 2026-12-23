@@ -230,7 +230,7 @@ export default {
   },
 
   render(root, s, o) {
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const over = !!s.won || s.gave !== undefined;
     const key = `${s.seed}:${s.ply}:${o.me}`; // 種を入れないと、始め直した対局に前に選んだ駒が残る（2026-11-27 の Codex の点検。かべ置きレースと同じ）
     if (ui.key !== key) ui = { key, from: null };

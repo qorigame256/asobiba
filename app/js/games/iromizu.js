@@ -21,6 +21,8 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'drop', r: 何回目, c: 絵の具（0 赤・1 黄・2 青・3 白）, k: その人のその回の何手目 } /
 //     { p, t: 'reset', r, k } / { p, t: 'ok', r, k }（k は同じ手が2回届いたときに2回目を弾くため）
+// 自分の操作は端末の中の一覧（loc.ops）に持ち、k はその長さから付け、局面に入っていない分は0.5秒ごとに k の順で送り直す（2026-12-23 の点検。
+// 前は k を届いた局面から付けたので、送った滴がまだ入っていないホストの一覧が届くと次の滴が同じ k になり、ゲストの滴が消えた）。局面の ops は読み込み直したときに一覧を作り直すため
 
 import { mulberry32, shuffle } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar } from './party.js';
@@ -117,10 +119,36 @@ export function makeTargets(k, seed) {
   });
 }
 
-const clone = (s) => ({ ...s, mix: s.mix.map((m) => m.slice()), acts: s.acts.slice(), done: s.done.slice(), scores: s.scores.slice() });
+const clone = (s) => ({ ...s, mix: s.mix.map((m) => m.slice()), acts: s.acts.slice(), ops: s.ops.map((x) => x.slice()), done: s.done.slice(), scores: s.scores.slice() });
 const cpuPlan = new Map();
 const shown = new Map(); // 色が変わる動きのため、前に描いた色を覚える
+// 操作の一覧（絵の具の番号・'reset'・'ok'）→ 滴の数
+export const mixOf = (ops) => ops.reduce((m, x) => (x === 'reset' ? [0, 0, 0, 0] : x === 'ok' ? m : m.map((v, c) => v + (c === x ? 1 : 0))), [0, 0, 0, 0]);
+// 端末の一覧 mine と、届いた局面の一覧 got。got が mine の途中までなら、まだ届いていないだけなので mine のまま。違っていれば局面に合わせる（席を CPU が代わりに打ったあと など）
+export const joinOps = (mine, got) => (got.length <= mine.length && got.every((x, i) => x === mine[i]) ? mine : got.slice());
+const moveOf = (x, r, k) => (typeof x === 'number' ? { t: 'drop', r, c: x, k } : { t: x, r, k });
+let loc = null; // この端末の操作 { key, ops, timer, s, me, o, wrap }（s から後は最後に描いたもの）
+const waiting = (L) => L.ops.length > L.s.ops[L.me].length;
+function sendOwn(L) {
+  const { s, me, o, ops } = L;
+  if (s.phase === 'open' && o.canMove) for (let k = s.ops[me].length; k < ops.length; k++) o.onMove(moveOf(ops[k], s.q, k));
+}
+function resendLater(L) {
+  if (L.timer || !waiting(L)) return;
+  L.timer = setTimeout(() => {
+    L.timer = 0;
+    if (loc !== L || !L.wrap.isConnected) return;
+    sendOwn(L);
+    resendLater(L);
+  }, 500);
+}
 const drops = new Map(); // 自分が落とした滴（描き直しても落ちる動きを続ける）
+
+// 押した瞬間に効かせる（CPU を待つ間、部屋を作った人の画面は何度も作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
+const press = (b, fn) => {
+  b.onpointerdown = (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); fn(); };
+  b.onclick = (e) => { if (e.detail === 0) fn(); };
+};
 
 function beaker(color, total, { label = '', cls = '', from = null, drop = null } = {}) {
   const b = document.createElement('div');
@@ -163,7 +191,7 @@ export default {
     const r = { rounds: 5, ...rules };
     return {
       n, seed, rules: r, targets: makeTargets(roundsOf(r), seed), q: -1, phase: 'ready',
-      mix: Array.from({ length: n }, () => [0, 0, 0, 0]), acts: Array(n).fill(0), done: Array(n).fill(false),
+      mix: Array.from({ length: n }, () => [0, 0, 0, 0]), acts: Array(n).fill(0), ops: Array.from({ length: n }, () => []), done: Array(n).fill(false),
       scores: Array(n).fill(0), last: null, log: [], step: 0,
     };
   },
@@ -200,6 +228,7 @@ export default {
         s.phase = 'open';
         s.mix = Array.from({ length: s.n }, () => [0, 0, 0, 0]);
         s.acts = Array(s.n).fill(0);
+        s.ops = Array.from({ length: s.n }, () => []);
         s.done = Array(s.n).fill(false);
         return s;
       }
@@ -224,6 +253,7 @@ export default {
     const s = clone(s0);
     s.step += 1;
     s.acts[m.p] += 1;
+    s.ops[m.p].push(m.t === 'drop' ? m.c : m.t);
     if (m.t === 'drop') s.mix[m.p][m.c] += 1;
     else if (m.t === 'reset') s.mix[m.p] = [0, 0, 0, 0];
     else s.done[m.p] = true;
@@ -252,9 +282,17 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
+    const key = `iromizu:${s.seed}:${s.q}`;
+    const mk = `${key}:${me}`;
+    const own = s.phase === 'open' && me !== null;
+    if (own) {
+      if (loc?.key !== mk) loc = { key: mk, ops: [], timer: 0 };
+      loc.ops = joinOps(loc.ops, s.ops[me]);
+    }
+    const myDone = own && loc.ops.at(-1) === 'ok';
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
-      if (s.phase === 'open') return s.done[p] ? '<span class="pt-ok">✔</span>' : '';
+      if (s.phase === 'open') return s.done[p] || (p === me && myDone) ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase !== 'shown' || !s.last) return '';
       const g = s.last.gaps[p];
       return g === null ? '<span class="pt-ng">―</span>' : `<span class="pt-ok">${closeness(g)}% +${s.last.pts[p]}</span>`;
@@ -271,17 +309,17 @@ export default {
     }
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
     const goal = css(mixColor(s.targets[s.q]));
-    const key = `iromizu:${s.seed}:${s.q}`;
     const row = document.createElement('div');
     row.className = 'im-row';
     row.append(beaker(goal, s.targets[s.q].reduce((a, v) => a + v, 0), { label: `お手本${tradLabel(s.targets[s.q])}`, cls: 'goal' }));
     if (s.phase === 'open') {
       since(key);
       wrap.append(timeBar(key, LIMIT));
-      if (me !== null) {
-        const m = s.mix[me];
+      if (own) {
+        Object.assign(loc, { s, me, o, wrap });
+        resendLater(loc);
+        const m = mixOf(loc.ops);
         const col = css(mixColor(m));
-        const mk = `${key}:${me}`;
         const from = shown.get(mk) ?? col;
         shown.set(mk, col);
         if (shown.size > 60) shown.delete(shown.keys().next().value);
@@ -293,12 +331,20 @@ export default {
         }));
       }
       wrap.append(row);
-      if (me !== null && o.canMove && !s.done[me]) {
+      if (own && o.canMove && !myDone) {
         const pad = document.createElement('div');
         pad.className = 'im-pad';
-        const total = s.mix[me].reduce((a, v) => a + v, 0);
+        const total = mixOf(loc.ops).reduce((a, v) => a + v, 0);
         // 30秒を過ぎたら押しても送らない（ホストの締め切りは通信の遅れを見込んで0.8秒あとなので、その間に色を変えられた。2026-11-10 の Codex の点検）
-        const send = (mv) => { if (pad.dataset.sent || !inTime(key)) return; pad.dataset.sent = '1'; pad.querySelectorAll('button').forEach((b) => { b.disabled = true; }); o.onMove({ ...mv, r: s.q, k: s.acts[me] }); };
+        const L = loc;
+        const send = (x) => {
+          if (loc !== L || pad.dataset.sent || !inTime(key)) return;
+          pad.dataset.sent = '1'; // 1つの描き直しにつき1回（送ると描き直されて新しいボタンになる）
+          if (typeof x === 'number') drops.set(mk, { color: PAINTS[x][1], at: performance.now() });
+          L.ops = [...L.ops, x];
+          sendOwn(L);
+          resendLater(L);
+        };
         PAINTS.forEach(([name, color], c) => {
           const b = document.createElement('button');
           b.type = 'button';
@@ -306,7 +352,7 @@ export default {
           b.style.setProperty('--paint', color);
           b.innerHTML = `<span class="im-blob"></span><span>${name}</span>`;
           b.disabled = total >= MAX_DROPS;
-          b.onclick = () => { drops.set(`${key}:${me}`, { color, at: performance.now() }); send({ t: 'drop', c }); };
+          press(b, () => send(c));
           pad.append(b);
         });
         wrap.append(pad);
@@ -314,10 +360,10 @@ export default {
         act.className = 'cc-actions';
         const reset = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '🗑 水を捨てて最初から' });
         reset.disabled = total === 0;
-        reset.onclick = () => send({ t: 'reset' });
+        press(reset, () => send('reset'));
         const ok = Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: 'これで決定' });
         ok.disabled = total === 0;
-        ok.onclick = () => send({ t: 'ok' });
+        press(ok, () => send('ok'));
         act.append(reset, ok);
         wrap.append(act);
         const off = () => [...pad.querySelectorAll('button'), reset, ok].forEach((b) => { b.disabled = true; });
@@ -326,7 +372,7 @@ export default {
       }
       const note = document.createElement('p');
       note.className = 'cc-log';
-      note.textContent = me === null ? '観戦中' : s.done[me] ? '決定しました。みんなを待っています…' : '1滴ずつ落として混ぜよう（落とした滴は戻せません）';
+      note.textContent = me === null ? '観戦中' : myDone ? '決定しました。みんなを待っています…' : '1滴ずつ落として混ぜよう（落とした滴は戻せません）';
       wrap.append(note);
       return;
     }

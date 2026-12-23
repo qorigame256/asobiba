@@ -20,7 +20,7 @@
 //   順番に当てるでは最後の人の上限の回の予想のあと、同時に早当てでは上限の回の結果が出たあと。引き分けの局面は winners が空の配列。
 //   上限があるときだけ局面に tries を持つ（なしでは今までと全く同じ局面）。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, keyForGame } from './util.js';
 import { replaySteps, restartReplay, seen } from './party.js';
 
 const ALL_DIGITS = '0123456789'.split('');
@@ -262,6 +262,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const draw = () => this.render(root, s, o);
+    keyHandler = null; // 打てる場面でだけ、下で付け直す
     const can = o.canMove;
     // 答えを決める間と当て始めてからで、入力中の数字を分ける
     const key = `${s.answer ?? s.auto.join('')}:${s.n}:${s.round}:${s.setting ? 'set' : 'guess'}`;
@@ -270,7 +271,7 @@ export default {
     const memoKey = `${s.answer ?? s.auto.join('')}:${s.n}`;
     if (memo.key !== memoKey) memo = { key: memoKey, d: {} };
     const done = s.winners !== null;
-    const nameOf = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameOf = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
 
     root.innerHTML = '';
     root.className = 'board hb';
@@ -320,7 +321,7 @@ export default {
       : `${s.digits}桁・同じ数字は使わない。ヒット(H)＝数字も場所も合っている／ブロー(B)＝数字は合っているが場所が違う`;
     if (s.tries) {
       const left = me === null ? null : s.tries - s.hist[me].length;
-      help.textContent += `。1人${s.tries}回まで${left === null ? '' : `（あなたはあと${left}回）`}`;
+      help.textContent += `。1人${s.tries}回まで${left === null ? '' : `（${nameOf(me)}はあと${left}回）`}`;
     }
     root.append(help);
     if (own(s)) root.append(ownInfo(s, me, nameOf));
@@ -330,7 +331,7 @@ export default {
     const aim = (p) => (own(s) ? `（${nameOf(targetOf(s, p))}の数）` : '');
     if (!s.setting && s.mode === 'turn') root.append(logTable(s, nameOf, me));
     else if (!s.setting) {
-      if (me !== null) root.append(table(s, me, `あなたの予想${aim(me)}`));
+      if (me !== null) root.append(table(s, me, `${nameOf(me)}の予想${aim(me)}`));
       const others = document.createElement('div');
       others.className = 'hb-others';
       for (let k = me === null ? 0 : 1; k < s.n; k++) {
@@ -361,14 +362,14 @@ export default {
     if (!s.setting && !done) root.append(memoRow(s, draw)); // 推理のメモ（2026-11-11）
 
     if (!can) {
-      if (!done) {
+      // 観戦の人が「見る画面」で選んだ人がまだ決めていないときは、選んだ内容が無いので何も足さない（指スマと同じ）
+      if (!done && (s.setting ? s.secrets[me] !== null : s.mode === 'turn' || s.pending[me] !== null)) {
         const wait = document.createElement('p');
         wait.className = 'cc-log';
         if (s.setting) wait.textContent = 'ほかの人が答えを決めるのを待っています…';
         else wait.textContent = s.mode === 'turn' ? `${o.names[s.turn]}が予想しています…` : `「${s.pending[me]}」を出しました。ほかの人を待っています…`;
         root.append(wait);
       }
-      keyHandler = null;
       return;
     }
 
@@ -425,7 +426,7 @@ export default {
 
     // PC ではキーボードでも打てる
     keyHandler = (e) => {
-      if (!root.isConnected || !root.classList.contains('hb') || e.target?.tagName === 'INPUT') return;
+      if (!root.isConnected || !root.classList.contains('hb') || !keyForGame(e, root)) return;
       if (/^\d$/.test(e.key)) type(e.key);
       else if (e.key === 'Backspace') back();
       else if (e.key === 'Enter') send();
@@ -455,14 +456,14 @@ function ownInfo(s, me, nameOf) {
   if (s.secrets[me] === null) {
     const p = document.createElement('p');
     p.className = 'hb-help';
-    p.textContent = `ここで決めた数を ${guesser}が当てます。あなたは ${nameOf(targetOf(s, me))}の数を当てます。`;
+    p.textContent = `ここで決めた数を ${guesser}が当てます。${nameOf(me)}は ${nameOf(targetOf(s, me))}の数を当てます。`;
     box.append(p);
     return box;
   }
   box.className = 'hb-hist';
   const head = document.createElement('div');
   head.className = 'cc-hand-head';
-  head.textContent = `あなたの答え（${guesser}が当てます）`;
+  head.textContent = `${nameOf(me)}の答え（${guesser}が当てます）`;
   const g = document.createElement('span');
   g.className = 'hb-g';
   g.textContent = ` ${s.secrets[me]}`;
@@ -471,7 +472,7 @@ function ownInfo(s, me, nameOf) {
   if (!s.setting) {
     const p = document.createElement('p');
     p.className = 'hb-none';
-    p.textContent = `あなたは ${nameOf(targetOf(s, me))}の数を当てます`;
+    p.textContent = `${nameOf(me)}は ${nameOf(targetOf(s, me))}の数を当てます`;
     box.append(p);
   }
   return box;

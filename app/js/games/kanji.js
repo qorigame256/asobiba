@@ -2,7 +2,7 @@
 // 何度でも答え直せる。誰かが正解したら、少し待って締め切る（ほかの人の正解が通信で遅れて届く分を待つ）。
 // 速さは各自の端末で「画面に出てから正解を送るまで」を測る（party.js の since）。
 //
-// 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（正解が出たら1.5秒 / 制限時間）→ close → shown → next …
+// 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（正解が出たら5秒＋猶予1.5秒 / 制限時間）→ close → shown → next …
 // 詳細設定「ヒント」（2026-10-06 本人の決定。最初はなし）: 制限時間の4割（25秒なら10秒）がたつと、読みの1文字目を見せる。
 //   見せるだけなので手の一覧には入れず、各自の端末で「画面に出てから」の時間で出す（Claude の判断）。読みが2つ以上あるときは最初の読みの1文字目。
 // 詳細設定「答え方」（2026-10-06 本人の決定。最初は 打ち込む）: 4つから選ぶ では、読みを打たずに4つのボタンから1つ選ぶ。
@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'try', q: 問題番号, text: 答え, ms, n: その問題で何回目の答えか } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { since, kana, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy } from './party.js';
+import { since, kana, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine, pickedBy } from './party.js';
 import { KANJI } from './kanji-data.js';
 
 const ROUNDS = [[10, '10問'], [15, '15問'], [20, '20問']]; // 問題の数（詳細設定）
@@ -197,7 +197,7 @@ export default {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
     if (s.phase === 'open') {
       if ([...Array(s.n).keys()].every((p) => doneOf(s, p))) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } }; // 全員が正解・パス・（4つから選ぶで）答えた
-      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: AFTER_MS, move: { t: 'close' } };
+      if (s.solved.some((v) => v !== null)) return { key: 'solved' + s.q, ms: afterMs(qKey(s), limitOf(s), AFTER_MS, GRACE_MS), move: { t: 'close' } }; // 帯が0になってから猶予を足して締め切る（2026-12-23 本人の決定。なぞなぞ早押しと同じ）
       return { key: 'open' + s.q, ms: limitOf(s) + GRACE_MS, move: { t: 'close' } };
     }
     if (s.phase === 'shown') return { key: 'shown' + s.q, ms: SHOWN_MS, move: { t: 'next' } };
@@ -258,6 +258,7 @@ export default {
   // （4つから選ぶときは、正解しない分は同じ時刻に4つから適当に選ぶ。たまたま当たることもある）
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
   cpu(s, p) {
+    if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -280,7 +281,7 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ人の席は、自分の席にしない（押せないボタンや入力欄を出さない）
     // 4つから選ぶときは、自分が答えたら（○×を付けるため）作り直す
     const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.solved[me] !== null}:${me !== null && !!s.passed?.[me]}${s.opts && me !== null ? ':' + s.tries[me] : ''}`;
     const shown = s.phase === 'shown' || s.phase === 'end';
@@ -299,6 +300,12 @@ export default {
     if (ui?.mount === mount && root.contains(ui.wrap)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
+      if (s.phase === 'open' && !ui.after && s.solved.some((v) => v !== null)) { // だれかが正解したら、残り時間の帯だけ短い帯に替える（入力欄は作り直さない）
+        const bar = afterBar(qKey(s), limitOf(s), AFTER_MS);
+        ui.bar.replaceWith(bar);
+        ui.bar = bar;
+        ui.after = true;
+      }
       this.note(s, me);
       return;
     }
@@ -331,7 +338,9 @@ export default {
     card.querySelector('.kj-word').textContent = word;
     if (s.phase === 'open') {
       since(key); // 画面に出た時刻を覚える
-      card.append(timeBar(key, limit, { secs: true }));
+      ui.after = s.solved.some((v) => v !== null);
+      ui.bar = ui.after ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true });
+      card.append(ui.bar);
       if (s.rules.hint) {
         const hint = document.createElement('div');
         hint.className = 'kj-hint';
@@ -370,7 +379,7 @@ export default {
         e.preventDefault();
         const text = input.value.trim();
         const ms = Math.round(since(key));
-        if (!text || ms >= limit) return;
+        if (!text || ms >= limit || afterOver(key, AFTER_MS)) return;
         const now = Math.max(ui.n, s.tries[me]) + 1;
         ui.n = now;
         ui.sent = text;
@@ -434,7 +443,7 @@ export default {
     const right = s.qs[s.q][1][0];
     const shown = s.phase !== 'open';
     const mine = me !== null && s.tries[me] ? s.said[me] : null;
-    const canPick = s.phase === 'open' && me !== null && !s.tries[me];
+    const canPick = s.phase === 'open' && me !== null && !doneOf(s, me); // パスしたあとも押せない形にする（英単語クイズと同じ）
     const btns = s.opts[s.q].map((text) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -450,7 +459,7 @@ export default {
       b.disabled = !canPick;
       b.onclick = () => {
         const ms = Math.round(since(key));
-        if (ui.sent || ms >= limit) return;
+        if (ui.sent || ms >= limit || afterOver(key, AFTER_MS)) return;
         ui.sent = text;
         for (const x of btns) x.disabled = true;
         o.onMove({ t: 'try', q: s.q, text, ms, n: 1 });
@@ -477,9 +486,9 @@ export default {
       const someone = s.solved.some((v) => v !== null);
       if (me !== null && s.solved[me] !== null) note.textContent = `正解！（${secText(s.solved[me])}）ほかの人を待っています`;
       else if (me !== null && s.passed?.[me]) note.textContent = 'パスしました。ほかの人を待っています';
-      else if (me !== null && s.tries[me] && s.said[me]) note.textContent = `${s.opts ? '× ' : ''}「${s.said[me]}」はちがいます${s.opts ? '（この問題はもう答えられません）' : ''}${someone ? '（ほかの人が正解しました。5秒で締め切り）' : ''}`;
-      else if (someone) note.textContent = 'ほかの人が正解しました。5秒で締め切り！ 正解すれば点がもらえます';
+      else if (me !== null && s.tries[me] && s.said[me]) note.textContent = `${s.opts ? '× ' : ''}「${s.said[me]}」はちがいます${s.opts ? '（この問題はもう答えられません）' : ''}${someone ? '（ほかの人が正解しました。もうすぐ締め切り）' : ''}`;
       else if (me === null) note.textContent = '観戦中';
+      else if (someone) note.textContent = 'ほかの人が正解しました。もうすぐ締め切り！ 正解すれば点がもらえます';
       else note.textContent = s.opts ? '4つから1つ選んでください（答えられるのは1回だけ）' : 'カタカナで打っても大丈夫です';
     } else if (s.phase === 'shown' && s.last) {
       note.textContent = s.last.winners.length ? '' : '正解した人はいませんでした';

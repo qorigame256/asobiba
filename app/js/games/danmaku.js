@@ -256,6 +256,11 @@ const maxDead = (s) => Math.max(0, ...s.dead.filter((v) => v !== null));
 const scoreOf = (s, p) => (s.dead[p] ?? durOf(s) * 1000 + 1);
 
 const sims = new Map(); // CPU のよける動き（ホストの端末だけ）。`${seed}:${p}` → { x, y, vx, vy, timer, sec, at, dead }
+const TAKE_SEC = 1.5; // CPU に見られていない間がこれより空いた席は、代わりに打ち始めた所と見る（裏に回ったタブの1秒おきより長くする）
+// CPU が動かしている席のよける動き。本人が戻った席に残っている覚えは使わない
+const uiOf = (s) => (ui?.cur.s.seed === s.seed ? ui : null); // 前の対局の画面の覚えは見ない
+const simOf = (s, p) => { const o = uiOf(s)?.cur.o; return !o || o.cpu?.[p] || o.sub?.[p] ? sims.get(`${s.seed}:${p}`) : undefined; };
+const craftOf = (s, p) => simOf(s, p) ?? uiOf(s)?.ghosts.get(p); // その席の機体の位置（CPU の動きか、届いた位置）
 const turrets = new Map(); // CPU の砲台の次に撃つ秒（ホストの端末だけ）。`${seed}:${p}` → 秒
 
 // CPU（と部屋を出た人の席）の砲台: 4〜7秒に1回、残っている人のだれかの真上あたりへ撃つ
@@ -270,7 +275,7 @@ function cpuShot(s, p, now) {
   if (now < Math.max(ready, turrets.get(key)) || now >= durOf(s)) return null;
   turrets.set(key, now + 4 + Math.random() * 3);
   // ねらう人の位置: CPU はよける動き（sims）、人はこの端末に届いた位置（ui.ghosts）。分からなければ盤のどこか
-  const pos = aliveSeats(s).map((q) => sims.get(`${s.seed}:${q}`) ?? ui?.ghosts.get(q)).filter((g) => g && Number.isFinite(g.x));
+  const pos = aliveSeats(s).map((q) => craftOf(s, q)).filter((g) => g && Number.isFinite(g.x));
   const tx = pos.length ? pos[Math.floor(Math.random() * pos.length)].x + (Math.random() - 0.5) * 0.16 : 0.1 + Math.random() * 0.8;
   return { t: 'shot', x: +clamp(tx, 0, 1).toFixed(3), ms: Math.round(now * 1000), k: mine.length };
 }
@@ -290,9 +295,9 @@ let ui = null;
 
 // 自分がスローを使った実の秒（使っていなければ null）。押した端末では手が戻るのを待たずに使う
 function mySlow() {
-  if (!ui || ui.me === null) return null;
+  if (!ui) return null;
   if (ui.slowAt !== null) return ui.slowAt;
-  const v = ui.cur.s.slow?.[ui.me];
+  const v = ui.cur.s.slow?.[ui.me ?? ui.cur.o.me]; // 観戦では、見ている人の弾の時計に合わせる
   return typeof v === 'number' ? v / 1000 : null;
 }
 function canSlow() {
@@ -383,7 +388,7 @@ function noteDowns(s, first) {
     let pos = null; // 落ちた所: 自分はその場所、CPU はホストのよける動き、人は届いた位置
     if (p === ui.me) pos = ui.boomPos;
     else {
-      const g = ui.ghosts.get(p) ?? sims.get(`${s.seed}:${p}`); // 画面に描いている自機と同じ順（届いた位置が先。2026-12-04 の Codex の点検）
+      const g = craftOf(s, p); // 画面に描いている自機と同じ
       if (g && Number.isFinite(g.x)) pos = [g.dx ?? g.x, g.dy ?? g.y];
     }
     ui.downFx.push({ p, by, pos, at: performance.now() });
@@ -512,6 +517,8 @@ function draw() {
     ctx.strokeRect(2, 2, k - 4, k * H - 4);
   }
   // 弾
+  if (bt < ui.bt) ui.view = tracker(bulletsOf(s)); // 観戦で見る人を替えると、弾の時計が戻ることがある（スローを使った人）
+  ui.bt = bt;
   const active = turretOn(s) ? ui.view(bt).concat(extraActive(s.seed, bt, slowAt)) : ui.view(bt);
   for (const b of active) {
     const [x, y] = posOf(b, bt);
@@ -551,7 +558,7 @@ function draw() {
   };
   for (let p = 0; p < s.n; p++) {
     if (p === ui.me || s.dead[p] !== null) continue;
-    const g = ui.ghosts.get(p) ?? sims.get(`${s.seed}:${p}`);
+    const g = craftOf(s, p);
     if (!g || (g.at && now - g.at > 1500)) continue;
     g.dx = g.dx === undefined ? g.x : g.dx + (g.x - g.dx) * 0.3; // 届いた位置へなめらかに
     g.dy = g.dy === undefined ? g.y : g.dy + (g.y - g.dy) * 0.3;
@@ -641,6 +648,7 @@ function step() {
   const ky = (ui.keys.has('ArrowDown') ? 1 : 0) - (ui.keys.has('ArrowUp') ? 1 : 0);
   if (kx || ky) { ui.x = clamp(ui.x + kx * 0.6 * dt, 0.02, 0.98); ui.y = clamp(ui.y + ky * 0.6 * dt, 0.02, H - 0.02); }
   if (s.dead[ui.me] !== null || ui.hit) return;
+  ui.hits = Math.max(ui.hits, s.hits[ui.me]); // 合図が途切れた間に CPU が当たった分（数がずれると、次の当たりが手にならない）
   const bt = slowClock(sec, mySlow()); // 弾の時計。当たった時刻（ms）は実の時計のまま
   const active = turretOn(s) ? ui.mine(bt).concat(extraActive(s.seed, bt, mySlow())) : ui.mine(bt);
   const hb = sec >= ui.safeUntil ? hitAt(active, bt, ui.x, ui.y) : null;
@@ -671,7 +679,7 @@ function sendPositions() {
   if (s.phase !== 'play' || now - ui.lastSend < SEND_MS) return;
   const a = self ? [self] : [];
   for (let p = 0; p < s.n; p++) {
-    const c = sims.get(`${s.seed}:${p}`);
+    const c = simOf(s, p); // 本人が戻った席の古い動きは送らない（機体が2か所を行き来した。2026-12-23 の点検）
     if (c && !c.dead && s.dead[p] === null) a.push([p, +c.x.toFixed(3), +c.y.toFixed(3)]);
   }
   if (!a.length) return;
@@ -762,7 +770,7 @@ export default {
     if (me >= 0 && s.dead[me] !== null) {
       return `あなたは ${(s.dead[me] / 1000).toFixed(1)}秒 もちました。` + (turretOn(s) && s.phase === 'play' ? '砲台になりました。盤を押すと、その真上から弾を撃てます！' : 'ほかの人を見ています…');
     }
-    return darkOn(s) ? '暗やみ: 自分のまわりしか見えない。弾をよけ続けよう！' : '弾をよけ続けよう！';
+    return darkOn(s) && me >= 0 ? '暗やみ: 自分のまわりしか見えない。弾をよけ続けよう！' : '弾をよけ続けよう！';
   },
 
   referee(s) {
@@ -831,13 +839,18 @@ export default {
     syncShots(s, now);
     if (s.dead[p] !== null) return turretOn(s) ? cpuShot(s, p, now) : null;
     let c = sims.get(key);
+    // 前に代わったときの覚えの続きから計算すると、間に本人がよけていた時刻で当たったことになる（2026-12-23 の点検）。いまの所から作り直す
+    const from = uiOf(s)?.ghosts.get(p) ?? c;
+    if (c && now - c.seen >= TAKE_SEC) c = null;
     if (!c) {
+      uiOf(s)?.ghosts.delete(p); // 引き継いだら、本人から届いた位置は古い
       // slowAt: スローを使った実の秒（部屋を出た人がもう使っていたら、それを引き継ぐ）。hitAt も、部屋を出た人がもう当たった回数ぶんを埋めておく（送るのはその先だけ）
       const used = slowOn(s) && s.slow[p] !== null ? s.slow[p] / 1000 : null;
-      c = { x: 0.2 + Math.random() * 0.6, y: H - 0.15, vx: 0, vy: 0, timer: 0, sec: now, dead: null, hitAt: Array(s.hits[p]).fill(0), hitBy: Array(s.hits[p]).fill(null), safe: 0, slowAt: used, view: tracker(bulletsOf(s)) };
+      c = { x: from?.x ?? 0.2 + Math.random() * 0.6, y: from?.y ?? H - 0.15, vx: 0, vy: 0, timer: 0, sec: now, dead: null, hitAt: Array(s.hits[p]).fill(0), hitBy: Array(s.hits[p]).fill(null), safe: 0, slowAt: used, view: tracker(bulletsOf(s)) };
       sims.set(key, c);
       if (sims.size > 40) sims.delete(sims.keys().next().value);
     }
+    c.seen = now;
     const dt = 1 / 30;
     while (!c.dead && c.sec + dt <= now) {
       c.sec += dt;
@@ -877,7 +890,7 @@ export default {
   render(root, s, o) {
     leftFlash(root, 'danmaku:' + s.seed, aliveSeats(s).length); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
     if (turretOn(s) && s.phase !== 'ready') syncShots(s, since(goKey(s)) / 1000); // 砲台の弾を、手を受け取ったいまの時刻に出す
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦で見ている人は、ほかの機体と同じに届いた位置で描く（2026-12-23 の点検）
     const sc = s.dead.map((v) => (v === null ? '' : (v / 1000).toFixed(1)));
     const lives = livesOf(s);
     const chips = scoreChips(o, s.dead.map(() => 0), {
@@ -938,7 +951,7 @@ export default {
     ui = {
       key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300,
       x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: 0, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
-      ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), mine: tracker(bulletsOf(s)),
+      ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), bt: 0, mine: tracker(bulletsOf(s)),
       shotAt: null, slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
       aim: null, gunAt: new Map(), gunDraw: new Map(), downSeen: [], downFx: [], boomPos: null,
     };
@@ -951,7 +964,8 @@ export default {
     canvas.addEventListener('pointerdown', (e) => {
       const b = toBoard(canvas, e);
       if (shotWait() !== null) { aim(b.x); e.preventDefault(); return; } // 砲台: 押した所へ大砲が滑り、その真上から撃つ
-      drag ={ id: e.pointerId, bx: b.x, by: b.y, x: ui.x, y: ui.y };
+      if (drag && drag.id !== e.pointerId) return; // 2本目の指では持ち替えない（2026-12-23 の点検）
+      drag = { id: e.pointerId, bx: b.x, by: b.y, x: ui.x, y: ui.y };
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れていたとき */ }
       e.preventDefault();
     });
@@ -970,7 +984,11 @@ export default {
     canvas.addEventListener('pointerup', up);
     canvas.addEventListener('pointercancel', up);
     const token = ui;
-    const kd = (e) => { if (ui !== token) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); return; } if (e.key.startsWith('Arrow')) { ui.keys.add(e.key); e.preventDefault(); } else if (e.key === ' ' && ui.slowBtn) { e.preventDefault(); useSlow(); } };
+    const kd = (e) => {
+      if (ui !== token || !canvas.isConnected) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); return; } // 盤が画面から消えたら外す（2026-12-23 の点検。前は遊び終わっても矢印とスペースを止めていた）
+      if (ui.me === null || ui.cur.s.phase === 'end' || ui.cur.s.dead[ui.me] !== null || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+      if (e.key.startsWith('Arrow')) { ui.keys.add(e.key); e.preventDefault(); } else if (e.key === ' ' && ui.slowBtn) { e.preventDefault(); useSlow(); }
+    };
     const ku = (e) => { if (ui === token) ui.keys.delete(e.key); };
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);

@@ -1,0 +1,42 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1223-quizb-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/tenken1223-quizb-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "間違い探し: 早く触れた人の手を送らない",
+      "file": "app/js/games/machigai.js",
+      "old": "  if (faster >= 0) return faster;\n",
+      "new": ""
+    },
+    {
+      "name": "間違い探し: もう見つかった所をお手つきにする",
+      "file": "app/js/games/machigai.js",
+      "old": "unseen) >= 0 ? 'found' : 'miss';",
+      "new": "unseen) >= 0 ? 'miss' : 'miss';"
+    },
+    {
+      "name": "ことばさがし: 埋めたあとに隠していない言葉を見ない",
+      "file": "app/js/games/kotoba.js",
+      "old": " && !strayIn(g, rest, words, N)) return",
+      "new": ") return"
+    },
+    {
+      "name": "記憶リレー: いつも1つ長くなると出す",
+      "file": "app/js/games/kioku.js",
+      "old": "lenOf({ ...s, round: s.round + 1 }) - lenOf(s);",
+      "new": "1;"
+    },
+    {
+      "name": "なぞなぞ: 電車に戻す",
+      "file": "app/js/games/nazo-data.js",
+      "old": "['カタツムリ', 'カメ', 'ボール']",
+      "new": "['電車', 'カメ', 'ボール']"
+    }
+  ]
+}

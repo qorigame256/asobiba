@@ -44,7 +44,7 @@ export const REPLY = { yes: 'はい', no: 'いいえ', na: '関係ありませ�
 
 // CPU の出題者が使える問題（手がかりのあるもの）の番号
 const CPU_PICKS = PUZZLES.map((x, i) => (CPU_KEYS[x.title] ? i : -1)).filter((i) => i >= 0);
-const has = (text, words) => words.some((w) => text.includes(kana(w)));
+const has = (text, words) => words.some((w) => (w instanceof RegExp ? w.test(text) : text.includes(kana(w))));
 // 質問への CPU の答え。「〜ない？」「〜ませんか？」で終わる質問は、はい・いいえを入れ替える
 export function cpuReply(puzzle, text, partial) {
   const k = CPU_KEYS[puzzle.title];
@@ -57,12 +57,13 @@ export function cpuReply(puzzle, text, partial) {
   if (r !== 'part' && /(ない|ません|ませんでした|なかった)(です)?(か|の)?[?？。!！]*$/.test(String(text).trim())) r = r === 'yes' ? 'no' : 'yes';
   return r;
 }
-// 解答の正誤。手がかりの言葉の組が全部入っていれば正解
+// 解答の正誤。核心の言葉（core）があるか、手がかりの言葉の組（need）が全部入っていれば正解（ng の言葉があれば不正解）
 export function cpuJudge(puzzle, text) {
   const k = CPU_KEYS[puzzle.title];
   if (!k) return false;
   const t = kana(text);
-  return k.need.every((g) => has(t, g));
+  if (has(t, k.ng ?? [])) return false;
+  return has(t, k.core ?? []) || k.need.every((g) => has(t, g));
 }
 
 const okText = (t, max) => typeof t === 'string' && t.trim().length > 0 && t.length <= max;
@@ -115,6 +116,7 @@ function textArea(key, placeholder, max, rows = 2) {
   t.rows = rows;
   t.maxLength = max;
   t.placeholder = placeholder;
+  t.dataset.k = key;
   t.value = draft[key];
   t.oninput = () => { draft[key] = t.value; };
   return t;
@@ -424,7 +426,7 @@ export default {
     ui.top = top;
 
     /* 下の操作の部分は、場面が変わったときだけ作り直す */
-    const actKey = `${s.phase}:${s.turn}:${me}:${o.canMove}:${s.pending?.text ?? ''}:${s.giveup ? s.giveup.yes.join('.') : '-'}:${s.seeNo ?? ''}`;
+    const actKey = `${s.phase}:${s.turn}:${me}:${o.canMove}:${s.pending?.text ?? ''}:${s.giveup ? s.giveup.yes.join('.') : '-'}:${s.seeNo ?? ''}:${s.final !== null}`;
     if (ui.actKey === actKey) return;
     ui.actKey = actKey;
     const act = document.createElement('div');
@@ -492,7 +494,7 @@ export default {
       if (s.seeNo != null) note(`${nameP(s.seeNo)}がまだ考えたいので、続けます`);
       if (me === s.turn && o.canMove) {
         const last = s.final !== null; // 質問を使い切った: 最後の解答だけ
-        note(last ? '質問は使い切りました。最後の解答をするか、パス（あなたの番はこれが最後）' : '「はい・いいえ」で答えられる質問をするか、真相が分かったら「答えを言う」');
+        note(last ? `${s.timeUp ? '時間切れです' : '質問は使い切りました'}。最後の解答をするか、パス（あなたの番はこれが最後）` : '「はい・いいえ」で答えられる質問をするか、真相が分かったら「答えを言う」');
         const t = textArea('ask', last ? '真相を書いてください' : '例: 男は泣いていましたか？', MAX_TEXT);
         act.append(t);
         const send = (kind) => () => {
@@ -528,7 +530,16 @@ export default {
         note(`${nameP(s.setter)}の返事を待っています…`);
       }
     }
-    ui.act.replaceWith(act);
+    // 真相・質問を打っている途中に作り直したとき（時間切れで最後の解答に入った など）は、前の欄を消す前に新しい欄へ移る（消してからだとキーボードが閉じる）
+    const from = ui.act.contains(document.activeElement) && document.activeElement.dataset.k === 'ask' ? document.activeElement : null;
+    const to = from && act.querySelector('textarea[data-k="ask"]');
+    if (to) {
+      ui.act.before(act);
+      to.focus({ preventScroll: true });
+      to.setSelectionRange(from.selectionStart, from.selectionEnd);
+    }
+    ui.act.remove();
+    if (!to) ui.wrap.append(act);
     ui.act = act;
   },
 };

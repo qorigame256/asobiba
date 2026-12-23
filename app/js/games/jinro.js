@@ -23,7 +23,7 @@
 
 import { mulberry32, shuffle, esc, askSure } from './util.js';
 import { timeBar, voteArrows, pointTalk, pointStream, holdToSee } from './party.js';
-import { shown } from '../filter.js';
+import { shown, isBad } from '../filter.js';
 
 const MAX_TEXT = 60;
 const VOTE_MS = 60000;
@@ -314,13 +314,21 @@ export default {
         const { s: cur, o: co } = ui.cur;
         const text = input.value.trim();
         if (!text || cur.phase !== 'day' || !co.canMove) return;
-        input.value = '';
+        if (!isBad(text, 'sentence')) input.value = ''; // 使えない言葉なら、言いかえられるように残す（お知らせは main.js が出す）
         co.onMove({ t: 'say', text: text.slice(0, MAX_TEXT), k: cur.said[me] + 1, d: cur.day });
       };
       wrap.append(top, form, act);
       root.append(wrap);
       ui = { seed: s.seed, me, wrap, top, act, form, input, actKey: null, cur: null };
     }
+    // 話し合いの欄は毎回作り直すので、開いている前の日と、送った位置を覚えて戻す（前は CPU が考えるたびに閉じて、いちばん下へ戻った。2026-12-23 の点検）
+    const old = ui.top.querySelector('.jr-chat');
+    const chatWas = old && {
+      open: new Set([...old.querySelectorAll('details[open]')].map((e) => e.dataset.d)),
+      top: old.scrollTop,
+      end: old.scrollHeight - old.scrollTop - old.clientHeight < 8,
+      n: ui.chatN,
+    };
     ui.cur = { s, o };
     root.classList.toggle('jr-night', s.phase === 'night'); // 夜は画面が暗くなる（style.css の .jr-night。色がゆっくり替わるよう、盤を作り直さずクラスだけ替える）
 
@@ -411,7 +419,7 @@ export default {
     const days = [...new Set(s.chat.map((c) => c.d))];
     for (const d of days) {
       const box = document.createElement(d === s.day && !over ? 'div' : 'details');
-      if (box.tagName === 'DETAILS') box.innerHTML = `<summary>${d}日目の話し合い</summary>`;
+      if (box.tagName === 'DETAILS') { box.innerHTML = `<summary>${d}日目の話し合い</summary>`; box.dataset.d = d; box.open = !!chatWas?.open.has(String(d)); }
       else { const h = document.createElement('div'); h.className = 'jr-day'; h.textContent = `${d}日目の話し合い`; box.append(h); }
       for (const c of s.chat.filter((x) => x.d === d)) {
         const line = document.createElement('div');
@@ -440,13 +448,18 @@ export default {
     }
     // 話し合いの間の指さし（2026-11-18。party.js の pointTalk）: 昼の間だけ、生きている人どうし。観戦の人はほかの人の画面を見ていても指させない
     if (s.phase === 'day') pointTalk(`jr:${s.seed}:day${s.day}`, o.watching ? null : me, o, chips, chipOf, (p) => Number.isInteger(p) && p >= 0 && p < s.n && s.alive[p]);
-    if (s.phase === 'day') chat.lastElementChild?.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+    // いちばん下へ送るのは、初めて描いたとき・自分が話したとき・いちばん下を見ていたときだけ。ほかは元の位置のまま
+    ui.chatN = s.chat.length;
+    const grew = chatWas && s.chat.length > chatWas.n;
+    if (s.phase === 'day' && (!chatWas || (grew && s.chat.slice(chatWas.n).some((c) => c.p === me)))) chat.lastElementChild?.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+    else if (chatWas) chat.scrollTop = chatWas.end ? chat.scrollHeight : chatWas.top;
 
     // 話す欄は、昼に生きている人にだけ出す（隠すだけで作り直さない）
     ui.form.hidden = !(s.phase === 'day' && me !== null && o.canMove);
 
     /* 下: 投票・夜の行動（場面が変わったときだけ作り直す） */
-    const actKey = `${s.phase}:${s.day}:${s.vote}:${me}:${o.canMove}:${s.cands.join()}`;
+    const chose = me !== null && (s.phase === 'vote' ? me in s.votes : s.phase === 'night' && acted(s, me)); // 選び終えたか（観戦の人がこの席の画面を見ているときは、canMove では分からない）
+    const actKey = `${s.phase}:${s.day}:${s.vote}:${me}:${o.canMove}:${chose}:${s.cands.join()}`;
     if (ui.actKey === actKey) return;
     ui.actKey = actKey;
     const act = document.createElement('div');
@@ -460,7 +473,7 @@ export default {
       if (me !== null && o.canMove) {
         note('追放する人に投票してください');
         row(s.cands.filter((q) => q !== me).map((q) => button(nameP(q), 'primary', () => o.onMove({ t: 'vote', to: q, v: s.vote, d: s.day }))));
-      } else if (me !== null && s.alive[me]) note(me in s.votes ? `${nameP(s.votes[me])}に投票しました。みんなを待っています…` : '');
+      } else if (me !== null && s.alive[me]) note(chose ? `${nameP(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…');
     } else if (s.phase === 'night') {
       const role = me !== null ? s.roles[me] : null;
       if (me !== null && o.canMove) {
@@ -470,7 +483,8 @@ export default {
         row(others.map((q) => button(nameP(q), 'primary', () => o.onMove({ t, to: q, d: s.day }))));
       } else if (me !== null && s.alive[me] && NIGHT_ROLES.has(role)) {
         const done = role === 'wolf' ? s.night.bite[me] : role === 'seer' ? s.night.see : s.night.guard;
-        note(`${nameP(done)}を${{ wolf: '襲う', seer: '占った', knight: '守る' }[role]}ことにしました。朝を待っています…`);
+        note(chose ? `${nameP(done)}を${{ wolf: '襲う', seer: '占った', knight: '守る' }[role]}ことにしました。朝を待っています…`
+          : `${{ wolf: '襲う', seer: '占う', knight: '守る' }[role]}人を選んでいます…`);
       } else note('夜です。朝になるのを待っています…');
     }
     ui.act.replaceWith(act);

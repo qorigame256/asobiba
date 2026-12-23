@@ -324,13 +324,13 @@ export default {
         b.insertAdjacentHTML('beforeend', `<span class="ok-n">×${c[i]}</span>`);
         b.setAttribute('aria-label', `${yen(v)} ${c[i]}枚（押すと1枚戻す）`);
         b.disabled = !playing;
-        b.onclick = () => {
+        press(b, () => {
           if (!playing || loc.sent || locked() || !loc.c[i]) return;
           loc.c[i] -= 1;
           loc.msg = '';
           play('chip', 0.15);
           paint();
-        };
+        });
         paid.append(b);
       });
       if (!pieces(c) && !shown) paid.insertAdjacentHTML('beforeend', '<span class="ok-empty">ここに出したお金が並びます</span>');
@@ -355,16 +355,16 @@ export default {
         const b = moneyEl(v, 'button');
         b.setAttribute('aria-label', `${yen(v)}を1枚出す`);
         if (wallet) b.insertAdjacentHTML('beforeend', '<span class="ok-n ok-left"></span>');
-        b.onclick = () => {
+        press(b, () => {
           if (!playing || loc.sent || locked() || (wallet && loc.c[i] >= wallet[i])) return;
           loc.c[i] += 1;
           loc.msg = '';
           play('chip', 0.15);
           paint();
-        };
+        });
         tray.append(b);
       });
-      payBtn.onclick = () => {
+      press(payBtn, () => {
         if (!playing || loc.sent || locked() || !pieces(loc.c)) return;
         const sum = total(loc.c, kinds);
         if (canPay(s, s.q, loc.c)) {
@@ -379,7 +379,7 @@ export default {
         loc.lock = performance.now() + LOCK_MS;
         play('wrong', 0.5);
         paint();
-      };
+      });
     }
     wrap.append(paid, payBtn, purse, tray, note);
     paint();
@@ -402,6 +402,12 @@ export default {
     box.append(sum, list);
     return box;
   },
+};
+
+// 押した瞬間に効かせる（CPU を待つ間、部屋を作った人の画面は何度も作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
+const press = (b, fn) => {
+  b.onpointerdown = (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); fn(); };
+  b.onclick = (e) => { if (e.detail === 0) fn(); };
 };
 
 // お金の絵（硬貨は丸、お札は四角。色と大きさで見分ける）

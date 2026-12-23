@@ -53,7 +53,9 @@ const clone = (s) => ({ ...s, ink: s.ink.slice() });
 export const placeOf = (ink) => ink.map((v) => 1 + ink.filter((w) => w < v).length);
 const cpuPlan = new Map();
 const pressed = new Map(); // この端末で押した羽根（描き直しても2回押さないように）
-const ui = {}; // いま画面に出している絵（同じ局面なら作り直さない）
+const ui = {}; // いま画面に出している絵（同じ局面なら作り直さない）。off = 「どこを押してもよい」を外す関数
+// 「画面のどこを押してもよい」から除く所（ほかの用事のある部品・小窓・遊び方・部屋のメニュー）
+const NOT_HIT = 'button, a, input, select, textarea, label, summary, [role="button"], [role="dialog"], [role="alertdialog"], [aria-modal="true"], #howto, .play-menu-body';
 
 function dropAt(s0, p) {
   const s = clone(s0);
@@ -175,6 +177,7 @@ export default {
     // 絵（canvas）を作り直さずにそのまま残す（作り直すと0.03秒ごとに canvas ができ直して重い）
     const same = `${s.seed}:${s.step}:${o.me}:${o.canMove}:${o.watching}:${o.names.join('|')}:${JSON.stringify(o.away)}:${JSON.stringify(o.sub ?? null)}`;
     if (ui.root === root && ui.same === same && ui.wrap && root.contains(ui.wrap)) return;
+    ui.off?.();
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const won = s.phase === 'end' ? placeOf(s.ink).map((v, p) => (v === 1 ? p : -1)).filter((p) => p >= 0) : [];
     const extra = (p) => {
@@ -328,12 +331,22 @@ export default {
     };
     const hit = (e) => {
       if (!myTurn || pressed.has(pk)) return;
+      ui.off?.();
       e.preventDefault();
       press({ t: 'hit', n, ms: Math.round(since(key)) });
     };
     btn.onpointerdown = hit;
     btn.onclick = (e) => { if (e.detail === 0) hit(e); };
-    cv.onpointerdown = hit;
+    // 案内の言葉どおり、絵の外を押しても打てる（2026-12-23 の点検。前は絵とボタンだけだった）。自分の番の間だけつなぐ
+    if (myTurn) {
+      const any = (e) => {
+        if (!cv.isConnected) { off(); return; }
+        if (cv.offsetParent !== null && e.button === 0 && !e.target?.closest?.(NOT_HIT)) hit(e);
+      };
+      const off = () => { document.removeEventListener('pointerdown', any); if (ui.off === off) ui.off = null; };
+      document.addEventListener('pointerdown', any);
+      ui.off = off;
+    }
     // 押さないまま輪を過ぎたら「落とした」を送る
     setTimeout(() => {
       if (!cv.isConnected || pressed.has(pk) || !o.canMove) return;

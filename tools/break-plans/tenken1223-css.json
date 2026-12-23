@@ -1,0 +1,211 @@
+{
+  "root": "../..",
+  "copy": [
+    "app/js",
+    "app/css",
+    "tools/probes/tenken1223-css-logic.mjs"
+  ],
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1223-css-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: ([^（]*?)(?:（.*)?$",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "10を作れの記号のボタンを弱い指定に戻す",
+      "file": "app/css/style.css",
+      "old": ".board button.btn.mk-key {",
+      "new": ".board .mk-key {",
+      "expect": [
+        "10を作れ: 記号のボタンの余白が効く"
+      ]
+    },
+    {
+      "name": "スピードの名前の指定を札の中にも当てる",
+      "file": "app/css/style.css",
+      "old": ".sp-center.sp4 .sp-slot > span {",
+      "new": ".sp-center.sp4 .sp-slot span { color: #fff;",
+      "expect": [
+        "スピード: 台札の数字が白くない"
+      ]
+    },
+    {
+      "name": "ヨットの残した目の地を暗い組の色に戻す",
+      "file": "app/css/style.css",
+      "old": "background: #fff1ea; transform: translateY(-6px);",
+      "new": "background: var(--soft, #fff1ea); transform: translateY(-6px);",
+      "expect": [
+        "ヨット: yoru で残した目が読める"
+      ]
+    },
+    {
+      "name": "表彰の1位の字の色を外す",
+      "file": "app/css/style.css",
+      "old": "background: #ffe9a8; color: #2d2a26; font-size: 1.08rem;",
+      "new": "background: #ffe9a8; font-size: 1.08rem;",
+      "expect": [
+        "表彰の1位の名前: yoru で読める"
+      ]
+    },
+    {
+      "name": "表彰の勝ち数を茶色に戻す",
+      "file": "app/css/style.css",
+      "old": "color: var(--tan-ink, #6b5a2e);",
+      "new": "color: #6b5a2e;",
+      "expect": [
+        "表彰の2位の勝ち数: yoru で読める"
+      ]
+    },
+    {
+      "name": "対局の札を弱い指定に戻す",
+      "file": "app/css/style.css",
+      "old": ".board .hist-card {",
+      "new": ".hist-card {",
+      "expect": [
+        "この部屋の対局: 札に枠がある"
+      ]
+    },
+    {
+      "name": "人狼の盤の幅を外す",
+      "file": "app/css/style.css",
+      "old": "width: min(100% + 16px, 616px);",
+      "new": "max-width: none;",
+      "expect": [
+        "人狼: 盤が夜の地の分だけ広い"
+      ]
+    },
+    {
+      "name": "もう一回の段の折り返しを外す",
+      "file": "app/css/style.css",
+      "old": "  .dock.again-dock { flex-wrap: wrap; }",
+      "new": "  .dock.again-dock { flex-wrap: nowrap; }",
+      "expect": [
+        "もう一回: 狭い画面で段を分けられる"
+      ]
+    },
+    {
+      "name": "ビンゴの押し忘れの字の色を外す",
+      "file": "app/css/style.css",
+      "old": ".board .bg-cell.called:not(.open) { color: #2d2a26; }",
+      "new": ".board .bg-cell.called:not(.open) { color: var(--ink); }",
+      "expect": [
+        "ビンゴの押し忘れ: yoru で読める"
+      ]
+    },
+    {
+      "name": "福笑いの見本の地を戻す",
+      "file": "app/css/style.css",
+      "old": "border-radius: 8px; background: #fffdf8; }",
+      "new": "border-radius: 8px; background: var(--field); }",
+      "expect": [
+        "福笑い: yoru で見本の線が見える"
+      ]
+    },
+    {
+      "name": "羽根つきの墨の色を戻す",
+      "file": "app/css/style.css",
+      "old": ".hn-ink { letter-spacing: .05em; color: var(--ink); }",
+      "new": ".hn-ink { letter-spacing: .05em; color: #222; }",
+      "expect": [
+        "羽根つきの墨の数: yoru で読める"
+      ]
+    },
+    {
+      "name": "シーソーの三角を戻す",
+      "file": "app/css/style.css",
+      "old": "border-top: 9px solid var(--ink); }",
+      "new": "border-top: 9px solid #333; }",
+      "expect": [
+        "シーソーの今の傾き: yoru で読める"
+      ]
+    },
+    {
+      "name": "あまのじゃくの字を戻す",
+      "file": "app/css/style.css",
+      "old": "color: var(--rev-ink, #8a4fc0);",
+      "new": "color: #8a4fc0;",
+      "expect": [
+        "あまのじゃくの指示: yoru で読める"
+      ]
+    },
+    {
+      "name": "ダウトの枚数の赤を戻す",
+      "file": "app/css/style.css",
+      "old": ".db-delta { font-weight: 800; color: var(--red-ink, #c0392b);",
+      "new": ".db-delta { font-weight: 800; color: #c0392b;",
+      "expect": [
+        "span.db-delta: yoru で読める"
+      ]
+    },
+    {
+      "name": "価値観ならべの明るい札で赤を明るいままにする",
+      "file": "app/css/style.css",
+      "old": ".kc-card.blame { --red-ink: #c0392b;",
+      "new": ".kc-card.blame {",
+      "expect": [
+        "価値観ならべ: yoru で、明るい地の札の赤は濃いまま"
+      ]
+    },
+    {
+      "name": "プライバシーポリシーの1列目の幅を外す",
+      "file": "app/css/doc.css",
+      "old": "min-width: 8em;",
+      "new": "min-width: 0;",
+      "expect": [
+        "プライバシーポリシー: 表の1列目が細くならない"
+      ]
+    },
+    {
+      "name": "将棋の枠の太さを px のつもりの数に戻す",
+      "file": "app/css/style.css",
+      "old": "stroke-width: .09; stroke-dasharray: .18 .14;",
+      "new": "stroke-width: 2.5; stroke-dasharray: 5 4;",
+      "expect": [
+        "将棋3〜4人: 枠の太さはマスの単位で細い"
+      ]
+    },
+    {
+      "name": "3人将棋の枠を描かない",
+      "file": "app/js/games/shogi3.js",
+      "old": "Number.isInteger(pf) && cells[pf]",
+      "new": "Number.isInteger(pf) && !cells[pf]",
+      "expect": [
+        "将棋3人: 相手が選んだ駒に枠が1つ"
+      ]
+    },
+    {
+      "name": "4人将棋の枠の段をずらす",
+      "file": "app/js/games/shogi4.js",
+      "old": "y: 8 - rankOf(bottom, pf), width",
+      "new": "y: 7 - rankOf(bottom, pf), width",
+      "expect": [
+        "将棋4人: 枠が選ばれたマスに重なる"
+      ]
+    },
+    {
+      "name": "王手の字を濃い赤に戻す",
+      "file": "app/css/style.css",
+      "old": ".sg-check-text { color: var(--red-ink, #c62d1f); }",
+      "new": ".sg-check-text { color: #c62d1f; }",
+      "expect": [
+        "b.sg-check-text: yoru で読める"
+      ]
+    },
+    {
+      "name": "ウミガメのスープの答えの字を濃い青に戻す",
+      "file": "app/css/style.css",
+      "old": ".um-a { color: var(--blue-ink, #2f6fb3); }",
+      "new": ".um-a { color: #2f6fb3; }",
+      "expect": [
+        "p.um-a: yoru で読める"
+      ]
+    }
+  ]
+}

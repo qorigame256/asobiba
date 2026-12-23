@@ -364,7 +364,8 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null;
+    const seen = o.watching && o.me >= 0 ? o.me : null; // 観戦の人が「見る画面」で選んだ人（大きな旗に、その人の旗を出す）
     root.innerHTML = '';
     root.className = 'board fl';
     const yellow = hasYellow(s);
@@ -440,8 +441,8 @@ export default {
     }
     root.append(card);
 
-    // 自分の旗（観戦は正解の形を見せる）
-    const pose = me === null || shown ? (shown && me !== null ? (s.ans[me] ?? startPose(s)) : cmd.pose) : local.pose;
+    // 自分の旗（観戦は、選んだ人の旗。だれも選んでいなければ正解の形）
+    const pose = seen !== null ? (s.ans[seen] ?? startPose(s)) : me === null ? cmd.pose : shown ? (s.ans[me] ?? startPose(s)) : local.pose;
     const flags = document.createElement('div');
     flags.className = 'fl-flags' + (yellow ? ' fl3' : '');
     for (const c of keys) {
@@ -466,7 +467,7 @@ export default {
       flags.append(b);
     }
     root.append(flags);
-    root.append(othersEl(s, o, me, keys, shown));
+    root.append(othersEl(s, o, me ?? seen, keys, shown));
 
     const msg = document.createElement('p');
     msg.className = 'cc-log';
@@ -476,8 +477,13 @@ export default {
       const r = s.last[me];
       msg.textContent = r.ok ? `正解！ ${r.rank}位（${secText(r.ms)}）` : isOut(s, me) ? 'ざんねん、まちがい。ここで脱落です' : 'ざんねん、まちがい';
       if (s.saved === s.q && !r.ok) msg.textContent = 'みんなまちがえたので、今回はだれも脱落しません';
-    } else if (s.phase === 'open' && me !== null) {
-      msg.textContent = open ? '旗をタップすると上げ下げできます' : 'そこまで！';
+    } else if (seen !== null && isOut(s, seen) && (!shown || s.out[seen] < s.q)) {
+      msg.textContent = `${o.names[seen]}は第${s.out[seen] + 1}問で脱落しました`;
+    } else if (shown && seen !== null && s.last) {
+      const r = s.last[seen];
+      msg.textContent = `${o.names[seen]}: ${r.ok ? `正解！ ${r.rank}位（${secText(r.ms)}）` : isOut(s, seen) ? 'まちがい。ここで脱落です' : 'まちがい'}`;
+    } else if (s.phase === 'open') {
+      msg.textContent = me === null ? '観戦中' : open ? '旗をタップすると上げ下げできます' : 'そこまで！';
     }
     root.append(msg);
     if (s.phase === 'shown' && Array.isArray(s.last)) root.append(speedLine(o, s.last.map((r) => (r.ok ? r.ms : null)), key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）

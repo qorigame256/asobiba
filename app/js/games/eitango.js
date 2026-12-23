@@ -244,7 +244,7 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ人の席は、自分の席にしない（押せないボタンや入力欄を出さない）
     const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.solved[me] !== null}:${me !== null && s.passed[me]}${s.opts && me !== null ? ':' + s.tries[me] : ''}`;
     const shown = s.phase === 'shown' || s.phase === 'end';
     const won = s.phase === 'end' ? leaders(s.scores) : [];
@@ -442,8 +442,8 @@ export default {
       if (me !== null && s.solved[me] !== null) note.textContent = `正解！（${secText(s.solved[me])}）ほかの人を待っています`;
       else if (me !== null && s.passed[me]) note.textContent = 'パスしました。ほかの人を待っています';
       else if (me !== null && s.tries[me] && s.said[me]) note.textContent = `${s.opts ? '× ' : ''}「${s.said[me]}」はちがいます${s.opts ? '（この問題はもう答えられません）' : ''}${someone ? '（ほかの人が正解しました）' : ''}`;
-      else if (someone) note.textContent = 'ほかの人が正解しました。時間内に正解すれば点がもらえます';
       else if (me === null) note.textContent = '観戦中';
+      else if (someone) note.textContent = 'ほかの人が正解しました。時間内に正解すれば点がもらえます';
       else note.textContent = s.opts ? '4つから1つ選んでください（答えられるのは1回だけ）' : '大文字・小文字はどちらでも大丈夫です';
     } else if (s.phase === 'shown' && s.last) {
       note.textContent = s.last.winners.length ? '' : '正解した人はいませんでした';

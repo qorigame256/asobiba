@@ -12,7 +12,7 @@
 import { IS_APP } from './platform.js';
 import { CATEGORIES } from './games/index.js';
 import { mulberry32, shuffle } from './games/util.js';
-import { owns, ALL_GAMES_ID, SET_ID, PICK5_ID } from './ads.js';
+import { owns, ownedChecked, ALL_GAMES_ID, SET_ID, PICK5_ID } from './ads.js';
 
 export const GROUPS = 7;
 export const AD_OPEN = 5;
@@ -92,8 +92,8 @@ export function addAdOpen(now = new Date(), rand = Math.random) {
   return got;
 }
 
-// 券で選んだ遊び
-export const picks = () => known(read(PICK_KEY)).slice(0, PICK_MAX);
+// 券で選んだ遊び。券が返金されたら閉じる（選んだ記録は消さないので、買い直すと同じ遊びが戻る）。iPhone に聞けるまでは開けておく（買う色と同じ。skin.js）
+export const picks = () => (owns(PICK5_ID) || !ownedChecked() ? known(read(PICK_KEY)).slice(0, PICK_MAX) : []);
 // 券であと何本選べるか（券を買っていなければ0）
 export const pickLeft = () => (owns(PICK5_ID) ? Math.max(0, PICK_MAX - picks().length) : 0);
 export function addPick(id) {

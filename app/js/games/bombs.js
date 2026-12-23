@@ -35,7 +35,7 @@
 
 import { mulberry32 } from './util.js';
 import { since, scoreChips, leftFlash } from './party.js';
-import { fitCanvas, toBoard, clamp } from './action.js';
+import { fitCanvas, toBoard, clamp, centerInView } from './action.js';
 
 const READY_MS = 3000;
 export const LIVES = 3;
@@ -49,6 +49,9 @@ export const INC_FUSE = 15; // ほかの人から届いた爆弾の、爆発ま�
 export const incFuse = (k) => FUSE + (INC_FUSE - FUSE) * ((k * 0.6180339887) % 1); // k = 届いた何個目か（0から）
 export const H = 1.45; // 1.42 から: 「⏸ 退避」の見出しを上の枠と下の点線の間に収めるため、退避スペースを 0.025 下げた（2026-11-17 見た目の点検）
 const SHELTER = { x0: 0.02, x1: 0.98, y0: 1.28, y1: 1.42, cap: 5 }; // 退避スペース（盤の下）
+const STOP_SEC = 3; // 描き替えがこれより長く止まったら、止まっていたと見る（裏に回った画面でもふつうは1秒おき）
+const AWAY_SEC = 40; // これより長く止まっていたら、その間はホストの CPU が代わりに打っている（main.js の LOST_MS と同じ）
+const CATCH_MS = 5000; // 戻ってから、止まっていた間の局面が届くのを待つ長さ
 const RETRY_MS = 500; // 局面に入っていない自分の爆発・送りを送り直す間
 const R = 0.035; // 爆弾の半径
 const COLOR = ['#e74c3c', '#3b7ddd'];
@@ -168,14 +171,39 @@ function resend() {
   if (sendWaits) { ui.retryAt = now; o.onMove({ t: 'send', n: j + 1, ...ui.sendList[j] }); }
 }
 
+// 別のアプリへ行くなどで描き替えが stop 秒止まっていた: 止まっていた間の爆弾は出さず、盤の爆弾の時間も止めておく
+// （前は戻った瞬間に全部出て爆発し、その場で脱落した。2026-12-23 の点検）
+export function skipStop(u, s, sec, stop, now) {
+  if (stop > STOP_SEC) {
+    for (const b of u.bombs) { b.born += stop; b.turn += stop; }
+    if (stop >= AWAY_SEC) { // その間に届いた爆弾は CPU が片付けている。局面がまだ届いていなければ、届いたときに（catchUp）
+      if (s.inc[u.me] > u.consumed) u.consumed = s.inc[u.me];
+      else u.catchUntil = now + CATCH_MS;
+    }
+  }
+  if (sec - u.nextSpawn > STOP_SEC) u.nextSpawn = sec;
+}
+
+// CPU が代わりに打っていた分（局面の数が端末の中の数より多い）を合わせる。合わせないと、戻ったあとの爆発と送りがその数だけ局面に入らない（2026-12-23 の点検）
+export function catchUp(u, s, now) {
+  const p = u.me;
+  if (p === null) return;
+  const proxied = s.boom[p] > u.lost || s.sent[p] > u.sends;
+  u.lost = Math.max(u.lost, s.boom[p]);
+  u.sends = Math.max(u.sends, s.sent[p]);
+  if (proxied || (now < u.catchUntil && s.inc[p] > u.consumed)) { u.consumed = s.inc[p]; u.catchUntil = 0; }
+}
+
 function step() {
   const { s, o } = ui.cur;
   const now = performance.now();
-  const dt = Math.min(0.05, (now - ui.last) / 1000);
+  const stop = (now - ui.last) / 1000;
+  const dt = Math.min(0.05, stop);
   ui.last = now;
   if (s.phase !== 'play' || ui.me === null || s.out[ui.me] !== null || !o.canMove) return;
   resend();
   const sec = since(goKey(s)) / 1000;
+  skipStop(ui, s, sec, stop, now);
   // ふつうに出てくる分
   while (ui.nextSpawn <= sec) {
     const L = levelOf(s, ui.nextSpawn);
@@ -432,8 +460,20 @@ function loop(token) {
 
 function resize() {
   if (!ui?.canvas.isConnected) return;
+  // 送り直すのは、遊んでいる間と幅が変わったときだけ（脱落のあとや結果を見て自分で送ると、スマホはアドレスの帯が縮んで resize が来る。そのたびに送ると引き戻される）
+  const again = ui.live || ui.wrap.clientWidth !== ui.boxW;
+  if (again && ui.moved) { ui.moved = false; ui.spacer.style.height = ''; window.scrollTo(0, 0); } // 送った分を戻してから測る
   ui.scale = fitCanvas(ui.canvas, ui.ctx, H, { below: 24 });
   ui.boxW = ui.wrap.clientWidth;
+  if (again) setTimeout(showAll, 0);
+}
+// スマホの横画面などで盤の上か下が切れているときだけ、盤が全部見える所へ送る（遊んでいる間は自分で送れないため。2026-12-23 の点検）
+function showAll() {
+  if (!ui?.canvas.isConnected || ui.cur.s.phase === 'end') return;
+  const r = ui.canvas.getBoundingClientRect();
+  if (r.top >= 0 && r.bottom <= window.innerHeight) return;
+  ui.moved = true;
+  centerInView(ui.wrap, ui.spacer);
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', resize);
 
@@ -586,7 +626,8 @@ export default {
 
   render(root, s, o) {
     leftFlash(root, 'bombs:' + s.seed, aliveOf(s).length); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
-    const me = o.me >= 0 ? o.me : null;
+    // 観戦の人が「見る画面」で選んだ人の席は、自分の席として扱わない（扱うと、その席に入った瞬間にたまった爆弾で脱落した。2026-12-23 の点検）
+    const me = o.me >= 0 && !o.watching ? o.me : null;
     const chips = scoreChips(o, s.boom.map(() => 0), {
       extra: (p) => (s.out[p] !== null ? '脱落' : `${'❤'.repeat(Math.max(0, livesOf(s) - s.boom[p]))}`),
     });
@@ -600,8 +641,11 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.cur = { s, o };
+      catchUp(ui, s, performance.now());
       aimChips(chips, s, me);
-      ui.wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null && s.out[me] === null);
+      const live = s.phase === 'play' && me !== null && s.out[me] === null;
+      if (ui.wrap.classList.toggle('ac-live', live) && !ui.live) setTimeout(showAll, 0);
+      ui.live = live;
       if (s.phase !== 'ready') since(goKey(s));
       return;
     }
@@ -616,7 +660,8 @@ export default {
     note.textContent = '爆弾を指（マウス）でつまんで、同じ色の枠へ運びます。下の退避スペースには、どちらの色でも5個まで置けて、置いている間は時間が止まります。黄色いふちの爆弾は、ほかの人から送られてきたものです。'
       + (canAim(s) && s.n > 2 && me !== null ? '上の名前を押すと、その人へ送ります（もう一度押すとくじ）。' : '');
     wrap.append(canvas);
-    root.append(chips, wrap, note);
+    const spacer = document.createElement('div'); // ページの下が足りずに真ん中まで送れないときの余白
+    root.append(chips, wrap, note, spacer);
     if (s.phase !== 'end') window.scrollTo(0, 0);
     since(`bombs:${s.seed}:ready`);
     if (s.phase !== 'ready') since(goKey(s));
@@ -626,10 +671,10 @@ export default {
       bombs: [], shelter: Array(SHELTER.cap).fill(null), held: null, fx: [], counts: [0, 0, 0, 0], flash: null, last: performance.now(), retryAt: 0, sendList: [],
       // 開き直したときは、それまでの爆発・送り・届いた分を引き継ぐ（同じ番号の手を送らないように）
       lost: me === null ? 0 : s.boom[me], sends: me === null ? 0 : s.sent[me], consumed: me === null ? 0 : s.inc[me],
-      nextSpawn: sec, nextInc: 0, aim: null,
+      nextSpawn: sec, nextInc: 0, catchUntil: 0, aim: null, spacer, moved: false, live: false,
     };
     aimChips(chips, s, me);
-    wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null && s.out[me] === null);
+    ui.live = wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null && s.out[me] === null);
     resize();
     let drag = null;
     canvas.addEventListener('pointerdown', (e) => {

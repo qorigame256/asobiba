@@ -223,7 +223,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     // 答えを見せた後は「この人を隠す」が変わったら作り直す（書いている間は入力欄を残すため入れない）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && !!s.said[me]}:${s.phase === 'open' ? '' : (o.hidden ?? []).join()}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && !!s.said[me]}:${s.phase === 'open' ? !!o.watching : (o.hidden ?? []).join()}`;
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const shownPhase = s.phase === 'shown';
     const oya = oyaOf(s);
@@ -297,7 +297,7 @@ export default {
     const note = document.createElement('p');
     note.className = 'cc-log';
     ui.note = note;
-    if (s.phase === 'open' && me !== null && !s.said[me]) {
+    if (s.phase === 'open' && me !== null && !s.said[me] && !o.watching) { // 観戦の人には、見ている席の入力欄を出さない（押せないため）
       const form = document.createElement('form');
       form.className = 'kj-form';
       const hint = oya === null ? 'みんなと同じになりそうな答え' : oya === me ? 'みんなが当てやすい答え' : '親が書きそうな答え';
@@ -378,6 +378,7 @@ export default {
     if (s.phase === 'open') {
       if (me !== null && s.said[me]) note.textContent = `「${filtered(s.said[me], o.hidden?.[me])}」と書きました。ほかの人を待っています`;
       else if (me === null) note.textContent = '観戦中';
+      else if (o.watching) note.textContent = `${o.names?.[me] ?? `プレイヤー${me + 1}`}が答えを考えています…`;
       else if (!note.textContent) {
         const oya = oyaOf(s);
         note.textContent = oya === null ? '一番多くの人が書きそうな答えを1つ（書き直しはできません）'

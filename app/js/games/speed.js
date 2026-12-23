@@ -217,6 +217,8 @@ export default {
           e.classList.add('usable');
           e.onpointerdown = (ev) => {
             if (ev.button > 0) return;
+            // つまんでいる間のほかの指は無視する（1枚目が台札の上に浮いたまま残った）。いちばん初めの指なら、離した知らせが届かなかった前の札を戻してつまみ直す
+            if (drag && drag.id !== ev.pointerId) { if (!ev.isPrimary) return; endDrag(); }
             drag = { id: ev.pointerId, card, x0: ev.clientX, y0: ev.clientY, dx: 0, dy: 0, moved: false };
           };
         }

@@ -250,10 +250,11 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const res = this.result(s);
-    root.innerHTML = '';
     root.className = 'board yt';
+    last = { s, o };
     const view = me ?? 0; // 観戦中は1人目のサイコロを見せる
     const x = s.pl[view];
+    if (!(ui && root.contains(ui.wrap))) { root.innerHTML = ''; ui = null; }
 
     // 自分のサイコロ
     if (!res) {
@@ -277,6 +278,8 @@ export default {
       // 新しく振った目だけ転がす（ほかの人が動いて描き直したときは転がさない）
       const rolled = x.rolls > 0 && shownRoll !== `${s.seed}:${view}:${key}`;
       shownRoll = `${s.seed}:${view}:${key}`;
+      // ほかの人が動いただけなら自分のサイコロの箱は作り直さない（押して離す間に「振る」が入れ替わって効かなかった。2026-12-23 の点検）
+      const boxKey = JSON.stringify([s.seed, s.round, me, nameP(view), !!o.canMove, can, x, keeping]);
       x.dice.forEach((v, i) => {
         const d = document.createElement(can && x.rolls > 0 && x.rolls < 3 ? 'button' : 'div');
         d.className = 'yt-die' + (x.rolls === 0 ? ' blank' : '') + (keeping[i] ? ' kept' : '');
@@ -285,7 +288,7 @@ export default {
         if (d.tagName === 'BUTTON') {
           d.type = 'button';
           d.setAttribute('aria-label', `${v}の目${keeping[i] ? '（残す）' : ''}`);
-          d.onclick = () => { keeping[i] = !keeping[i]; this.render(root, s, o); };
+          press(d, () => { keeping[i] = !keeping[i]; this.render(root, last.s, last.o); }); // 箱は残すので、s でなく最後に届いた局面で描く
         }
         row.append(d);
       });
@@ -298,12 +301,15 @@ export default {
         b.className = 'btn primary';
         b.textContent = x.rolls === 0 ? 'サイコロを振る' : `残りを振り直す（${x.rolls + 1}回目）`;
         b.disabled = keeping.every(Boolean);
-        b.onclick = () => o.onMove({ t: 'roll', r: s.round, k: x.rolls + 1, keep: x.rolls === 0 ? [false, false, false, false, false] : keeping.slice() });
+        press(b, () => o.onMove({ t: 'roll', r: s.round, k: x.rolls + 1, keep: x.rolls === 0 ? [false, false, false, false, false] : keeping.slice() })); // 2回届いても k で弾く
         act.append(b);
         box.append(act);
       }
-      root.append(box);
-    }
+      if (ui?.boxKey !== boxKey) {
+        if (ui?.box) ui.box.replaceWith(box); else root.prepend(box);
+        ui = { ...ui, box, boxKey };
+      }
+    } else if (ui?.box) { ui.box.remove(); ui = { ...ui, box: null, boxKey: null }; }
 
     // 点数の表（自分が左。自分の空いた欄には、いま書いたときの点を出して押せるようにする）
     const order = me === null ? Array.from({ length: s.n }, (_, p) => p) : Array.from({ length: s.n }, (_, k) => (me + k) % s.n);
@@ -386,9 +392,29 @@ export default {
       td.textContent = totalOfPl(s.pl[p]).total;
       return td;
     }, 'total');
+    // 自分の列（点を書くボタン）は、自分の側が同じなら前の物を残し、ほかの欄だけ入れ替える（上のサイコロの箱と同じわけ。
+    // 役のボタンは表を送る指でも触れるので、押した瞬間に効かせる形にはしない）
+    const tableKey = JSON.stringify([s.seed, s.round, order, me, !!o.canMove, canScore, me === null ? null : s.pl[me]]);
+    if (ui?.tableKey === tableKey) {
+      const rows = [...table.rows];
+      [...ui.table.rows].forEach((tr, i) => {
+        const now = [...rows[i].cells];
+        [...tr.cells].forEach((c, k) => { if (!c.querySelector('button')) c.replaceWith(now[k]); });
+      });
+      return;
+    }
     wrap.append(table);
-    root.append(wrap);
+    if (ui?.wrap) ui.wrap.replaceWith(wrap); else root.append(wrap);
+    ui = { ...ui, wrap, table, tableKey };
   },
+};
+
+let last = null; // 最後に描いた局面と描き方 { s, o }
+let ui = null; // いま出している画面 { box, boxKey, wrap, table, tableKey }
+// 押した瞬間に効かせる（CPU を待つ間、部屋を作った人の画面は何度も作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
+const press = (b, fn) => {
+  b.onpointerdown = (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); fn(); };
+  b.onclick = (e) => { if (e.detail === 0) fn(); };
 };
 
 let keeping = [false, false, false, false, false]; // 残すサイコロ（この端末だけ。振るまで送らない）

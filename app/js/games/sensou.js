@@ -95,7 +95,10 @@ export default {
   result(s) {
     if (s.winner === null && !s.draw) return null;
     const alive = Array.from({ length: s.n }, (_, p) => p).filter((p) => aliveP(s, p));
-    return { winner: s.winner, draw: s.draw, ranking: [...alive, ...s.out.slice().reverse()] };
+    const ranking = [...alive, ...s.out.slice().reverse()];
+    // 残っている人は全員1位（引き分けの判子が席の順に「2位」「3位」と分かれないように。main.js の stampOf）
+    const place = ranking.map((_, p) => (aliveP(s, p) ? 1 : ranking.indexOf(p) + 1));
+    return { winner: s.winner, draw: s.draw, ranking, place };
   },
   cpuDelay() { return 700; },
   info(s) { return `手数 ${s.count} / ${limitOf(s)}（ここまでで決着しなければ引き分け）`; },

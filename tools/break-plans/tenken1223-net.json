@@ -1,0 +1,24 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1223-net-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/hockey.js'); await import('./app/js/games/tsuna.js')"],
+  "test": ["node", "tools/probes/tenken1223-net-logic.mjs"],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*?)(?:（\\d+回）)?$",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "古い番号の知らせを捨てない", "file": "app/js/games/hockey.js", "old": "if (vs[i] < (pr ? pr.ver : net.ver[i])) return;", "new": "if (vs[i] < -1) return;", "expect": ["ホッケー2人: 古い渡し直しで持ち主に戻らない"] },
+    { "name": "先取りの間も今の番号と比べる", "file": "app/js/games/hockey.js", "old": "(pr ? pr.ver : net.ver[i])", "new": "net.ver[i]", "expect": ["ホッケー2人: 前の持ち主がまだ持っていたら譲る"] },
+    { "name": "受け取ったかを番号まで見ない", "file": "app/js/games/hockey.js", "old": " && net.saidV[o][i] >= net.ver[i])", "new": ")", "expect": ["ホッケー2人: 番号の古い返事では渡し直しをやめない"] },
+    { "name": "譲ったときに番号を戻さない", "file": "app/js/games/hockey.js", "old": "            net.ver[i] = vs[i];\n            net.pred[i] = null;", "new": "            net.pred[i] = null;", "expect": ["ホッケー2人: 譲ったあとも相手の位置を受け取る"] },
+    { "name": "譲ったあとに同じ番号をまた付ける", "file": "app/js/games/hockey.js", "old": "Math.max(net.top[i], net.ver[i]) + 1; };", "new": "net.ver[i] + 1; };", "expect": ["ホッケー2人: 譲って先取りし直したら、前と違う番号になる"] },
+    { "name": "本当の持ち主が進んだ番号に追いつかない", "file": "app/js/games/hockey.js", "old": "if (dv.includes(o) && !net.pred[i]) net.ver[i]", "new": "if (n < 0) net.ver[i]", "expect": ["ホッケー2人: 進んだ番号に追いつく"] },
+    { "name": "失点の知らせの番号を合わせない", "file": "app/js/games/hockey.js", "old": "if (Number.isInteger(vs?.[i])) net.ver[i]", "new": "if (n < 0) net.ver[i]", "expect": ["ホッケー2人: 失点の前の渡しで持ち主に戻らない"] },
+    { "name": "綱引きの送る間隔を席の数で延ばさない", "file": "app/js/games/tsuna.js", "old": "Math.max(SEND_MS, s.n * 200)", "new": "Math.max(SEND_MS, s.n)", "expect": ["綱引き: 3人でどの1秒も6通まで（8通）"] },
+    { "name": "綱引きの送る時刻を席でずらさない", "file": "app/js/games/tsuna.js", "old": "(p + 1) / s.n);", "new": "1 / s.n);", "expect": ["綱引き: 4人でどの1秒も6通まで（8通）"] },
+    { "name": "綱引きの締め切りの待ちを延ばさない", "file": "app/js/games/tsuna.js", "old": "sendMsOf(s) + 1100;", "new": "1500;", "expect": ["綱引き: 3人の席2の最後の送りが締め切りに間に合う"] },
+    { "name": "綱引きの代打が留守の間の分も足す", "file": "app/js/games/tsuna.js", "old": "Math.max(c.at, t - sendMsOf(s) - 500)", "new": "c.at", "expect": ["綱引き: 代打に入り直した CPU がまとめて足さない"] },
+    { "name": "綱引きの1回に増やせる数を延ばさない", "file": "app/js/games/tsuna.js", "old": "Math.max(40, Math.ceil(sendMsOf(s) / 40))", "new": "40", "expect": ["綱引き: 9人の間隔でも、1秒25回の連打が1回で送れる"] }
+  ]
+}

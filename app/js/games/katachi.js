@@ -326,7 +326,8 @@ export default {
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
     // 同じ場面のうちは札だけ差し替える（ほかの人の手が届くたびに作り直すと、描きかけ・押しかけが消えるため）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.draws[me] !== null}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検。戻った直後の「動かせない」盤が残った）
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && s.draws[me] !== null}:${!!o.canMove}` // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検。戻った直後の「動かせない」盤が残った）
+      + (s.phase === 'shown' ? `:${(o.hidden ?? []).join()}` : ''); // 結果で「この人を隠す」を押したらすぐ消す（描く場面では足さない。描きかけの線が消えるため）
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
@@ -373,14 +374,14 @@ export default {
         pad.innerHTML = `<path class="kt-fit" d="${pathOf(sampleFlat(shape), true)}"/>`;
         note.textContent = me === null ? '' : '描けませんでした…';
       }
-      // 全員の絵
+      // 全員の絵（「この人を隠す」を押した人の線は描かない）
       const all = document.createElement('div');
       all.className = 'kt-all';
       s.draws.forEach((d, p) => {
         const c = document.createElement('div');
         c.className = 'kt-mini';
         c.style.borderColor = SEAT_COLORS[p % SEAT_COLORS.length];
-        c.innerHTML = `<svg viewBox="0 0 ${PAD} ${PAD}">${d ? `<path class="kt-ink" d="${pathOf(d)}"/>` : ''}</svg><b></b><span>${d ? s.likes[p] + '%' : '―'}</span>`;
+        c.innerHTML = `<svg viewBox="0 0 ${PAD} ${PAD}">${d && !o.hidden?.[p] ? `<path class="kt-ink" d="${pathOf(d)}"/>` : ''}</svg><b></b><span>${d ? s.likes[p] + '%' : '―'}</span>`;
         c.querySelector('b').textContent = p === me ? 'あなた' : o.names[p];
         all.append(c);
       });

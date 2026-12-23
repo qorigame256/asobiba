@@ -254,7 +254,7 @@ function loop(token) {
     if (a.peg < 0) { // 外れた輪はここで終わり
       ui.anim = null;
       play('place');
-      if (!a.send) ui.msgAt = now();
+      if (!a.send || ui.lastMsgK === a.k) ui.msgAt = now(); // 自分の輪は、送った手の局面がもう戻っていればここで出す（まだなら render が出す）
     }
   }
   if (ui.anim && ui.anim.peg >= 0 && now() - ui.anim.at > FLIGHT + settleMs()) landed(ui.anim);

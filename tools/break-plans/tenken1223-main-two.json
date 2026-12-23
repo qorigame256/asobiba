@@ -1,0 +1,23 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": ["app", "tools/play-common.mjs", "tools/play-two.mjs", "tools/serve.js", "tools/probe-kit.mjs", "tools/run-checks.mjs", "tools/probes/tenken1223-main.mjs"],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "sit,again,host"
+  },
+  "test": ["node", "tools/run-checks.mjs", "tools/probes/tenken1223-main.mjs"],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    { "name": "手が進んでいるときに席を取り込まない", "file": "app/js/main.js", "old": "{ sitNote(msg); S.order = msg.order.slice(); }", "new": "{ sitNote(msg); }", "expect": ["sit"] },
+    { "name": "ゲストの隠すを替えない", "file": "app/js/main.js", "old": "swaps: S.swaps ?? null,", "new": "", "expect": ["again"] },
+    { "name": "待っている間に作った人へ戻らない", "file": "app/js/main.js", "old": "if (notInYet()) { resumeHost(); return; }", "new": "if (notInYet()) return;", "expect": ["host"] }
+  ]
+}

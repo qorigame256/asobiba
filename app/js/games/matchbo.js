@@ -211,6 +211,20 @@ export function makeQuestions(seed, n = 10, opt = {}) {
   return qs;
 }
 
+// 作った問題を数件だけ覚える（局面は手のたびに init から当て直すので、毎回作ると「おまけ」あり・CPU 多めで画面がかくかくした。2026-12-23 の点検）。
+// 種と設定から決まる値で、qs は書き換えないこと（同じ配列を使い回す）
+const made = new Map();
+function questionsFor(seed, n, opt) {
+  const key = `${seed}:${n}:${opt.take}:${opt.times}:${opt.bonus}`;
+  let qs = made.get(key);
+  if (!qs) {
+    qs = makeQuestions(seed, n, opt);
+    made.set(key, qs);
+    if (made.size > 4) made.delete(made.keys().next().value);
+  }
+  return qs;
+}
+
 const qKey = (s, q = s.q) => `matchbo:${s.seed}:${q}`;
 const clone = (s) => ({ ...s, scores: s.scores.slice(), solved: s.solved.slice(), ways: s.ways.slice() });
 const typeOf = (Q) => Q.type ?? 'move';
@@ -260,7 +274,7 @@ export default {
 
   init(n, seed, { rules = {} } = {}) {
     const r = { rounds: 10, take: false, times: false, bonus: false, ...rules };
-    const qs = makeQuestions(seed, roundsOf(r), { take: !!r.take, times: !!r.times, bonus: !!r.bonus });
+    const qs = questionsFor(seed, roundsOf(r), { take: !!r.take, times: !!r.times, bonus: !!r.bonus });
     return { n, seed, rules: r, qs, q: -1, phase: 'ready', solved: Array(n).fill(null), ways: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0 };
   },
 
@@ -469,7 +483,9 @@ export default {
       check();
       paint();
     };
-    undo.onclick = () => { if (!playing) return; loc.mv = null; loc.sel = null; loc.bad = false; paint(); };
+    const back = () => { if (!playing || loc.sent || undo.disabled) return; loc.mv = null; loc.sel = null; loc.bad = false; paint(); };
+    undo.onpointerdown = (e) => { if (e.button !== 0) return; e.preventDefault(); back(); }; // 棒と同じく押した瞬間に（click だと、CPU を待つ間の作り直しで消えた。2026-12-23 の点検）
+    undo.onclick = (e) => { if (e.detail === 0) back(); }; // キーボードで押したとき
     wrap.append(board, undo, note);
     paint();
   },
