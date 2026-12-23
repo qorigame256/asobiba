@@ -17,6 +17,11 @@ export function since(key) {
   return now - shownAt.get(key);
 }
 export const seen = (key) => shownAt.has(key);
+// key の経過時間を ms まで進める（戻さない）。途中から開いた画面の時計を、遊んでいる人の時計に合わせるとき（弾幕回避）
+export function sinceAtLeast(key, ms) {
+  const gap = ms - since(key);
+  if (gap > 0) shownAt.set(key, shownAt.get(key) - gap);
+}
 
 // 名前を n 字までに切る。String の slice で切ると、🔰 などの絵文字が半分に割れて文字化けした（2026-12-23 の点検）
 export const cutName = (name, n) => [...String(name ?? '')].slice(0, n).join('');

@@ -24,7 +24,7 @@
 //   順番に走るでは open の間、番の人ごとに close（c）で次の人へ進み、最後の人の close で shown。
 // 手: { p: -1, t: 'next' | 'close', c?: 順番に走るの何番目 } / { p, t: 'brake', q: 何回目, ms: 走り出してからブレーキを押すまで }
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { since, leaders, winnersText, scoreChips, SEAT_COLORS } from './party.js';
 import { play } from '../sound.js';
 
@@ -439,7 +439,7 @@ if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target?.closest?.('input, textarea, select, button')) return;
     const b = document.querySelector('.board.ck .ck-brake');
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || !keyForGame(e, b)) return;
     e.preventDefault();
     b.onpointerdown?.(e);
   });

@@ -25,6 +25,7 @@
 //   render(要素, 局面, { me: 自分の番号（観戦は -1）, names: 各プレイヤーの名前, cpu: CPU が操作中か, sub: 部屋を出た人の席を CPU が代わりに打っているか,
 //     away: 応答が無いか, canMove, onMove, fresh, watching: 観戦の人が「見る画面」でほかの人を選んでいるか（me はその人の番号になる。自分の席として扱わないこと） })。
 //     names は外から来た文字なので textContent で出すか esc() を通す。
+//     PC のキーを document や window で受けるゲームは、util.js の keyForGame(e, 盤) を通す（通さないと、小窓が開いている間も裏の盤が動く）。
 //   任意: settings（詳細設定 [{ key, label, desc, def, choices?: [[値, 表示名]…] }]。choices が無ければ はい/いいえ）, carry(局面, p)（次の対局へ持ち越す値。終局後に呼ばれる）,
 //     resultText(result, 自分の番号, 名前→HTML) / phaseText(局面, 自分の番号, 名前→HTML)（手番が null のときの状態表示）,
 //     turnHead(局面)（手番があるときも状態表示の頭に添える短い字。「2回戦 / 3」など。無ければ「○○のターン」だけ）,

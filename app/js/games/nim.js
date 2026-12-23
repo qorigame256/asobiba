@@ -307,7 +307,7 @@ export default {
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const can = o.canMove;
     if (!can || picked?.step !== s.step) picked = null;
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
 
     root.innerHTML = '';
     root.className = 'board nim';

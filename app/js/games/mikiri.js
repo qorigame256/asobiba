@@ -25,7 +25,7 @@
 // 手: { p, t: 'hit', r: 何回目か, ms } / { p, t: 'fly', r } / { p: -1, t: 'close', r }（ホストの締め切り）
 //   r と「その回はもう押したか」で、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { since, leaders, winnersText } from './party.js';
 import { play } from '../sound.js';
 
@@ -158,7 +158,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (ev) => {
     if (ev.repeat || (ev.key !== ' ' && ev.key !== 'Enter')) return;
     if (!ui?.field.isConnected || ui.cur.s.phase !== 'wait') return;
-    if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select')) return;
+    if (!keyForGame(ev, ui.field)) return;
     if (ev.target instanceof HTMLElement && ev.target.closest('button')) ev.target.blur(); // 押したままのボタンが一緒に押されないように
     ev.preventDefault();
     press();

@@ -22,6 +22,7 @@ import { fitCanvas, toBoard, clamp } from './action.js';
 
 const READY_MS = 3000;
 const GRACE_MS = 2000;
+const RETRY_MS = 500; // 局面に入っていない自分の数を送り直す間
 const SEND_MS = 600;
 export const H = 1.3;
 export const G = 2.5; // 重力（盤の横幅 / 秒²）
@@ -289,9 +290,10 @@ function step() {
     return true;
   });
   // 入った合計をまとめて送る。時間が来たらすぐ送る
-  if (ui.me !== null && s.phase === 'play' && o.canMove && ui.count > Math.max(s.cnt[ui.me], ui.sent)) {
+  if (ui.me !== null && s.phase === 'play' && o.canMove && ui.count > s.cnt[ui.me]) {
     const over = since(goKey(s)) / 1000 >= durOf(s);
-    if (over || now - ui.lastSend > SEND_MS) {
+    // 送ったのに局面に入っていない（ホストの一覧とすれ違って消えた）ときも、RETRY_MS おきに送り直す。次の玉が入るまで待つと、最後の玉が点にならない（2色爆弾の resend と同じ。外さないこと）
+    if (ui.count > ui.sent ? over || now - ui.lastSend > SEND_MS : now - ui.lastSend > RETRY_MS) {
       ui.lastSend = now;
       ui.sent = ui.count;
       ui.sentB = ui.bonus;

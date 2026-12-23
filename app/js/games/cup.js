@@ -21,7 +21,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ場所（左から 0〜）, ms: まざり終わってから押すまで }
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, SEAT_COLORS } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -428,7 +428,7 @@ if (typeof document !== 'undefined') {
     if (!cups.length) return;
     const c = Number(e.key) - 1;
     const b = cups.find((y) => y.getAttribute('aria-label') === `左から${c + 1}番目のコップ`);
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || !keyForGame(e, b.closest('.board'))) return;
     e.preventDefault();
     b.onpointerdown?.(e);
   });

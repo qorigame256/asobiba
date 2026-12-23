@@ -209,7 +209,7 @@ const game = {
     const pvEnd = pv && !s.hide ? pv.last.sown.at(-1) : null;
     const pvCap = new Set(pv && !s.hide && pv.last.capture ? [pv.last.capture.at, ...pv.last.capture.opp] : []);
     const pvFrom = pv ? pitOf(s, s.turn, pick.k) : null;
-    const redraw = () => this.render(root, s, o);
+    const redraw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     queueMicrotask(() => sowFx(root, s, o.fresh)); // 石を1つずつまく（2026-11-19）。盤を描き終えてから、画面に出る前に数を戻して動かし始める
     const bottom = Number.isInteger(o.view) && o.view >= 0 && o.view < np ? o.view : Number.isInteger(o.me) && o.me > 0 && o.me < np ? o.me : 0; // 自分の側を下に。盤の向きを変えた（⇅）ときは o.view の人が下
     const top = 1 - bottom;

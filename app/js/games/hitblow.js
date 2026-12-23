@@ -359,7 +359,7 @@ export default {
       root.append(key);
     }
     if (me === null) return;
-    if (!s.setting && !done) root.append(memoRow(s, draw)); // 推理のメモ（2026-11-11）
+    if (!s.setting && !done && !o.watching) root.append(memoRow(s, draw)); // 推理のメモ（2026-11-11）。観戦の人には出さない（自分のメモではないのに押せた）
 
     if (!can) {
       // 観戦の人が「見る画面」で選んだ人がまだ決めていないときは、選んだ内容が無いので何も足さない（指スマと同じ）

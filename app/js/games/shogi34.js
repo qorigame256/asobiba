@@ -237,7 +237,7 @@ export function info(s) {
 let ui = { key: null, from: null, drop: null }; // 選んでいる駒（描き直しで消えないよう外に持つ）
 
 export function render(root, s, o, players) {
-  const draw = () => render(root, s, o, players);
+  const draw = () => render(root, s, { ...o, fresh: false }, players); // 選んだだけの描き直しで、前の手の動きをくり返さない
   // 行き先を押した・つまんだ駒を離したとき（2026-11-17 に押したときの中身をここへ移した）
   const play = (t) => {
     const m = legal.find((x) => x.t === t && (ui.drop !== null ? x.d === ui.drop : x.f === ui.from));

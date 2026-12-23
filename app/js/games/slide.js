@@ -35,7 +35,7 @@
 //   part の n はその人のその問題の何回目の知らせか（1から）。前に受け取った n 以下は弾く（通信の行き違いで同じ・古い知らせが後から当たっても、古い枚数に戻らないように。
 //   2026-11-24 の Codex の点検のあと本人が推奨を承認。局面の partN に人ごとの最後の n を持つ）
 
-import { mulberry32, esc } from './util.js';
+import { mulberry32, esc, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -213,7 +213,7 @@ function bindKeys() {
   // 矢印の向きへ札が動く（空きマスは逆へ動く）
   const KEY = { ArrowUp: 'D', ArrowDown: 'U', ArrowLeft: 'R', ArrowRight: 'L' };
   document.addEventListener('keydown', (e) => {
-    if (!KEY[e.key] || !ui?.press || !ui.wrap.isConnected || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (!KEY[e.key] || !ui?.press || !ui.wrap.isConnected || !keyForGame(e, ui.wrap)) return; // 小窓が開いている間は動かさない
     e.preventDefault();
     ui.press(KEY[e.key]);
   });

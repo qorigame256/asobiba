@@ -38,7 +38,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', q: 何投目, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き）, at: 始まってから離すまでの ms, k: [離してから押した ms, …] }
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
 import { play } from '../sound.js';
 
@@ -776,7 +776,7 @@ function review(s, me) {
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target?.closest?.('input, textarea, select, button')) return;
-    if (!document.querySelector('.board.mzk .mzk-canvas') || !ui?.press || !fly || fly.sentAt) return;
+    if (!document.querySelector('.board.mzk .mzk-canvas') || !ui?.press || !fly || fly.sentAt || !keyForGame(e, document.querySelector('.board.mzk'))) return;
     e.preventDefault();
     ui.press();
   });

@@ -23,7 +23,7 @@
 // 手: { p: -1, t: 'next' } / { p, t: 'cyc', k: 何回目か, d: 進んだ長さ（整数）, out: 見つかったか }
 //    人が交代でのときは { p: 鬼の席 か -1, t: 'turn', k: 何回目か } も
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { since, scoreChips } from './party.js';
 import { play } from '../sound.js';
 
@@ -75,7 +75,7 @@ function bindKeys() {
   document.addEventListener('pointerup', up);
   document.addEventListener('pointercancel', up);
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.wrap.isConnected || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (e.code !== 'Space' || !ui?.wrap.isConnected || !keyForGame(e, ui.wrap)) return;
     e.preventDefault();
     if (ui.oniKey) { ui.oniKey(); return; } // 人の鬼の回で、自分が鬼のとき
     spaceHeld = true;

@@ -21,7 +21,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 箱の番号（左から 0・1・(2)）, ms }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -339,7 +339,7 @@ if (typeof document !== 'undefined') {
     if (boxes.length !== 2 && boxes.length !== 3) return;
     if (e.key === 'ArrowDown' && boxes.length !== 3) return;
     const b = boxes[e.key === 'ArrowLeft' ? 0 : e.key === 'ArrowRight' ? boxes.length - 1 : 1];
-    if (b.disabled) return;
+    if (b.disabled || !keyForGame(e, b.closest('.board'))) return;
     e.preventDefault();
     b.onpointerdown?.(e);
   });

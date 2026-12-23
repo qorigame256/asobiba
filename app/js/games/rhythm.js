@@ -18,7 +18,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（全員たたいた / 締め切り）→ close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'tap', q: 何回目, d: [2つ目からの、1つ目からの時刻 ms]（たたく数 − 1 個の整数） }
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { since, leaders, winnersText, scoreChips } from './party.js';
 import { play, isMuted } from '../sound.js';
 
@@ -360,7 +360,7 @@ if (typeof document !== 'undefined') {
     if (e.key !== ' ' || e.repeat) return;
     if (e.target?.closest?.('input, textarea, select')) return;
     const b = document.querySelector('.board.rz .rz-tap');
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || !keyForGame(e, b.closest('.board'))) return;
     e.preventDefault();
     b.onpointerdown?.(e);
   });

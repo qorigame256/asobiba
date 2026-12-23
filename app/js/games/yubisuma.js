@@ -116,7 +116,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の回の数え上げが初めから流れた。2026-11-27 の Codex の点検）
     const can = o.canMove;
     const key = `${s.n}:${s.round}:${s.hands.join()}`;
@@ -222,7 +222,7 @@ export default {
     if (!active(s, me)) {
       const p = document.createElement('p');
       p.className = 'cc-log';
-      p.textContent = '抜けました！ ほかの人が終わるまで見ていてください';
+      p.textContent = o.watching ? `${nameP(me)}は抜けました` : '抜けました！ ほかの人が終わるまで見ていてください';
       root.append(p);
       return;
     }
@@ -233,7 +233,7 @@ export default {
       if (!mine) return;
       const p = document.createElement('p');
       p.className = 'cc-log';
-      p.textContent = `親指 ${mine.up}本${mine.call !== undefined ? `・「${mine.call}」` : ''}で決めました。ほかの人を待っています…`;
+      p.textContent = `${o.watching ? `${nameP(me)}は ` : ''}親指 ${mine.up}本${mine.call !== undefined ? `・「${mine.call}」` : ''}で決めました。ほかの人を待っています…`;
       root.append(p);
       return;
     }

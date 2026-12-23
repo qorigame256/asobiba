@@ -33,7 +33,7 @@
 //     カーブの長さとコースの絵だけは三角関数を使う（長さは整数に丸めている。絵は局面に関わらない）。
 
 import { play } from '../sound.js';
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { fitCanvas } from './action.js';
 
 export const TICK = 20;
@@ -897,7 +897,7 @@ function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.canvas.isConnected || ui.me === null || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (e.code !== 'Space' || !ui?.canvas.isConnected || ui.me === null || !keyForGame(e, ui.canvas)) return;
     e.preventDefault();
     ui.space = true;
   });

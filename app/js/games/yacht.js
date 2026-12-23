@@ -247,12 +247,12 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ人の席は、自分の席にしない（振る・役のボタンが出ていた）
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const res = this.result(s);
     root.className = 'board yt';
     last = { s, o };
-    const view = me ?? 0; // 観戦中は1人目のサイコロを見せる
+    const view = o.me >= 0 ? o.me : 0; // 観戦中は、選んだ人（選んでいなければ1人目）のサイコロを見せる
     const x = s.pl[view];
     if (!(ui && root.contains(ui.wrap))) { root.innerHTML = ''; ui = null; }
 
@@ -312,7 +312,7 @@ export default {
     } else if (ui?.box) { ui.box.remove(); ui = { ...ui, box: null, boxKey: null }; }
 
     // 点数の表（自分が左。自分の空いた欄には、いま書いたときの点を出して押せるようにする）
-    const order = me === null ? Array.from({ length: s.n }, (_, p) => p) : Array.from({ length: s.n }, (_, k) => (me + k) % s.n);
+    const order = Array.from({ length: s.n }, (_, k) => (view + k) % s.n);
     const wrap = document.createElement('div');
     wrap.className = 'yt-table';
     const table = document.createElement('table');

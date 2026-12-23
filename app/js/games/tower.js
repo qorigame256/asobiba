@@ -18,6 +18,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → start → play → end
 // 手: { p: -1, t: 'start' | 'end' } / { p, t: 'up', k, w?（10段勝負のときだけ。積んだあとの幅の千分率 1〜1000） } / { p, t: 'over', k }
 
+import { keyForGame } from './util.js';
 import { scoreChips, since, SEAT_COLORS, fitInView } from './party.js';
 import { play } from '../sound.js';
 
@@ -80,7 +81,7 @@ function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.drop || !ui.wrap.isConnected || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (e.code !== 'Space' || !ui?.drop || !ui.wrap.isConnected || document.activeElement?.tagName === 'BUTTON' || !keyForGame(e, ui.wrap)) return;
     e.preventDefault();
     if (!e.repeat) ui.drop();
   });

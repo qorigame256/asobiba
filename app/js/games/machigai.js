@@ -459,7 +459,7 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦の人が「見る画面」で選んだ人の席は、自分の席にしない（その人の丸が自分の丸になり、仕込んだ人なら答えも見えた）
     const scores = scoresOf(s);
     const chips = scoreChips(o, scores, { won: s.phase === 'end' ? leaders(scores) : [] });
     const key = `${s.seed}:${s.r}:${me}:${s.phase === 'ready' || s.phase === 'make' ? s.phase : 'pic'}`;

@@ -38,7 +38,7 @@
 // 手: { p: -1, t: 'next' | 'go' | 'close' } / { p, t: 'voice', r: 何番目, n: その人のこの番の何回目の声（0から）, v: 'L'|'F'|'R'|'B'|'S' } /
 //     { p, t: 'swing', r, x, y, h: 振ったときの位置（cm）と向き（度）, px, py: 打った所（cm） }
 
-import { mulberry32 } from './util.js';
+import { mulberry32, keyForGame } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS } from './party.js';
 import { play, speak, preloadVoice } from '../sound.js';
 
@@ -827,7 +827,7 @@ const keys = { L: false, R: false, F: false };
 if (typeof document !== 'undefined') {
   const map = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'F' };
   document.addEventListener('keydown', (e) => {
-    if (!ui?.blind || !document.querySelector('.board.swr .swr-canvas.blind') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (!ui?.blind || !document.querySelector('.board.swr .swr-canvas.blind') || !keyForGame(e, document.querySelector('.board.swr'))) return;
     if (map[e.key]) { e.preventDefault(); keys[map[e.key]] = true; }
     else if (e.key === ' ' && !e.repeat) { e.preventDefault(); ui.swing?.(); }
   });

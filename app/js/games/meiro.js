@@ -36,7 +36,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（15パズル早解きと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, seq, ms } / { p, t: 'pass', q } / { p, t: 'key', q, seq, ms }（近道の鍵）
 
-import { mulberry32, esc } from './util.js';
+import { mulberry32, esc, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, replaySteps } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -203,7 +203,7 @@ function bindKeys() {
   keysBound = true;
   const KEY = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', w: 'U', s: 'D', a: 'L', d: 'R' };
   document.addEventListener('keydown', (e) => {
-    if (!KEY[e.key] || !ui?.press || !ui.wrap.isConnected || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (!KEY[e.key] || !ui?.press || !ui.wrap.isConnected || !keyForGame(e, ui.wrap)) return; // 小窓が開いている間は動かさない
     e.preventDefault();
     ui.press(KEY[e.key]);
   });

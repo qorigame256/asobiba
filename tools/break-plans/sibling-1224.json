@@ -1,0 +1,339 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/sibling-1224.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "2",
+  "CHECK_ONLY": "watch",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/sibling-1224.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "指スマ: 観戦でも あなた と出す",
+   "file": "app/js/games/yubisuma.js",
+   "old": "(p === me && !o.watching ? 'あなた' : o.names[p])",
+   "new": "(p === me ? 'あなた' : o.names[p])",
+   "expect": [
+    "watch"
+   ]
+  },
+  {
+   "name": "ヨット: 観戦の席を自分の席にする",
+   "file": "app/js/games/yacht.js",
+   "old": "o.me >= 0 && !o.watching ? o.me : null",
+   "new": "o.me >= 0 ? o.me : null",
+   "expect": [
+    "watch"
+   ]
+  },
+  {
+   "name": "ヒット＆ブロー: 観戦にもメモを出す",
+   "file": "app/js/games/hitblow.js",
+   "old": "!done && !o.watching) root.append(memoRow",
+   "new": "!done) root.append(memoRow",
+   "expect": [
+    "watch"
+   ]
+  },
+  {
+   "name": "間違い探し: 観戦の席を自分の席にする",
+   "file": "app/js/games/machigai.js",
+   "old": "o.me >= 0 && !o.watching ? o.me : null",
+   "new": "o.me >= 0 ? o.me : null",
+   "expect": [
+    "watch"
+   ]
+  },
+  {
+   "name": "hasami: 選び直しで fresh のまま描く",
+   "file": "app/js/games/hasami.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "shogi: 選び直しで fresh のまま描く",
+   "file": "app/js/games/shogi.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "nim: 選び直しで fresh のまま描く",
+   "file": "app/js/games/nim.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "taru: 選び直しで fresh のまま描く",
+   "file": "app/js/games/taru.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "seesaw: 選び直しで fresh のまま描く",
+   "file": "app/js/games/seesaw.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "seri: 選び直しで fresh のまま描く",
+   "file": "app/js/games/seri.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "tamebeam: 選び直しで fresh のまま描く",
+   "file": "app/js/games/tamebeam.js",
+   "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const draw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "mancala: 選び直しで fresh のまま描く",
+   "file": "app/js/games/mancala.js",
+   "old": "const redraw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const redraw = () => this.render(root, s, o);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "3×4の将棋: 選び直しで fresh のまま描く",
+   "file": "app/js/games/shogi34.js",
+   "old": "const draw = () => render(root, s, { ...o, fresh: false }, players);",
+   "new": "const draw = () => render(root, s, o, players);",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "slide: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/slide.js",
+   "old": "!keyForGame(e, ui.wrap)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-1"
+   ]
+  },
+  {
+   "name": "meiro: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/meiro.js",
+   "old": "!keyForGame(e, ui.wrap)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-2"
+   ]
+  },
+  {
+   "name": "daruma: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/daruma.js",
+   "old": "!keyForGame(e, ui.wrap)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-3"
+   ]
+  },
+  {
+   "name": "nawa: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/nawa.js",
+   "old": "!keyForGame(e, ui.wrap)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-1"
+   ]
+  },
+  {
+   "name": "mikiri: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/mikiri.js",
+   "old": "!keyForGame(ev, ui.field)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-2"
+   ]
+  },
+  {
+   "name": "tsuna: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/tsuna.js",
+   "old": "!keyForGame(ev, ui.btn)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-3"
+   ]
+  },
+  {
+   "name": "tower: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/tower.js",
+   "old": "!keyForGame(e, ui.wrap)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-1"
+   ]
+  },
+  {
+   "name": "chicken: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/chicken.js",
+   "old": "!keyForGame(e, b)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-2"
+   ]
+  },
+  {
+   "name": "cup: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/cup.js",
+   "old": "!keyForGame(e, b.closest('.board'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-3"
+   ]
+  },
+  {
+   "name": "isutori: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/isutori.js",
+   "old": "!keyForGame(ev, ui.field)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-1"
+   ]
+  },
+  {
+   "name": "meoshi: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/meoshi.js",
+   "old": "!keyForGame(e, b.closest('.board'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-2"
+   ]
+  },
+  {
+   "name": "mizukiri: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/mizukiri.js",
+   "old": "!keyForGame(e, document.querySelector('.board.mzk'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-3"
+   ]
+  },
+  {
+   "name": "ooi: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/ooi.js",
+   "old": "!keyForGame(e, b.closest('.board'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-1"
+   ]
+  },
+  {
+   "name": "rhythm: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/rhythm.js",
+   "old": "!keyForGame(e, b.closest('.board'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-2"
+   ]
+  },
+  {
+   "name": "sakkaku: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/sakkaku.js",
+   "old": "!keyForGame(e, btns[i].closest('.board'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-3"
+   ]
+  },
+  {
+   "name": "slotcar: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/slotcar.js",
+   "old": "!keyForGame(e, ui.canvas)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-1"
+   ]
+  },
+  {
+   "name": "suika: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/suika.js",
+   "old": "!keyForGame(e, document.querySelector('.board.swr'))) return",
+   "new": "false) return",
+   "expect": [
+    "keys-2"
+   ]
+  },
+  {
+   "name": "danmaku: 小窓の裏でもキーを受ける",
+   "file": "app/js/games/danmaku.js",
+   "old": "!keyForGame(e, canvas)) return",
+   "new": "false) return",
+   "expect": [
+    "keys-3"
+   ]
+  },
+  {
+   "name": "玉入れ: 送り直さない",
+   "file": "app/js/games/tamaire.js",
+   "old": ": now - ui.lastSend > RETRY_MS)",
+   "new": ": false)",
+   "expect": [
+    "tama"
+   ]
+  },
+  {
+   "name": "緑の字: 札の字を元の色へ",
+   "file": "app/css/style.css",
+   "old": ".pt-ok { color: var(--up-ink, #2f8a4a);",
+   "new": ".pt-ok { color: #2f8a4a;",
+   "expect": [
+    "green"
+   ]
+  },
+  {
+   "name": "弾幕回避: 途中から開いた画面の時計を合わせない",
+   "file": "app/js/games/danmaku.js",
+   "old": "  sinceAtLeast(goKey(s), t);",
+   "new": "",
+   "expect": [
+    "danmaku-late"
+   ]
+  }
+ ]
+}

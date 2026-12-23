@@ -1403,7 +1403,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .dock[hidden] { display: none; }
 .dock .btn { min-width: 9em; }
 .dock-ready { font-size: .9rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dock-ready.all { color: #2e7d32; }
+.dock-ready.all { color: var(--up-ink, #2e7d32); }
 .dock .btn.dock-nudge { min-width: 0; padding-left: 12px; padding-right: 12px; white-space: nowrap; } /* 準備OK の催促（2026-11-22。main.js の nudgeButton） */
 /* 幅のせまい画面（320px。iPhone の「拡大表示」など）と、せまめの画面で字を「大きい」にしたとき（2026-12-22）: 部屋の帯が1段に収まるように間をつめ（せまい画面では 🔑 の絵も外す）、
    「ゲームを変える」と「せかす」の字がはみ出さないように、隣のボタンに幅をゆずってもらう */
@@ -2106,7 +2106,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .cc-steady > .cc-opp:first-child { margin-left: auto; }
 .cc-steady > .cc-opp:last-child { margin-right: auto; }
 .cc-steady .pt-extra { height: 1.5em; line-height: 1.5em; overflow: hidden; white-space: nowrap; }
-.pt-ok { color: #2f8a4a; font-weight: 700; }
+.pt-ok { color: var(--up-ink, #2f8a4a); font-weight: 700; }
 .pt-ng { color: var(--red-ink, #c0392b); font-weight: 700; }
 .pt-timebar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 10px; }
 .pt-timebar > div { height: 100%; width: 100%; background: #3a9d55; border-radius: inherit; }
@@ -2210,7 +2210,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .et .kj-word.et-word, .et-review .kj-rv-word { font-family: inherit; letter-spacing: .02em; overflow-wrap: anywhere; }
 .et .kj-word.et-word { font-size: clamp(1.8rem, 9vw, 2.8rem); }
 .et-blanks { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.3rem; letter-spacing: .05em; }
-.kj-answer { font-size: 1.3rem; font-weight: 700; color: #2f8a4a; margin-top: 6px; }
+.kj-answer { font-size: 1.3rem; font-weight: 700; color: var(--up-ink, #2f8a4a); margin-top: 6px; }
 .kj-hint { margin-top: 6px; min-height: 1.4em; font-weight: 700; color: #b06a00; } /* 難読漢字のヒント（しばらくたつと読みの1文字目） */
 .kj-form { display: flex; gap: 8px; }
 .kj-form input { flex: 1; min-width: 0; font: inherit; font-size: 1.2rem; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
@@ -2252,7 +2252,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .mk-review li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
 .mk-rv-n { font-size: .78rem; color: var(--muted); min-width: 1.4em; text-align: right; }
 .mk-rv-nums { font-weight: 800; letter-spacing: .1em; }
-.mk-rv-ex { color: #2f8a4a; font-weight: 700; overflow-wrap: anywhere; }
+.mk-rv-ex { color: var(--up-ink, #2f8a4a); font-weight: 700; overflow-wrap: anywhere; }
 .mk-rv-ex small { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .mk-rv-who { font-size: .75rem; color: var(--muted); margin-left: auto; }
 
@@ -2306,20 +2306,20 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .sl-mini { position: relative; width: 96px; text-align: center; }
 .sl-mini-grid { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: 1px; padding: 2px; border-radius: 6px; background: var(--line); }
 .sl-mini-grid span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 2px; background: var(--field); color: var(--ink); font-size: 11px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.sl-mini-grid span.ok { color: #2f8a4a; }
+.sl-mini-grid span.ok { color: var(--up-ink, #2f8a4a); }
 .sl-mini-grid span.blank { background: transparent; }
 .sl-mini.done .sl-mini-grid { background: #2f8a4a; }
 .sl-mini.gave .sl-mini-grid, .sl-mini.gave .sl-mini-cap { opacity: .4; }
 /* あきらめた人の小さな盤に札を重ねる（2026-11-22 本人の依頼。前は薄くするだけだった） */
 .sl-mini.gave::after { content: "あきらめ"; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) rotate(-8deg); padding: 2px 7px; border-radius: 6px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 800; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .sl-mini-cap { font-size: .72rem; font-weight: 700; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sl-mini.done .sl-mini-cap::after { content: " ✓"; color: #2f8a4a; }
+.sl-mini.done .sl-mini-cap::after { content: " ✓"; color: var(--up-ink, #2f8a4a); }
 .np-grid { --n: 9; display: grid; grid-template-columns: repeat(var(--n), 1fr); width: min(100%, 420px); margin: 0 auto; border: 2.5px solid var(--ink); touch-action: manipulation; }
 .board button.np-cell { aspect-ratio: 1; padding: 0; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--field); color: var(--np-ink, #2f66c4); font: inherit; font-size: clamp(1rem, 5vw, 1.5rem); font-weight: 700; cursor: pointer; min-width: 0; }
 /* 自分で入れた数字は青（2026-11-22 本人の依頼「数字の赤色の文字が、まちがえているのかと誤認する」。前は --accent で、いつもの色の組では朱色だった）。
    まちがいの知らせ（.bad）の赤と、時間でヒントが埋めたマス（.clue）の緑と見分ける。暗い色の組では明るい青 */
 :root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) { --np-ink: #8fb8ff; }
-.board button.np-cell.clue { color: #2f8a4a; background: color-mix(in srgb, #2f8a4a 14%, var(--field)); }
+.board button.np-cell.clue { color: var(--up-ink, #2f8a4a); background: color-mix(in srgb, #2f8a4a 14%, var(--field)); }
 .board button.np-cell.given { color: var(--ink); font-weight: 800; }
 .board button.np-cell.br { border-right: 2.5px solid var(--ink); }
 .board button.np-cell.bb { display: inline-block; border-bottom: 2.5px solid var(--ink); } /* ババ抜きの .bb（display: flex）が太い線の段のマスにもかかり、数字が上へ寄っていた */
@@ -2373,12 +2373,12 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .pz-target b { font-size: 2.4rem; margin-right: 2px; }
 .pz-clock { font-size: clamp(2.6rem, 14vw, 4rem); font-weight: 800; font-variant-numeric: tabular-nums; min-height: 1.3em; line-height: 1.3; }
 .pz-clock.hidden { color: var(--muted); }
-.pz-clock.done { color: #2f8a4a; }
+.pz-clock.done { color: var(--up-ink, #2f8a4a); }
 .cc-log.pz-pita { color: #b7860f; font-weight: 800; font-size: 1.1rem; } /* ピタリ賞（pittari.js） */
 .board .btn.pz-stop { font-size: 1.6rem; padding: 22px 0; width: 100%; touch-action: manipulation; }
 .ty-word { font-size: clamp(1.5rem, 7vw, 2.2rem); font-weight: 800; line-height: 1.4; word-break: break-all; margin-top: 4px; }
 .ty-yomi { font-size: 1rem; color: var(--muted); word-break: break-all; margin-top: 4px; }
-.ty-ok { color: #2f8a4a; font-weight: 700; }
+.ty-ok { color: var(--up-ink, #2f8a4a); font-weight: 700; }
 
 /* ---------- 的の早押し ---------- */
 [data-game="targets"] .board { width: min(100%, 560px); }
@@ -2705,7 +2705,7 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .oe-form { display: flex; gap: 8px; }
 .oe-form .btn { flex: none; }
 .oe-chat { max-height: 160px; overflow-y: auto; background: var(--panel); border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: .9rem; }
-.oe-chat .ok { color: #2f8a4a; }
+.oe-chat .ok { color: var(--up-ink, #2f8a4a); }
 /* 絵のふりかえり（結果の画面。2026-11-25 の UI・UX の12回目）。絵はどの色の組でも白い紙なので、字の色も直に書く */
 .oe-album { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
 .board button.oe-pic { display: flex; flex-direction: column; gap: 2px; padding: 4px; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; color: #2d2a26; font: inherit; font-size: .78rem; line-height: 1.35; cursor: pointer; min-width: 0; }
@@ -3306,7 +3306,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .db-delta { font-weight: 800; color: var(--red-ink, #c0392b); font-size: 1.05rem; }
 .db-stamp { font-size: 2.6rem; font-weight: 900; text-align: center; letter-spacing: .1em; margin: 4px 0; }
 .db-stamp.lie { color: var(--red-ink, #c0392b); }
-.db-stamp.true { color: #2f8a4a; }
+.db-stamp.true { color: var(--up-ink, #2f8a4a); }
 /* ダウトの相乗りの札の動き（2026-12-08 の UI・UX の27回目。doubt.js の joinFly の上） */
 .db-field { position: relative; }
 .db-ord { position: absolute; top: -8px; left: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: .8rem; font-weight: 800; line-height: 22px; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
@@ -3338,7 +3338,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .db-rv-mark { margin-left: auto; font-size: .75rem; font-weight: 800; border: 2px solid currentColor; border-radius: 6px; padding: 0 6px; white-space: nowrap; }
 .db-rv-mark.slip { background: #c0392b; border-color: #c0392b; color: #fff; }
 .db-rv-mark.lie { color: var(--red-ink, #c0392b); }
-.db-rv-mark.true { color: #2f8a4a; }
+.db-rv-mark.true { color: var(--up-ink, #2f8a4a); }
 .db-rv-in { animation: db-rv-in .25s ease-out both; animation-delay: var(--d, 0ms); }
 .db-rv-in .db-rv-mark { animation: db-rv-stamp .25s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: var(--d, 0ms); }
 @keyframes db-rv-in { from { opacity: 0; transform: translateX(-10px); } }
@@ -3764,13 +3764,13 @@ button.rank-none-chip:active { transform: scale(.95); }
 .kb-v { font-size: 1.6rem; font-weight: 900; text-align: center; }
 .kb-who { overflow-wrap: anywhere; }
 .kb-tag { font-weight: 800; font-size: .9rem; }
-.kb-row.ok .kb-tag { color: #2f8a4a; }
+.kb-row.ok .kb-tag { color: var(--up-ink, #2f8a4a); }
 .kb-row.hit .kb-tag { color: var(--red-ink, #c0392b); }
 .kb-rv { font-size: .85rem; overflow-wrap: anywhere; }
 /* フラッシュ暗算 */
 .az-big { font-size: clamp(3.4rem, 20vw, 6rem); font-weight: 900; line-height: 1.15; min-height: 1.15em; font-variant-numeric: tabular-nums; }
 .az-big.ask { color: var(--muted); }
-.az-big.ans { color: #2f8a4a; }
+.az-big.ans { color: var(--up-ink, #2f8a4a); }
 .az-nums { overflow-wrap: anywhere; }
 .az-bar { min-height: 2.2rem; }
 .az-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(100%, 300px); margin: 0 auto; touch-action: manipulation; }
@@ -3781,7 +3781,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 /* ミニゴルフ（打数の表はボウリングの .bw-table を使う） */
 [data-game="golf"] .board { width: min(100%, 560px); }
 .bw-table tr.gf-par { color: var(--muted); }
-.bw-table td.gf-good { color: #2f8a4a; font-weight: 800; }
+.bw-table td.gf-good { color: var(--up-ink, #2f8a4a); font-weight: 800; }
 /* ビリヤード */
 [data-game="billiards"] .board { width: min(100%, 560px); }
 .bl { display: flex; flex-direction: column; gap: 6px; }
@@ -3830,7 +3830,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .mn-c { width: clamp(2.6rem, 13vw, 3.4rem); height: clamp(2.6rem, 13vw, 3.4rem); display: grid; place-items: center; border: 2px solid var(--line); border-radius: 10px; background: var(--field); font-size: clamp(1.6rem, 8vw, 2.2rem); font-weight: 800; font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif; }
 .mn-c.arw { border: 0; background: none; width: auto; height: auto; font-size: 1.3rem; color: var(--muted); font-family: inherit; }
 .mn-c.mid { border-color: var(--accent); border-width: 3px; color: var(--muted); }
-.mn-c.mid.ans { color: #2f8a4a; border-color: #2f8a4a; }
+.mn-c.mid.ans { color: var(--up-ink, #2f8a4a); border-color: #2f8a4a; }
 .mn-choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; touch-action: manipulation; }
 .board button.btn.mn-choice { min-height: 72px; padding: 6px; border-radius: 12px; font-size: 2rem; font-weight: 800; font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif; }
 .board button.btn.mn-choice.ok { background: #2f8a4a; border-color: #2f8a4a; color: #fff; }
@@ -3838,7 +3838,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .board button.btn.mn-choice.off { opacity: .55; }
 /* ○×クイズ */
 .ox-q { font-size: clamp(1.15rem, 5vw, 1.45rem); font-weight: 700; line-height: 1.5; margin: 8px 0; text-align: left; }
-.ox-ans { font-weight: 700; color: #2f8a4a; margin-top: 6px; text-align: left; }
+.ox-ans { font-weight: 700; color: var(--up-ink, #2f8a4a); margin-top: 6px; text-align: left; }
 .ox-rv { flex: 1 1 12em; font-size: .9rem; }
 .ox-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(100%, 400px); margin: 0 auto; touch-action: manipulation; }
 .board button.ox-btn { min-height: 5.2rem; border-radius: 16px; border: 3px solid var(--line); background: var(--field); font-size: 3rem; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -3937,7 +3937,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .board button.nb-tile { width: clamp(2.6rem, 13vw, 3.4rem); height: clamp(2.6rem, 13vw, 3.4rem); padding: 0; border: 2px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); font-size: clamp(1.4rem, 7vw, 1.9rem); font-weight: 800; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
 .board button.nb-tile.empty { border-style: dashed; background: transparent; }
 .board button.nb-tile.on { border-color: var(--accent); }
-.board button.nb-tile.ans { border-color: #2f8a4a; color: #2f8a4a; }
+.board button.nb-tile.ans { border-color: #2f8a4a; color: var(--up-ink, #2f8a4a); }
 .board button.nb-tile.used { opacity: .25; }
 .board button.nb-tile.hint { border-color: #e0a100; background: #fff6d6; color: #8a6200; opacity: 1; }
 .board button.nb-tile:disabled { cursor: default; }
@@ -4044,13 +4044,13 @@ button.rank-none-chip:active { transform: scale(.95); }
 .nq-big small { font-size: .4em; font-weight: 700; margin-left: .2em; color: var(--muted); }
 .nq-big.ask { color: var(--muted); }
 .nq-right { font-size: 1.1rem; margin-top: 4px; }
-.nq-right b { font-size: 1.8rem; color: #2f8a4a; margin-left: .3em; }
+.nq-right b { font-size: 1.8rem; color: var(--up-ink, #2f8a4a); margin-left: .3em; }
 .nq-line { padding: 2.4rem 4px 6px; background: var(--panel); border: 1.5px solid var(--line); border-radius: var(--radius); }
 .nq-axis { position: relative; height: 4px; margin: 0 2px 1.6rem; background: var(--line); border-radius: 2px; }
 .nq-end { position: absolute; top: 10px; font-size: .72rem; color: var(--muted); }
 .nq-end.l { left: 0; }
 .nq-end.r { right: 0; }
-.nq-star { position: absolute; bottom: 6px; transform: translateX(var(--t)); white-space: nowrap; font-weight: 800; color: #2f8a4a; font-size: .95rem; }
+.nq-star { position: absolute; bottom: 6px; transform: translateX(var(--t)); white-space: nowrap; font-weight: 800; color: var(--up-ink, #2f8a4a); font-size: .95rem; }
 .nq-star::after { content: ""; position: absolute; left: calc(-1 * var(--t)); bottom: -10px; width: 3px; height: 14px; margin-left: -1.5px; background: #2f8a4a; }
 .nq-dot { position: absolute; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--c); border: 2px solid var(--panel); }
 .nq-marks { position: relative; }
@@ -4093,7 +4093,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .kp-c.ask { border-color: var(--accent); border-width: 3px; }
 .kp-c.ask .kp-ch { color: var(--muted); font-family: inherit; }
 .kp-c.ans { border-color: #2f8a4a; border-width: 3px; }
-.kp-c.ans .kp-ch { color: #2f8a4a; }
+.kp-c.ans .kp-ch { color: var(--up-ink, #2f8a4a); }
 .kp-op { font-size: 1.6rem; font-weight: 800; color: var(--muted); }
 /* ジグソー早解き（jigsaw.js） */
 .jg-peek { display: block; width: 72px; height: 72px; margin: 8px auto 0; border-radius: 8px; border: 2px solid var(--line); }
@@ -4251,7 +4251,7 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 :is([data-game="heitai"], [data-game="oni"], [data-game="race"]) .board { width: min(100%, 560px); }
 .ht-left { text-align: center; font-size: .95rem; color: var(--muted); margin: 4px 0; }
 .ht-left b { font-size: 1.3rem; color: var(--ink); font-variant-numeric: tabular-nums; }
-.ht-left.done b { color: #2f8a4a; }
+.ht-left.done b { color: var(--up-ink, #2f8a4a); }
 .ht-pool { font-size: .8em; color: var(--muted); margin-right: .3em; font-variant-numeric: tabular-nums; }
 .ht-fields { display: grid; gap: 6px; width: min(100%, 460px); margin: 0 auto; }
 .ht-row { display: grid; grid-template-columns: 6.2em 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); }
@@ -4739,7 +4739,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ok-items { list-style: none; margin: 6px auto 2px; padding: 0; width: min(100%, 320px); font-size: 1.05rem; }
 .ok-items li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 4px; border-bottom: 1px dashed var(--line); }
 .ok-items b { font-weight: 900; }
-.ok-sum { margin-top: 4px; font-weight: 900; color: #2f8a4a; }
+.ok-sum { margin-top: 4px; font-weight: 900; color: var(--up-ink, #2f8a4a); }
 .ok-purse { text-align: center; font-size: .85rem; font-weight: 700; color: var(--muted); }
 .ok-purse[hidden] { display: none; }
 .ok-tray .ok-left { background: #2f8a4a; color: #fff; }
@@ -4783,12 +4783,12 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.gj-ch.picked { border-color: #e8a913; }
 .board button.gj-ch.ok { background: #2f8a4a; border-color: #2f8a4a; color: #fff; }
 .board button.gj-ch.ng { background: #d9534f; border-color: #d9534f; color: #fff; }
-.board button.gj-ch[data-fix]::before { content: attr(data-fix); position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); padding: 0 5px; border-radius: 6px; background: var(--panel); color: #2f8a4a; border: 1.5px solid #2f8a4a; font-size: 1rem; }
+.board button.gj-ch[data-fix]::before { content: attr(data-fix); position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); padding: 0 5px; border-radius: 6px; background: var(--panel); color: var(--up-ink, #2f8a4a); border: 1.5px solid #2f8a4a; font-size: 1rem; }
 /* 数のきまり当て */
 .sq-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0; }
 .sq-n { min-width: 2.4em; padding: 6px 4px; border: 2px solid var(--line); border-radius: 10px; background: var(--field); font-size: clamp(1.2rem, 5.5vw, 1.6rem); font-weight: 800; font-variant-numeric: tabular-nums; }
 .sq-n.q { border-color: var(--accent); border-width: 3px; color: var(--muted); }
-.sq-n.q.ans { border-color: #2f8a4a; color: #2f8a4a; }
+.sq-n.q.ans { border-color: #2f8a4a; color: var(--up-ink, #2f8a4a); }
 /* 数のきまり当ての「数を打つ」: 打ちかけの数・答えたあとの正誤 */
 .sq-n.q.typed { color: var(--ink); }
 .sq-n.q.typed.ok { border-color: #2f8a4a; background: #2f8a4a; color: #fff; }

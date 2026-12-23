@@ -24,6 +24,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready →(3秒)→ go → play →(30秒＋待ち)→ end（途中で端まで来たらそこで end）
 // 手: { p: -1, t: 'go' | 'end' } / { p, t: 'tap', n: その人がこれまでに押した合計 }（n が前より大きいときだけ受け付ける）
 
+import { keyForGame } from './util.js';
 import { since, scoreChips, teamIntro } from './party.js';
 
 const READY_MS = 3000;
@@ -86,7 +87,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (ev) => {
     if (ev.repeat || ev.key !== ' ') return;
     if (!ui?.btn.isConnected || ui.cur.s.phase !== 'play') return;
-    if (ev.target instanceof HTMLElement && ev.target.closest('input, textarea, select')) return;
+    if (!keyForGame(ev, ui.btn)) return;
     ev.preventDefault();
     hit();
   });

@@ -116,7 +116,8 @@ assert.deepEqual(RODS.map((r) => L - r.y).reverse(), RODS.map((r) => r.y), 'テ�
   assert.equal(bounced.vy, -440, 'テーブルサッカー: 奥の壁で跳ねた玉は手前へ進む');
   const g0 = toGoal(500);
   assert.equal(G.referee(g0).move.t, 'goal', 'テーブルサッカー: ゴールはホストの時計が知らせる');
-  assert.equal(G.referee(g0).ms, legOf(g0).T, 'テーブルサッカー: ゴールの知らせは玉が口に着く時刻');
+  const wait0 = G.referee(g0).ms; // 上の行で時計が動き出しているので、そのあと進んだ分だけ短い（重いときは 1ms 以上ずれて落ちた）
+  assert.ok(wait0 <= legOf(g0).T && wait0 > legOf(g0).T - 100, `テーブルサッカー: ゴールの知らせは玉が口に着く時刻（${wait0} / ${legOf(g0).T}）`);
   assert.equal(G.apply(g0, { p: -1, t: 'late', n: g0.k }), null, 'テーブルサッカー: ゴールの脚に「届かない」は効かない');
   assert.equal(G.apply(g0, { p: 0, t: 'goal', n: g0.k }), null, 'テーブルサッカー: ゴールの知らせはホストの時計だけ');
   const g1 = G.apply(g0, ref(g0));

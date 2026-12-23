@@ -127,7 +127,7 @@ export const REVIEW_CSS = `
 .kj-review:not(.mk-review) li { display: grid; grid-template-columns: 1.7em 1.5em auto minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
 .kj-rv-n { font-size: .78rem; color: var(--muted); text-align: right; }
 .kj-rv-word { font-weight: 800; font-size: 1.15rem; white-space: nowrap; font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", serif; }
-.kj-rv-yomi { color: #2f8a4a; font-weight: 700; overflow-wrap: anywhere; }
+.kj-rv-yomi { color: var(--up-ink, #2f8a4a); font-weight: 700; overflow-wrap: anywhere; }
 .kj-rv-who { font-size: .75rem; color: var(--muted); max-width: 6.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kj-review.watch:not(.mk-review) li { grid-template-columns: 1.7em auto minmax(0, 1fr) auto; }
 `;

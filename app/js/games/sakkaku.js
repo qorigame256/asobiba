@@ -14,7 +14,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（多いのはどっちと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 0（左・上・たて）| 1（右・下・よこ）| 2（同じ）, ms }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, keyForGame } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -363,7 +363,7 @@ if (typeof document !== 'undefined') {
     const i = { ArrowLeft: 0, ArrowDown: 1, ArrowRight: 2 }[e.key];
     if (i === undefined || e.target?.closest?.('input, textarea, select')) return;
     const btns = document.querySelectorAll('.board.sak .sak-choice');
-    if (btns.length !== 3 || btns[i].disabled) return;
+    if (btns.length !== 3 || btns[i].disabled || !keyForGame(e, btns[i].closest('.board'))) return;
     e.preventDefault();
     btns[i].onpointerdown?.(e);
   });

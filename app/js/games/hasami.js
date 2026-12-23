@@ -400,7 +400,7 @@ export default {
 
   render(root, s, o) {
     const { N, CELLS } = geo(s.n ?? 9);
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const three = s.np === 3;
     const bottom = Number.isInteger(o.view) ? o.view : three ? (Number.isInteger(o.me) && o.me >= 0 && o.me < 3 ? o.me : 0) : o.me === 1 ? 1 : 0; // 自分の駒が下に来るように。観戦と同じ画面の対局では先手が下。盤の向きを変えた（⇅）ときは o.view の人が下
     // 3人: 下に来る人の辺が下になるよう盤を回す（右の辺の人なら右回りに90度、左の辺の人なら左回りに90度）。駒はそれぞれ自分の辺から奥を向く

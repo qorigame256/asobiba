@@ -5,6 +5,9 @@
 // 時間（詳細設定）まで残った人は全員1位。最後の1人になって、ほかの全員より長くもったら、その時点で終わる（手 last）。
 // ほかの人の自機の位置は見た目だけなので、手の一覧に入れず 0.2秒ごと（SEND_MS）に送りっぱなしにする（o.stream / onStream）。
 //
+// 途中から開いた画面（見に来た人・読み込み直した人）は、始まりの合図を見ていないので、届いた位置の知らせに添えた送り手の時計（t）に合わせる（syncLate。2026-12-24）。
+//   合わせないと、弾と「残り◯秒」が遊んでいる人より、開くのが遅れた分だけ遅れる。
+//
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready →(3秒)→ go → play →(時間＋待ち)→ end
 // 詳細設定「残機」（2026-10-06 本人の決定。最初は 1機＝今までどおり当たったら脱落）: 2機・3機なら、その数だけ当たったら脱落。
 //   Claude の判断: 当たったあと2秒は当たらない（自機が点滅する）。その場で続ける。順位は脱落した時刻（最後の1機を失った時刻）で決める。
@@ -35,8 +38,8 @@
 //   - 砲台の弾に当たった手には、撃った人の席を by として添える（{ p, t: 'hit', ms, k, by }）。脱落した当たりなら局面の downBy[p] に覚える（演出の ★ と「命中！」に使う。
 //     順位には関わらない）。by が合わない（撃っていない人・残っている人）ときは by だけ無視して当たりは受け付ける。演出は「砲台の演出」の節。
 
-import { mulberry32 } from './util.js';
-import { since, scoreChips, esc, leftFlash } from './party.js';
+import { mulberry32, keyForGame } from './util.js';
+import { since, sinceAtLeast, seen, scoreChips, esc, leftFlash } from './party.js';
 import { SEAT_COLORS, fitCanvas, toBoard, clamp, centerInView } from './action.js';
 
 const READY_MS = 3000;
@@ -684,7 +687,17 @@ function sendPositions() {
   }
   if (!a.length) return;
   ui.lastSend = now;
-  o.stream({ a });
+  o.stream({ a, t: Math.round(since(goKey(s))) });
+}
+
+// 途中から開いた画面だけ、時計を送り手の時計まで進める。通信のゆれで細かく飛ばないよう、LATE_GAP より遅れているときだけ
+const LATE_GAP = 400;
+let lateSeed = null; // 途中から開いた対局の種
+function syncLate(t) {
+  const { s } = ui.cur;
+  if (!ui.late || s.phase !== 'play' || !Number.isFinite(t) || t > durOf(s) * 1000 || t - since(goKey(s)) < LATE_GAP) return;
+  sinceAtLeast(goKey(s), t);
+  ui.safeUntil = t / 1000 + SAFE_SEC; // 読み込み直した人は、弾がいきなり進んだ所に出るので、少しの間は当たらない
 }
 
 function loop(token) {
@@ -877,6 +890,7 @@ export default {
 
   onStream(d) {
     if (!ui || !Array.isArray(d?.a)) return;
+    syncLate(d.t);
     for (const e of d.a) {
       if (!Array.isArray(e) || !Number.isInteger(e[0]) || e[0] === ui.me) continue;
       const g = ui.ghosts.get(e[0]) ?? {};
@@ -888,6 +902,7 @@ export default {
   },
 
   render(root, s, o) {
+    if (s.phase === 'play' && !seen(`danmaku:${s.seed}:ready`)) lateSeed = s.seed; // 始まってから初めて描いた画面
     leftFlash(root, 'danmaku:' + s.seed, aliveSeats(s).length); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
     if (turretOn(s) && s.phase !== 'ready') syncShots(s, since(goKey(s)) / 1000); // 砲台の弾を、手を受け取ったいまの時刻に出す
     const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦で見ている人は、ほかの機体と同じに届いた位置で描く（2026-12-23 の点検）
@@ -953,7 +968,7 @@ export default {
       x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: 0, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
       ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), bt: 0, mine: tracker(bulletsOf(s)),
       shotAt: null, slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
-      aim: null, gunAt: new Map(), gunDraw: new Map(), downSeen: [], downFx: [], boomPos: null,
+      late: lateSeed === s.seed, aim: null, gunAt: new Map(), gunDraw: new Map(), downSeen: [], downFx: [], boomPos: null,
     };
     wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null);
     noteDowns(s, true); // 開き直す前にもう落ちていた分は演出しない
@@ -986,7 +1001,7 @@ export default {
     const token = ui;
     const kd = (e) => {
       if (ui !== token || !canvas.isConnected) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); return; } // 盤が画面から消えたら外す（2026-12-23 の点検。前は遊び終わっても矢印とスペースを止めていた）
-      if (ui.me === null || ui.cur.s.phase === 'end' || ui.cur.s.dead[ui.me] !== null || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+      if (ui.me === null || ui.cur.s.phase === 'end' || ui.cur.s.dead[ui.me] !== null || !keyForGame(e, canvas)) return;
       if (e.key.startsWith('Arrow')) { ui.keys.add(e.key); e.preventDefault(); } else if (e.key === ' ' && ui.slowBtn) { e.preventDefault(); useSlow(); }
     };
     const ku = (e) => { if (ui === token) ui.keys.delete(e.key); };

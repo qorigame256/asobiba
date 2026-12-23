@@ -19,7 +19,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（全員止めた / 10秒）→ close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'stop', q: 何回目, ms: [左, まん中, 右の帯を止めた時刻]（0〜LIMIT の整数） }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, keyForGame } from './util.js';
 import { since, leaders, winnersText, scoreChips } from './party.js';
 import { play } from '../sound.js';
 
@@ -360,7 +360,7 @@ if (typeof document !== 'undefined') {
     const btns = [...document.querySelectorAll('.board.ms .ms-stop')];
     if (!btns.length) return;
     const b = /^[123]$/.test(e.key) ? btns[Number(e.key) - 1] : e.key === ' ' ? btns.find((x) => !x.disabled) : null;
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || !keyForGame(e, b.closest('.board'))) return;
     e.preventDefault();
     b.onpointerdown?.(e);
   });

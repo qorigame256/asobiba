@@ -25,7 +25,7 @@
 //     回の終わり・勝ち負けは必ず届く送り方でも送る。ゲストは届いた位置へなめらかに寄せて描く。だれがトンを押したかは、送ってきた人の席で決める（名乗った席は見ない）。
 
 import { play } from '../sound.js';
-import { glyphs } from './util.js';
+import { glyphs, keyForGame } from './util.js';
 
 const PLAYERS = ['赤', '青', '緑', '黄'];
 const COLORS = ['#d9643a', '#2f6fb3', '#2e9a52', '#d4a20c'];
@@ -367,7 +367,7 @@ function mount(root, opts) {
   btn.onclick = (e) => { if (e.detail === 0) doTap(e); };
   canvas.onpointerdown = doTap;
   const onKey = (e) => {
-    if (e.code !== 'Space' || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (e.code !== 'Space' || !keyForGame(e, canvas)) return;
     e.preventDefault();
     doTap(e);
   };

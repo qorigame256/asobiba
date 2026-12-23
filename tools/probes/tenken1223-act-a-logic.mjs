@@ -78,7 +78,9 @@ assert.equal(cutName(undefined, 6), '', '名前: 無ければ空');
   tamaire.render(root, s, opt(1, { watching: true }));
   tick(300);
   assert.ok(!texts.some((t) => t.startsWith('あなたは')), '玉入れ: 観戦で見ている人を「あなた」と書かない');
-  tamaire.render(root, s, opt(1, { onMove: (m) => { sent.push(m); s = tamaire.apply(s, { ...m, p: 1 }) ?? s; } }));
+  // 本物の画面と同じく、打つたびに新しい局面で描き直す（描き直さないと、局面に入っていないと見て送り直す。2026-12-24）
+  const own = opt(1, { onMove: (m) => { sent.push(m); s = tamaire.apply(s, { ...m, p: 1 }) ?? s; tamaire.render(root, s, own); } });
+  tamaire.render(root, s, own);
   const canvas = root.querySelector('canvas');
   // 入る投げ方を先に計算で探し（引いた量 → 飛び方は launch・stepBall と同じ）、その引き方で実際に投げる
   const aim = (() => {
@@ -103,7 +105,7 @@ assert.equal(cutName(undefined, 6), '', '名前: 無ければ空');
   assert.equal(s.cnt[1], 10, '玉入れ: 入った席の数から続けて数える');
   // 代打が6個足したあとも、自分の玉が点になる
   s = tamaire.apply(s, { p: 1, t: 'in', n: 16 });
-  tamaire.render(root, s, opt(1, { onMove: (m) => { s = tamaire.apply(s, { ...m, p: 1 }) ?? s; } }));
+  tamaire.render(root, s, own);
   goal();
   assert.equal(s.cnt[1], 17, '玉入れ: 代打のあとに入れた玉が点になる');
 

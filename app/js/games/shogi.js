@@ -584,7 +584,7 @@ export default {
   },
 
   renderBoard(root, s, o) {
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const N = sizeOf(s.board);
     const last = N * N - 1;
     // 自分の駒が下に来るように。観戦と同じ画面の対局では先手が下。盤の向きを変えた（⇅）ときは o.view の人が下

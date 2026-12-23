@@ -177,7 +177,7 @@ export default {
     const key = `${s.seed}:${s.game}:${k}:${s.passed.filter(Boolean).length}`;
     const can = o.canMove && s.phase === 'play';
     if (picked?.key !== key || !can) picked = null;
-    const draw = () => this.render(root, s, o);
+    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const w = s.phase === 'play' ? wOf(s) : null;
     const L = s.phase === 'play' ? limitIn(s) : null;
     const preview = picked ? s.T + w * picked.x : null;

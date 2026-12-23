@@ -18,6 +18,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → start → play → end
 // 手: { p: -1, t: 'start' | 'end' } / { p, t: 'miss', k }
 
+import { keyForGame } from './util.js';
 import { scoreChips, since, SEAT_COLORS, leftFlash } from './party.js';
 import { play } from '../sound.js';
 
@@ -72,7 +73,7 @@ function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.jump || !ui.wrap.isConnected || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(document.activeElement?.tagName ?? '')) return;
+    if (e.code !== 'Space' || !ui?.jump || !ui.wrap.isConnected || document.activeElement?.tagName === 'BUTTON' || !keyForGame(e, ui.wrap)) return;
     e.preventDefault();
     if (!e.repeat) ui.jump();
   });
