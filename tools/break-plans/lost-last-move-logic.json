@@ -1,0 +1,19 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js/main.js", "tools/probes/tenken1223-main-logic.mjs"],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/tenken1223-main-logic.mjs"],
+  "failPattern": "^AssertionError \\[ERR_ASSERTION\\]: ([^:]+):",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "手の数を比べない", "file": "app/js/main.js", "old": "at[4] < me[4]", "new": "true", "expect": ["送り直し"] },
+    { "name": "対局の番号を見ない", "file": "app/js/main.js", "old": "&& at[1] === me[1] &&", "new": "&&", "expect": ["送り直し"] },
+    { "name": "始まっているかを見ない", "file": "app/js/main.js", "old": " && at[2] === me[2];", "new": ";", "expect": ["送り直し"] },
+    { "name": "待ったの回数を見ない", "file": "app/js/main.js", "old": "at[3] === me[3] ? ", "new": "true ? ", "expect": ["送り直し"] },
+    { "name": "ゲストどうしでも送る", "file": "app/js/main.js", "old": "if (!S.isHost && msg.from !== S.members[0]) return;\n  noteSpot();", "new": "noteSpot();", "expect": ["送り直し"] },
+    { "name": "形の違う合図を通す", "file": "app/js/main.js", "old": " || !at.slice(1).every(Number.isInteger)", "new": "", "expect": ["送り直し"] },
+    { "name": "進んだばかりでも送る", "file": "app/js/main.js", "old": "now - spotAt < SPOT_MS || ", "new": "", "expect": ["行き違い"] },
+    { "name": "続けて何回も送る", "file": "app/js/main.js", "old": " || now - healedAt < HEAL_GAP_MS", "new": "", "expect": ["行き違い"] }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/lost-last-move.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_ONLY": "lost-host",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/lost-last-move.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "合図に進み具合を載せない",
+      "file": "app/js/main.js",
+      "old": ", at: spotOf() }); S.pingAt",
+      "new": " }); S.pingAt",
+      "expect": [
+        "lost-host"
+      ]
+    },
+    {
+      "name": "ゲストが送り直さない",
+      "file": "app/js/main.js",
+      "old": "if (!S.isHost && msg.from !== S.members[0]) return;\n  noteSpot();",
+      "new": "if (!S.isHost) return;\n  noteSpot();",
+      "expect": [
+        "lost-guest"
+      ]
+    },
+    {
+      "name": "対局の始まりを送り直さない",
+      "file": "app/js/main.js",
+      "old": "if (!same) { if (!S.isHost) return; sendState(); }",
+      "new": "if (!same) return;",
+      "expect": [
+        "lost-start"
+      ]
+    }
+  ]
+}

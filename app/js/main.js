@@ -100,6 +100,7 @@ function loadRoom(code) {
 }
 function saveRoom() {
   if (S?.mode !== 'online') return;
+  noteSpot();
   const data = Object.fromEntries(SAVED_FIELDS.map((k) => [k, S[k]]));
   if (S.order && GAMES[S.gameId]?.multi) data.clocks = { at: Date.now(), t: clocksOut() }; // 残り時間などの時計（読み込み直しても続きから数える。party.js の lendClocks）
   try { sessionStorage.setItem(roomKey(S.code), JSON.stringify(data)); } catch { /* 保存できなくても遊べる */ }
@@ -9328,6 +9329,35 @@ function sendState() {
   send({ type: 'state', gameId, round, first, seed, order, cpus, moves, members, names, rules, prev, pick, u: undo ?? 0, streak: streak ?? null, beg: beg ?? [], tally: S.tally ?? null, stay: !!S.stay, line: S.line ?? [], marks: S.marks ?? {}, timer: S.timer ?? null, history: S.history ?? [], ready: S.ready ?? null, votes: S.votes ?? {}, roomName: S.roomName ?? '', cpuAuto: !!S.cpuAuto, ptsMode: !!S.ptsMode, freePick: !!S.freePick, again: S.again ?? null, away: S.away ?? [], bench: S.bench ?? [], draw: S.draw ?? null, colors: S.colors ?? null, colorKeep: S.colorKeep ?? null, locked: !!S.lockPw, teams: S.teams ?? null, swaps: S.swaps ?? null, review: S.review?.key === reviewKey() ? S.review : null, open: openList() });
 }
 function sendMoves() { send({ type: 'move', gameId: S.gameId, round: S.round, moves: S.moves, u: S.undo ?? 0 }); }
+
+// 届かなかった知らせの送り直し（2026-12-24）: 中継サーバーは1秒10通を超えた分を、送った側に知らせずに捨てる（net.js）。次の手が来れば一覧ごと届くが、
+// 捨てられたのが最後の手で、打つ番が届かなかった側だと、両方が待ったまま止まった（見えない鬼ごっこの2台で、ホストの34手目だけ届かなかった。tools/probes/lost-last-move.mjs）。
+// そこで5秒ごとの合図（ping）に、いまどこまで進んだか（at = ゲーム・対局の番号・始まっているか・待ったの回数・手の数）を載せ、受けた側が進んでいれば送り直す。
+//   ホスト: 対局が違う・始まりが届いていない人には state、手が足りない人には手の一覧。 ゲスト: ホストに自分の手が足りないときだけ手の一覧（ゲストどうしでは送らない）。
+// 自分の側が進んでから SPOT_MS たつまでは送らない（行き違っただけの知らせに答えると、ふつうの対局で送る数が増えて、かえって上限を超えるため）。
+// 続けて手が進んでいる間は送り直さないことになるが、そのときは次の手の一覧で届く。at の無い古い版の合図には何もしない。
+const SPOT_MS = 1500;
+const HEAL_GAP_MS = 2000; // 遅れている人が何人いても、送り直しはこの間に1回（全員に届くため）
+let spotKey = '', spotAt = 0, healedAt = 0;
+const spotOf = () => [S.gameId, S.round, S.order ? 1 : 0, S.undo ?? 0, S.moves.length];
+function noteSpot() { // いまの所まで進んだ時刻を覚える
+  const k = S.code + JSON.stringify(spotOf());
+  if (k !== spotKey) { spotKey = k; spotAt = Date.now(); }
+}
+function healPeer(msg) {
+  const at = msg.at;
+  if (!Array.isArray(at) || at.length !== 5 || !at.slice(1).every(Number.isInteger) || !S.members.includes(msg.from)) return;
+  if (!S.isHost && msg.from !== S.members[0]) return;
+  noteSpot();
+  const now = Date.now();
+  if (now - spotAt < SPOT_MS || now - healedAt < HEAL_GAP_MS) return;
+  const me = spotOf();
+  const same = at[0] === me[0] && at[1] === me[1] && at[2] === me[2];
+  if (!same) { if (!S.isHost) return; sendState(); }
+  else if (at[3] === me[3] ? at[4] < me[4] : S.isHost && at[3] < me[3]) sendMoves();
+  else return;
+  healedAt = now;
+}
 function askState() { send({ type: 'hello', isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }
 
 function onConn(status) {
@@ -9363,6 +9393,7 @@ function onMessage(msg) {
     lookWhat[msg.from] = LOOK_ICONS[msg.w] ? msg.w : ''; // 待合室でいま見ている物（2026-12-01）
     newTo[msg.from] = typeof msg.nw === 'string' && GAMES[msg.nw] ? msg.nw : ''; // このゲームがはじめて（2026-12-03）
   }
+  if (msg.type === 'ping') healPeer(msg);
   if (msg.type === 'ping') rttOf[msg.from] = Number.isInteger(msg.r) && msg.r >= 0 && msg.r < 600000 ? msg.r : undefined; // 名前の札に通信の具合の棒（2026-12-02）
   const lookMoved = wasLook !== `${lookWhat[msg.from] ?? ''}|${newTo[msg.from] ?? ''}`;
   if (msg.type === 'look') { if (wasOff !== offKey() || lookMoved) render(); return; }
@@ -9831,7 +9862,7 @@ function rebase(msg) {
 setInterval(() => {
   if (S?.mode !== 'online' || S.conn !== 'ready') return;
   if (!S.isHost && !S.members.includes(S.myId) && !S.full) { if (!S.lockWait) { if (notInYet()) askRoom(); else askState(); } } // 鍵のパスワードを聞いている間は送らない
-  else { send({ type: 'ping', t: Date.now(), hid: isHidden() || undefined, w: lookSent || undefined, nw: nwSent || undefined, r: Number.isFinite(S.rtt) ? Math.round(S.rtt) : undefined }); S.pingAt ??= Date.now(); } // t: 戻ってきたら通信の遅れを測る。hid: よそ見中の印。r: 自分の遅れ（名前の札の通信の棒）
+  else { send({ type: 'ping', t: Date.now(), hid: isHidden() || undefined, w: lookSent || undefined, nw: nwSent || undefined, r: Number.isFinite(S.rtt) ? Math.round(S.rtt) : undefined, at: spotOf() }); S.pingAt ??= Date.now(); } // t: 戻ってきたら通信の遅れを測る。hid: よそ見中の印。r: 自分の遅れ（名前の札の通信の棒）
   if (S.isHost) { // 合図が途切れた人の番を CPU が打つ（gone）: ホストの合図が戻っている間だけ数える
     if (Date.now() - (S.selfAt ?? 0) < SELF_FRESH_MS) { S.quiet ??= {}; for (const id of S.members) if (id !== S.myId) S.quiet[id] = (S.quiet[id] ?? 0) + 1; }
     else S.quiet = {};

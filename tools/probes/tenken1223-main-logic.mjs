@@ -16,6 +16,7 @@ function screen(S) {
   const body = `
     const HEARTBEAT_MS = 5000, TAB_ID = 'tab', isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
     let ownLast = null;
+    const noteSpot = () => {};
     const clocksOut = () => [['k', 5000]], lendClocks = (t, ago) => w.lent.push([t, ago]);
     const GAMES = { daifugo: { multi: true, result: () => null }, oni: { multi: true, result: () => null }, tictactoe: { result: () => null } };
     const localStorage = w.local, sessionStorage = w.session;
@@ -223,6 +224,50 @@ function clocked(S) {
   w.lendSaved(null);
   w.lendSaved({ isHost: true });
   assert.equal(w.lent.length, 0, '時計: 覚えが無ければ何もしない');
+}
+
+// 届かなかった知らせの送り直し（2026-12-24。healPeer）: 合図の at（どこまで進んだか）を見て、進んでいる側だけが送る
+{
+  const peer = (over = {}) => {
+    const w = { now: 100000, sent: [] };
+    w.S = online({ moves: [1, 2, 3], undo: 0, ...over });
+    const body = `
+      const Date = { now: () => w.now }, S = w.S;
+      const sendState = () => w.sent.push('state'), sendMoves = () => w.sent.push('move');
+      ${['SPOT_MS', 'HEAL_GAP_MS', 'spotOf'].map(line).join('\n')}
+      ${pick(/^let spotKey = .*$/m, 'spotKey')}
+      ${['noteSpot', 'healPeer'].map(fn).join('\n')}
+      return { noteSpot, healPeer, spotOf };`;
+    Object.assign(w, new Function('w', body)(w));
+    w.noteSpot();
+    w.now += 5000;
+    w.hear = (at, from = w.S.isHost ? 'a' : 'h') => { w.sent.length = 0; w.now += 5000; w.healPeer({ type: 'ping', from, at }); return w.sent.join(); };
+    return w;
+  };
+  const g = 'tictactoe', h = peer(), guest = peer({ isHost: false, myId: 'a' });
+  assert.deepEqual(h.spotOf(), [g, 3, 1, 0, 3], '送り直し: 合図に載せる中身');
+  assert.equal(h.hear([g, 3, 1, 0, 2]), 'move', '送り直し: 手が足りないゲストへ手の一覧');
+  assert.equal(h.hear([g, 3, 1, 0, 3]), '', '送り直し: そろっていれば送らない');
+  assert.equal(h.hear([g, 3, 1, 0, 4]), '', '送り直し: 相手の方が進んでいれば送らない');
+  assert.equal(h.hear([g, 2, 1, 0, 9]), 'state', '送り直し: 前の対局のままの人へ state');
+  assert.equal(h.hear([g, 3, 0, 0, 0]), 'state', '送り直し: 始まりが届いていない人へ state');
+  assert.equal(h.hear(['daifugo', 3, 1, 0, 3]), 'state', '送り直し: ゲームが違う人へ state');
+  assert.equal(h.hear([g, 3, 1, 0, 2], 'zz'), '', '送り直し: 部屋にいない人には答えない');
+  assert.deepEqual([undefined, null, [g, 3, 1, 0], [g, 3, 1, 0, 'x'], [g, 3, 1, 0, 1.5]].map((x) => h.hear(x)), ['', '', '', '', ''], '送り直し: 古い版や形の違う合図には何もしない');
+  const u = peer({ undo: 1, moves: [1] });
+  assert.equal(u.hear([g, 3, 1, 0, 3]), 'move', '送り直し: 待ったが届いていないゲストへ、短くても送る');
+  assert.equal(guest.hear([g, 3, 1, 0, 2]), 'move', '送り直し: ゲストの手がホストに足りない');
+  assert.equal(guest.hear([g, 2, 1, 0, 2]), '', '送り直し: 対局が違うときゲストは送らない');
+  assert.equal(guest.hear([g, 3, 1, 0, 2], 'x'), '', '送り直し: ゲストどうしでは送らない');
+  // 行き違い: 自分が進んだばかりなら待つ。何人遅れていても、続けては送らない
+  const f = peer();
+  f.now += 20000; f.S.moves.push(4); f.noteSpot(); f.now += 1000;
+  f.healPeer({ from: 'a', at: [g, 3, 1, 0, 3] });
+  assert.equal(f.sent.length, 0, '行き違い: 打ったばかりの手は待つ');
+  f.now += 1000;
+  f.healPeer({ from: 'a', at: [g, 3, 1, 0, 3] });
+  f.healPeer({ from: 'x', at: [g, 3, 1, 0, 3] });
+  assert.deepEqual(f.sent, ['move'], '行き違い: 2人遅れていても1回');
 }
 
 console.log('tenken1223-main-logic OK');
