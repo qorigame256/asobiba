@@ -25,7 +25,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'find', q, w, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, fitInView, SEAT_COLORS } from './party.js';
 import { KOTOBA } from './kotoba-data.js';
 
 const WORDS = 7;
@@ -42,6 +42,7 @@ const FILL = [...'あいうえおかきくけこさしすせそたちつてと�
 const EASY = [[0, 1], [1, 0]]; // よこ（左から右）・たて（上から下）
 const ALL = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]];
 
+let fitKey = null; // 低い画面で盤まで送ったのはどの回か
 const qKey = (s, q = s.q) => `kotoba:${s.seed}:${q}`;
 const clone = (s) => ({ ...s, scores: s.scores.slice() });
 const lenOf = (w) => [...w].length;
@@ -327,6 +328,7 @@ export default {
     note.className = 'cc-log';
     wrap.append(list, grid, note);
     const playing = s.phase === 'open' && me !== null && o.canMove;
+    if (playing && fitKey !== key) { fitKey = key; fitInView(list, grid); } // 低い画面でも盤が全部見えるように（1回に1度だけ。盤の上では指でページを送れないため）
 
     let cur = s;
     let sel = null; // { a: 始めのマス, b: 今のマス, moved }

@@ -3732,7 +3732,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .ts-team.red { left: 30%; }
 .ts-team.white { right: 30%; } /* 30%: 綱が片側へ寄っても引く人が場面の外で切れにくいように真ん中寄りに（2026-11-17 見た目の点検。12% だった） */
 .ts-flag { position: absolute; top: 50%; transform: translate(-50%, -100%); font-size: 1.8rem; transition: left .25s ease-out; }
-.board button.ts-btn { display: block; width: min(100%, 360px); margin: 0 auto 6px; min-height: 5.5rem; border-radius: 18px; border: 0; font: inherit; font-size: 1.5rem; font-weight: 900; color: #fff; background: #777; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.board button.ts-btn { display: block; width: min(100%, 360px); margin: 0 auto 6px; min-height: 5.5rem; border-radius: 18px; border: 0; font: inherit; font-size: 1.5rem; font-weight: 900; color: #fff; background: #777; cursor: pointer; touch-action: none; /* 連打の指が滑ってもページが動かないように */ user-select: none; -webkit-user-select: none; }
 .board button.ts-btn.t0 { background: #e04b3c; }
 .board button.ts-btn.t1 { background: #f4f4f4; color: #444; border: 2px solid #bbb; }
 .board button.ts-btn.t2 { background: #3b7ddd; }
@@ -3773,7 +3773,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .az-big.ask { color: var(--muted); }
 .az-big.ans { color: var(--up-ink, #2f8a4a); }
 .az-nums { overflow-wrap: anywhere; }
-.az-bar { min-height: 2.2rem; }
+.az-bar { display: flow-root; min-height: 3.2rem; } /* flow-root: 帯の上の余白も高さの中に入れる。 数字が出終わって残り時間の帯が入っても、下の数字のボタンが動かない高さ（2026-12-24。前は足りずに伸び、低い画面で「答える」の下が切れた） */
 .az-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(100%, 300px); margin: 0 auto; touch-action: manipulation; }
 .board button.az-key { min-height: 2.9rem; border-radius: 12px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: 1.5rem; font-weight: 800; cursor: pointer; }
 .board button.az-key.ok { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 1rem; }
@@ -3811,7 +3811,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 /* 数字タッチ */
 .nt-next { font-size: 1.6rem; font-weight: 800; min-height: 2.2rem; }
 .nt-prog { font-weight: 700; color: var(--muted); }
-.nt-grid { display: grid; gap: 6px; width: min(100%, 440px); margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.nt-grid { display: grid; gap: 6px; width: min(100%, 440px); margin: 0 auto; touch-action: none; /* 速く押す指が少し滑ると、ページが動いて次の数字を押し外した（2026-12-24） */ user-select: none; -webkit-user-select: none; }
 .board button.nt-cell { aspect-ratio: 1; border-radius: 10px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: clamp(1.1rem, 5.5vw, 1.6rem); font-weight: 800; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .board button.nt-cell:disabled { cursor: default; }
 .board button.nt-cell.done { background: var(--line); color: var(--muted); opacity: .45; }

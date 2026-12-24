@@ -354,16 +354,26 @@ export default {
       const sel = this._sel?.get(selKey);
       // 今の速さのまま進んだときの向き
       el('line', { x1: car.x + 0.5, y1: car.y + 0.5, x2: car.x + car.vx + 0.5, y2: car.y + car.vy + 0.5, class: 'rc-aim' });
+      const opts = []; // [x, y, 向き]
       for (const a of ACCELS) {
         const [x, y] = dest(car, a);
         const ok = choices(s, me).some((b) => sameA(a, b));
         if (!ok) continue;
         const tr = trace(c, car.x, car.y, x, y);
         const isSel = sel && sameA(sel, a);
-        const dot = el('circle', { cx: x + 0.5, cy: y + 0.5, r: isSel ? 0.42 : 0.3, class: 'rc-opt' + (tr.crash ? ' crash' : '') + (tr.fin !== null ? ' fin' : '') + (isSel ? ' sel' : '') });
-        dot.addEventListener('click', () => this.pick(root, s, o, selKey, a));
+        el('circle', { cx: x + 0.5, cy: y + 0.5, r: isSel ? 0.42 : 0.3, class: 'rc-opt' + (tr.crash ? ' crash' : '') + (tr.fin !== null ? ' fin' : '') + (isSel ? ' sel' : '') });
+        opts.push([x + 0.5, y + 0.5, a]);
         if (isSel) el('line', { x1: car.x + 0.5, y1: car.y + 0.5, x2: x + 0.5, y2: y + 0.5, class: 'rc-path' + (tr.crash ? ' crash' : '') });
       }
+      // 押した所にいちばん近い点を選ぶ。点はスマホの幅で直径9pxほどと小さく、自分の車の下の点（速さ0の「・」）は車に隠れて押せなかった（2026-12-24）
+      svg.addEventListener('click', (e) => {
+        const m = svg.getScreenCTM();
+        if (!m) return;
+        const px = (e.clientX - m.e) / m.a, py = (e.clientY - m.f) / m.d;
+        const far = ([x, y]) => Math.hypot(x - px, y - py);
+        const best = opts.reduce((b, t) => (!b || far(t) < far(b) ? t : b), null);
+        if (best && far(best) <= 1.5) this.pick(root, s, o, selKey, best[2]);
+      });
     }
     // 車
     const sl = slideOf(s, o.fresh, Date.now());

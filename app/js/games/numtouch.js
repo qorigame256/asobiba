@@ -30,7 +30,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms } / 取り合い: { p, t: 'take', q, v: 押した数, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, fitInView, SEAT_COLORS } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -45,6 +45,9 @@ const LIMITS = { 4: 40000, 5: 60000, 6: 90000 };
 const CPU_STEP = { 4: 950, 5: 1050, 6: 1150 };
 const sizeOf = (r) => (SIZES.some(([v]) => v === r.size) ? r.size : 5);
 const limitOf = (s) => LIMITS[s.size];
+let fitKey = null; // 低い画面で盤まで送ったのはどの回か
+// 低い画面でも盤が全部見えるように送る（1回に1度だけ。盤の上では指でページを送れないため。style.css の .nt-grid）
+const fitOnce = (key, card, grid) => { if (fitKey !== key) { fitKey = key; fitInView(card, grid); } };
 const qKey = (s, q = s.q) => `numtouch:${s.seed}:${q}`;
 const clone = (s) => {
   const c = { ...s, scores: s.scores.slice(), solved: s.solved.slice() };
@@ -361,6 +364,7 @@ export default {
     }
     grid.append(...btns);
     wrap.append(grid, note);
+    if (playing) fitOnce(key, card, grid);
     ui.paint();
     if (loc.lockUntil > performance.now()) setTimeout(() => { if (grid.isConnected) ui.paint(); }, loc.lockUntil - performance.now() + 20); // 下の render と同じ
     if (playing) {
@@ -501,6 +505,7 @@ export default {
     }
     grid.append(...btns);
     wrap.append(grid, note);
+    if (playing) fitOnce(key, card, grid);
     paint();
     // まちがいの1秒の間に盤を作り直したとき（だれかが押し終えたときなど）も、1秒たったら解けたことを出す（2026-12-23 の点検。前は「まちがい！」が出たままだった）
     if (loc.lockUntil > performance.now()) setTimeout(() => { if (grid.isConnected) paint(); }, loc.lockUntil - performance.now() + 20);

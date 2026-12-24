@@ -1,0 +1,105 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1224b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1224b.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "数字タッチ: 盤の上の指でページが動く",
+      "file": "app/css/style.css",
+      "old": "touch-action: none; /* 速く押す指",
+      "new": "touch-action: manipulation; /* 速く押す指",
+      "expect": [
+        "nt-fast"
+      ]
+    },
+    {
+      "name": "綱引き: ボタンの上の指でページが動く",
+      "file": "app/css/style.css",
+      "old": "touch-action: none; /* 連打の指",
+      "new": "touch-action: manipulation; /* 連打の指",
+      "expect": [
+        "ts-fast"
+      ]
+    },
+    {
+      "name": "暗算: 帯の上の余白が高さに入らない",
+      "file": "app/css/style.css",
+      "old": ".az-bar { display: flow-root;",
+      "new": ".az-bar {",
+      "expect": [
+        "az-low"
+      ]
+    },
+    {
+      "name": "地図: なぞってもページが動かない",
+      "file": "app/css/style.css",
+      "old": "background: #cfe3f3; border: 2px solid var(--line); touch-action: manipulation;",
+      "new": "background: #cfe3f3; border: 2px solid var(--line); touch-action: none;",
+      "expect": [
+        "tf-swipe"
+      ]
+    },
+    {
+      "name": "地図: 押した所が横へずれる",
+      "file": "app/js/games/todofuken.js",
+      "old": "const x = Math.round(pt.x), y",
+      "new": "const x = Math.round(pt.x) + 25, y",
+      "expect": [
+        "tf-pref"
+      ]
+    },
+    {
+      "name": "目押し: 押した時刻の絵で止める",
+      "file": "app/js/games/meoshi.js",
+      "old": "drawn !== null ? Math",
+      "new": "false ? Math",
+      "expect": [
+        "ms-fast"
+      ]
+    },
+    {
+      "name": "方眼紙: 点の真上しか押せない",
+      "file": "app/js/games/race.js",
+      "old": "far(best) <= 1.5",
+      "new": "far(best) <= 0.3",
+      "expect": [
+        "rc-dots"
+      ]
+    },
+    {
+      "name": "ことばさがし: 低い画面で盤まで送らない",
+      "file": "app/js/games/kotoba.js",
+      "old": "fitKey = key; fitInView(list, grid);",
+      "new": "fitKey = key;",
+      "expect": [
+        "kt-still"
+      ]
+    }
+  ]
+}

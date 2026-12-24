@@ -289,6 +289,7 @@ export default {
     const btns = document.createElement('div');
     btns.className = 'ms-btns';
     let sent = false;
+    let drawn = null; // 回っている帯を最後に描いた時刻
     const send = () => {
       if (sent) return;
       sent = true;
@@ -297,7 +298,8 @@ export default {
     const stop = (r, e) => {
       e?.preventDefault?.();
       if (sent || stopped[r] !== null || !o.canMove) return;
-      const t = Math.round(since(key));
+      // 押したときに見えていた絵で止める: 最後に描いた時刻を使う（押した時刻だと、描き替えの間に次の絵へ進んでいて1つずれることがあった。2026-12-24）
+      const t = drawn !== null ? Math.floor(drawn) : Math.round(since(key));
       stopped[r] = Math.min(LIMIT, t);
       play('chip');
       place(r, t);
@@ -327,6 +329,7 @@ export default {
         return;
       }
       reels.forEach((_, r) => place(r, t));
+      drawn = t;
       requestAnimationFrame(spin);
     };
     spin();
