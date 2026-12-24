@@ -262,7 +262,7 @@ function draw() {
     ctx.strokeText(ui.msg, k / 2, k * 0.95); ctx.fillText(ui.msg, k / 2, k * 0.95);
   } else if (ui.mine && !ui.anim && !ui.aim) {
     // 左右の下のポケット（黒い穴）にかからない幅（台の7割）に収まるよう、長いときは字を小さくする（2026-11-17 見た目の点検。両端が穴に重なっていた）
-    const tip = ui.canPlace ? '手玉を押して動かせる・ほかを押して引っ張ると打つ' : '押して引っ張り、離すと反対の向きへ打つ';
+    const tip = ui.canPlace ? '手玉は動かせる・ほかを引くと打つ' : '押して引っ張り、離すと反対の向きへ打つ';
     let fs = Math.max(11, k * 0.032);
     ctx.font = `${fs}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
     const tw = ctx.measureText(tip).width;

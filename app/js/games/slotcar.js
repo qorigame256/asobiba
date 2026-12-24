@@ -767,12 +767,12 @@ function drawHud(g, k, now, s, st) {
   g.textBaseline = 'middle';
   if (me !== null) {
     // 速さの目盛り
-    const x0 = sx(395, k);
+    const x0 = sx(412, k); // 板は「はやさ」の3文字が入る幅（目盛りの左右に 31 ずつ）
     const y0 = sy(-120, k);
     const h = 240 * k;
     const w = 34 * k;
     g.fillStyle = 'rgba(30,18,8,.55)';
-    roundRect(g, x0 - 14 * k, y0 - h - 46 * k, w + 28 * k, h + 92 * k, 16 * k);
+    roundRect(g, x0 - 31 * k, y0 - h - 46 * k, w + 62 * k, h + 92 * k, 16 * k);
     g.fill();
     g.fillStyle = 'rgba(255,255,255,.18)';
     g.fillRect(x0, y0 - h, w, h);
@@ -789,7 +789,7 @@ function drawHud(g, k, now, s, st) {
     g.lineTo(x0 + w + 8 * k, ly);
     g.stroke();
     g.fillStyle = '#ffe9b8';
-    g.font = `800 ${20 * k}px ${FONT}`;
+    g.font = `800 ${29 * k}px ${FONT}`;
     g.fillText('はやさ', x0 + w / 2, y0 - h - 24 * k);
     if (c.sl > SL_MAX * 0.35 && !c.off) bigText(g, k, 'すべってる！', 0, -400, { size: 54, fill: '#ffcf3a', alpha: 0.95 });
   }

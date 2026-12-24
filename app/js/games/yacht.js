@@ -70,9 +70,9 @@ export function bonusInfo(sheet) {
 const bonusShort = (b) => (b.state === 'got' ? '獲得' : b.state === 'no' ? '無理' : `あと${b.need}`);
 const bonusLong = (b) => (b.state === 'got' ? `ボーナス獲得 +${BONUS}` : b.state === 'no' ? 'ボーナスは無理' : `ボーナス（${BONUS_AT}点以上で+${BONUS}点）まであと${b.need}点`);
 // 欄の中の2行目（小さい字）
-function subLine(text, color) {
+function subLine(text, color, size = '.58rem') {
   const sm = document.createElement('span');
-  sm.style.cssText = `display:block;font-size:.58rem;letter-spacing:-.03em;line-height:1.15;font-weight:400;${color ? `color:${color};` : ''}`;
+  sm.style.cssText = `display:block;font-size:${size};letter-spacing:-.03em;line-height:1.15;font-weight:400;${color ? `color:${color};` : ''}`;
   sm.textContent = text;
   return sm;
 }
@@ -319,7 +319,7 @@ export default {
     const thead = document.createElement('tr');
     thead.innerHTML = '<th>役</th>' + order.map((p) => {
       const waiting = !res && this.canAct(s, p);
-      return `<th class="${p === me ? 'mine' : ''}${res?.winners.includes(p) ? ' won' : ''}"><span class="yt-name">${esc(nameP(p))}</span>${waiting ? '<small>考え中</small>' : res ? '' : '<small>✓</small>'}${o.away[p] ? '<small>応答なし</small>' : ''}</th>`;
+      return `<th style="width:${64 / s.n}%" class="${p === me ? 'mine' : ''}${res?.winners.includes(p) ? ' won' : ''}"><span class="yt-name">${esc(nameP(p))}</span>${waiting ? '<small>考え中</small>' : res ? '' : '<small>✓</small>'}${o.away[p] ? '<small>応答なし</small>' : ''}</th>`;
     }).join('');
     table.append(thead);
     const canScore = me !== null && this.canAct(s, me) && s.pl[me].rolls > 0;
@@ -371,11 +371,11 @@ export default {
           const b = bonusInfo(s.pl[p].sheet);
           td.className = 'yt-sub' + (p === me ? ' mine' : '');
           td.textContent = b.state === 'got' ? `+${BONUS}` : `${b.upper}/${BONUS_AT}`;
-          td.append(subLine(bonusShort(b), b.state === 'got' ? 'var(--p2)' : b.state === 'no' ? '#b54a3c' : ''));
+          td.append(subLine(bonusShort(b), b.state === 'got' ? 'var(--p2)' : b.state === 'no' ? '#b54a3c' : '', '.7rem'));
           td.title = bonusLong(b);
           return td;
         }, 'bonus');
-        table.lastChild.firstChild.append(subLine(`${BONUS_AT}点で+${BONUS}`));
+        table.lastChild.firstChild.append(subLine(`${BONUS_AT}点で+${BONUS}`, '', '.7rem'));
       }
     });
     if (s.bonusYacht) {

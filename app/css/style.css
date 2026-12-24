@@ -991,7 +991,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 
 /* ---------- 将棋 ---------- */
 .board.sg { width: min(100%, 500px, max(300px, calc((100dvh - 250px) * .85))); display: flex; flex-direction: column; gap: 8px; }
-.sg-wrap { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 2px 4px; }
+.sg-wrap { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 2px 4px; margin-bottom: 8px; } /* 下の余白: 盤の縁の厚み（--board-edge の 5px）が下の持ち駒の枠にくっつかないように */
 .sg-files { grid-column: 1; display: grid; grid-template-columns: repeat(var(--n, 9), 1fr); text-align: center; font-size: .78rem; color: var(--muted); }
 .sg-ranks { grid-column: 2; grid-row: 2; display: grid; grid-template-rows: repeat(var(--n, 9), 1fr); align-items: center; font-size: .78rem; color: var(--muted); }
 .sg-grid {
@@ -2752,7 +2752,7 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .board button.sr-card.sent { opacity: 1; background: var(--hi, #fff1c2); border-color: var(--win); }
 .board button.sr-card:disabled:not(.used):not(.sent) { cursor: default; }
 .mc-pit.store { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
-.mc-who { font-size: .7rem; font-weight: 700; color: #f3e3cf; writing-mode: vertical-rl; letter-spacing: .1em; }
+.mc-who { font-size: .7rem; font-weight: 700; color: #f3e3cf; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: .1em; } /* upright: 「2番手」の数字だけ横に倒れないように */
 .mc-pit.store .mc-stones { display: none; }
 /* 3人のマンカラ（三角形の盤）。穴とゴールは mancala.js が % で置く */
 .mc-tri { position: relative; width: 100%; aspect-ratio: 100 / 90; touch-action: manipulation; }
@@ -3093,7 +3093,7 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .day-cell.lv1 { background: color-mix(in srgb, var(--accent) 35%, var(--field)); }
 .day-cell.lv2 { background: color-mix(in srgb, var(--accent) 65%, var(--field)); }
 .day-cell.lv3 { background: var(--accent); }
-.day-cell.today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.day-cell.today { outline: 2px solid var(--accent); outline-offset: 1px; }
 .day-cell.later { background: none; border: 1px dashed var(--line); }
 .day-cell span { position: absolute; left: 2px; top: 2px; font-size: .55rem; font-style: normal; color: var(--ink); opacity: .75; line-height: 1; white-space: nowrap; }
 .rank-game { margin-bottom: 8px; }
@@ -3492,7 +3492,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .ss-plank.move { animation: ss-tilt .5s ease-out; }
 @keyframes ss-tilt { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
 .ss-board { fill: #c58d58; stroke: #7a4b2a; stroke-width: 1.5; }
-.ss-dist { fill: #3f2410; font-size: 11px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.ss-dist { fill: #2a1608; font-size: 13.5px; font-weight: 700; text-anchor: middle; pointer-events: none; }
 .ss-dot { fill: #7a4b2a; opacity: .5; }
 .ss-spot.sel .ss-dot { opacity: 1; }
 .ss-wt rect { stroke: rgba(0, 0, 0, .35); stroke-width: 1.2; }
@@ -5376,7 +5376,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.sio-cell { cursor: pointer; }
 .board button.sio-cell:hover { filter: brightness(1.1); }
 .board .sio-cell.last { outline: 2px solid #ffe08a; outline-offset: -2px; }
-.sio-h { position: absolute; left: 3px; top: 1px; font-size: clamp(.55rem, 2.4vw, .72rem); line-height: 1; color: #2b3a2a; opacity: .75; pointer-events: none; }
+.sio-h { position: absolute; left: 3px; top: 1px; font-size: clamp(.68rem, 3vw, .8rem); font-weight: 700; line-height: 1; color: #1d2a1c; pointer-events: none; }
 .sio-cell.sea .sio-h { color: #e6f3fb; }
 .sio-slot { display: grid; place-items: center; width: 74%; height: 74%; pointer-events: none; }
 .sio-slot:empty { display: block; }
@@ -5441,12 +5441,12 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ktm-stone.win { box-shadow: 0 0 0 3px #fff6c8, 0 0 10px 3px rgba(255, 210, 60, .9); }
 .ktm .win-line path { stroke: #2a2118; } /* 盤の色がどのスキンでも同じなので、線の色も変えない */
 /* 傾けるボタン: 上下は横長の帯、左右は縦長の帯 */
-.board .ktm-tilt { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; background: #5a6782; color: #fff; font-size: .95rem; line-height: 1; cursor: pointer;
-  box-shadow: 0 2px 0 #3c4660; transition: background .12s, transform .08s; }
-.board .ktm-tilt:hover:not(:disabled) { background: #6c7a98; }
-.board .ktm-tilt:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #3c4660; }
-.board .ktm-tilt:disabled { opacity: .3; cursor: default; }
-.board .ktm-tilt.last { box-shadow: 0 0 0 2px #ffd65a, 0 2px 0 #3c4660; }
+.board .ktm-tilt { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border-radius: 8px; background: #8a5a35; color: #fff; font-size: .95rem; line-height: 1; cursor: pointer;
+  box-shadow: 0 2px 0 #5c3a1e; transition: background .12s, transform .08s; }
+.board .ktm-tilt:hover:not(:disabled) { background: #9c6a42; }
+.board .ktm-tilt:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #5c3a1e; }
+.board .ktm-tilt:disabled { opacity: .45; cursor: default; }
+.board .ktm-tilt.last { box-shadow: 0 0 0 2px #ffd65a, 0 2px 0 #5c3a1e; }
 .ktm-tilt.d0 { grid-column: 2; grid-row: 1; } .ktm-tilt.d1 { grid-column: 2; grid-row: 3; }
 .ktm-tilt.d2 { grid-column: 1; grid-row: 2; } .ktm-tilt.d3 { grid-column: 3; grid-row: 2; }
 /* 傾けた手が届いたら、盤がその向きへ一度傾いて戻る（石は main.js の flyPlay が前の位置から滑らせる） */
@@ -5488,7 +5488,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
   border-radius: 10px; background: #2a2118; color: #fff; font-weight: 700; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
 .ktm .ktm-band.in { animation: ktm-band .38s ease-out both; }
 @keyframes ktm-band { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.06); opacity: 1; } }
-.ktm .ktm-tm { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #5a6782; font-size: .75rem; }
+.ktm .ktm-tm { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: #8a5a35; font-size: .75rem; }
 .ktm .ktm-chip { padding: 0 8px; border-radius: 6px; background: var(--pc); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .ktm .ktm-ov line, .ktm .ktm-stone.ktm-land, .ktm .ktm-stone.ktm-hit, .ktm .ktm-band.in, .ktm .ktm-cn span.bump { animation: none; } }
 /* ---------- 光線の鏡（kousen.js。2026-12-01） ---------- */
@@ -5602,8 +5602,8 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .rule-chip { font-size: .78rem; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .room-peek > *, .lobby-list li.knock, .lobby-faces li.knock, .knock-text::after, .lobby-catchup, .room-sum { animation: none; } .lobby-catchup { opacity: 1; } }
 /* 王様ゲーム（ousama.js） */
-.ou-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; margin: 4px 0 8px; }
-.ou-who { display: flex; flex-direction: column; align-items: center; width: 70px; padding: 4px 2px; border-radius: 12px; border: 1.5px solid transparent; }
+.ou-faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; margin: 4px 0 8px; }
+.ou-who { display: flex; flex-direction: column; align-items: center; width: 80px; box-sizing: border-box; padding: 4px 0; border-radius: 12px; border: 1.5px solid transparent; }
 .ou-who.me { border-color: var(--line); background: var(--field); }
 .ou-who.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft, #fff1e8); }
 .ou-face { width: 58px; height: 58px; overflow: visible; }
@@ -5611,9 +5611,10 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .ou-face .ou-new text, .ou-face .ou-new circle[fill="#222"] { animation: ou-pop .5s ease-out both; }
 @keyframes ou-draw { to { stroke-dashoffset: 0; } }
 @keyframes ou-pop { 0% { opacity: 0; transform: scale(.3); transform-origin: 50% 50%; } 100% { opacity: 1; transform: none; } }
-.ou-name { font-size: .78rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ou-name { font-size: .74rem; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ou-cnt { font-size: .7rem; color: var(--muted); min-height: 1em; }
 .ou-last { min-height: 1.4em; text-align: center; font-size: .88rem; margin: 0 4px 6px; }
+.ou-last b { display: inline-block; } /* 「失敗…」が「失／敗」と行をまたがないように、ひとかたまりで次の行へ送る */
 .ou-ok { color: #2e9a52; }
 .ou-ng { color: var(--red-ink, #c8412b); }
 .ou-stage { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); text-align: center; }
@@ -5931,7 +5932,7 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .board.swr .mq-players { margin-bottom: 6px; }
 .swr-canvas { display: block; margin: 6px auto 0; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .swr-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 480px; margin: 8px auto 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.board button.btn.swr-btn { min-height: 56px; padding: 6px; border-radius: 12px; font-size: 1.05rem; font-weight: 800; background: var(--hi, #fff); border: 2px solid #c9b98f; color: var(--ink); }
+.board button.btn.swr-btn { min-height: 56px; padding: 6px; border-radius: 12px; font-size: 1.05rem; font-weight: 800; background: var(--panel); border: 1.5px solid var(--line); color: var(--ink); }
 .board button.btn.swr-btn:active { transform: scale(.96); }
 .board button.btn.swr-btn.swing { grid-column: 1 / -1; background: #d24a3c; border-color: #d24a3c; color: #fff; }
 /* 見ている人の声のボタンは十字に並べる（まえが上・うしろが下・そこ！がまん中） */

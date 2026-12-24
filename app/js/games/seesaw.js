@@ -258,7 +258,7 @@ export default {
     for (const x of spots) {
       const v = s.placed.find((e) => e.x === x);
       const g = mk('g', { class: 'ss-spot' + (v ? ' full' : '') + (picked?.x === x ? ' sel' : '') });
-      g.append(mk('text', { x: X(x), y: 155, class: 'ss-dist' })); // 板の上に支点からの距離
+      g.append(mk('text', { x: X(x), y: 156, class: 'ss-dist' })); // 板の上に支点からの距離
       g.lastChild.textContent = Math.abs(x);
       const show = v ?? (picked?.x === x ? { w, p: s.turn, ghost: true } : null);
       if (show) {

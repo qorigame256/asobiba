@@ -38,7 +38,7 @@
 //   - 砲台の弾に当たった手には、撃った人の席を by として添える（{ p, t: 'hit', ms, k, by }）。脱落した当たりなら局面の downBy[p] に覚える（演出の ★ と「命中！」に使う。
 //     順位には関わらない）。by が合わない（撃っていない人・残っている人）ときは by だけ無視して当たりは受け付ける。演出は「砲台の演出」の節。
 
-import { mulberry32, keyForGame } from './util.js';
+import { mulberry32, keyForGame, phraseHtml } from './util.js';
 import { since, sinceAtLeast, seen, scoreChips, esc, leftFlash } from './party.js';
 import { SEAT_COLORS, fitCanvas, toBoard, clamp, centerInView } from './action.js';
 
@@ -940,7 +940,9 @@ export default {
     canvas.className = 'ac-canvas';
     const note = document.createElement('p');
     note.className = 'ac-note';
-    note.textContent = '画面を指でなぞると、なぞった分だけ自機が動きます（パソコンはマウスか矢印キー）。当たるのは真ん中の白い点だけ。';
+    const tip = '画面を指でなぞると、なぞった分だけ自機が動きます（パソコンはマウスか矢印キー）。当たるのは真ん中の白い点だけ。';
+    const ph = phraseHtml(tip); // 「パソコ／ン」と言葉の途中で折れないように
+    if (ph) { note.classList.add('phrase'); note.innerHTML = ph; } else note.textContent = tip;
     wrap.append(canvas);
     let slowBtn = null;
     if (slowOn(s)) {
