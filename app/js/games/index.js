@@ -248,7 +248,7 @@ export const GAMES = {
 };
 // アプリ版に入れないゲーム（2026-12-04 本人の決定。人狼は弁護士に見てもらうまで。appstore.md の「アプリ版だけ変える名前」）。
 // アプリとウェブは別の部屋で遊ぶ（net.js の TOPIC_PREFIX）ので、アプリの部屋にこのゲームが来ることは無い。下の CATEGORIES からも外す。
-export const NOT_IN_APP = ['jinro', 'keiba']; // keiba = 競馬の予想。年齢区分（ギャンブルを模した内容）への影響を確かめるまで入れない（2026-12-22 の Claude の判断。appstore.md）
+export const NOT_IN_APP = ['jinro'];
 if (IS_APP) for (const id of NOT_IN_APP) { delete GAMES[id]; GAME_ORDER.splice(GAME_ORDER.indexOf(id), 1); }
 // 参りました（2026-11-12 本人の選択。room.md「UI・UX の5回目」）を付ける2人で打つ盤のゲーム（util.js の withGiveUp で apply と result を包む）。
 // 将棋はもとから投了があるので入れない。見えない鬼ごっこ・方眼紙レースは全員が遊ぶ形（multi）なので入れない（Claude の判断）。
