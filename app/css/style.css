@@ -4786,8 +4786,9 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.gj-ch.ng { background: #d9534f; border-color: #d9534f; color: #fff; }
 .board button.gj-ch[data-fix]::before { content: attr(data-fix); position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); padding: 0 5px; border-radius: 6px; background: var(--panel); color: var(--up-ink, #2f8a4a); border: 1.5px solid #2f8a4a; font-size: 1rem; }
 /* 数のきまり当て */
-.sq-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0; }
+.sq-row { display: flex; justify-content: center; gap: 4px; margin: 8px 0; } /* 6つの数をスマホの幅でも1行に収める（2026-12-24 本人が見本から選んだ） */
 .sq-n { min-width: 2.4em; padding: 6px 4px; border: 2px solid var(--line); border-radius: 10px; background: var(--field); font-size: clamp(1.2rem, 5.5vw, 1.6rem); font-weight: 800; font-variant-numeric: tabular-nums; }
+.sq-row .sq-n { flex: 0 1 2.4em; min-width: auto; padding-inline: 0; } /* 狭いと枠が縮む。min-width: auto で数の幅よりは縮まない。.sq-n だけだと抜けた数さがし・ひよこかぞえの答えの枠にもかかる */
 .sq-n.q { border-color: var(--accent); border-width: 3px; color: var(--muted); }
 .sq-n.q.ans { border-color: #2f8a4a; color: var(--up-ink, #2f8a4a); }
 /* 数のきまり当ての「数を打つ」: 打ちかけの数・答えたあとの正誤 */
