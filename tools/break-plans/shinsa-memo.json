@@ -1,0 +1,74 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/index.html",
+    "app/js",
+    "docs/審査に出す材料.md",
+    "tools/probes/shinsa-memo.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/shinsa-memo.mjs"
+  ],
+  "failPattern": "^NG ([^:]+):",
+  "ranPattern": "^(OK|NG) ",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "審査メモが4000バイトを超える（字数では上限の内側）",
+      "file": "docs/審査に出す材料.md",
+      "old": "PRIVACY POLICY\nプライバシーポリシー at the bottom",
+      "new": "PRIVACY POLICY\nプライバシーポリシー（ああああああああああああああああああああ） at the bottom",
+      "expect": [
+        "審査メモ"
+      ]
+    },
+    {
+      "name": "キーワードが100バイトを超える",
+      "file": "docs/審査に出す材料.md",
+      "old": "大富豪,早押し\n",
+      "new": "大富豪,早押し,クイズ,パズル\n",
+      "expect": [
+        "キーワード"
+      ]
+    },
+    {
+      "name": "宣伝文が170字を超える",
+      "file": "docs/審査に出す材料.md",
+      "old": "多くのゲームはCPUとも遊べます。\n",
+      "new": "多くのゲームはCPUとも遊べます。ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\n",
+      "expect": [
+        "宣伝文"
+      ]
+    },
+    {
+      "name": "課金の説明が45字を超える",
+      "file": "docs/審査に出す材料.md",
+      "old": "| 「全部の遊び」と「広告を消す」のセットです |",
+      "new": "| 「全部の遊び」と「広告を消す」のセットですああああああああああああああああああああああああああああああ |",
+      "expect": [
+        "アプリ内課金"
+      ]
+    },
+    {
+      "name": "ホームの見出しの名前を変えて、メモを直し忘れる（12-18 に起きた形）",
+      "file": "app/js/main.js",
+      "old": "曜日の遊び`",
+      "new": "曜日のゲーム`",
+      "expect": [
+        "画面の字"
+      ]
+    },
+    {
+      "name": "ゲームの名前を変えて、メモを直し忘れる",
+      "file": "app/js/games/oogiri.js",
+      "old": "name: '大喜利'",
+      "new": "name: 'ひとこと勝負'",
+      "expect": [
+        "画面の字"
+      ]
+    }
+  ]
+}

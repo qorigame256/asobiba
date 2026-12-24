@@ -1,0 +1,64 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "native/www",
+    "tools/probes/unlock-shots.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": [
+    "node",
+    "tools/probes/unlock-shots.mjs",
+    "--no-build",
+    "--only",
+    "shinsa-b"
+  ],
+  "failPattern": "^ +✗ (.{6})",
+  "ranPattern": "^ +[✓✗] ",
+  "timeoutSec": 150,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "全部の遊びを買うと「広告を消す」がどこにも出ない",
+      "file": "native/www/js/main.js",
+      "old": "noAdsBtn.hidden = !canBuyNoAds() || gated();",
+      "new": "noAdsBtn.hidden = true;",
+      "expect": [
+        "全部の遊びを"
+      ]
+    },
+    {
+      "name": "名前の札の通報の字が変わる",
+      "file": "native/www/js/main.js",
+      "old": "add('🚩', '通報',",
+      "new": "add('🚩', '知らせる',",
+      "expect": [
+        "相手の名前を"
+      ]
+    },
+    {
+      "name": "締め出すを押しても、ただの退出になる",
+      "file": "native/www/js/main.js",
+      "old": "() => doKick(id, true), 'danger'",
+      "new": "() => doKick(id, false), 'danger'",
+      "expect": [
+        "「退出」→「"
+      ]
+    },
+    {
+      "name": "部屋のメニューがはじめから開いている",
+      "file": "native/www/js/main.js",
+      "old": "det.open = !!S.menuOpen;",
+      "new": "det.open = true;",
+      "expect": [
+        "結果の画面の"
+      ]
+    }
+  ]
+}

@@ -4,12 +4,13 @@
 // アプリ版のふりは tools/iap-shots.mjs と同じ（window.webkit の偽物と Capacitor の PluginHeaders）。課金の部品（NativePurchases）に加えて
 // 広告の部品（AdMob）も名乗らせ、リワード広告は「見終わる（reward）」か「途中で閉じる（close）」を選べる。
 // 部屋の場面は公開の中継サーバーにつなぐ（アプリ版の部屋の通り道）。ホストが部屋を作り、ゲストが部屋コードで入って、ゲストの投票の札がホストの開けた遊びだけかを見る。
+// 13-shinsa-… の4つは、審査の人に渡すメモ（docs/審査に出す材料.md の「2. 審査メモ」）の手順をそのとおりになぞる（2026-12-24。審査に出す前にも流す: --only shinsa）。
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ROOT, fail, startServer } from '../play-common.mjs';
+import { ROOT, fail, ruleEvals, startServer } from '../play-common.mjs';
 
 const argv = process.argv.slice(2);
 const opt = { build: !argv.includes('--no-build'), only: argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : '' };
@@ -383,6 +384,73 @@ await scene('11-room', async (check) => {
   check(switched, `広告で開けた札を押すと、その遊びに替わる（${pickName}）`);
   return host;
 });
+
+// 審査メモの手順のうち、上の場面が見ていない所。互いに関係しない4つなので、別々のページで同時に流す（壊す確認は軽い3つの a- と、2台つなぐ b- に分けて流す。計画は tools/break-plans/shinsa-app-a.json・-b.json）
+const make = async (id) => { // 全部の遊びを買ってある形で、1人で部屋を作る
+  const page = await home({ owned: [ID.all], reward: 'reward' });
+  await page.locator(`.game-cat.foldable .tile[data-id="${id}"]`).first().click();
+  await page.click('.game-sheet button:has-text("部屋を作る")');
+  await page.fill('#ask-name', 'しんさ');
+  await page.press('#ask-name', 'Enter');
+  await page.waitForSelector('#dock button:has-text("始める")', { timeout: 30000 });
+  return page;
+};
+const canStart = (page) => page.locator('#dock button:has-text("始める")').first().isEnabled();
+await Promise.all([
+  scene('13-shinsa-a-top', async (check) => {
+    const page = await home({ owned: [], reward: 'reward' });
+    const head = (await page.locator('.cat-h.today-h > span').first().textContent()).trim();
+    check(/^📅 [月火水木金土日]曜日の遊び$/.test(head), `一番上の見出しは「📅 ○曜日の遊び」（${head}）`);
+    await page.click('#btn-skin');
+    check(await page.waitForSelector('.skin-pop button:has-text("購入を復元")', { timeout: 8000 }).then(() => true, () => false), '色の小窓に「購入を復元」');
+    return page;
+  }),
+  scene('13-shinsa-a-soup', async (check) => {
+    const page = await make('umigame');
+    const alone = await canStart(page);
+    for (const r of ruleEvals('umigame', ['setter=cpu'])) await page.evaluate(r.eval);
+    await sleep(400);
+    check(!alone && await canStart(page), 'ウミガメのスープは、1人では始められず、「出題者」を CPU にすると1人で始められる');
+    return page;
+  }),
+  scene('13-shinsa-a-sumo', async (check) => {
+    const page = await make('sumo');
+    check(await canStart(page), '紙相撲は1人（相手は CPU）で始められる');
+    return page;
+  }),
+  scene('13-shinsa-b-room', async (check) => {
+    const host = await make('tictactoe');
+    const code = (await host.locator('#room-code').textContent()).trim();
+    check(/^[A-Z0-9]{5}$/.test(code) && await host.locator('#room-code').isVisible(), `部屋の一番上に部屋コード（${code}）`);
+    const guest = await home({ owned: [ID.all], reward: 'reward' });
+    check(await count(guest, '.cat-h.today-h') === 0 && await guest.locator('#btn-noads:has-text("広告を消す")').isVisible(), '全部の遊びを買うと 🛒 のある見出しは消え、「広告を消す」がホームの一番下に出る');
+    await guest.click('#btn-join-open:has-text("🔑 コードで入る")');
+    await guest.fill('#join-code', code);
+    await guest.click('#join-form button:has-text("参加する")');
+    await guest.fill('#ask-name', 'あいて');
+    await guest.press('#ask-name', 'Enter');
+    const tag = host.locator('#board li:has-text("あいて")').first();
+    check(await tag.waitFor({ timeout: 30000 }).then(() => true, () => false), '「🔑 コードで入る」→ コード →「参加する」で同じ部屋に入れる');
+    await tag.click();
+    const acts = (await host.locator('.profile-pop .pf-acts button').allTextContents()).join('・');
+    check(acts.includes('隠す') && acts.includes('通報'), `相手の名前を押すと札に「隠す」「通報」（${acts}）`);
+    await host.screenshot({ path: path.join(out, '13-name-card.png') });
+    await host.click('.profile-pop .pf-acts button:has-text("退出")');
+    await host.click('button:has-text("締め出す")');
+    check(await guest.waitForSelector(':text("部屋から締め出されました")', { timeout: 15000 }).then(() => true, () => false), '「退出」→「締め出す」で相手が部屋から締め出される');
+    await guest.context().close();
+    await host.waitForFunction(() => ![...document.querySelectorAll('#board li')].some((li) => li.textContent.includes('あいて')), null, { timeout: 15000 });
+    await host.click('#dock button:has-text("始める")');
+    await host.click('#controls button:has-text("参りました")', { timeout: 20000 });
+    await host.click('.leave-pop:not(.closing) .invite-actions button:has-text("参りました")');
+    const share = host.locator('.play-menu button:has-text("📷 画像で保存・共有")');
+    await share.waitFor({ state: 'attached', timeout: 20000 });
+    const shut = !(await share.isVisible());
+    await host.click('.play-menu > summary:has-text("⚙ 部屋のメニュー")');
+    check(shut && await share.isVisible(), '結果の画面の「📷 画像で保存・共有」は、「⚙ 部屋のメニュー」を開くと出る');
+    return host;
+  }),
+]);
 
 await browser.close();
 stopServer();

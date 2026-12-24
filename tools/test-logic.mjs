@@ -16452,7 +16452,7 @@ await import('./probes/uiux37-logic.mjs');
 await import('./probes/uiux38-logic.mjs');
 // 2026-12-09 の57回目の案（ニアピンクイズの順番に答える・数字タッチの取り合い。消しゴム落としの順番にはじくは上の keshigomu-logic.mjs）。中身は tools/probes/rules57-logic.mjs
 await import('./probes/rules57-logic.mjs');
-// 2026-12-23 の網羅点検の直し（組ごとの12本。何を見ているかは各ファイルの先頭）と、公開リポジトリに PC のユーザーフォルダの場所とユーザー名が混ざっていないか（壊す確認の写しは Git の外なので飛ばす）。
+// 2026-12-23 の網羅点検の直し（組ごとの12本。何を見ているかは各ファイルの先頭）と、公開リポジトリに PC のユーザーフォルダの場所とユーザー名が混ざっていないか・審査に出す材料の長さと画面の字（どちらも、壊す確認の写しは Git の外なので飛ばす）。
 // 時計・乱数・document を偽物に替えたまま終わる台本があるので、import でなく1本ずつ別のプロセスで流す
 await heavy('2026-12-23 の網羅点検の直し', 12, async () => {
   const { existsSync } = await import('node:fs');
@@ -16467,6 +16467,8 @@ await heavy('2026-12-23 の網羅点検の直し', 12, async () => {
   if (!existsSync(new URL('../.git', import.meta.url))) return;
   const p = run('./check-private.mjs');
   assert.equal(p.status, 0, p.stderr);
+  const s = run('./probes/shinsa-memo.mjs');
+  assert.equal(s.status, 0, `shinsa-memo.mjs が落ちた\n${s.stdout}${s.stderr}`);
 });
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）

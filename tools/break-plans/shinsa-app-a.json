@@ -1,0 +1,64 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "native/www",
+    "tools/probes/unlock-shots.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": [
+    "node",
+    "tools/probes/unlock-shots.mjs",
+    "--no-build",
+    "--only",
+    "shinsa-a"
+  ],
+  "failPattern": "^ +✗ (.{6})",
+  "ranPattern": "^ +[✓✗] ",
+  "timeoutSec": 150,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "ホームの見出しの名前が変わる（native/www を壊す。先に tools/build-native.mjs で作っておく）",
+      "file": "native/www/js/main.js",
+      "old": "曜日の遊び`",
+      "new": "曜日のゲーム`",
+      "expect": [
+        "一番上の見出"
+      ]
+    },
+    {
+      "name": "色の小窓に復元のボタンが無い",
+      "file": "native/www/js/main.js",
+      "old": "back.push(makeButton('購入を復元'",
+      "new": "back.push(makeButton('もどす'",
+      "expect": [
+        "色の小窓に「"
+      ]
+    },
+    {
+      "name": "ウミガメのスープの CPU の出題者が座らない",
+      "file": "native/www/js/games/umigame.js",
+      "old": "(rules.setter === 'cpu' ? 1 : 0)",
+      "new": "0",
+      "expect": [
+        "ウミガメのス"
+      ]
+    },
+    {
+      "name": "紙相撲で CPU を席に選べない",
+      "file": "native/www/js/games/sumo.js",
+      "old": "liveCpu() { return true; }",
+      "new": "liveCpu() { return false; }",
+      "expect": [
+        "紙相撲は1人"
+      ]
+    }
+  ]
+}
