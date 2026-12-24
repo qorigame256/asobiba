@@ -107,7 +107,7 @@ async function tfPref(ctx) {
   const w = await stage(p), f = await fingers(p);
   const list = await q(p, async () => {
     const T = await import(new URL('js/games/todofuken.js', location.href).href), { PREFS } = await import(new URL('js/games/todofuken-data.js', location.href).href);
-    window.__T = T;
+    window.__T = T; window.__prefs = PREFS.map((P) => P.n);
     window.__draw({ qs: [0], q: 0, taps: window.__s.taps.map(() => null), dists: window.__s.taps.map(() => null) });
     const m = window.__stage.querySelector('.tf-map').getScreenCTM();
     // 県の中で押せる円の半径（px）: いちばん内側の点から、県の外に出るまでの長さ
@@ -125,6 +125,15 @@ async function tfPref(ctx) {
     if (d !== 0) miss.push([c.n, d]);
   }
   ok('47の県とも、県の中を押すと ◎ になる', list.length === 47 && !miss.length, miss);
+  // 県のふちから 6px 外を押しても ◎（2026-12-24 本人の決定。約8px まで）
+  const out = await q(p, () => { const m = window.__stage.querySelector('.tf-map').getScreenCTM(); return ['東京都', '大阪府', '沖縄県', '香川県'].map((n) => { const i = window.__prefs.indexOf(n); let [x, y] = window.__T.innerPoint(i); while (window.__T.distTo(i, x, y) * m.a < 6) y += 1; return { n, i, px: window.__T.distTo(i, x, y) * m.a, x: x * m.a + m.e, y: y * m.d + m.f }; }); });
+  const near = [];
+  for (const c of out) {
+    await q(p, (i) => window.__draw({ qs: [i], q: 0, taps: window.__s.taps.map(() => null), dists: window.__s.taps.map(() => null) }), c.i);
+    await f.tap(c.x, c.y);
+    near.push([c.n, +c.px.toFixed(1), await q(p, (i) => { const m = window.__got[0]; return m ? window.__T.nearTo(i, m.x, m.y) : null; }, c.i)]);
+  }
+  ok('小さい県は、ふちから約6px 外を押しても ◎ になる', near.every((v) => v[2] === 0), near);
   await shot(p, 'tf-pref');
   return { width: Math.round(w), small: list.sort((a, b) => a.r - b.r).slice(0, 10).map((c) => `${c.n} 半径${c.r.toFixed(1)}px`) };
 }

@@ -12818,6 +12818,16 @@ await heavy('CPU どうしの対局で出る技の名前', 6.9, async () => {
   assert.ok(distTo(idx('北海道'), tx, ty) > 250, '都道府県タッチ: 東京の中から北海道は遠い');
   // 外のすぐ近く（境目から 0.16 ほど外）は、丸めても0（中）にしない（速さのおまけが付いてしまった。2026-11-13 Codex の点検）
   assert.equal(distTo(idx('北海道'), 841, 143), 1, '都道府県タッチ: 外の点は近さ1以上');
+  {
+    // ふちから 23 までのずれは ◎、24 からは外（2026-12-24 本人の決定）
+    const hok = idx('北海道'), open = { ...G.apply(G.init(2, 4), { p: -1, t: 'next' }), qs: [hok] };
+    const dist = (x) => G.apply(open, { p: 0, t: 'tap', q: 0, x, y: 143 }).dists[0];
+    const xs = Array.from({ length: 150 }, (_, k) => 841 + k);
+    const a = xs.filter((x) => { const d = distTo(hok, x, 143); return d > 0 && d <= 23; }), b = xs.filter((x) => { const d = distTo(hok, x, 143); return d > 23; });
+    assert.ok(a.some((x) => distTo(hok, x, 143) >= 22) && b.length > 5, '都道府県タッチ: 前提: ふちの近くと遠くの点がある');
+    assert.ok(a.every((x) => dist(x) === 0), '都道府県タッチ: 県のふちから 23 までのずれは ◎');
+    assert.ok(b.every((x) => dist(x) === distTo(hok, x, 143)), '都道府県タッチ: 23 より外は ◎ にしない');
+  }
   assert.deepEqual(pointsOf([0, 0, 30, null, 90]), [3, 3, 1, 0, 0], '都道府県タッチ: 近い順に 3・2・1点（同じ近さは同じ点・押さなかった人は0点）');
   let s = G.init(3, 4);
   assert.equal(new Set(s.qs).size, 10, '都道府県タッチ: 10問とも別の県');

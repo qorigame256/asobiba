@@ -1,0 +1,50 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-logic.mjs",
+    "tools/font-chars.json",
+    "tools/font-texts.mjs",
+    "tools/voice-texts.mjs",
+    "tools/check-private.mjs",
+    "tools/probes"
+  ],
+  "cwd": "copy",
+  "env": {
+    "QUICK": "1",
+    "SEED": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/test-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "都道府県: すぐ近くを ◎ にしない",
+      "file": "app/js/games/todofuken.js",
+      "old": "return d <= NEAR ? 0 : d;",
+      "new": "return d;",
+      "expect": [
+        "都道府県タッチ: 県のふちから 23 までのずれは ◎"
+      ]
+    },
+    {
+      "name": "都道府県: ◎ が広すぎる",
+      "file": "app/js/games/todofuken.js",
+      "old": "NEAR = 23;",
+      "new": "NEAR = 40;",
+      "expect": [
+        "都道府県タッチ: 23 より外は ◎ にしない"
+      ]
+    }
+  ]
+}
