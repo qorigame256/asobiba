@@ -304,6 +304,16 @@ export function glyphs(str) {
 }
 // Intl.Segmenter（言葉に区切る仕組み）が無い端末では null を返す（呼ぶ側は今までどおり esc した文を出し、class も付けない）。
 let phraseSeg;
+// 上の知らせの数え上がり（かべ置きレース・矢印の盤の .kw-up）が、出てから何ミリ秒たったか（2026-12-24）。知らせは描き直しのたびに作り直され、
+// 前はそのたびに前の数から数え直していた。key（対局の種・手数・直前の手）ごとに始めた時刻を覚え、style.css の --ago に負の遅れとして入れて続きから動かす。
+// 「↺ さっきの手」（main.js の replayLast）は upAgain で忘れさせて、もう一度数え上げる
+let upSeen = { key: null, at: 0 };
+export function upAgo(key) {
+  if (upSeen.key !== key) upSeen = { key, at: Date.now() };
+  return Date.now() - upSeen.at;
+}
+export function upAgain() { upSeen.key = null; }
+
 export function phraseHtml(text) {
   if (phraseSeg === undefined) phraseSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ja', { granularity: 'word' }) : null;
   if (!phraseSeg) return null;

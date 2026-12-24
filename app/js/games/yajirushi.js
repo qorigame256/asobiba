@@ -18,7 +18,7 @@
 //   すべるのは1手で、途中のマスの矢印は変わらない。ゴールまでの番の数（distOf）も、1回進むと止まるマスまで行く数え方にする（CPU と「ゴールまで あと◯回」がこれを使う）。
 //   ありのときだけ局面に slide: true を持つ（なしなら今までと同じ局面）。
 
-import { CPU_SETTING, mulberry32, boardCpu, boardJudge, col } from './util.js';
+import { CPU_SETTING, mulberry32, boardCpu, boardJudge, col, upAgo } from './util.js';
 
 const N = 7;
 const CELLS = N * N;
@@ -235,12 +235,13 @@ export default {
     // それで「ゴールまで」が変わった人は、数字が前の数から数え上がり（下がり）、横に「+1」（遠くなった）・「−1」（近くなった）が出る（次の手まで）。
     // 数え上がりは style.css の .kw-up（数は ::after に出すので、読み上げ用に aria-label を付ける）
     const before = s.last?.t === 'rot' ? { ...s, arrows: unrotated(s) } : null;
+    const ago = before ? -upAgo(`${s.seed}:${s.ply}`) : 0; // 描き直しても続きから
     const d = (p) => {
       const x = distOf(s, p).d;
       if (!Number.isFinite(x)) return '−';
       const was = before && !over ? distOf(before, p).d : x;
       if (!Number.isFinite(was) || was === x) return x;
-      return `<span class="kw-up" style="--from:${was};--to:${x}" aria-label="${x}"></span><b class="kw-plus${x < was ? ' kw-minus' : ''}">${x > was ? '+' : '−'}${Math.abs(x - was)}</b>`;
+      return `<span class="kw-up" style="--from:${was};--to:${x};--ago:${ago}ms" aria-label="${x}"></span><b class="kw-plus${x < was ? ' kw-minus' : ''}" style="--ago:${ago}ms">${x > was ? '+' : '−'}${Math.abs(x - was)}</b>`;
     };
     let html = [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b> ゴールまで あと${d(p)}回`).join('　');
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;

@@ -3150,7 +3150,8 @@ button.rank-none-chip:active { transform: scale(.95); }
 .zukan-face .robo-svg { display: block; width: 46px; height: 40px; margin: 2px auto; }
 /* CPU の顔（2026-12-17。UI・UX の34回目の1。main.js の faceCpus が名前の 🤖 を置き換える） */
 .robo { display: inline-block; width: 1.4em; height: 1.2em; vertical-align: -.25em; margin-right: .04em; }
-.robo .robo-svg { display: block; width: 100%; height: 100%; }
+/* position と inset も決める: 入れ物の中の svg を全体に広げる指定（麻雀の結果の卓の .mj-flow svg など）が顔にもかかり、顔が点の字に重なっていた（2026-12-24） */
+.robo .robo-svg { display: block; position: static; width: 100%; height: 100%; }
 .zk-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .zk-bar { flex: 1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
 .zk-bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
@@ -5088,10 +5089,10 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .pcard.mm-fly { position: fixed; z-index: 60; margin: 0; pointer-events: none; }
 /* 壁の効き目（2026-11-25 の UI・UX の12回目）: ゴールまでの数が前の数（--from）から今の数（--to）へ数え上がり、「+2」が出る。@property の無いブラウザでは今の数がすぐ出る */
 @property --kwn { syntax: '<integer>'; inherits: false; initial-value: 0; }
-.kw-up { --kwn: var(--to); counter-reset: kwn var(--kwn); animation: kw-up .7s steps(6, end) both; font-weight: 800; }
+.kw-up { --kwn: var(--to); counter-reset: kwn var(--kwn); animation: kw-up .7s steps(6, end) var(--ago, 0ms) both; font-weight: 800; }
 .kw-up::after { content: counter(kwn); }
 @keyframes kw-up { from { --kwn: var(--from); } }
-.kw-plus { display: inline-block; margin-left: 3px; color: var(--red-ink, #c0392b); animation: kw-plus .35s ease-out .7s both; }
+.kw-plus { display: inline-block; margin-left: 3px; color: var(--red-ink, #c0392b); animation: kw-plus .35s ease-out calc(.7s + var(--ago, 0ms)) both; }
 .kw-plus.kw-minus { color: #2e9a52; } /* 矢印の盤で、回した矢印のおかげで近くなった（2026-11-30 の UI・UX の15回目） */
 @keyframes kw-plus { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .kw-up, .kw-plus { animation: none; } }

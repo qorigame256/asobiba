@@ -209,6 +209,7 @@ export default {
       if (s.taken[i] !== null) {
         e = cardEl(card);
         e.classList.add('taken');
+        if (s.last?.t === 'pair' && s.last.match && s.last.b === i) turnUp(e, `mm:${s.cards.join('')}:${s.step}:${i}`, o.fresh); // そろった2枚目も、めくったのだから返る（2026-12-24。前はこの札だけぽんと出た）
       } else if (s.open.includes(i) && !hidden) {
         // 前の人がはずした2枚は、次の人がめくり直してもよい
         const again = can && s.open.length === 2;

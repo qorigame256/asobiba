@@ -36,7 +36,7 @@ import { setCalm } from './calm.js'; // 動き: ひかえめ。いちばん先�
 import { GAMES, GAME_ORDER, winnersOf, seatPoints, CATEGORIES, categoryOf } from './games/index.js';
 import { SEAT_COLORS, clocksOut, lendClocks } from './games/party.js';
 import { connectRoom } from './net.js';
-import { esc, lineHold, finishLine, col, setSeatColors, phraseHtml, setAsker } from './games/util.js';
+import { esc, lineHold, finishLine, col, setSeatColors, phraseHtml, setAsker, upAgain } from './games/util.js';
 import { isOwner, unlockOwner, forgetOwner } from './owner.js';
 import { IS_APP, WEB_URL } from './platform.js';
 import { isBad, mask, BAD_TEXT_NOTE } from './filter.js';
@@ -5141,6 +5141,7 @@ function replayLast(game) {
   if (!prev || !n) return;
   const board = el('board');
   const token = ++replayToken;
+  upAgain();
   game.render(board, prev, { canMove: false, onMove: () => {}, fresh: false, me: watchSeat(game), view: boardView(game), names: boardNames() });
   const before = cellsOf(board).map(cellSig);
   setTimeout(() => {
@@ -5903,6 +5904,8 @@ function cutInFx({ text, color, flash }) {
   const t = document.createElement('span');
   t.textContent = text;
   box.append(t);
+  // 前の帯が残っている間に次の技が来たら、前の帯はすぐ消す（麻雀のリーチの直後のロン・ポンなど。同じ場所に字が重なって読めなかった。2026-12-24）
+  document.querySelectorAll('.cut-fx').forEach((x) => x.parentElement.remove());
   showFx(box, 1250);
   cutUntil = Date.now() + 1250;
   if (flash === 'invert') el('board')?.animate([{ filter: 'none' }, { filter: 'invert(1) hue-rotate(180deg)', offset: 0.3 }, { filter: 'none' }], { duration: 750 });

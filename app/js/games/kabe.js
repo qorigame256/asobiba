@@ -20,7 +20,7 @@
 //   壁の番号 = 向き（0 よこ・1 たて）*M*M + 段*M + 列（M = 一辺−1。交わる点の左上のマスの段と列）。
 //   よこの壁 (r, c) は r 段と r+1 段の間を c 列・c+1 列の2マス分ふさぐ。たての壁 (r, c) は c 列と c+1 列の間を r 段・r+1 段の2マス分ふさぐ。
 
-import { CPU_SETTING, col } from './util.js';
+import { CPU_SETTING, col, upAgo } from './util.js';
 
 const SIDES = { 2: ['B', 'T'], 3: ['B', 'R', 'L'], 4: ['B', 'R', 'T', 'L'] };
 const WALLS = { 9: { 2: 10, 3: 7, 4: 5 }, 7: { 2: 6, 3: 4, 4: 3 } };
@@ -361,10 +361,11 @@ export default {
     // 数字が前の数から数え上がり、横に「+2」が出る（次の手まで）。数え上がりは style.css の .kw-up（数は ::after に出すので、読み上げ用に aria-label を付ける）
     let before = null;
     if (Number.isInteger(s.last?.w)) { before = s.walls.slice(); before[s.last.w] = 0; }
+    const ago = before ? -upAgo(`${s.seed}:${s.ply}:${s.last.w}`) : 0; // 描き直しても続きから
     html += `<br>ゴールまで　${s.sides.map((side, q) => {
       const d = distOf(g, s.walls, side, s.pos[q]);
       const was = before ? distOf(g, before, side, s.pos[q]) : d;
-      return d > was ? `${name(q)} <span class="kw-up" style="--from:${was};--to:${d}" aria-label="${d}"></span><b class="kw-plus">+${d - was}</b>` : `${name(q)} ${d}`;
+      return d > was ? `${name(q)} <span class="kw-up" style="--from:${was};--to:${d};--ago:${ago}ms" aria-label="${d}"></span><b class="kw-plus" style="--ago:${ago}ms">+${d - was}</b>` : `${name(q)} ${d}`;
     }).join('　')}`;
     for (const q of s.skipped ?? []) html += `<br>${name(q)}は動けないので飛ばし`;
     if (s.won?.long) html += `<br>${MAX_PLY[s.np]}手になったので引き分け`;

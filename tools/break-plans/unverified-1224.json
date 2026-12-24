@@ -1,0 +1,177 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1224.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1224.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "神経衰弱: そろった2枚目を返さない",
+      "file": "app/js/games/memory.js",
+      "old": "s.last.match && s.last.b === i) turnUp",
+      "new": "false && s.last.b === i) turnUp",
+      "expect": [
+        "turn-mm"
+      ]
+    },
+    {
+      "name": "裏返し: 描き直すと始めから返す",
+      "file": "app/js/games/cards.js",
+      "old": "`${delay - t}ms`",
+      "new": "`${delay}ms`",
+      "expect": [
+        "turn-pk"
+      ]
+    },
+    {
+      "name": "ブラックジャック: 親の札を同時に返す",
+      "file": "app/js/games/blackjack.js",
+      "old": "o.fresh, (i - 1) * gap)",
+      "new": "o.fresh, 0)",
+      "expect": [
+        "turn-bj"
+      ]
+    },
+    {
+      "name": "ダウト: 判が札より先に出る",
+      "file": "app/js/games/doubt.js",
+      "old": "`${d + 380 - ago}ms`",
+      "new": "`${d - 200 - ago}ms`",
+      "expect": [
+        "turn-db"
+      ]
+    },
+    {
+      "name": "麻雀: 描き直しで始めから出し直す",
+      "file": "app/js/games/mahjong.js",
+      "old": "${Math.round(start - t)}ms both`;\n}\n\nfunction endPanel",
+      "new": "${Math.round(start)}ms both`;\n}\n\nfunction endPanel",
+      "expect": [
+        "mj-reveal"
+      ]
+    },
+    {
+      "name": "帯: 前の帯を消さない",
+      "file": "app/js/main.js",
+      "old": "document.querySelectorAll('.cut-fx').forEach((x) => x.parentElement.remove());",
+      "new": "",
+      "expect": [
+        "cut-one"
+      ]
+    },
+    {
+      "name": "画面の切り替え: ふわっと出さない",
+      "file": "app/js/main.js",
+      "old": "n?.animate(kf, { duration: 260",
+      "new": "n?.animate(kf, { duration: 1",
+      "expect": [
+        "screen-fade"
+      ]
+    },
+    {
+      "name": "花火: 描き直すと打ち上げが始めに戻る",
+      "file": "app/js/games/hanabi.js",
+      "old": "const t = since(flyKey);",
+      "new": "const t = performance.now() - (cv.t0 ??= performance.now());",
+      "expect": [
+        "hanabi"
+      ]
+    },
+    {
+      "name": "立体四目並べ: 玉が落ちない",
+      "file": "app/css/style.css",
+      "old": ".cb-slot.drop { animation: cb-drop calc(",
+      "new": ".cb-slot.drop { animation: cb-none calc(",
+      "expect": [
+        "cube-drop"
+      ]
+    },
+    {
+      "name": "かべ置き: 描き直すと数え直す",
+      "file": "app/js/games/kabe.js",
+      "old": "const ago = before ? -upAgo(`${s.seed}:${s.ply}:${s.last.w}`) : 0;",
+      "new": "const ago = 0;",
+      "expect": [
+        "kabe-up"
+      ]
+    },
+    {
+      "name": "せりあい: 数字を同時に開く",
+      "file": "app/js/games/seri.js",
+      "old": "openStep(s.n) * L.bids.filter",
+      "new": "0 * L.bids.filter",
+      "expect": [
+        "seri-open"
+      ]
+    },
+    {
+      "name": "大喜利: 発表の順を並んだ順にする",
+      "file": "app/js/games/oogiri.js",
+      "old": "s.last.got[a[0]] - s.last.got[b[0]] || a[1] - b[1]",
+      "new": "s.last.got[b[0]] - s.last.got[a[0]] || a[1] - b[1]",
+      "expect": [
+        "oogiri-open"
+      ]
+    },
+    {
+      "name": "鬼ごっこ: 描き直すと道が始めから",
+      "file": "app/js/games/oni.js",
+      "old": "if (!pathAt.has(s.seed)) pathAt",
+      "new": "pathAt",
+      "expect": [
+        "oni-path"
+      ]
+    },
+    {
+      "name": "人狼: 夜の色をすぐ替える",
+      "file": "app/css/style.css",
+      "old": "transition: background-color 1.2s ease, color 1.2s ease;",
+      "new": "",
+      "expect": [
+        "jinro-night"
+      ]
+    },
+    {
+      "name": "CPU の顔: 入れ物の svg の指定を受ける",
+      "file": "app/css/style.css",
+      "old": "position: static; width: 100%; height: 100%; }",
+      "new": "width: 100%; height: 100%; }",
+      "expect": [
+        "mj-reveal"
+      ]
+    },
+    {
+      "name": "矢印の盤: 描き直すと数え直す",
+      "file": "app/js/games/yajirushi.js",
+      "old": "const ago = before ? -upAgo(`${s.seed}:${s.ply}`) : 0;",
+      "new": "const ago = 0;",
+      "expect": [
+        "yaji-up"
+      ]
+    }
+  ]
+}
