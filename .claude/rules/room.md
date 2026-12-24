@@ -480,6 +480,10 @@ paths:
 
 ## 壊しやすい所（コードを読んでも分からない注意）
 
+- 途中から開いた画面の時計（`party.js` の `clocksOut`・`lendClocks`、`main.js` の `type: 'clocks'`・`lendSaved`。2026-12-24）: 見に来た人・読み込み直した人の `since(鍵)` を、ホストか前の画面の時計の続きから数えさせる。
+  **ゲームの残り時間・動く物の位置は `since` で測る**（自前で `performance.now()` から数え始めると、途中から開いた画面だけ遅れる）。**`clocks` は `state` より先に送る**（先に描かれると 0 から数え始め、もう動かさない）。
+  もう数えている鍵と 0.7秒より短い差は動かさない（押した速さが、通信の遅れの分だけ不利にならないように）。
+- 観戦の人がほかの人の画面を見ているとき（`o.watching`）は、`o.me` がその人の席になる。**自分のこととして書く文（「あなた」）と押す物は `!o.watching` のときだけにする**。`multi` の新しいゲームは `tools/probes/watch-names.mjs` を `WN_GAMES=<id>` で流す（2026-12-24）。
 - 動き: ひかえめ（`app/js/calm.js`。2026-12-07）: 「ひかえめ」の間、`window.matchMedia('(prefers-reduced-motion: reduce)')` の答え（`matches`）を true にして返し、`style.css` の `@media (prefers-reduced-motion: reduce)` の中の決まりを `<style id="calm-css">` へ写している。
   **動きを出すかは、今までどおり `lessMotion()`（ゲームの中は `matchMedia('(prefers-reduced-motion: reduce)').matches`）と `@media (prefers-reduced-motion: reduce)` で書く**（それで「ひかえめ」にも効く。別の覚え方や `(prefers-reduced-motion: no-preference)` の書き方を足すと効かない）。
   **`main.js` の `import './calm.js'` を先頭から動かさない**（ゲームのファイルより先に読ませるため）。

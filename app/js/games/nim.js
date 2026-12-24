@@ -304,7 +304,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
     if (!can || picked?.step !== s.step) picked = null;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない

@@ -34,7 +34,7 @@
 
 import { setCalm } from './calm.js'; // 動き: ひかえめ。いちばん先に読む（ゲームのファイルが読み込みのときに動きの設定を問い合わせても効くように。calm.js の先頭）
 import { GAMES, GAME_ORDER, winnersOf, seatPoints, CATEGORIES, categoryOf } from './games/index.js';
-import { SEAT_COLORS } from './games/party.js';
+import { SEAT_COLORS, clocksOut, lendClocks } from './games/party.js';
 import { connectRoom } from './net.js';
 import { esc, lineHold, finishLine, col, setSeatColors, phraseHtml, setAsker } from './games/util.js';
 import { isOwner, unlockOwner, forgetOwner } from './owner.js';
@@ -101,8 +101,16 @@ function loadRoom(code) {
 function saveRoom() {
   if (S?.mode !== 'online') return;
   const data = Object.fromEntries(SAVED_FIELDS.map((k) => [k, S[k]]));
+  if (S.order && GAMES[S.gameId]?.multi) data.clocks = { at: Date.now(), t: clocksOut() }; // 残り時間などの時計（読み込み直しても続きから数える。party.js の lendClocks）
   try { sessionStorage.setItem(roomKey(S.code), JSON.stringify(data)); } catch { /* 保存できなくても遊べる */ }
   saveLastRoom(data);
+}
+window.addEventListener('pagehide', () => { if (!notInYet()) saveRoom(); }); // 最後の手のあとに始まった時計も覚える
+// 部屋を作った人は、離れていたのが HOST_CLOCK_MS までのときだけ続きから数える（長く離れて戻ったとき、いまの問題がいきなり時間切れにならないように。ゲストは作った人の時計に合わせる）
+const HOST_CLOCK_MS = 60000;
+function lendSaved(saved) {
+  const c = saved?.clocks, ago = Date.now() - c?.at;
+  if (ago >= 0 && (!saved.isHost || ago <= HOST_CLOCK_MS)) lendClocks(c.t, ago);
 }
 function forgetRoom(code) {
   try { sessionStorage.removeItem(roomKey(code)); } catch { /* 無視 */ }
@@ -8086,6 +8094,7 @@ function enterRoom(code, saved, id = null) {
   noRoomBox = null; // 前に直したコードや打ちかけの字を持ち越さない（2026-12-22 の点検）
   ownLast = null; // 部屋に入ったら（同じ部屋に入り直しても）最初の保存で持ち主になる（saveLastRoom）
   resetGameFx(); // 入った直後は名前の帯を出さない
+  lendSaved(saved);
   S = saved
     ? { ...saved, mode: 'online', code }
     : {
@@ -9388,6 +9397,9 @@ function onMessage(msg) {
     case 'state':
       if (!S.isHost) { adoptState(msg); if (catchWait && Array.isArray(msg.members) && msg.members.includes(S.myId)) flushCatchUp(); } // 見ていない間に起きたこと: 戻ってから最初の state で見比べる（UI・UX の19回目の節）。取り込まない state（まだ入れてもらう前）では見比べない（2026-12-04 の Codex の点検）
       break;
+    case 'clocks': // 途中から開いた画面に、遊んでいる人の時計（ホストからだけ。すぐあとに state が届く）
+      if (!S.isHost && (!S.members.length || msg.from === S.members[0])) lendClocks(msg.t);
+      return;
     case 'full':
       S.full = true;
       break;
@@ -9520,6 +9532,7 @@ function acceptMember(msg) {
   setBeg(msg.from, msg.beg === true);
   setMark(msg.from, msg.mark);
   saveRoom();
+  if (S.order && GAMES[S.gameId]?.multi) send({ type: 'clocks', to: msg.from, t: clocksOut() }); // state より先に送る（描く前に控えておくため）
   sendState();
 }
 

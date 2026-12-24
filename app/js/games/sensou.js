@@ -171,7 +171,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
     if (!can || chosen?.step !== s.step) chosen = null;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の手のタッチが初めから流れた。2026-11-27 の Codex の点検）

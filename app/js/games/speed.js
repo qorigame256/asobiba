@@ -182,7 +182,7 @@ export default {
     const n = s.piles.length;
     const bottom = me ?? 0;
     const others = seats(s).filter((p) => p !== bottom).sort((a, b) => ((a - bottom + n) % n) - ((b - bottom + n) % n));
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
     const draw = () => this.render(root, s, o);
     const t = tops(s);

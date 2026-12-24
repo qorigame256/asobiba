@@ -1,0 +1,79 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/watch-names.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "2",
+  "CHECK_ONLY": "names-1,names-2",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0",
+  "WN_GAMES": "umigame,wordwolf"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/watch-names.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "ウミガメ: 観戦にも出題者の押す物を出す",
+   "file": "app/js/games/umigame.js",
+   "old": "const setting = isSetter && !o.watching;",
+   "new": "const setting = isSetter;",
+   "expect": [
+    "names-1"
+   ]
+  },
+  {
+   "name": "ウミガメ: 観戦でも あなた",
+   "file": "app/js/games/umigame.js",
+   "old": "(p === me && !o.watching ? 'あなた'",
+   "new": "(p === me ? 'あなた'",
+   "expect": [
+    "names-1"
+   ]
+  },
+  {
+   "name": "ワードウルフ: 観戦にも 投票へ を出す",
+   "file": "app/js/games/wordwolf.js",
+   "old": "if (me !== null && !o.watching) row(button('話し合い",
+   "new": "if (me !== null) row(button('話し合い",
+   "expect": [
+    "names-2"
+   ]
+  },
+  {
+   "name": "ワードウルフ: 観戦にも答えの欄を出す",
+   "file": "app/js/games/wordwolf.js",
+   "old": "        if (me === s.accused && !o.watching) {",
+   "new": "        if (me === s.accused) {",
+   "expect": [
+    "names-2"
+   ]
+  },
+  {
+   "name": "ワードウルフ: 観戦にも判定を出す",
+   "file": "app/js/games/wordwolf.js",
+   "old": "if (me !== null && !o.watching && !isWolf(s, me)) {",
+   "new": "if (me !== null && !isWolf(s, me)) {",
+   "expect": [
+    "names-2"
+   ]
+  }
+ ]
+}

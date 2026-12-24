@@ -294,7 +294,7 @@ export default {
   onStream(d, from) { pointStream(d, from); }, // 話し合いの間の指さし（2026-11-18）
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const over = s.phase === 'end';
 
     if (!(ui?.seed === s.seed && ui.me === me && root.contains(ui.wrap))) {
@@ -339,16 +339,16 @@ export default {
       const role = s.roles[me];
       const card = document.createElement('div');
       card.className = 'jr-role ' + role;
-      let html = `<div class="jr-role-name">${ICON[role]} あなたは<b>${ROLE[role]}</b>${s.alive[me] ? '' : '（やられました）'}</div>`;
+      let html = `<div class="jr-role-name">${ICON[role]} ${esc(nameP(me))}は<b>${ROLE[role]}</b>${s.alive[me] ? '' : '（やられました）'}</div>`;
       if (role === 'wolf') {
         const mates = range(s.n).filter((q) => q !== me && s.roles[q] === 'wolf');
-        html += `<div class="jr-role-sub">${mates.length ? `仲間の人狼: ${mates.map((q) => esc(nameP(q))).join('、')}` : '人狼はあなただけ'}。夜に1人を襲います。人狼だとばれないように話しましょう</div>`;
+        html += `<div class="jr-role-sub">${mates.length ? `仲間の人狼: ${mates.map((q) => esc(nameP(q))).join('、')}` : `人狼は${esc(nameP(me))}だけ`}。夜に1人を襲います。人狼だとばれないように話しましょう</div>`;
       } else if (role === 'seer') {
         html += `<div class="jr-role-sub">夜に1人を占って、人狼かどうかが分かります。<br>${s.seen.map((x) => `${x.d ? `${x.d}日目の夜` : '始め'}: ${esc(nameP(x.to))} は <b>${x.wolf ? '人狼 🐺' : '人狼ではない'}</b>`).join('<br>')}</div>`;
       } else if (role === 'knight') {
         html += '<div class="jr-role-sub">夜に1人を人狼の襲撃から守れます（自分は守れません）</div>';
       } else if (role === 'mad') {
-        html += '<div class="jr-role-sub">人間ですが、<b>人狼チームの味方</b>です（人狼が勝てばあなたも勝ち）。人狼がだれかは知りません。占われても「人狼ではない」と出ます。村人をまどわせましょう</div>';
+        html += `<div class="jr-role-sub">人間ですが、<b>人狼チームの味方</b>です（人狼が勝てば${esc(nameP(me))}も勝ち）。人狼がだれかは知りません。占われても「人狼ではない」と出ます。村人をまどわせましょう</div>`;
       } else if (role === 'medium') {
         const ms = s.medium ?? [];
         html += `<div class="jr-role-sub">投票で追放された人が人狼だったかどうかが分かります。${ms.length ? '<br>' + ms.map((x) => `${x.d}日目に追放: ${esc(nameP(x.to))} は <b>${x.wolf ? '人狼 🐺' : '人狼ではない'}</b>`).join('<br>') : ''}</div>`;
@@ -459,7 +459,7 @@ export default {
 
     /* 下: 投票・夜の行動（場面が変わったときだけ作り直す） */
     const chose = me !== null && (s.phase === 'vote' ? me in s.votes : s.phase === 'night' && acted(s, me)); // 選び終えたか（観戦の人がこの席の画面を見ているときは、canMove では分からない）
-    const actKey = `${s.phase}:${s.day}:${s.vote}:${me}:${o.canMove}:${chose}:${s.cands.join()}`;
+    const actKey = `${s.phase}:${s.day}:${s.vote}:${me}:${o.canMove}:${!!o.watching}:${chose}:${s.cands.join()}`;
     if (ui.actKey === actKey) return;
     ui.actKey = actKey;
     const act = document.createElement('div');

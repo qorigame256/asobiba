@@ -1061,7 +1061,7 @@ function endPanel(s, o, me) {
   const e = h.end;
   const box = document.createElement('div');
   box.className = 'mj-end';
-  const name = (p) => (p === me ? 'あなた' : o.names[p]);
+  const name = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
   const t = e.type === 'draw' ? Infinity : revealAt(s, o);
   const title = document.createElement('h3');
   if (e.type === 'draw') title.textContent = `${e.title} 流局`;

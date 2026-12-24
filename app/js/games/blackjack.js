@@ -305,7 +305,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
     root.innerHTML = '';
     root.className = 'board bj';

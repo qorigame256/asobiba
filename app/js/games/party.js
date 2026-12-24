@@ -7,11 +7,32 @@
 import { esc } from './util.js';
 
 const shownAt = new Map();
+// 途中から開いた画面（見に来た人・読み込み直した人）に、遊んでいる人の時計を渡す（2026-12-24。前は開いた時から数え始め、「残り◯秒」や動く物が遅れていた）。
+// ホストが clocksOut() を送り（main.js の type: 'clocks'）、受けた画面は lendClocks で控えておく。その鍵を初めて渡されたときだけ、控えた時刻から数える。
+// もう数え始めた鍵は動かさない。控えとの差が LENT_MIN より短いときも使わない（通信の遅れの分だけ、押した速さが不利にならないように）。
+// 早送り（replay:）は渡さない（見始めたかどうかを seen で見分けているため）
+const LENT_MIN = 700;
+const lent = new Map(); // 鍵 → 始まった時刻（この端末の performance.now）
+export function clocksOut() {
+  const now = performance.now();
+  return [...shownAt].filter(([k]) => !k.startsWith('replay:')).slice(-30).map(([k, at]) => [k, Math.round(now - at)]);
+}
+// list = clocksOut() の形。外から来た値なので確かめる。ago = 作られてからたった時間（ミリ秒）
+export function lendClocks(list, ago = 0) {
+  if (!Array.isArray(list) || !(ago >= 0)) return;
+  if (lent.size > 200) lent.clear();
+  const now = performance.now();
+  for (const x of list.slice(0, 60)) {
+    if (Array.isArray(x) && typeof x[0] === 'string' && x[0].length <= 200 && Number.isFinite(x[1]) && x[1] >= 0) lent.set(x[0], now - x[1] - ago);
+  }
+}
 // key が初めて渡されてからの経過ミリ秒。描き直しのたびに呼んでよい（最初の1回の時刻が残る）
 export function since(key) {
   const now = performance.now();
   if (!shownAt.has(key)) {
-    shownAt.set(key, now);
+    const at = lent.get(key);
+    lent.delete(key);
+    shownAt.set(key, at !== undefined && now - at > LENT_MIN ? at : now);
     if (shownAt.size > 400) shownAt.delete(shownAt.keys().next().value); // 古いものから捨てる
   }
   return now - shownAt.get(key);

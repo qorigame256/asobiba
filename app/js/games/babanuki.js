@@ -18,7 +18,7 @@
 //   つまんだ位置は手の一覧に入れず、送りっぱなし（o.stream → onStream）。勝ち負けに関わらないので、届かなくても困らない。
 //   CPU はつままずにすぐ引く。ありのときだけ局面に peek: true を持つ。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, esc } from './util.js';
 import { makeDeck, rankOf, suitOf, cardEl, backEl, cardLabel, JOKER, fanHand, dragSort, peekBox } from './cards.js';
 
 const clone = (s) => ({ ...s, hands: s.hands.map((h) => h.slice()), out: s.out.slice(), ...(s.ov ? { ov: s.ov.slice() } : {}) });
@@ -180,7 +180,7 @@ export default {
     view = { root, s, o };
     const me = o.me >= 0 ? o.me : null;
     const held = s.peek && peek?.key === peekKey(s) ? peek.i : null; // つままれている札の位置
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
     const from = res ? -1 : this.victim(s);
     root.innerHTML = '';
@@ -249,7 +249,7 @@ export default {
       if (held !== null && me === from && s.hands[from][held] !== undefined) {
         const note = document.createElement('div');
         note.className = 'bb-head bb-held-note';
-        note.textContent = `${nameP(s.turn)}がつまんでいるのは あなたの ${cardLabel(s.hands[from][held])}`;
+        note.textContent = `${nameP(s.turn)}がつまんでいるのは ${nameP(from)}の ${cardLabel(s.hands[from][held])}`;
         box.append(note);
       }
       root.append(box);
@@ -266,7 +266,7 @@ export default {
     if (me !== null) {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
-      head.innerHTML = `あなたの手札 <small>${s.hands[me].length ? s.hands[me].length + '枚' : '上がり！'}</small>`
+      head.innerHTML = `${esc(nameP(me))}の手札 <small>${s.hands[me].length ? s.hands[me].length + '枚' : '上がり！'}</small>`
         + (s.color ? ' <small>同じ数字・同じ色でそろいます</small>' : '');
       const hand = document.createElement('div');
       hand.className = 'bb-hand';

@@ -13,7 +13,7 @@
 //   1枚でもあればパスできない。出せないときのパスは今までどおり回数に数え、超えたら失格。局面の forced。
 // 手: { p, t: 'play', c: 札 } / { p, t: 'play', c: 'JK', at: 置く所 } / { p, t: 'pass' }
 
-import { mulberry32, shuffle, askSure } from './util.js';
+import { mulberry32, shuffle, askSure, esc } from './util.js';
 import { makeDeck, suitOf, rankOf, cardEl, cardLabel, SUITS, SUIT_MARK, JOKER, fanHand, dragSort, ownOrder, setOwnOrder, peekBox } from './cards.js';
 
 const clone = (s) => ({ ...s, hands: s.hands.map((h) => h.slice()), field: { ...s.field }, passes: s.passes.slice(), done: s.done.slice(), outs: s.outs.slice() });
@@ -209,7 +209,7 @@ export default {
     // ジョーカーを押したら、置く所を場から選ぶ（同じ局面の間だけ覚えておく）
     const picking = pickJoker === `${s.step}:${me}` && o.canMove;
     const redraw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
     root.innerHTML = '';
     root.className = 'board sv';
@@ -301,9 +301,9 @@ export default {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
       const left = s.maxPass - s.passes[me];
-      head.innerHTML = s.outs.includes(me) ? 'あなたは失格しました' : s.hands[me].length
-        ? `あなたの手札 <small>${s.hands[me].length}枚・パスはあと${left}回${left === 0 ? '（次のパスで失格）' : ''}</small>`
-        : 'あなたは上がりました！';
+      head.innerHTML = s.outs.includes(me) ? `${esc(nameP(me))}は失格しました` : s.hands[me].length
+        ? `${esc(nameP(me))}の手札 <small>${s.hands[me].length}枚・パスはあと${left}回${left === 0 ? '（次のパスで失格）' : ''}</small>`
+        : `${esc(nameP(me))}は上がりました！`;
       root.append(head);
       const hand = document.createElement('div');
       hand.className = 'bb-hand sv-hand';
@@ -362,7 +362,7 @@ export function logText(s, nameP, me) {
   const l = s.last;
   if (!l) return `7の札を並べました。${nameP(s.turn)}から始めます`;
   if (l.t === 'play') return `${nameP(l.p)}が ${cardLabel(l.c)} を出した${l.up ? '。上がり！' : ''}`;
-  if (l.t === 'joker') return `${nameP(l.p)}が ${cardLabel(l.c)} の所にジョーカーを置いた${l.up ? '。上がり！' : l.owner === me ? '（あなたは次にその札を出す）' : ''}`;
+  if (l.t === 'joker') return `${nameP(l.p)}が ${cardLabel(l.c)} の所にジョーカーを置いた${l.up ? '。上がり！' : l.owner === me ? `（${nameP(me)}は次にその札を出す）` : ''}`;
   if (l.t === 'swap') return `${nameP(l.p)}が ${cardLabel(l.c)} を出してジョーカーを受け取った`;
   if (l.t === 'pass') return `${nameP(l.p)}がパス（${s.passes[l.p]}回目）`;
   return `${nameP(l.p)}がパスしすぎて失格。手札${l.cards.filter((c) => c !== JOKER).length}枚を場に並べた`; // ジョーカーは場に並べず捨てるので数えない（2026-11-19 の Codex の点検）

@@ -571,7 +571,7 @@ export default {
   render(root, s, o) {
     const h = s.h;
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const key = `${s.handNo}:${me}`;
     if (pick.key !== key) pick = { key, idx: [] };
     const draw = () => this.render(root, s, o);
@@ -685,7 +685,7 @@ export default {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
       const ev = evaluate(h.cards[me]);
-      head.textContent = simple(s) ? `あなた（${s.wins[me]}勝）` : `あなた（${h.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${s.chips[me]}・賭け ${h.bet[me]}）`;
+      head.textContent = simple(s) ? `${nameP(me)}（${s.wins[me]}勝）` : `${nameP(me)}（${h.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${s.chips[me]}・賭け ${h.bet[me]}）`;
       const now = document.createElement('small');
       now.textContent = (h.folded[me] ? 'この勝負は降りました' : `いまの役: ${handName(ev)}`)
         + (h.result?.got[me] ? (simple(s) ? '／ この勝負に勝ち！' : `／ +${h.result.got[me]} 獲得`) : '');

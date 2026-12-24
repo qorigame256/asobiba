@@ -344,7 +344,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const shown = s.phase === 'end';
     root.innerHTML = '';
     root.className = 'board pk ht';
@@ -444,13 +444,13 @@ export default {
     if (me === null || !s.cards[me]) return;
     const head = document.createElement('div');
     head.className = 'cc-hand-head';
-    head.textContent = `あなた（${s.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${s.chips[me]}）`;
+    head.textContent = `${nameP(me)}（${s.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${s.chips[me]}）`;
     const now = document.createElement('small');
     const swappedMe = s.swapped?.[me];
     const forcedMe = s.fswap?.[me]; // ほかの人に取り替えさせられた
-    now.textContent = shown ? `あなたの札は ${cardLabel(s.cards[me])} でした${swappedMe ? `（取り替える前は ${cardLabel(swappedMe)}）` : ''}${forcedMe ? `（取り替えさせられる前は ${cardLabel(forcedMe)}）` : ''}${s.got[me] ? `／ +${s.got[me]}` : ''}`
+    now.textContent = shown ? `${nameP(me)}の札は ${cardLabel(s.cards[me])} でした${swappedMe ? `（取り替える前は ${cardLabel(swappedMe)}）` : ''}${forcedMe ? `（取り替えさせられる前は ${cardLabel(forcedMe)}）` : ''}${s.got[me] ? `／ +${s.got[me]}` : ''}`
       : (s.act[me] === 'bet' ? '勝負しました' : s.act[me] === 'fold' ? '降りました'
-        : swappedMe ? '札を取り替えました（新しい札も見えません）' : 'あなたの札は見えません（おでこに貼ってあるつもり）')
+        : swappedMe ? '札を取り替えました（新しい札も見えません）' : `${nameP(me)}の札は見えません（おでこに貼ってあるつもり）`)
         + (forcedMe ? '／札を取り替えさせられました' : '');
     head.append(now);
     root.append(head);

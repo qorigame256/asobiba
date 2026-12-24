@@ -34,10 +34,10 @@ const wolfN = (s) => (s.peace ? s.wolfCount : s.wolves.length);
 
 export default {
   // 自分のお題の下に出す説明。似た言葉では、ウルフかどうかで文を変えない（変えると自分の役が分かる。2026-10-10 の Codex の点検で見つかった）
-  tipText(s, me) {
+  tipText(s, me, who = 'あなた') {
     const many = wolfN(s) > 1 ? '2人' : '1人';
     return (!s.blank ? `みんなと同じお題か、${many}だけ違うお題（ウルフ）かは分かりません`
-      : isWolf(s, me) ? 'あなたがウルフです。みんなの話からお題を探り、話を合わせて隠れましょう' : `お題が書かれていない人（ウルフ）が${many}まぎれています`)
+      : isWolf(s, me) ? `${who}がウルフです。みんなの話からお題を探り、話を合わせて隠れましょう` : `お題が書かれていない人（ウルフ）が${many}まぎれています`)
       + (s.peace && !(s.blank && isWolf(s, me)) ? '（ウルフがいない回もあります）' : '');
   },
   id: 'wordwolf',
@@ -178,9 +178,9 @@ export default {
   onStream(d, from) { pointStream(d, from); }, // 話し合いの間の指さし（2026-11-18）
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const b = (p) => `<b>${esc(nameP(p))}</b>`;
-    const keepInput = s.phase === 'guess' && me === s.accused && root.querySelector('.ww-guess input');
+    const keepInput = s.phase === 'guess' && me === s.accused && !o.watching && root.querySelector('.ww-guess input');
     if (keepInput && ui.key === `${s.seed}:guess`) return; // 打っている途中の入力欄を作り直さない（スマホのキーボードが閉じるため）
     ui.key = `${s.seed}:${s.phase}`;
     root.innerHTML = '';
@@ -222,8 +222,8 @@ export default {
     if (me !== null && s.phase !== 'end') {
       const card = document.createElement('div');
       card.className = 'ww-card';
-      const tip = this.tipText(s, me);
-      card.innerHTML = `<div class="um-label">あなたのお題</div><div class="ww-word">${esc(this.wordOf(s, me))}</div><small>${tip}</small>`;
+      const tip = this.tipText(s, me, esc(nameP(me)));
+      card.innerHTML = `<div class="um-label">${esc(nameP(me))}のお題</div><div class="ww-word">${esc(this.wordOf(s, me))}</div><small>${tip}</small>`;
       holdToSee(card); // 押している間だけ見える（2026-11-24。party.js。端末ごとの設定で、最初は出したまま）
       root.append(card);
     }
@@ -244,7 +244,7 @@ export default {
       const timer = setInterval(() => { if (!left.isConnected) clearInterval(timer); else tick(); }, 500);
       root.append(left, timeBar(key, limit));
       note('通話などで、お題について話し合ってください。お題の言葉そのものは言わないように');
-      if (me !== null) row(button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote' }); }); }));
+      if (me !== null && !o.watching) row(button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote' }); }); }));
     } else if (s.phase === 'vote') {
       const cand = (c) => (c === NONE ? '<b>ウルフはいない</b>' : b(c));
       if (s.vote === 2) note(`票が並んだので、${s.cands.map(cand).join('・')}の中からもう一度投票します`);
@@ -255,12 +255,12 @@ export default {
           ? button('🕊 ウルフはいない', 'secondary', () => o.onMove({ t: 'vote', to: NONE, v: s.vote }))
           : button(nameP(p), 'primary', () => o.onMove({ t: 'vote', to: p, v: s.vote })))));
       } else if (me !== null) {
-        note(`${cand(s.votes[me])}に投票しました。みんなを待っています…`);
+        note(me in s.votes ? `${cand(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…'); // 観戦で見ている人は、まだ投票していないことがある
       }
     } else if (s.phase === 'guess' || s.phase === 'judge') {
       note(`いちばん票が多かったのは ${b(s.accused)}… ウルフでした！`);
       if (s.phase === 'guess') {
-        if (me === s.accused) {
+        if (me === s.accused && !o.watching) {
           note(`${s.blank ? '' : `あなたのお題は「${esc(s.words[1])}」でした。`}みんなのお題は何だと思いますか？ 当てれば逆転勝ち`);
           const wrap = document.createElement('div');
           wrap.className = 'ww-guess';
@@ -278,7 +278,7 @@ export default {
         }
       } else {
         note(`ウルフの答え: 「<b>${esc(shown(s.guess, o.hidden?.[s.accused]))}</b>」（みんなのお題は「${esc(s.words[0])}」）`);
-        if (me !== null && !isWolf(s, me)) {
+        if (me !== null && !o.watching && !isWolf(s, me)) {
           note('意味が同じなら「正解」にしてください（先に押した人の判定になります）');
           row(button('ちがう', 'secondary', () => o.onMove({ t: 'judge', ok: false })), button('正解', 'primary', () => o.onMove({ t: 'judge', ok: true })));
         }

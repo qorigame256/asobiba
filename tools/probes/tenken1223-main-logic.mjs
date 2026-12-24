@@ -11,18 +11,19 @@ const line = (name) => pick(new RegExp(`^const ${name} = .*$`, 'm'), name);
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
 // S と代用品を持つ、1つの画面。sent = 送ったもの、toasts = 出したお知らせ
 function screen(S) {
-  const w = { S, sent: [], toasts: [], local: store(), session: store() };
-  const names = ['loadRoom', 'saveRoom', 'forgetRoom', 'saveLastRoom', 'forgetLastRoom', 'savedRoom', 'takeSeat', 'replaceMember', 'startRound', 'sitNote'];
+  const w = { S, sent: [], toasts: [], lent: [], local: store(), session: store() };
+  const names = ['loadRoom', 'saveRoom', 'lendSaved', 'forgetRoom', 'saveLastRoom', 'forgetLastRoom', 'savedRoom', 'takeSeat', 'replaceMember', 'startRound', 'sitNote'];
   const body = `
     const HEARTBEAT_MS = 5000, TAB_ID = 'tab', isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
     let ownLast = null;
+    const clocksOut = () => [['k', 5000]], lendClocks = (t, ago) => w.lent.push([t, ago]);
     const GAMES = { daifugo: { multi: true, result: () => null }, oni: { multi: true, result: () => null }, tictactoe: { result: () => null } };
     const localStorage = w.local, sessionStorage = w.session;
     const send = (m) => w.sent.push(m), sendState = () => w.sent.push({ type: 'state' }), toast = (t) => w.toasts.push(t), render = () => {};
     const nameOf = (id) => S.names[id] ?? 'ゲスト', replay = () => ({}), lineup = () => ({ humans: S.members, cpus: S.cpus });
     const teamGroups = () => null, shuffleIds = (a) => a.slice().reverse(), seatColorsFor = () => null, keepColors = () => {}, randomSeed = () => 1;
     let S = w.S;
-    ${['SAVED_FIELDS', 'roomKey', 'LAST_KEY', 'LAST_AT_KEY', 'readJson', 'takenByOther', 'lastFresh', 'notInYet'].map(line).join('\n')}
+    ${['SAVED_FIELDS', 'roomKey', 'LAST_KEY', 'LAST_AT_KEY', 'readJson', 'takenByOther', 'lastFresh', 'notInYet', 'HOST_CLOCK_MS'].map(line).join('\n')}
     ${pick(/^const vacantSeats = [\s\S]*?;$/m, 'vacantSeats')}
     ${names.map(fn).join('\n')}
     return { ${names.join(', ')} };`;
@@ -205,6 +206,23 @@ function clocked(S) {
   assert.deepEqual(w.historyNames(w.S.history[0]), ['🙈 隠した人', '🤖ガジェ丸'], '隠す: 履歴の勝ちも自分の画面で伏せる');
   w.S.hidden = [];
   assert.deepEqual(w.historyNames(w.S.history[0]), ['🐱 あ', '🤖ガジェ丸'], '隠す: やめたら元の名前に戻る');
+}
+
+// 時計の覚え（2026-12-24）: 対局中のカード・パーティーだけ覚え、部屋を作った人は離れていたのが1分までのときだけ続きから数える
+{
+  const w = screen(online({ gameId: 'daifugo' }));
+  w.saveRoom();
+  const saved = w.loadRoom('ABCDE');
+  assert.deepEqual(saved.clocks.t, [['k', 5000]], '時計: 部屋の覚えに入る');
+  const b = screen(online());
+  b.saveRoom();
+  assert.equal(b.loadRoom('ABCDE').clocks, undefined, '時計: 盤のゲームでは覚えない');
+  const lent = (isHost, ago) => { w.lent.length = 0; w.lendSaved({ ...saved, isHost, clocks: { ...saved.clocks, at: Date.now() - ago } }); return w.lent.length; };
+  assert.deepEqual([lent(true, 5000), lent(true, 90000), lent(false, 90000)], [1, 0, 1], '時計: 作った人は1分まで・ゲストはいつでも');
+  w.lent.length = 0;
+  w.lendSaved(null);
+  w.lendSaved({ isHost: true });
+  assert.equal(w.lent.length, 0, '時計: 覚えが無ければ何もしない');
 }
 
 console.log('tenken1223-main-logic OK');

@@ -302,7 +302,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
     root.innerHTML = '';
     root.className = 'board db';
@@ -473,7 +473,7 @@ export default {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
       const guide = opts.length > 1 ? '・言う数字と、出す札を1〜4枚えらぶ' : `・「${rankLabel(opts[0])}」として出す札を1〜4枚えらぶ`;
-      head.innerHTML = `あなたの手札 <small>${hand.length}枚${can ? guide : tossing ? '・当たり！ 捨てる札を1枚えらぶ' : ''}</small>`;
+      head.innerHTML = `${esc(nameP(me))}の手札 <small>${hand.length}枚${can ? guide : tossing ? '・当たり！ 捨てる札を1枚えらぶ' : ''}</small>`;
       // 前後どれでもよい: 言う数字のボタン（1つ下・同じ・1つ上）
       let say = null;
       if (can && opts.length > 1) {

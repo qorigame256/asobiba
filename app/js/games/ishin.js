@@ -223,7 +223,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     // 答えを見せた後は「この人を隠す」が変わったら作り直す（書いている間は入力欄を残すため入れない）
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && !!s.said[me]}:${s.phase === 'open' ? !!o.watching : (o.hidden ?? []).join()}`;
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && !!s.said[me]}:${!!o.watching}:${s.phase === 'open' ? '' : (o.hidden ?? []).join()}`;
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const shownPhase = s.phase === 'shown';
     const oya = oyaOf(s);
@@ -276,7 +276,7 @@ export default {
     if (oya !== null) {
       const who = document.createElement('div');
       who.className = 'kj-sub is-oya-line';
-      who.textContent = `👑 親: ${oya === me ? 'あなた' : o.names?.[oya] ?? `プレイヤー${oya + 1}`}`;
+      who.textContent = `👑 親: ${oya === me && !o.watching ? 'あなた' : o.names?.[oya] ?? `プレイヤー${oya + 1}`}`;
       card.append(who);
     }
     if (s.phase === 'open') {
@@ -286,7 +286,7 @@ export default {
       // 一斉に裏返して見せる（2026-11-16 の UI・UX の7回目。本人の選択）: 全員の答えの札を同時に返し、まとまりはそのあとに出す
       const row = document.createElement('div');
       row.className = 'flip-row';
-      s.said.forEach((x, p) => row.append(flipCard(x ? filtered(x, o.hidden?.[p]) : '―', p === me ? 'あなた' : o.names?.[p] ?? '')));
+      s.said.forEach((x, p) => row.append(flipCard(x ? filtered(x, o.hidden?.[p]) : '―', p === me && !o.watching ? 'あなた' : o.names?.[p] ?? '')));
       if (oyaLate) oyaRow(row, s, oya, topic, root);
       const groups = this.answers(s, me, o, topic);
       groups.classList.add('flip-after');
@@ -330,7 +330,7 @@ export default {
     const box = document.createElement('div');
     box.className = 'is-groups';
     const t = tallyOf(s, s.q, s.said);
-    const nameOf = (p) => esc(p === me ? 'あなた' : o.names?.[p] ?? `プレイヤー${p + 1}`);
+    const nameOf = (p) => esc(p === me && !o.watching ? 'あなた' : o.names?.[p] ?? `プレイヤー${p + 1}`);
     for (const g of t.groups) {
       const row = document.createElement('div');
       row.className = 'is-group' + (t.top.includes(g.key) ? ' top' : '');
@@ -353,19 +353,20 @@ export default {
     const box = document.createElement('details');
     box.className = 'kj-review mk-review';
     box.open = true;
+    const mineName = o.watching ? o.names?.[me] ?? `プレイヤー${me + 1}` : 'あなた';
     const got = me === null ? 0 : s.log.filter((x) => x.pts[me]).length;
     const sum = document.createElement('summary');
-    sum.textContent = `📝 ふりかえり（全${s.log.length}問${me !== null ? `・あなたがそろえた ${got}問` : ''}）`;
+    sum.textContent = `📝 ふりかえり（全${s.log.length}問${me !== null ? `・${mineName}がそろえた ${got}問` : ''}）`;
     const list = document.createElement('ol');
     s.log.forEach((x, q) => {
       const topic = TOPICS[s.qs[q]];
       const t = tallyOf(s, q, x.said);
       const top = t.groups.filter((g) => t.top.includes(g.key)).map((g) => g.label ?? filtered(x.said[g.who[0]], o.hidden?.[g.who[0]]));
-      const mine = me === null ? '' : x.said[me] ? filtered(x.said[me], false) : '（なし）';
+      const mine = me === null ? '' : x.said[me] ? filtered(x.said[me], o.watching && o.hidden?.[me]) : '（なし）';
       const li = document.createElement('li');
       li.innerHTML = `<span class="mk-rv-n">${q + 1}</span>${me !== null ? `<span>${x.pts[me] ? '⭕' : '❌'}</span>` : ''}`
         + `<span class="is-rv-topic">${esc(topic[0])}</span>`
-        + `<span class="mk-rv-ex">${top.length ? esc(top.join('・')) : 'そろわず'}${me !== null ? `<small>（あなた: ${esc(mine)}）</small>` : ''}</span>`;
+        + `<span class="mk-rv-ex">${top.length ? esc(top.join('・')) : 'そろわず'}${me !== null ? `<small>（${esc(mineName)}: ${esc(mine)}）</small>` : ''}</span>`;
       list.append(li);
     });
     box.append(sum, list);

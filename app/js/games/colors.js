@@ -685,7 +685,7 @@ export default {
   render(root, s, o) {
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const myTurn = o.canMove;
     if (!myTurn || picking?.step !== s.step) picking = null;
     if (!myTurn) called = false;
@@ -776,8 +776,8 @@ export default {
 
     const head = document.createElement('div');
     head.className = 'cc-hand-head';
-    head.textContent = isOut(s, me) ? `あなたは手札が${capOf(s)}枚を超えたので脱落しました` : `あなたの手札（${s.hands[me].length}枚）${s.rules?.cap ? `／上限 ${capOf(s)}枚` : ''}`;
-    if (M) head.textContent += `／あなたの点 ${M.pts[me]}点`;
+    head.textContent = isOut(s, me) ? `${nameP(me)}は手札が${capOf(s)}枚を超えたので脱落しました` : `${nameP(me)}の手札（${s.hands[me].length}枚）${s.rules?.cap ? `／上限 ${capOf(s)}枚` : ''}`;
+    if (M) head.textContent += `／${nameP(me)}の点 ${M.pts[me]}点`;
     if (myTurn) {
       const hint = document.createElement('small');
       hint.textContent = s.drawn !== null

@@ -744,7 +744,7 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const prevTitles = s.prevRank ? titles(s.n) : null;
     const endTitles = titles(s.n);
     const key = `${s.step}:${me}`;
@@ -843,7 +843,7 @@ export default {
     log.className = 'cc-log';
     log.textContent = logText(s, nameP);
     root.append(log);
-    if (s.pend?.[0].t === 'bomb' && s.turn !== me) {
+    if (s.pend?.[0].t === 'bomb' && (s.turn !== me || o.watching)) {
       const w = document.createElement('p');
       w.className = 'df-bomb-wait';
       w.textContent = `💣 ${nameP(s.turn)}が 12ボンバーの数字を選んでいます…`;
@@ -899,7 +899,7 @@ export default {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
       const myTitle = prevTitles && !s.ranking ? `・前回 ${prevTitles[s.prevRank[me]]}` : '';
-      head.textContent = `あなたの手札（${s.hands[me].length}枚${myTitle}${M ? `・合計 ${M.pts[me]}点` : ''}）`;
+      head.textContent = `${nameP(me)}の手札（${s.hands[me].length}枚${myTitle}${M ? `・合計 ${M.pts[me]}点` : ''}）`;
       const got = s.swaps.filter((x) => x.to === me);
       if (s.phase !== 'done' && got.length) {
         const g = document.createElement('small');

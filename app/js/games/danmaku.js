@@ -963,9 +963,11 @@ export default {
     // （2026-11-16 本人の依頼「遊びが始まる前に画面の縦位置を中央に移動させてから開始する」。前は一番上へ戻していた）
     if (s.phase !== 'end') window.scrollTo(0, 0);
     since(`danmaku:${s.seed}:ready`);
+    // 途中から開いた画面で、時計が進んだ所から始まるとき（party.js の lendClocks）も、少しの間は当たらない
+    const lateSafe = lateSeed === s.seed && s.phase === 'play' && since(goKey(s)) > LATE_GAP ? since(goKey(s)) / 1000 + SAFE_SEC : 0;
     ui = {
       key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300,
-      x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: 0, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
+      x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: lateSafe, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
       ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), bt: 0, mine: tracker(bulletsOf(s)),
       shotAt: null, slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
       late: lateSeed === s.seed, aim: null, gunAt: new Map(), gunDraw: new Map(), downSeen: [], downFx: [], boomPos: null,

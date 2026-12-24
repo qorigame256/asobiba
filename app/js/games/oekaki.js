@@ -354,7 +354,7 @@ const game = {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
     const key = res ? `${s.seed}:end` : `${s.seed}:${s.turn}`;
     if (ui.key !== key || ui.root !== root || !root.contains(ui.topic)) build(root, s, key, res);
@@ -451,7 +451,7 @@ const queue = drawQueue(game);
 function showTopic() {
   const { s, o, res, isDrawer } = ui;
   const me = o.me >= 0 ? o.me : null;
-  const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+  const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
   const t = res ? null : TOPICS[s.topics[s.turn]];
   let html;
   if (res) {
@@ -464,7 +464,7 @@ function showTopic() {
     const why = s.why === 'all' ? '全員が当てました！' : s.why === 'giveup' ? '描く人があきらめました' : s.why === 'gone' ? '当てる人がいなくなりました' : '時間切れ';
     html = `<div class="um-label">${why}</div><div class="oe-word">答えは「${esc(t[0])}」</div>`;
   } else if (isDrawer) {
-    html = `<div class="um-label">あなたが描くお題（ほかの人には見えません）</div><div class="oe-word">${esc(t[0])}</div><small>文字は書かないでください</small>`;
+    html = `<div class="um-label">${esc(nameP(s.turn))}が描くお題（ほかの人には見えません）</div><div class="oe-word">${esc(t[0])}</div>${o.watching ? '' : '<small>文字は書かないでください</small>'}`;
   } else {
     // 時間は残り時間の帯と同じ鍵で計る（この端末の画面に出てからの時間）
     const h = hintText(readingOf(t), since(`oe:${s.seed}:${s.turn}:draw`), s.limit * 1000, s.hint);

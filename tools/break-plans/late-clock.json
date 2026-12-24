@@ -1,0 +1,69 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/late-clock.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "2",
+  "CHECK_ONLY": "jinro",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/late-clock.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "ホストが時計を送らない",
+   "file": "app/js/main.js",
+   "old": "send({ type: 'clocks', to: msg.from, t: clocksOut() });",
+   "new": "",
+   "expect": [
+    "jinro"
+   ]
+  },
+  {
+   "name": "state のあとに送る",
+   "file": "app/js/main.js",
+   "old": "  if (S.order && GAMES[S.gameId]?.multi) send({ type: 'clocks', to: msg.from, t: clocksOut() }); // state より先に送る（描く前に控えておくため）\n  sendState();",
+   "new": "  sendState();\n  if (S.order && GAMES[S.gameId]?.multi) setTimeout(() => send({ type: 'clocks', to: msg.from, t: clocksOut() }), 600);",
+   "expect": [
+    "jinro"
+   ]
+  },
+  {
+   "name": "覚えた時計を使わない",
+   "file": "app/js/main.js",
+   "old": "  lendSaved(saved);\n",
+   "new": "",
+   "expect": [
+    "jinro"
+   ]
+  },
+  {
+   "name": "控えを使わない",
+   "file": "app/js/games/party.js",
+   "old": "at !== undefined && now - at > LENT_MIN ? at : now",
+   "new": "now",
+   "expect": [
+    "jinro"
+   ]
+  }
+ ]
+}

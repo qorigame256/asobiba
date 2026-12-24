@@ -5694,6 +5694,22 @@ const OE = GAMES.oekaki;
 const { encode, decode } = await import('../app/js/games/oekaki.js');
 const { TOPICS } = await import('../app/js/games/oekaki-data.js');
 const { kana } = await import('../app/js/games/party.js');
+{ // 途中から開いた画面に渡す時計（2026-12-24）
+  const { since, seen, clocksOut, lendClocks } = await import('../app/js/games/party.js');
+  since('lc:old');
+  lendClocks([['lc:a', 5000], ['lc:b', 300], ['lc:old', 9000], ['lc:bad', NaN], ['lc:neg', -5], 'x', null], 1000);
+  assert.ok(!seen('lc:a'), '時計: 控えただけでは数え始めない');
+  assert.ok(Math.abs(since('lc:a') - 6000) < 200, '時計: 渡された所から数える');
+  assert.ok(since('lc:b') > 1200 && since('lc:old') < 1000, '時計: もう数えている鍵は動かさない');
+  assert.ok(since('lc:bad') < 200 && since('lc:neg') < 200, '時計: 変な値は使わない');
+  lendClocks([['lc:c', 500]]);
+  assert.ok(since('lc:c') < 200, '時計: 短い差（通信の遅れ）は使わない');
+  lendClocks('x'); lendClocks([['lc:d', 5000]], NaN);
+  assert.ok(since('lc:d') < 200, '時計: 作られた時刻が分からなければ使わない');
+  since('replay:lc');
+  const out = clocksOut();
+  assert.ok(out.length <= 30 && out.some(([k, ms]) => k === 'lc:a' && ms >= 6000) && !out.some(([k]) => k.startsWith('replay:')), '時計: 送る形');
+}
 assert.deepEqual(decode(encode([[0, 0], [999, 500], [64, 63]])), [[0, 0], [999, 500], [64, 63]], '座標の縮め方は元に戻せる');
 assert.ok(TOPICS.length >= 100, 'お題は100以上');
 assert.equal(new Set(TOPICS.map((t) => kana(t[0]))).size, TOPICS.length, 'お題が重ならない');

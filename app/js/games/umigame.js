@@ -291,8 +291,9 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
+    const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const isSetter = me === s.setter;
+    const setting = isSetter && !o.watching; // 自分が出題者（観戦で出題者の画面を見ている人には、答えだけ見せて押す物は出さない）
 
     if (!(ui?.mount === s.seed && root.contains(ui.wrap))) {
       root.innerHTML = '';
@@ -362,7 +363,7 @@ export default {
         ans.className = 'um-answer';
         ans.open = s.phase === 'end' || !!ui.answerOpen;
         ans.ontoggle = () => { ui.answerOpen = ans.open; };
-        ans.innerHTML = `<summary>${s.phase === 'end' ? '真相' : '答え（あなただけに見えます）'}</summary><p>${esc(shown(s.puzzle.a, o.hidden?.[s.setter], 'sentence'))}</p>`;
+        ans.innerHTML = `<summary>${s.phase === 'end' ? '真相' : o.watching ? '答え（出題者だけに見えます）' : '答え（あなただけに見えます）'}</summary><p>${esc(shown(s.puzzle.a, o.hidden?.[s.setter], 'sentence'))}</p>`;
         top.append(ans);
       }
     }
@@ -377,7 +378,7 @@ export default {
         else if (e.kind === 'ask') {
           li.innerHTML = `${who}: ${esc(shown(e.text, o.hidden?.[e.p], 'sentence'))} <span class="um-r ${e.r}">${REPLY[e.r]}</span>${e.fixed ? ' <small class="um-muted">（直した）</small>' : ''}`;
           // 出題者（人）は答えを直せる
-          if (isSetter && !cpuSetter(s) && s.phase !== 'end') {
+          if (setting && !cpuSetter(s) && s.phase !== 'end') {
             const fix = document.createElement('select');
             fix.className = 'um-fix';
             fix.title = '答えを直す';
@@ -426,7 +427,7 @@ export default {
     ui.top = top;
 
     /* 下の操作の部分は、場面が変わったときだけ作り直す */
-    const actKey = `${s.phase}:${s.turn}:${me}:${o.canMove}:${s.pending?.text ?? ''}:${s.giveup ? s.giveup.yes.join('.') : '-'}:${s.seeNo ?? ''}:${s.final !== null}`;
+    const actKey = `${s.phase}:${s.turn}:${me}:${!!o.watching}:${o.canMove}:${s.pending?.text ?? ''}:${s.giveup ? s.giveup.yes.join('.') : '-'}:${s.seeNo ?? ''}:${s.final !== null}`;
     if (ui.actKey === actKey) return;
     ui.actKey = actKey;
     const act = document.createElement('div');
@@ -483,7 +484,7 @@ export default {
       const g = s.giveup;
       const all = answerers(s);
       const count = `（はい ${g.yes.length}/${all.length}人）`;
-      if (me === g.by) {
+      if (me === g.by && !o.watching) {
         note(`みんなに「答えを見ますか？」と聞いています${count}。全員が「はい」なら答えが出ます`);
         if (o.canMove) row(button('取り下げる', 'secondary', () => o.onMove({ t: 'see', ok: false })));
       } else if (me !== null && all.includes(me) && !g.yes.includes(me) && o.canMove) {
@@ -512,9 +513,9 @@ export default {
       } else {
         note(`${nameP(s.turn)}が考えています…`);
       }
-      if (isSetter) row(button('答えを明かして終わる', 'ghost', () => { askSure('答えを明かして終わりますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
+      if (setting) row(button('答えを明かして終わる', 'ghost', () => { askSure('答えを明かして終わりますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
     } else if (s.phase === 'reply') {
-      if (isSetter) {
+      if (setting) {
         if (s.pending.kind === 'ask') {
           note('質問に答えてください');
           row(button('はい', 'primary', () => o.onMove({ t: 'reply', r: 'yes' })),
