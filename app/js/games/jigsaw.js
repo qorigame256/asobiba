@@ -16,8 +16,8 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（15パズル早解きと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, swaps: [[a, b]…], ms } / { p, t: 'pass', q }
 
-import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText } from './party.js';
+import { mulberry32, shuffle, esc, tapUp } from './util.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const READY_MS = 3000;
@@ -227,7 +227,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
@@ -238,7 +238,7 @@ export default {
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     if (!plan.ok) return { t: 'pass', q: s.q };
     return { t: 'done', q: s.q, swaps: solveSwaps(s.qs[s.q].perm), ms: Math.round(t) };
@@ -275,10 +275,9 @@ export default {
     card.innerHTML = '';
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかがそろえた！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, limit, AFTER_MS));
-      } else card.append(timeBar(key, limit, { secs: true }));
+      const someone = s.solved.some((v) => v !== null);
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${someone ? '' : ' style="visibility:hidden"'}>だれかがそろえた！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の盤がずれて、押す所が外れないように）
+      card.append(someone ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }));
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';
@@ -360,8 +359,7 @@ export default {
       pass.className = 'btn ghost kj-pass';
       pass.textContent = 'あきらめる（この問題をとばす）';
       const giveUp = () => { if (pass.disabled) return; pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
-      pass.onpointerdown = (e) => { if (e.button !== 0) return; e.preventDefault(); giveUp(); }; // かけらと同じく押した瞬間に（click だと、CPU を待つ間の作り直しで消えた。2026-12-23 の点検）
-      pass.onclick = (e) => { if (e.detail === 0) giveUp(); }; // キーボードで押したとき
+      tapUp(pass, giveUp); // 押した瞬間にしない（ページを送ろうと指を置いただけで、取り消せない「あきらめる」になった）
       row.append(pass);
       wrap.append(row);
     }

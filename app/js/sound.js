@@ -279,6 +279,8 @@ function talk(parts, key, opts) {
 // 観戦と同じ画面の対局（me が -1 か null）は、決着が付けば win
 export function endSound(res, me) {
   const mine = me !== null && me >= 0;
+  // 勝った人がいない: 引き分けなら全員、みんなの負け（ワードウルフ）なら観戦の人だけ、引き分けの音
+  if (Array.isArray(res.winners) && !res.winners.length && (res.draw || !mine)) return 'draw_game';
   if (Array.isArray(res.winners)) return !mine || res.winners.includes(me) ? 'win' : 'lose';
   if (res.loser !== null && res.loser !== undefined) return mine && res.loser === me ? 'lose' : 'win';
   if (res.draw || res.winner === null || res.winner === undefined) return 'draw_game';

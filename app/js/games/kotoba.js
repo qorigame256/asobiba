@@ -25,7 +25,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'find', q, w, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, fitInView, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, fitInView, SEAT_COLORS, cpuFrom } from './party.js';
 import { KOTOBA } from './kotoba-data.js';
 
 const WORDS = 7;
@@ -254,12 +254,13 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open') return null;
-    const key = qKey(s) + ':' + p;
+    const from = cpuFrom(qKey(s), took);
+    const key = `${qKey(s)}:${p}${from ? ':' + took : ''}`; // 途中から代わったら、そこから探し始める
     let plan = cpuPlan.get(key);
     if (!plan) {
-      plan = { at: 7000 + Math.random() * 13000 };
+      plan = { at: from + 7000 + Math.random() * 13000 };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
@@ -348,8 +349,11 @@ export default {
         const f = st.found[w];
         const t = document.createElement('span');
         t.className = 'kt-word' + (f ? ' done' : '');
-        // 一覧を隠すでは、遊んでいる間はまだ見つかっていない言葉を字数だけ見せる
-        t.textContent = !f && st.phase === 'open' && s.rules.hide ? '○'.repeat(lenOf(wd.w)) : wd.w + ` (${lenOf(wd.w)})`;
+        // 一覧を隠すでは、遊んでいる間はまだ見つかっていない言葉を字数だけ見せる。札の幅は見つかったあとと同じにする（段の数が変わると、なぞっている盤が上下にずれた）: 字ごとに同じ幅の枠へ入れる
+        if (s.rules.hide) {
+          for (const c of !f && st.phase === 'open' ? '○'.repeat(lenOf(wd.w)) : wd.w) t.append(Object.assign(document.createElement('span'), { className: 'kt-ch', textContent: c }));
+          t.append(` (${lenOf(wd.w)})`);
+        } else t.textContent = wd.w + ` (${lenOf(wd.w)})`;
         if (f) { t.style.borderColor = color(f.p); t.title = f.p === me ? 'あなた' : o.names[f.p] ?? ''; }
         list.append(t);
       });

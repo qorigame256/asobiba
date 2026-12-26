@@ -20,7 +20,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'stop', q: 何回目, ms: [左, まん中, 右の帯を止めた時刻]（0〜LIMIT の整数） }
 
 import { mulberry32, shuffle, keyForGame } from './util.js';
-import { since, leaders, winnersText, scoreChips } from './party.js';
+import { since, leaders, winnersText, scoreChips, cpuFrom } from './party.js';
 import { play } from '../sound.js';
 
 export const REELS = [
@@ -166,16 +166,17 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.stops[p] !== null) return null;
     const x = s.rs[s.q];
-    const key = qKey(s) + ':' + p;
+    const from = cpuFrom(qKey(s), took); // 途中から代わったら、止める3つの時刻を代わった所から決め直す
+    const key = `${qKey(s)}:${p}${from ? ':' + took : ''}`;
     let plan = cpuPlan.get(key);
     if (!plan) {
       const r0 = Math.random();
       const want = r0 < 0.3 ? '7' : r0 < 0.6 ? '🔔' : '🍒';
       const sure = 0.7 - (0.3 * s.q) / (s.rs.length - 1 || 1);
-      let t = 1200 + Math.random() * 1500;
+      let t = from + 1200 + Math.random() * 1500;
       const ms = REELS.map((_, r) => {
         const reel = reelOf(x, r);
         // 狙いどおりに止めるかを帯ごとに1回だけくじで決める（こまごとに引くと候補が0になることがあり、timeFor が終わらなかった。2026-11-13 Codex の点検）

@@ -22,7 +22,7 @@
 //   / { p, t: 'bet', r, v: 額 }（賭ける額を選ぶ。同じ回に2回は反則）
 //   （h はスプリットした2つ目の手なら 1。無ければ 0）/ 進行役（p = -1）: { t: 'next', r }
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, tapUp } from './util.js';
 import { makeDeck, rankOf, cardEl, backEl, turnUp } from './cards.js';
 import { scoreChips, leaders, ranks, winnersText, timeBar } from './party.js';
 
@@ -38,6 +38,7 @@ const SHOW_MS = 4500;
 //   描き直しても始めた時刻から数える。あとから開いた画面・動きを減らす設定では、はじめから全部出す（親の合計の「バースト」は字だけで揺らさない）。
 const REV_GAP = 600;
 const REV_ALL = 1800;
+const popped = new Set(); // ふくらませた札。ほかの人が引いただけの描き直しでは動かさない
 const revealSeen = new Map(); // 結果の場面を見始めた時刻（新しく届いた局面で初めて見たときだけ）
 function revealAgo(key, fresh) {
   const now = Date.now();
@@ -392,9 +393,14 @@ export default {
         row.className = 'bj-cards';
         cards.forEach((c, i) => {
           const e = cardEl(c);
-          if (fresh && o.fresh && i === cards.length - 1 && cards.length > 2) e.classList.add('pop');
           seen[c] = (seen[c] ?? 0) + 1;
           Object.assign(e.dataset, { fly: `bj:${s.round}:${p}:${c}#${seen[c]}`, flyFrom: 'shoe', flyTurn: '', flyDeal: '' });
+          if (fresh && i === cards.length - 1 && cards.length > 2) {
+            const k = `${s.seed}:${e.dataset.fly}`;
+            if (o.fresh && !popped.has(k)) e.classList.add('pop');
+            popped.add(k);
+            if (popped.size > 300) popped.delete(popped.values().next().value);
+          }
           row.append(e);
         });
         return row;
@@ -439,7 +445,7 @@ export default {
         b.type = 'button';
         b.className = 'btn ' + cls;
         b.textContent = text;
-        b.onclick = () => o.onMove(m);
+        tapUp(b, () => o.onMove(m));
         acts.append(b);
       };
       const h = handNo(s, me);
@@ -495,7 +501,7 @@ function renderBet(root, s, o, me, nameP) {
     // スマホでも押しやすいよう、3つを同じ幅で大きめに並べる
     b.style.cssText = 'flex: 1 1 0; min-width: 0; max-width: 8em; min-height: 52px; font-size: 1.15rem;';
     if (!ok.includes(v)) { b.disabled = true; b.style.opacity = '.4'; b.title = '持ち点が足りません'; }
-    else b.onclick = () => o.onMove({ t: 'bet', r: s.round, v });
+    else tapUp(b, () => o.onMove({ t: 'bet', r: s.round, v }));
     acts.append(b);
   }
   if (ok.length < BETS.length) {

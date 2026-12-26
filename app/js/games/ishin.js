@@ -22,7 +22,7 @@
 export const oyaOf = (s, q = s.q) => (s.rules.oya === true && q >= 0 ? q % s.n : null);
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { flipTimes, flipCard, FLIP_AFTER, FLIP_WAIT, FLIP_TURN, since, kana, scoreChips, leaders, winnersText, timeBar } from './party.js';
+import { flipTimes, flipCard, FLIP_AFTER, FLIP_WAIT, FLIP_TURN, since, kana, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
 import { TOPICS } from './ishin-data.js';
 import { shown as filtered } from '../filter.js';
 
@@ -80,11 +80,14 @@ const clone = (s) => ({ ...s, scores: s.scores.slice(), said: s.said.slice() });
 
 // 答えをまとめる鍵。お題の「同じとみなす書き方」に当たれば '\n何番目'、ほかは kana でそろえた文字
 // （印は kana が必ず消す空白の文字にする。'#' だと「#3」と打った答えがお題の番号に化け、無い番号なら集計が止まった。2026-10-28 Codex の点検の指摘）
+// 頭の「お」「御」を外した形（お団子＝団子・お水＝水）。外すと1文字のひらがなになる言葉（おう・おけ・おに）はそのまま
+const bare = (k) => { const r = k.replace(/^[お御]/, ''); return r.length >= 2 || /[一-龠]/.test(r) ? r : k; };
 export function groupKey(topic, text) {
   const k = kana(text);
   if (!k) return '';
-  const i = topic[1].findIndex((names) => names.some((x) => kana(x) === k));
-  return i >= 0 ? '\n' + i : k;
+  let i = topic[1].findIndex((names) => names.some((x) => kana(x) === k));
+  if (i < 0) i = topic[1].findIndex((names) => names.some((x) => bare(kana(x)) === bare(k)));
+  return i >= 0 ? '\n' + i : bare(k);
 }
 
 // 締め切りのときの答えのまとまり。{ groups: [{ key, who: [席…], label }]（多い順）, top: 一番多いまとまりの鍵の一覧（1人だけなら空）, pts: 席ごとの点 }
@@ -200,7 +203,7 @@ export default {
 
   // CPU: 3秒〜制限時間の半分のあいだに、よくある答えから選んで書く
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.said[p]) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -215,7 +218,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    if (plan.done || since(qKey(s)) < plan.at) return null;
+    if (plan.done || since(qKey(s)) < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     return { t: 'ans', q: s.q, text: plan.text };
   },
@@ -377,7 +380,7 @@ export default {
     const note = ui?.note;
     if (!note) return;
     if (s.phase === 'open') {
-      if (me !== null && s.said[me]) note.textContent = `「${filtered(s.said[me], o.hidden?.[me])}」と書きました。ほかの人を待っています`;
+      if (me !== null && s.said[me]) note.textContent = `${o.watching ? `${o.names[me]}は ` : ''}「${filtered(s.said[me], o.hidden?.[me])}」と書きました。ほかの人を待っています`;
       else if (me === null) note.textContent = '観戦中';
       else if (o.watching) note.textContent = `${o.names?.[me] ?? `プレイヤー${me + 1}`}が答えを考えています…`;
       else if (!note.textContent) {

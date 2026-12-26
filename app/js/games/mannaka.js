@@ -13,7 +13,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ字, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine, pickedBy } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, pickedBy, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { MANNAKA } from './mannaka-data.js';
 
@@ -132,7 +132,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.qs[s.q];
@@ -147,7 +147,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at && t < LIMIT ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, LIMIT) && t < LIMIT ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {
@@ -244,7 +244,7 @@ export default {
         if (!grid.isConnected || grid.dataset.sent) return;
         btns.forEach((y) => { y.disabled = true; });
         note.textContent = '時間切れ！';
-      }, Math.max(0, LIMIT - since(key)));
+      }, untilOver(key, LIMIT, AFTER_MS));
     }
   },
 

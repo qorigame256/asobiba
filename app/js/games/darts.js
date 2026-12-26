@@ -16,7 +16,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', q, d, x, y, s }
 
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
 const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]; // 上から右回り
@@ -160,7 +160,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.done[p]) return null;
     const key = qKey(s) + ':' + p + ':' + s.darts[p].length;
     let plan = cpuPlan.get(key);
@@ -169,7 +169,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    if (since(qKey(s)) < plan.at) return null;
+    if (since(qKey(s)) < cpuAt(qKey(s), took, plan.at)) return null;
     let aim = spotOf(20, 103);
     if (s.mode === '301') {
       const left = s.left[p];

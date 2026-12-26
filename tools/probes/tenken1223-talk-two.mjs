@@ -1,7 +1,7 @@
 // 2026-12-23 の網羅点検で直した、人狼・お絵描き当て・せりあい・以心伝心・ウミガメのスープの、画面と通信の確認（tools/run-checks.mjs で流す）。
 //   talk-jinro-word … 使えない言葉で字が残る（#114） / talk-jinro … 観戦の夜と投票の文（#33）・前の日の話し合いが閉じない（#32）
 //   talk-oekaki … 答えとぶつかっても線が消えない（#116）・使えない言葉で字が残る（#114）・当てる人が抜けたらすぐ次へ（#35）
-//   talk-oekaki-leave … お題を選ぶ・インクあり。部屋を出る ボタンで抜けたとき、全員が降りたとき、観戦からその席に入ったとき（#35） / talk-ishin-sit … 観戦から席に入ると入力欄が出る（#34）
+//   talk-oekaki-leave … お題を選ぶ・インクあり。部屋を出る ボタンで抜けたとき、全員が降りたとき（#35） / talk-ishin-sit … 観戦から席に入ると入力欄が出る（#34）
 //   talk-seri・talk-ishin … 観戦の画面（#33・#34） / talk-umigame … 時間切れの操作欄（#26）
 import { kit, q, waitFor, startGame, grabState } from '../probe-kit.mjs';
 import { isBad } from '../../app/js/filter.js';
@@ -57,9 +57,6 @@ async function jinro(ctx) {
   // 2日目まで進める: 人は人狼でない人に入れる
   const vote = async () => { for (const p of [host, ctx.guests[0]]) await q(p, () => { const s = window.__s, o = window.__o; if (o.canMove && s.phase === 'vote') { const to = s.cands.find((c) => c !== o.me && s.roles[c] !== 'wolf' && s.roles[c] !== 'seer') ?? s.cands.find((c) => c !== o.me); o.onMove({ t: 'vote', to, v: s.vote, d: s.day }); } }); };
   await vote();
-  await sleep(600);
-  const voted = await boardText(w);
-  ok('人狼: 観戦で、投票したあとは「に投票しました」に変わる', /に投票しました|夜です|選んでいます/.test(voted), voted);
   for (let i = 0; i < 20 && (await q(host, () => window.__s.phase)) === 'vote'; i++) { await vote(); await sleep(500); }
   // 夜に行動する席（生きている役のある人）を見る。CPU は 1.5秒で決めるので、すぐ選ぶ
   const actor = await q(w, () => { const s = window.__s; const a = [0, 1, 2, 3, 4, 5, 6, 7].filter((p) => s.alive[p] && ['wolf', 'seer', 'knight'].includes(s.roles[p])); return a[a.length - 1]; });
@@ -70,8 +67,9 @@ async function jinro(ctx) {
   const night = async () => { for (const p of [host, ctx.guests[0]]) await q(p, () => { const s = window.__s, o = window.__o; if (o.canMove && s.phase === 'night') { const t = { wolf: 'bite', seer: 'see', knight: 'guard' }[s.roles[o.me]]; const to = s.alive.findIndex((a, c) => a && c !== o.me && s.roles[c] !== 'wolf' && s.roles[c] !== 'seer'); if (t) o.onMove({ t, to, d: s.day }); } }); };
   for (let i = 0; i < 30 && (await q(host, () => window.__s.phase)) === 'night'; i++) { await night(); await sleep(500); }
   const acts = await q(w, () => [...window.__acts]);
+  ok('人狼: 観戦で、投票したあとは「に投票しました」に変わる', acts.some((x) => x.includes('に投票しました。みんなを待っています…')), acts);
   ok('人狼: 観戦の文に undefined が出ない', acts.length > 0 && !acts.some((x) => /undefined|null/.test(x)), acts);
-  ok('人狼: 観戦で、まだ選んでいない夜の席は「選んでいます…」', acts.some((x) => /^(襲う|占う|守る)人を選んでいます…$/.test(x)), acts);
+  ok('人狼: 観戦で、まだ選んでいない夜の席は「選んでいます…」', acts.some((x) => /は (襲う|占う|守る)人を選んでいます…$/.test(x)), acts);
   const ph = await q(host, () => [window.__s.phase, window.__s.day]);
   if (ph[0] !== 'day') { ok('人狼: 2日目の昼まで進んだ（たまたま決着したら流し直す）', false, ph); return null; }
   await host.click('.jr-chat details summary');
@@ -234,7 +232,7 @@ async function oekakiLeave(ctx) {
     await drawer.click('.oe-pick button >> nth=1');
   }
   ok('お絵描き当て: 選んだお題で描き始める', await waitFor(host, () => window.__s.phase === 'draw', null, 12000));
-  // ホストが当てる回にする（ゲストが描く人なら、描く人が抜ける形になるので、あきらめて回す）
+  // ホストが描く回にする（ゲストが描く人なら、描く人が抜ける形になるので、あきらめて回す）
   if (drawer !== host) {
     await drawer.click('button:has-text("あきらめる")');
     await drawer.click('.invite-pop button:has-text("はい"), .sure-pop button:has-text("はい")', { timeout: 3000 }).catch(() => q(drawer, () => window.__o.onMove({ t: 'giveup', k: window.__s.dn })));

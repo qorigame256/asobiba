@@ -761,13 +761,17 @@ export default {
       root.append(head);
     }
 
+    // 勝ちの色は、決着したら優勝した人（何回か勝負は合計点。同点優勝なら全員）、回の間はその回の1位
+    const fin = this.result(s);
+    const tops = fin ? fin.winners ?? [fin.winner] : s.ranking ? [s.ranking[0]] : [];
+
     // ほかの人
     const opps = document.createElement('div');
     opps.className = 'cc-opps';
     for (let k = me === null ? 0 : 1; k < s.n; k++) {
       const p = ((me ?? 0) + k) % s.n;
       const chip = document.createElement('div');
-      chip.className = 'cc-opp' + (s.phase !== 'gap' && this.canAct(s, p) ? ' turn' : '') + (s.ranking?.[0] === p ? ' won' : '');
+      chip.className = 'cc-opp' + (s.phase !== 'gap' && this.canAct(s, p) ? ' turn' : '') + (tops.includes(p) ? ' won' : '');
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = o.names[p];

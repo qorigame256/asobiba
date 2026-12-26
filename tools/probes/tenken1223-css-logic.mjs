@@ -108,8 +108,8 @@ const DARK = ['yoru', 'sumi', 'hoshi'];
 const root = (skin) => ({ ...el('html'), root: true, attr: { 'data-skin': skin } });
 // :root は html に当てる（compound の前に、決まりの :root を html に読み替える）
 for (const r of RULES) r.sels = r.sels.map((s) => s.replace(/:root/g, 'html'));
-const readable = (name, text, bgText, min, prop) => {
-  for (const skin of DARK) {
+const readable = (name, text, bgText, min, prop, skins = DARK) => {
+  for (const skin of skins) {
     const chain = [root(skin), ...chainOf(text)];
     const bg = bgText.startsWith('--') ? resolve(chain, `var(${bgText})`) : resolve([root(skin), ...chainOf(bgText)], winner([root(skin), ...chainOf(bgText)], 'background-color'));
     const ink = inkOf(chain, prop);
@@ -149,9 +149,30 @@ for (const skin of DARK) assert.ok(ratio('#2b2420', resolve([root(skin)], get('s
 readable('羽根つきの墨の数', 'span.hn-ink', '--panel', 4.5);
 readable('シーソーの今の傾き', 'div.ss-mark', '--bg', 4.5, 'border-top');
 readable('あまのじゃくの指示', 'p.ir-ask.rev', '--panel', 4.5);
-for (const c of ['span.db-delta', 'div.db-stamp.lie', 'span.pt-ng', 'div.kb-row.hit span.kb-v', 'div.kb-row.hit span.kb-tag', 'span.bg-reach', 'div.nq-big.dup', 'div.nq-dup', 'small.ht-carry', 'span.on-eye', 'div.ot-mute', 'div.ou-note.ou-warn', 'div.kc-card.late b', 'div.kd-ban.now']) readable(c, c, '--panel', 4.5);
+for (const c of ['span.db-delta', 'span.pt-ng', 'div.kb-row.hit span.kb-v', 'div.kb-row.hit span.kb-tag', 'span.bg-reach', 'div.nq-big.dup', 'div.nq-dup', 'small.ht-carry', 'span.on-eye', 'div.ot-mute', 'div.ou-note.ou-warn', 'div.kc-card.late b', 'div.kd-ban.now']) readable(c, c, '--panel', 4.5);
 for (const [c, bg] of [['b.sg-check-text', '--bg'], ['ul.mj-deltas span.plus', '--panel'], ['ul.mj-deltas span.minus', '--panel'], ['div.mj-limit', '--panel'], ['p.um-a', '--panel'], ['details.um-answer summary', '--cool'], ['b.ou-ng', '--panel'], ['div.ou-big.go', '--panel'], ['span.ht-was-arrow', '--panel'], ['span.cs-step.bad', '--panel']]) readable(c, c, bg, 4.5);
 for (const skin of DARK) assert.ok(ratio(inkOf([root(skin), ...chainOf('div.kc-card.late.blame b')]), '#fde8e4') > 4, `価値観ならべ: ${skin} で、明るい地の札の赤は濃いまま`);
+
+// ダウトの「本当！」「うそ！」は緑の羅紗の上に出る（羅紗のいちばん明るい所で測る）。いつもの色でも見る
+const ALL = ['', ...DARK];
+for (const c of ['lie', 'true']) for (const skin of ALL) assert.ok(ratio(inkOf([root(skin), ...chainOf(`div.db-field div.db-stamp.${c}`)]), '#417858') >= 3, `ダウト: 大きな字 ${c} が羅紗の上で読める（${skin}）`);
+// 目立つ色の地には --accent-ink（星空の地は明るい金色なので、白を直に書くと読めない）
+const whiteOnAccent = RULES.filter((r) => { const of = (...ks) => r.decl.filter(([k]) => ks.includes(k)).at(-1)?.[1]; return of('background', 'background-color') === 'var(--accent)' && /^(#fff|#ffffff|white)$/i.test(of('color') ?? ''); }).map((r) => r.sels.join(','));
+assert.equal(whiteOnAccent.join(' / '), '', '目立つ色の地に白を直に書いていない');
+readable('じゃんけん階段の選んだ「出さない」', 'div.board button.ys-choice.ac-choice.kd-choice.kd-x.on small', 'div.board button.ys-choice.on', 4.5, undefined, ['hoshi']);
+readable('せりあいの出した札', 'div.board button.sr-card.on.used.sent', 'div.board button.sr-card.on.used.sent', 7, undefined, ALL);
+readable('「あと1人」の印', 'span.tile-need', 'span.tile-need', 4.5, undefined, ALL);
+for (const skin of ALL) assert.ok(ratio(inkOf([root(skin), ...chainOf('div.kc-card.late.blame span.kc-n')]), '#fde8e4') > 4.5, `価値観ならべ: 原因の札の名前が読める（${skin}）`);
+for (const c of ['p.status-sub.streak', 'p.status-sub.jc-note', 'p.status-sub.beg-hint', 'button.send-chip.lost', 'span.face-flame', 'p.df-bomb-wait', 'span.pt-secs.low', 'span.km-life', 'div.kj-hint', 'p.um-left', 'span.rank-gain', 'div.pf-vs b.pf-w', 'div.pf-vs b.pf-l', 'span.roll-d.up', 'div.sy-gauge.ok span.sy-gtext', 'span.kw-plus.kw-minus', 'span.ou-ok', 'span.pv-stamp', 'span.kbu-price.up', 'span.kbu-price.down', 'span.kbu-up', 'span.kbu-down', 'div.kbu-gain.up b', 'div.kbu-gain.down b', 'b.kbu-left-n.none', 'table.ms-table b.ms-7']) readable(c, c, '--panel', 4.5);
+readable('ナンプレのまちがい', 'div.board button.np-cell.bad', '--panel', 4.5);
+assert.equal(get('b.ms-7', 'color'), '#d0201a', '目押し: 帯の7（明るい地）は濃い赤のまま');
+// 名前の中の CPU の顔に、名前の札や絵の決まりが当たらない
+assert.equal(get('div.tf-who span b span.robo', 'padding'), null, '都道府県タッチ: 顔に名前の札の余白が付かない');
+assert.equal(get('div.tf-who span span.robo', 'padding'), null, '都道府県タッチ: 顔に名前の札の余白が付かない');
+assert.notEqual(get('div.kt-mini b span.robo svg.robo-svg', 'background-color'), '#fff', 'かたち描き: 顔の後ろに白い四角が出ない');
+assert.equal(get('p.cc-gap-total span span.robo', 'margin'), null, 'いろあわせ: 合計の行の顔の左右が空かない');
+// 麻雀の左下の名札に、ビリヤードの盤の決まり（.bl）が勝たない
+assert.equal(get('div.mj-tag.bl', 'display'), 'block', '麻雀: 左下の名札が縦に伸びない');
 
 // ---------- 将棋の3人・4人: 相手の迷いの枠 ----------
 // 描くのに要る分だけの仮の DOM

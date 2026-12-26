@@ -31,7 +31,7 @@
 //   ありのときだけ局面に chair・seat（席ごとの椅子）・tried・bump（はじかれた椅子・だれに・何回目）を持つ（なしでは今までと全く同じ局面）。
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, leftFlash } from './party.js';
+import { since, leftFlash, cpuFrom } from './party.js';
 import { play } from '../sound.js';
 
 const LIMIT = 4000; // 止まってから押せる時間
@@ -94,7 +94,7 @@ export function resolve(s) {
 let ui = null; // { mount, rk, field, ring, sign, msg, chairs, stopAt, lockUntil, sent, lastStep, cur: { s, o } }
 const cpuPlan = new Map();
 
-function planOf(s, p) {
+function planOf(s, p, took) {
   const k = bumpsOf(s, p); // はじかれたら押し直しの予定を作り直す
   const key = `${s.seed}:${s.r}:${p}:${k}`;
   let plan = cpuPlan.get(key);
@@ -106,7 +106,11 @@ function planOf(s, p) {
     cpuPlan.set(key, plan);
     if (cpuPlan.size > 500) cpuPlan.delete(cpuPlan.keys().next().value);
   }
-  return plan;
+  // 途中から代わったら、合図のあとの分だけ押す時刻を遅らせる（代わる前に押したことにしない）。押し直しの予定は前の手から数えてあるので、足さずに代わった所より後にする
+  const go = timing(s).intro + timing(s).wait, late = Math.round(cpuFrom(keyOf(s), took)) - go;
+  if (late <= 0) return plan;
+  const react = k ? Math.max(plan.react, late + 350) : plan.react + late;
+  return { ...plan, react, at: go + react };
 }
 
 const secs = (ms) => (ms / 1000).toFixed(3) + '秒';
@@ -342,16 +346,16 @@ export default {
   },
 
   // CPU: 回ごとに押す時刻（回の始めから）を1回だけ決める。ホストの画面でその時間がたったら押す
-  cpuDelay(s, p) {
+  cpuDelay(s, p, took) {
     if (s.phase !== 'wait') return 500;
-    return Math.max(30, planOf(s, p).at - since(keyOf(s)));
+    return Math.max(30, planOf(s, p, took).at - since(keyOf(s)));
   },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'wait') return null;
-    const plan = planOf(s, p);
+    const plan = planOf(s, p, took);
     if (since(keyOf(s)) < plan.at - 5) return null;
+    if (plan.react > LIMIT) return null; // 押し直しが間に合わない・遅くに代わった
     if (!s.chair) return { t: 'sit', r: s.r, ms: plan.react };
-    if (plan.react > LIMIT) return null; // 押し直しが間に合わない
     // 椅子の取り合い: 空いている椅子から選ぶ（全部ふさがっていたら、どれかを取りにいく）
     const k = chairCount(s);
     const free = [...Array(k).keys()].filter((c) => !s.seat.includes(c));

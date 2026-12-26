@@ -14,7 +14,7 @@
 // 詳細設定（2026-11-13 の41回目の案。本人が選んだ。分かれ目は Claude の判断）:
 //   - 出し方（capital）: 都道府県の名前（最初）・県庁所在地。県庁所在地では「札幌市」のように市の名前を出し、その市のある都道府県を押す（近さと点は同じ）。
 //     出すのは県と名前が違う17の市だけ（CAPITALS。さいたま市と東京（新宿区）は名前で分かるので出さない）。問題の数がそれより多いときは17問。結果とふりかえりでは県の名前も出す。
-//   - 速さのおまけ（fast）: なし（最初）・あり。その県の中（◎）を押した人のうち、いちばん速い人に +1点（同じ ms は全員）。
+//   - 速さのおまけ（fast）: なし（最初）・あり。◎ の人のうち、いちばん速い人に +1点（同じ ms は全員）。
 //     速さは各自の端末で問題が出てから押すまでの ms（手の `ms`。ほかの早押しと同じ。届いた順では比べない）。`ms` の無い手はおまけの対象にしない。
 //   - 問題の数（rounds）: 5問・10問（最初）・20問。
 //   最初の値のときの問題は前と全く同じ（同じ乱数の使い方。tools/test-logic.mjs が見ている）。
@@ -22,7 +22,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'tap', q: 何問目, x, y, ms }（x, y は地図の座標の整数。ms は問題が出てから押すまで）
 
 import { mulberry32, shuffle } from './util.js';
-import { since, leaders, winnersText, scoreChips, SEAT_COLORS } from './party.js';
+import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt } from './party.js';
 import { PREFS, BOX, OKI_BOX } from './todofuken-data.js';
 
 const ROUND_CHOICES = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -78,7 +78,7 @@ export function nearTo(i, x, y) { const d = distTo(i, x, y); return d <= NEAR ? 
 export function pointsOf(ds) {
   return ds.map((v) => (v === null ? 0 : Math.max(0, 3 - ds.filter((e) => e !== null && e < v).length)));
 }
-// 速さのおまけをもらう人（県の中を押した人のうち ms のいちばん小さい人。同じ ms は全員）
+// 速さのおまけをもらう人（◎ の人のうち ms のいちばん小さい人。同じ ms は全員）
 export function fastestOf(ds, ms) {
   const ok = ds.map((d, p) => (d === 0 && Number.isInteger(ms[p]) ? p : -1)).filter((p) => p >= 0);
   if (!ok.length) return [];
@@ -135,7 +135,7 @@ export default {
 
   settings: [
     { key: 'capital', label: '出し方', desc: '県庁所在地では「札幌市」のように市の名前が出て、その市のある都道府県を押す（県と名前が違う17の市だけ）', def: 'pref', choices: ASK_CHOICES },
-    { key: 'fast', label: '速さのおまけ', desc: 'その県の中（◎）を押した人のうち、いちばん速い人に +1点', def: false },
+    { key: 'fast', label: '速さのおまけ', desc: '◎ の人のうち、いちばん速い人に +1点', def: false },
     { key: 'rounds', label: '問題の数', desc: '1回の対局の問題の数（県庁所在地は17問まで）', def: 10, choices: ROUND_CHOICES },
   ],
 
@@ -212,7 +212,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.taps[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -230,7 +230,8 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(qKey(s)) >= plan.at ? { t: 'tap', q: s.q, x: plan.x, y: plan.y, ms: Math.round(plan.at) } : null;
+    const at = cpuAt(qKey(s), took, plan.at, LIMIT);
+    return since(qKey(s)) >= at ? { t: 'tap', q: s.q, x: plan.x, y: plan.y, ms: Math.round(at) } : null;
   },
 
   render(root, s, o) {

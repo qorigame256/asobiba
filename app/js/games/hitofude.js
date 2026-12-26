@@ -28,7 +28,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, path: [点…], ms } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps, fitInView } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps, fitInView, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const READY_MS = 3000;
@@ -299,8 +299,8 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p) {
-    if (s.phase === 'draw') return s.figs[p] === null && since(`hitofude:draw:${s.seed}`) >= 3000 + p * 700 ? { t: 'fig', path: null } : null;
+  cpu(s, p, rules, took) {
+    if (s.phase === 'draw') return s.figs[p] === null && since(`hitofude:draw:${s.seed}`) >= cpuAt(`hitofude:draw:${s.seed}`, took, 3000 + p * 700, DRAW_MS) ? { t: 'fig', path: null } : null;
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
@@ -311,7 +311,7 @@ export default {
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     if (!plan.ok) return { t: 'pass', q: s.q };
     return { t: 'done', q: s.q, path: eulerPath(s.qs[s.q]), ms: Math.round(t) };
@@ -372,11 +372,8 @@ export default {
       card.append(box);
       ui.anySolved = anySolved;
       ui.bar = () => {
-        box.innerHTML = '';
-        if (ui.anySolved) {
-          box.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかが描けた！ もうすぐ締め切り</div>');
-          box.append(afterBar(key, limit, AFTER_MS));
-        } else box.append(timeBar(key, limit, { secs: true }));
+        box.innerHTML = `<div class="kj-sub"${ui.anySolved ? '' : ' style="visibility:hidden"'}>だれかが描けた！ もうすぐ締め切り</div>`; // 行の場所はいつも空けておく（出たときに下の盤がずれて、なぞる所が外れないように）
+        box.append(ui.anySolved ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }));
       };
       ui.bar();
     }

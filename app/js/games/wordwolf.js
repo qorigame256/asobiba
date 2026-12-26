@@ -97,7 +97,7 @@ export default {
     if (s.phase === 'talk') return '話し合いの時間です';
     if (s.phase === 'vote') return me in s.votes || me < 0 ? 'みんなの投票を待っています…' : 'ウルフだと思う人に投票してください';
     if (s.phase === 'guess') return me === s.accused ? 'ばれました！ みんなのお題を当てれば逆転です' : 'ウルフがみんなのお題を考えています…';
-    if (s.phase === 'judge') return isWolf(s, me) ? '答え合わせを待っています…' : 'ウルフの答えは合っていますか？';
+    if (s.phase === 'judge') return me < 0 || isWolf(s, me) ? '答え合わせを待っています…' : 'ウルフの答えは合っていますか？';
     return '';
   },
   referee(s) {
@@ -255,7 +255,7 @@ export default {
           ? button('🕊 ウルフはいない', 'secondary', () => o.onMove({ t: 'vote', to: NONE, v: s.vote }))
           : button(nameP(p), 'primary', () => o.onMove({ t: 'vote', to: p, v: s.vote })))));
       } else if (me !== null) {
-        note(me in s.votes ? `${cand(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…'); // 観戦で見ている人は、まだ投票していないことがある
+        note((o.watching ? `${esc(o.names[me])}は ` : '') + (me in s.votes ? `${cand(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…')); // 観戦で見ている人は、まだ投票していないことがある
       }
     } else if (s.phase === 'guess' || s.phase === 'judge') {
       note(`いちばん票が多かったのは ${b(s.accused)}… ウルフでした！`);

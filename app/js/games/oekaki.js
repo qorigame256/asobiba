@@ -266,7 +266,7 @@ const game = {
       return `<b>${who}</b>がお題を選んでいます…（${s.turn + 1}/${s.n}回目）`;
     }
     if (s.turn === me) return `<b>あなた</b>が描く番です（${s.turn + 1}/${s.n}回目）`;
-    return `<b>${who}</b>が描いています。何の絵か当ててください（${s.turn + 1}/${s.n}回目）`;
+    return `<b>${who}</b>が描いています${me < 0 ? '' : '。何の絵か当ててください'}（${s.turn + 1}/${s.n}回目）`;
   },
 
   apply(s0, m) {
@@ -432,7 +432,7 @@ const game = {
     const canGuess = !res && me !== null && me !== s.turn && s.phase === 'draw' && o.canMove;
     ui.form.hidden = !canGuess;
     if (!res && me !== null && me !== s.turn && s.correct.includes(me) && s.phase === 'draw') {
-      ui.note.textContent = '正解！ ほかの人が当てるのを待っています';
+      ui.note.textContent = `${o.watching ? `${o.names[me]}は` : ''}正解！ ほかの人が当てるのを待っています`;
     } else if (!res && me !== null && !o.watching && s.out?.includes(me) && s.phase === 'draw') {
       ui.note.textContent = '次の回から答えられます'; // 部屋を出ている間に、この回を降りた
     } else {

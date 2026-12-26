@@ -13,7 +13,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 色の番号, ms }
 
 import { mulberry32, shuffle } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 export const COLORS = [['赤', '#e04b3c', 'あか'], ['青', '#2f6fb3', 'あお'], ['黄', '#e8a913', 'きいろ'], ['緑', '#3a9d55', 'みどり']];
@@ -123,7 +123,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.qs[s.q];
     const key = qKey(s) + ':' + p;
@@ -135,7 +135,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, LIMIT) ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {

@@ -179,6 +179,8 @@ function alongLeg(s, leg, t) {
   return [x, y];
 }
 
+// CPU が動かしている席か（合図が途切れた人の代わりも。o.sub はホスト、o.away はほかの端末が知る）。人形を、けった所と同じ所に描く
+const cpuRod = (o, q) => !!(o.cpu?.[q] || o.sub?.[q] || o.away?.[q]);
 function seatC(q) {
   if (q === ui.me) return ui.flip ? -ui.u : ui.u;
   return ui.rods[q]?.disp ?? 0;
@@ -201,7 +203,7 @@ function ballNow(s, t) {
     if (!item) {
       if (i >= CHAIN_MAX) return alongLeg(cur, leg, leg.T);
       const q = holderOf(cur.n, leg.rod);
-      const c = q === ui.me ? myC() : ui.cur.o.cpu?.[q] ? cpuC(cur, q) : clamp(Math.round(seatC(q)), -100, 100);
+      const c = q === ui.me ? myC() : cpuRod(ui.cur.o, q) ? cpuC(cur, q) : clamp(Math.round(seatC(q)), -100, 100);
       const next = arrive(cur, leg, c, q);
       item = { s: next, leg: legOf(next), c, q };
       ui.chain.list.push(item);
@@ -244,7 +246,7 @@ function draw(now) {
   for (let q = 0; q < s.n; q++) {
     if (q === ui.me) continue;
     const r = (ui.rods[q] ??= { disp: s.c[q] ?? 0, target: s.c[q] ?? 0, k: -1, from: 0, goal: null });
-    if (o.cpu?.[q]) {
+    if (cpuRod(o, q)) {
       if (r.k !== s.k) { r.k = s.k; r.from = r.disp; r.goal = s.phase === 'fly' && ui.leg.kind === 'rod' && holderOf(s.n, ui.leg.rod) === q ? cpuC(s, q) : null; }
       if (r.goal !== null) { const u = clamp(t / (ui.leg.T * 0.8), 0, 1); r.disp = r.from + (r.goal - r.from) * u * u * (3 - 2 * u); }
     } else r.disp += (r.target - r.disp) * (1 - Math.exp(-dt / 70));
@@ -687,7 +689,7 @@ export default {
     const won = s.phase === 'end' ? s.c.map((_, p) => (teamOf(p) === (s.score[0] > s.score[1] ? 0 : 1) ? p : -1)).filter((p) => p >= 0) : [];
     const chips = scoreChips(o, s.c.map((_, p) => s.score[teamOf(p)]), {
       won, steady: true, gain: false,
-      extra: (p) => `<span style="color:${teamOf(p) ? '#777' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}${roleOf(s.n, p) ? '・' + roleOf(s.n, p) : ''}</span>`,
+      extra: (p) => `<span style="color:${teamOf(p) ? 'var(--muted)' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}${roleOf(s.n, p) ? '・' + roleOf(s.n, p) : ''}</span>`,
     });
     const key = `${s.seed}:${s.n}:${me}:${o.me}`;
     if (ui?.key === key && root.contains(ui.canvas)) {

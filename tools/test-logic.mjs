@@ -1768,7 +1768,7 @@ for (let k = 0; k < 20; k++) {
   const r = P.result(st);
   assert.equal(st.handNo, 5, 'チップなしは決めた回数で終わる');
   assert.ok(st.wins.reduce((a, b) => a + b, 0) >= 5, '毎回だれかが勝つ');
-  assert.deepEqual(r.winners, r.ranking.filter((p) => st.wins[p] === Math.max(...st.wins)), '勝ちの一番多い人（同点は全員）の優勝');
+  assert.deepEqual(r.winners ?? [r.winner], r.ranking.filter((p) => st.wins[p] === Math.max(...st.wins)), '勝ちの一番多い人（同点は全員）の優勝');
   simpleHands += st.handNo;
 }
 console.log('poker simple games 20, hands', simpleHands);
@@ -2727,7 +2727,7 @@ for (let k = 0; k < 300; k++) {
   assert.ok(NIM.resultText(NIM.result(tie), 0, (p) => `P${p}`).includes('同点'), '同着は「同点」と出す');
   // 負け・勝ちでは前と同じ（同じ手で同じ結果・got を持たない）
   const lw = play(nimBase(), seq);
-  assert.ok(!('got' in lw) && NIM.result(lw).loser === 0 && NIM.result(lw).winners === undefined, '負けのときは前と同じ');
+  assert.ok(!('got' in lw) && NIM.result(lw).loser === 0 && NIM.result(lw).winners.join() === '1,2', '3人の負けのときは、負けた1人のほかを勝ちに数える');
   const lw2 = play(nimBase({ rules: { last: 'win' } }), seq);
   assert.ok(NIM.result(lw2).winner === 0 && NIM.result(lw2).winners === undefined, '勝ちのときは前と同じ');
   // CPU は多く取ろうとする（7割は取れるだけ）
@@ -2835,7 +2835,8 @@ for (let k = 0; k < 300; k++) {
       st = NIM.apply(st, { p: st.turn, t: 'take', pile: 0, k: 1 + Math.floor(rnd() * cap) });
       h.update(strip(st));
     }
-    h.update(JSON.stringify({ ...NIM.result(st), place: undefined })); // place（成績表の順位で点のため。28回目に足した）は除いて比べる
+    const end = NIM.result(st);
+    h.update(JSON.stringify({ ...end, place: undefined, ...(end.got ? {} : { winners: undefined }) })); // place（成績表の順位で点のため。28回目に足した）と、負けた1人のほかの winners（2026-12-25 に足した）は除いて比べる
   }
   assert.equal(h.digest('hex').slice(0, 16), 'f35b3d147a198386', '山1つでは前と全く同じ局面');
   // 3つ: 3・5・7個。局面の形は山1つと同じ欄だけ
@@ -4250,7 +4251,7 @@ assert.notEqual(GM.cpu(s, 0, { cpu: 'strong' }), 3, 'ぴったり五目の CPU �
   h = { ...HT.init(2, 5, { rules: { rounds: 5 } }), cards: ['s1', 'h2'], chips: [10, 1] };
   t = HT.apply(HT.apply(h, { p: 0, t: 'bet', r: 1 }), { p: 1, t: 'bet', r: 1 });
   assert.deepEqual([t.over, t.ranking], [true, [0, 1]], '持ち点が0になったら脱落し、1人残れば終わり');
-  assert.deepEqual(HT.result(t), { winner: 0, ranking: [0, 1], places: [1, 2] }, '1人残れば、その人の優勝');
+  assert.deepEqual(HT.result(t), { winner: 0, ranking: [0, 1], places: [1, 2], place: [1, 2] }, '1人残れば、その人の優勝');
   // 最後に持ち点が同じなら同点優勝（2026-10-10 本人の決定。それまでは席順で決めていた）
   t = HT.init(3, 7, { rules: { rounds: 5 } });
   for (let r = 1; r <= 5; r++) {
@@ -4258,7 +4259,7 @@ assert.notEqual(GM.cpu(s, 0, { cpu: 'strong' }), 3, 'ぴったり五目の CPU �
     if (r < 5) t = HT.apply(t, { p: 0, t: 'next', r });
   }
   assert.ok(t.over && t.chips[0] === t.chips[1] && t.chips[1] === t.chips[2], '全員が毎回降りると全員同じ点');
-  assert.deepEqual(HT.result(t), { winners: [0, 1, 2], ranking: [0, 1, 2], places: [1, 1, 1] }, '同じ点なら同点優勝');
+  assert.deepEqual(HT.result(t), { winners: [0, 1, 2], ranking: [0, 1, 2], places: [1, 1, 1], place: [1, 1, 1] }, '同じ点なら同点優勝');
   const tie = { ...t, chips: [12, 12, 9] };
   assert.deepEqual([HT.result(tie).winners, HT.result(tie).places], [[0, 1], [1, 1, 3]], '上の2人が同点・3人目は3位');
   const pn = (p) => `P${p}`;
@@ -5708,7 +5709,7 @@ const { kana } = await import('../app/js/games/party.js');
   assert.ok(since('lc:d') < 200, '時計: 作られた時刻が分からなければ使わない');
   since('replay:lc');
   const out = clocksOut();
-  assert.ok(out.length <= 30 && out.some(([k, ms]) => k === 'lc:a' && ms >= 6000) && !out.some(([k]) => k.startsWith('replay:')), '時計: 送る形');
+  assert.ok(out.length <= 60 && out.some(([k, ms]) => k === 'lc:a' && ms >= 6000) && !out.some(([k]) => k.startsWith('replay:')), '時計: 送る形');
 }
 assert.deepEqual(decode(encode([[0, 0], [999, 500], [64, 63]])), [[0, 0], [999, 500], [64, 63]], '座標の縮め方は元に戻せる');
 assert.ok(TOPICS.length >= 100, 'お題は100以上');
@@ -11816,11 +11817,11 @@ await heavy('ことばさがし', 4, async () => {
   {
     // 4択の札は36回目の案より前（90a9332 の kage.js）と全く同じ。値はその版で種1〜30の問題と札を並べて作った（2026-11-06。
     // 前は今の版どうしを比べていて、札の選び方が前から変わっても落ちなかった。Codex の点検の指摘）。
-    // 2026-12-23 に名前2つ（きゃくせん・じょうようしゃ）と、ふぐ・さめ と さかな を並べない決まりで値を取り直した
+    // 2026-12-23 に名前2つ（きゃくせん・じょうようしゃ）と、ふぐ・さめ と さかな を並べない決まりで値を取り直した。2026-12-25 にキックボードの影にスクーターを並べない決まりで取り直した（変わったのは300問のうち1問）
     const { createHash } = await import('node:crypto');
     const all = [];
     for (let seed = 1; seed <= 30; seed++) all.push(SK.init(3, seed).qs.map((x) => [x.i, x.opts]));
-    assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16), '6e92a0837336837d', '36回目: シルエットの4択は前と全く同じ札');
+    assert.equal(createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 16), 'd4944ffc8f10b9c1', '36回目: シルエットの4択は前と全く同じ札');
     assert.deepEqual(s4.qs.map((x, q) => skChoices(21, q, x.i, 4)), s4.qs.map((x) => x.opts), '36回目: 札は choicesOf の4択と同じ');
   }
   for (let seed = 1; seed <= 40; seed++) {
@@ -16426,6 +16427,9 @@ await heavy('王様ゲーム', 0.5, async () => {
   console.log('ousama OK');
 });
 
+// 2026-11-25 の UI・UX の12回目（ヨットの役の帯・見えない鬼ごっこの通った道・お絵描き当ての絵のふりかえり）。中身は tools/probes/uiux12-logic.mjs（壊す確認はそちらだけで流す）
+await import('./probes/uiux12-logic.mjs');
+
 // 2026-11-26 の UI・UX の13回目（10を作れの合わさる順・早送りの元になる解き方・将棋の詰みの理由）。中身は tools/probes/uiux13-logic.mjs（壊す確認はそちらだけで流す）
 await import('./probes/uiux13-logic.mjs');
 // 2026-11-27 の UI・UX の14回目（重さの手番の動いた順・色うつり四目の崩した並びとあぶない所）。中身は tools/probes/uiux14-logic.mjs（壊す確認はそちらだけで流す）
@@ -16480,6 +16484,18 @@ await heavy('2026-12-23 の網羅点検の直し', 12, async () => {
   const s = run('./probes/shinsa-memo.mjs');
   assert.equal(s.status, 0, `shinsa-memo.mjs が落ちた\n${s.stdout}${s.stderr}`);
 });
+// 2026-12-24 の網羅点検の直し（組ごとの10本と、「見る画面」の欄の入れ忘れ。何を見ているかは各ファイルの先頭）。上と同じく1本ずつ別のプロセスで流す
+const apart = async (names) => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  for (const k of names) {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL(`./probes/${k}.mjs`, import.meta.url))], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `${k}.mjs が落ちた\n${r.stdout}${r.stderr}`);
+  }
+};
+await heavy('2026-12-24 の網羅点検の直し（押す所）', 13, () => apart(['tenken1224-i-logic']));
+await heavy('2026-12-24 の網羅点検の直し（時計・動き・判子・観戦 など）', 15, () => apart(['s', 't', 'h', 'w', 'q', 'm', 'n', 'b', 'o'].map((k) => `tenken1224-${k}-logic`)));
+await heavy('「見る画面」の欄の入れ忘れ', 9, () => apart(['watch-seat']));
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）
 else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');

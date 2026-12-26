@@ -1,5 +1,5 @@
 // ウミガメのスープ。部屋の1人が出題者になり、ほかの人は順番に「はい・いいえ」で答えられる質問をして、話の真相を当てる。
-// 自分の番には「質問」「解答」「パス」のどれか1つ。出題者は質問に「はい・いいえ・関係ない」で答え、解答の正誤を決める。
+// 自分の番には「質問」「解答」「パス」のどれか1つ。出題者は質問に「はい・部分的にはい・いいえ・関係ありません」で答え、解答の正誤を決める。
 // 外しても続けられ、いちばん先に当てた人の勝ち。出題者は「答えを明かして終わる」こともできる。
 // 出題者は対局ごとに交代（これまで出題者をした回数がいちばん少ない人。同じ顔ぶれで続けたときに引き継ぐ）。
 // CPU は回答者には入れない（質問ができないため）。部屋を出た人の番は自動でパス、出題者が出たら答えを明かして終わる。
@@ -44,26 +44,44 @@ export const REPLY = { yes: 'はい', no: 'いいえ', na: '関係ありませ�
 
 // CPU の出題者が使える問題（手がかりのあるもの）の番号
 const CPU_PICKS = PUZZLES.map((x, i) => (CPU_KEYS[x.title] ? i : -1)).filter((i) => i >= 0);
-const has = (text, words) => words.some((w) => (w instanceof RegExp ? w.test(text) : text.includes(kana(w))));
-// 質問への CPU の答え。「〜ない？」「〜ませんか？」で終わる質問は、はい・いいえを入れ替える
+const hit = (text, w) => (w instanceof RegExp ? w.test(text) : text.includes(kana(w)));
+const has = (text, words) => (words ?? []).some((w) => hit(text, w));
+// 打ち消しで終わる質問（「〜ない？」「〜ませんか？」「〜ないのですか？」）。kana() で記号と空白を消したあとの文に当てる
+const NEG = /(ない|ません|ませんでした|なかった)(です)?(か|の|のか|のですか|んですか|のですね|ですね|ですよね|よね|ね)?$/;
+// 前の字を動詞・形容詞の終わりに限る（「もの」「おばあちゃん」に続く「ではない？」は本当の打ち消し）
+const GUESS = /[るただいうくぐすつぬぶむな](の|ん)(では|じゃ)(ない|なかった|ありません)(です)?(か|かな|の)?$/; // 「〜のではないですか？」は打ち消しではなく「〜ですか？」と同じ
+// 質問への CPU の答え。sure か yes の言葉があれば「はい」、ng（よくある別の推理）か no の言葉があれば「いいえ」、両方あれば「部分的にはい」。
+// 打ち消しで終わる質問は、はい・いいえを入れ替える。ただし手がかりの言葉のほうが打ち消しまで含む（「入れな（い）」「覚えていな（い）」など）ときは、そのまま
 export function cpuReply(puzzle, text, partial) {
   const k = CPU_KEYS[puzzle.title];
   if (!k) return 'na';
-  const t = kana(text);
-  const yes = has(t, k.yes);
-  const no = has(t, k.no);
+  const t = kana(text).replace(/(危|あぶ|少|すく|もったい)な(?=い|かっ)/g, '$1'); // 「危ない」「少ない」の「ない」は打ち消しではない
+  const sure = has(t, k.sure);
+  const bad = !sure && has(t, k.ng);
+  const yes = sure || has(t, k.yes);
+  const no = bad || (!sure && has(t, k.no));
   if (!yes && !no) return 'na';
-  let r = yes && no ? (partial ? 'part' : 'yes') : yes ? 'yes' : 'no';
-  if (r !== 'part' && /(ない|ません|ませんでした|なかった)(です)?(か|の)?[?？。!！]*$/.test(String(text).trim())) r = r === 'yes' ? 'no' : 'yes';
-  return r;
+  if (yes && no && partial) return 'part';
+  const neg = GUESS.test(t) ? null : NEG.exec(t);
+  const y = yes && !bad; // 「部分的にはい」が無いとき、別の推理の言葉もあれば「いいえ」
+  if (!neg) return y ? 'yes' : 'no';
+  const head = t.slice(0, neg.index);
+  const own = (y ? [...(k.sure ?? []), ...k.yes] : [...(k.ng ?? []), ...k.no]).some((w) => hit(t, w) && !hit(head, w));
+  return y === own ? 'yes' : 'no';
 }
-// 解答の正誤。核心の言葉（core）があるか、手がかりの言葉の組（need）が全部入っていれば正解（ng の言葉があれば不正解）
+// 文末の「〜かな」「〜なんじゃない？」「〜だと思う」「〜とか」は落としてから正誤を見る（「本物じゃない」のような本当の打ち消しは残す）
+const TAIL = /((なの|なん|の|ん)?(じゃない|じゃね)(か|の|かな)?|(なの|なん|の)?(かな|かも(しれない|しれません|ね)?)|(なん|ん)だ(と思(う|います)|よ|ね)?|(だ)?と思(う|います)|とか|でしょう?か?|だろう|です(か|ね|よね)?)$/;
+const REAL = /((本物|本当|現実|実際).{0,8}|お金|同じ(人|男))(じゃない|じゃね)(か|の|かな)?$/;
+const trimTail = (t) => (REAL.test(t) ? t : t.replace(TAIL, ''));
+// 解答の正誤。核心を言い切っていれば（sure）、別の推理の言葉（ng）が混ざっていても正解。
+// そうでなければ、ng があれば不正解、核心の言葉（core）があるか手がかりの言葉の組（need）が全部入っていれば正解
 export function cpuJudge(puzzle, text) {
   const k = CPU_KEYS[puzzle.title];
   if (!k) return false;
-  const t = kana(text);
-  if (has(t, k.ng ?? [])) return false;
-  return has(t, k.core ?? []) || k.need.every((g) => has(t, g));
+  const full = kana(text), t = trimTail(full);
+  if (has(t, k.sure) || has(full, k.sure)) return true; // 「けがをしたかも」のように、落とす文末まで見て決まる形もある
+  if (has(t, k.ng)) return false;
+  return has(t, k.core) || k.need.every((x) => has(t, x));
 }
 
 const okText = (t, max) => typeof t === 'string' && t.trim().length > 0 && t.length <= max;

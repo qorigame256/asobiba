@@ -21,7 +21,7 @@
 // 手: { p: -1, t: 'go' | 'next' } / { p, t: 'find', r: 何枚目か, i: 何番目の違いか, ms }
 
 import { mulberry32, shuffle } from './util.js';
-import { since, scoreChips, leaders, winnersText } from './party.js';
+import { since, scoreChips, leaders, winnersText, cpuAt } from './party.js';
 
 const READY_MS = 3000;
 const SHOW_MS = 3000;
@@ -382,8 +382,8 @@ export default {
   // CPU: 違いごとに、見つけるかどうか（6割）と、見つける時刻（8〜40秒。左右反転では2割遅く 9.6〜48秒）を1回だけ決める。
   // じわじわ変わるでは、見つけられるようになってから 2〜14秒（左右反転では2割遅く）
   cpuDelay(s) { return s.phase === 'play' ? 250 : 500; },
-  cpu(s, p) {
-    if (s.phase === 'make') return p === makerOf(s) && since(makeKey(s)) >= 4000 ? { t: 'make', r: s.r, c: autoPicks(s) } : null;
+  cpu(s, p, rules, took) {
+    if (s.phase === 'make') return p === makerOf(s) && since(makeKey(s)) >= cpuAt(makeKey(s), took, 4000, MAKE_MS) ? { t: 'make', r: s.r, c: autoPicks(s) } : null;
     if (s.phase !== 'play' || p === makerOf(s)) return null;
     const t = since(playKey(s));
     for (let i = 0; i < ndiffOf(s); i++) {
@@ -398,7 +398,7 @@ export default {
         cpuPlan.set(key, plan);
         if (cpuPlan.size > 3000) cpuPlan.delete(cpuPlan.keys().next().value);
       }
-      if (plan.find && t >= plan.at && t < limitOf(s)) return { t: 'find', r: s.r, i, ms: Math.round(t) };
+      if (plan.find && t >= cpuAt(playKey(s), took, plan.at, limitOf(s)) && t < limitOf(s)) return { t: 'find', r: s.r, i, ms: Math.round(t) };
     }
     return null;
   },

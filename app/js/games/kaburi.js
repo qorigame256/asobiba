@@ -4,7 +4,7 @@
 //   - 決まった回数を遊んで合計点で勝負（最初は8回。詳細設定で5・8・12回）。
 //   - 1回15秒。選ばなかった人はその回0点。
 // Claude の判断:
-//   - 数字を押すと選んだだけ（何度でも選び直せる）で、「これで決める」を押すと決まる（決めたら変えられない）。読み合いのゲームなので押し間違いで決まらないように。
+//   - 数字を押すと選んだだけ（何度でも選び直せる）で、「◯で決める」を押すと決まる（決めたら変えられない）。読み合いのゲームなので押し間違いで決まらないように。
 //     決めた数字は全員の端末が知っている（手札と同じ簡易の隠し方）。画面には「✔ 決めた」だけを出す。
 //   - 全員が決めたら0.8秒で見せる。見せる間は3.5秒（だれが何を出したかを読む時間）。
 //   - 同じ点の人は同じ順位（成績表は合計点で並べる）。
@@ -25,7 +25,8 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pick', r: 何回目（0 から）, v: 数字 }
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { flipTimes, flipCard, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar } from './party.js';
+import { tapUp } from './util.js';
+import { flipTimes, flipCard, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
 
 const ROUNDS = [[5, '5回'], [8, '8回'], [12, '12回']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 8);
@@ -152,7 +153,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.picks[p] !== null) return null;
     const key = rKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -166,7 +167,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(rKey(s)) >= plan.at ? { t: 'pick', r: s.r, v: plan.v } : null;
+    return since(rKey(s)) >= cpuAt(rKey(s), took, plan.at, LIMIT) ? { t: 'pick', r: s.r, v: plan.v } : null;
   },
 
   render(root, s, o) {
@@ -250,14 +251,13 @@ export default {
       };
       pad.append(b);
     }
-    go.onpointerdown = go.onclick = (e) => {
+    tapUp(go, () => { // 決めるは取り消せないので、離したときに
       const v = chosen.get(ck);
       if (!can || !v || go.dataset.sent || since(key) >= LIMIT) return;
-      e.preventDefault();
       go.dataset.sent = '1';
       go.disabled = true;
       o.onMove({ t: 'pick', r: s.r, v });
-    };
+    });
     paint(sel);
     wrap.append(pad, go);
     const note = document.createElement('p');

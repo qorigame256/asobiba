@@ -17,7 +17,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, a: 開いた角度（0〜359 の整数）, ms }
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, SEAT_COLORS, cpuAt } from './party.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === Number(r.rounds)) ? Number(r.rounds) : 10);
@@ -181,7 +181,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.ans[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -192,7 +192,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at && t < LIMIT ? { t: 'ans', q: s.q, a: plan.a, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, LIMIT) && t < LIMIT ? { t: 'ans', q: s.q, a: plan.a, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {

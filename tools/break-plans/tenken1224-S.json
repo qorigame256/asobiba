@@ -1,0 +1,28 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1224-s-logic.mjs"],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/tenken1224-s-logic.mjs"],
+  "failPattern": "^AssertionError \\[ERR_ASSERTION\\]: ([^:]+):",
+  "timeoutSec": 60,
+  "breaks": [
+    { "name": "締め切りの時刻を覚えに入れない", "file": "app/js/main.js", "old": "'swaps', 'refAt'];", "new": "'swaps'];", "expect": ["締め切り"] },
+    { "name": "戻ってすぐ締め切る", "file": "app/js/main.js", "old": "again ? Math.max(RELOAD_WAIT_MS, S.refAt.at - Date.now()) : Infinity", "new": "again ? Math.max(0, S.refAt.at - Date.now()) : Infinity", "expect": ["締め切り"] },
+    { "name": "長く離れても締め切りだけ続きから", "file": "app/js/main.js", "old": "  else if (saved) saved.refAt = null;", "new": "  //", "expect": ["締め切り"] },
+    { "name": "裏から戻った瞬間に締め切る", "file": "app/js/main.js", "old": "    if (!S.refAt.again && Date.now() - S.refAt.at > LATE_TIMER_MS) { S.refAt.at = 0; render(); return; }\n", "new": "", "expect": ["締め切り"] },
+    { "name": "何度も待ち直す", "file": "app/js/main.js", "old": "if (!S.refAt.again && Date.now()", "new": "if (Date.now()", "expect": ["締め切り"] },
+    { "name": "読み込み直してすぐおまかせを打つ", "file": "app/js/main.js", "old": "S.clock.at + lim + TURN_LIMIT_GRACE, S.enterAt + RELOAD_WAIT_MS);", "new": "S.clock.at + lim + TURN_LIMIT_GRACE);", "expect": ["持ち時間"] },
+    { "name": "裏から戻った瞬間におまかせを打つ", "file": "app/js/main.js", "old": "if (!again && Date.now() - at > LATE_TIMER_MS)", "new": "if (false)", "expect": ["持ち時間"] },
+    { "name": "1回返事が無いだけで覚えを消す", "file": "app/js/main.js", "old": "const LAST_SILENT_MAX = 12;", "new": "const LAST_SILENT_MAX = 1;", "expect": ["さっきの部屋"] },
+    { "name": "隠した人を続けない", "file": "app/js/main.js", "old": "      hidden: hiddenBefore(code),\n", "new": "", "expect": ["隠す"] },
+    { "name": "つなぎ直した人にも時計を渡す", "file": "app/js/main.js", "old": "if (msg.ck === true && S.order", "new": "if (S.order", "expect": ["時計"] },
+    { "name": "待合室から戻ってすぐ盤を描く", "file": "app/js/main.js", "old": "  S.clkAsk = 'back';\n  askState();", "new": "  S.clkAsk = 'back';\n  askState();\n  S.lobbyView = false; render();", "expect": ["待合室から戻る"] },
+    { "name": "裏へ回ったときに覚えない", "file": "app/js/main.js", "old": "    if (S?.mode === 'online' && !notInYet()) saveRoom(); // 裏で", "new": "    // 裏で", "expect": ["裏へ回ったとき"] },
+    { "name": "裏から戻っても時計をもらわない", "file": "app/js/main.js", "old": "  if (!S.isHost) S.clkAsk ||= true;", "new": "  //", "expect": ["裏から戻ったとき"] },
+    { "name": "見る画面を付け替えない", "file": "app/js/main.js", "old": "  S.watchId = swap(S.watchId);", "new": "  //", "expect": ["見る画面"] },
+    { "name": "作った人が押しても20秒を止める", "file": "app/js/main.js", "old": "!againIds().includes(S.members[0]) && (S.isHost", "new": "(S.isHost", "expect": ["もう一回"] },
+    { "name": "送る時計を30個で切る", "file": "app/js/games/party.js", "old": ".slice(-60)", "new": ".slice(-30)", "expect": ["送る時計"] },
+    { "name": "スロットカーを届いた局面から数える", "file": "app/js/games/slotcar.js", "old": "  const id = `slotcar:${s.seed}:${s.n}`;", "new": "  const id = `slotcar-own:${s.seed}:${s.n}`;", "expect": ["スロットカー"] }
+  ]
+}

@@ -126,7 +126,7 @@ function clocked(S) {
     const GAMES = w.games, MARKS = ['', '🐱'], MAX_MEMBERS = 10, isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
     const send = (m) => w.sent.push(m), sendState = () => {}, sendMoves = () => {}, saveRoom = () => {}, render = () => {}, toast = (t) => w.toasts.push(t);
     const newRound = (g, o) => { w.rounds.push(o ?? {}); S.round += 1; };
-    const replay = () => ({}), rulesOf = (g, r) => r[g] ?? {}, mask = (t) => t, cpuName = () => '🤖ガジェ丸', cpuControlled = isCpu;
+    const replay = () => ({}), rulesOf = (g, r) => r[g] ?? {}, mask = (t) => t, cpuName = () => '🤖ガジェ丸', cpuControlled = isCpu, lookTook = new Set();
     const winnersOf = () => w.won, seatPoints = (r, n) => Array(n).fill(0), streakKey = () => 'k', recordKey = (g) => 'tama|', roundOrder = () => S.order ?? [];
     let S = w.S;
     ${['HIDDEN_NAME', 'HISTORY_MAX', 'historyNames', 'AGAIN_MS', 'againNeed', 'againIds', 'againVer', 'againHeld', 'resultKey', 'reviewKey', 'reviewing', 'undoApprovers', 'undoOff', 'undoKey'].map(line).join('\n')}

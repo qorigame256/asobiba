@@ -1,5 +1,5 @@
 // 2026-12-23 の網羅点検の直しのうち、画面で見る部分の確認（node tools/run-checks.mjs tools/probes/tenken1223-quizb-two.mjs [名前]）。
-//   観戦で「👀 見る画面」を選んだときの 旗揚げ・ことわざかるた・記憶リレー、観戦のリズムまねの点、かたち描きの「隠す」、輪投げの自分の「はずれ」、間違い探しの同時押し。
+//   観戦で「👀 見る画面」を選んだときの 旗揚げ、観戦の ことわざかるた・記憶リレー（この2本には欄が出ない）・リズムまねの点、かたち描きの「隠す」、輪投げの自分の「はずれ」、間違い探しの同時押し。
 import { kit, q, waitFor, startGame, grabState } from '../probe-kit.mjs';
 
 export const checks = {
@@ -60,7 +60,7 @@ async function flagsWatch(ctx) {
 
 async function karutaWatch(ctx) {
   const { host, ok, sleep, shot } = ctx;
-  const w = await watchHost(ctx, 'karuta');
+  const w = await watchHost(ctx, 'karuta', false);
   const n = await q(host, () => window.__s.q + 1);
   await phase(host, 'open', n); await phase(w, 'open', n); await sleep(150);
   const t = await boardText(w);
@@ -94,7 +94,7 @@ async function rhythmWatch(ctx) {
 
 async function kiokuStep(ctx) {
   const { host, ok, sleep, shot } = ctx;
-  const w = await watchHost(ctx, 'kioku');
+  const w = await watchHost(ctx, 'kioku', false);
   const press = async () => {
     await waitFor(host, () => window.__s?.phase === 'input' && document.querySelector('.km-btn:not([disabled])'), null, 30000);
     await q(host, () => { const s = window.__s; const len = 3 + s.round * 2; for (const k of s.seq.slice(0, len)) document.querySelectorAll('.km-btn')[k].onpointerdown(new PointerEvent('pointerdown', { cancelable: true })); });

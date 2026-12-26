@@ -24,8 +24,8 @@
 // 自分の操作は端末の中の一覧（loc.ops）に持ち、k はその長さから付け、局面に入っていない分は0.5秒ごとに k の順で送り直す（2026-12-23 の点検。
 // 前は k を届いた局面から付けたので、送った滴がまだ入っていないホストの一覧が届くと次の滴が同じ k になり、ゲストの滴が消えた）。局面の ops は読み込み直したときに一覧を作り直すため
 
-import { mulberry32, shuffle } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar } from './party.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
+import { scoreChips, since, leaders, winnersText, timeBar, cpuAt } from './party.js';
 
 export const PAINTS = [['赤', '#d8312f'], ['黄', '#f2c81c'], ['青', '#2861b8'], ['白', '#ffffff']];
 const ROUNDS = [[3, '3回'], [5, '5回'], [8, '8回']];
@@ -144,12 +144,6 @@ function resendLater(L) {
 }
 const drops = new Map(); // 自分が落とした滴（描き直しても落ちる動きを続ける）
 
-// 押した瞬間に効かせる（CPU を待つ間、部屋を作った人の画面は何度も作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
-const press = (b, fn) => {
-  b.onpointerdown = (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); fn(); };
-  b.onclick = (e) => { if (e.detail === 0) fn(); };
-};
-
 function beaker(color, total, { label = '', cls = '', from = null, drop = null } = {}) {
   const b = document.createElement('div');
   b.className = 'im-glass ' + cls;
@@ -261,7 +255,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     const key = `iromizu:${s.seed}:${s.q}`;
     let plan = cpuPlan.get(key + ':' + p);
@@ -276,8 +270,8 @@ export default {
     }
     const t = since(key);
     const k = s.acts[p];
-    if (k < plan.steps.length) return t >= plan.steps[k].at ? { t: 'drop', r: s.q, c: plan.steps[k].c, k } : null;
-    return t >= plan.okAt ? { t: 'ok', r: s.q, k } : null;
+    if (k < plan.steps.length) return t >= cpuAt(key, took, plan.steps[k].at) ? { t: 'drop', r: s.q, c: plan.steps[k].c, k } : null;
+    return t >= cpuAt(key, took, plan.okAt) ? { t: 'ok', r: s.q, k } : null;
   },
 
   render(root, s, o) {
@@ -352,7 +346,7 @@ export default {
           b.style.setProperty('--paint', color);
           b.innerHTML = `<span class="im-blob"></span><span>${name}</span>`;
           b.disabled = total >= MAX_DROPS;
-          press(b, () => send(c));
+          tapUp(b, () => send(c)); // 押した瞬間にしない（ページを送ろうと指を置いただけで、戻せない1滴が落ちた。下の2つも同じ）
           pad.append(b);
         });
         wrap.append(pad);
@@ -360,10 +354,10 @@ export default {
         act.className = 'cc-actions';
         const reset = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '🗑 水を捨てて最初から' });
         reset.disabled = total === 0;
-        press(reset, () => send('reset'));
+        tapUp(reset, () => send('reset'));
         const ok = Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: 'これで決定' });
         ok.disabled = total === 0;
-        press(ok, () => send('ok'));
+        tapUp(ok, () => send('ok'));
         act.append(reset, ok);
         wrap.append(act);
         const off = () => [...pad.querySelectorAll('button'), reset, ok].forEach((b) => { b.disabled = true; });

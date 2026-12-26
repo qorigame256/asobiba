@@ -30,7 +30,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms } / 取り合い: { p, t: 'take', q, v: 押した数, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, fitInView, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, fitInView, SEAT_COLORS, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -214,7 +214,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.share) {
       // 取り合い: 次の数が見えてから 1つあたりの間の 0.8〜1.8倍で押す
       if (s.phase !== 'open') return null;
@@ -233,7 +233,7 @@ export default {
     }
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
-    const end = cpuTimes(s, s.q, p).at(-1);
+    const end = Math.round(cpuAt(qKey(s), took, cpuTimes(s, s.q, p).at(-1), limitOf(s)));
     if (end >= limitOf(s)) return null;
     const t = since(qKey(s));
     return t >= end ? { t: 'done', q: s.q, ms: Math.max(end, Math.round(t)) } : null;
@@ -387,7 +387,7 @@ export default {
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const progress = (p) => {
       if (p === me && loc?.key === key) return loc.next - 1;
-      if (o.cpu?.[p]) return cpuCount(s, p, since(key));
+      if (o.cpu?.[p] && !o.sub?.[p]) return cpuCount(s, p, since(key));
       const v = others.get(p);
       return v?.key === key ? v.k : 0;
     };
@@ -398,19 +398,19 @@ export default {
       return '<span class="pt-ng">―</span>';
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; ui.extra = extra; return; }
 
     root.innerHTML = '';
     root.className = 'board kj nt';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, chips };
+    ui = { mount, wrap, chips, extra }; // extra は描き直しのたびに今の局面の物へ替える（最初の物のままだと、あとから押し終えた人の「クリア！」が数へ戻った）
     // 札の「何番まで」だけを書き直す（CPU の進み具合は時間で進むので、描き直しを待たずに）
     ui.paintChips = () => {
       if (s.phase !== 'open') return;
       ui.chips.querySelectorAll('.cc-opp').forEach((chip, p) => {
         const e = chip.querySelector('.pt-extra');
-        if (e) e.innerHTML = extra(p);
+        if (e) e.innerHTML = ui.extra(p);
       });
     };
     wrap.append(chips);
@@ -430,10 +430,9 @@ export default {
     card.append(head);
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかが押し終えた！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, limit, AFTER_MS));
-      } else card.append(timeBar(key, limit, { secs: true }));
+      const someone = s.solved.some((v) => v !== null);
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${someone ? '' : ' style="visibility:hidden"'}>だれかが押し終えた！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の盤がずれて、押す所が外れないように）
+      card.append(someone ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }));
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';

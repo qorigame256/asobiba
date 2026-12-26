@@ -923,6 +923,10 @@ function mount(root, opts) {
     const mine = controlled();
     if (!mine.length) return;
     const p = mine.length === 2 ? (w.y > H / 2 ? 0 : 1) : mine[0];
+    // その席をもう動かしている指があれば、あとの指は使わない（マレットが2本の指の間を飛び移った）。ほかに触れている指が無い（isPrimary）なら、離した知らせが届かなかった古い指なので替える
+    const held = [...pointers].find(([, q]) => q === p);
+    if (held && !e.isPrimary) return;
+    if (held) pointers.delete(held[0]);
     pointers.set(e.pointerId, p);
     targets[p] = w;
     canvas.setPointerCapture?.(e.pointerId);
@@ -1351,6 +1355,8 @@ function mount(root, opts) {
       const o = os[i];
       const pr = net.pred[i];
       if (vs[i] < (pr ? pr.ver : net.ver[i])) return; // 受け渡しの前に送られた古い知らせ（先取りの間は、先取りする前の番号と比べる）
+      // 同じ番号で互いに渡し合った（まん中でほぼ同時に打ち返した）: 席の小さい側の渡しを勝ちにする（どちらも受け取ると、約1秒2台とも持ち主になる）
+      if (!pr && vs[i] === net.ver[i] && dv.includes(o) && by.includes(net.owners[i]) && unheard(i) && Math.min(...dv) < Math.min(...by)) return;
       if (pr && dv.includes(net.owners[i]) && by.includes(pr.from)) {
         if (dv.includes(o)) { net.pred[i] = null; net.ver[i] = Math.max(net.ver[i], vs[i]); } // 前の持ち主が、こちらへ渡したと分かった
         else { // 前の持ち主がまだ自分の陣地で持っている（向こうで打ち返していた）か、ほかの席へ渡した: 譲る（届く途中の古い位置なら何もしない）
@@ -1639,6 +1645,11 @@ function mount(root, opts) {
 
   return {
     receive,
+    rename(list) { // 名前が変わった（main.js の renderLive）
+      if (opts.names?.join('\n') === list.join('\n')) return;
+      opts.names = list;
+      showStatus();
+    },
     destroy() {
       alive = false;
       cancelAnimationFrame(raf);

@@ -212,6 +212,7 @@ export default {
   // CPU: 何手先まで読むかで強さを変える（手番が続くこともあるので、読みの「手」は動く人に関係なく1手ずつ数える）。
   //   よわい も2手読む（1手だと、次に王を取られる手を平気で打ち、抵抗にならなかった）。そのぶん適当に打つ割合を4割にした。
   //   40局の実測（強い方の勝ち・負け・引き分け。2026-11-27）: ふつう-よわい 37・3・0、つよい-ふつう 39・0・1。1手の最長 35ms
+  cpuDelay(s) { return s.burden && Number.isInteger(s.last?.cap) && s.last.cap !== KING ? 1800 : undefined; }, // 取られた重さ: 重りが時計に着いて「+n」が出るまで待つ（2026-12-25）
   cpu(s, p, rules) {
     return boardCpu(this, s, rules, legalOf, score, {
       depth: { weak: 2, normal: 3, strong: 4 }, mistake: { weak: 0.4, normal: 0.1, strong: 0 },

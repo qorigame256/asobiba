@@ -142,7 +142,7 @@ if (typeof window !== 'undefined') window.addEventListener('resize', fit);
 function loop(token) {
   if (ui !== token || !ui.field.isConnected) return; // 描き直しで作り直したら古い繰り返しは止める
   const { s, o } = ui.cur;
-  const me = o.me >= 0 ? o.me : null;
+  const me = o.me >= 0 && !o.watching ? o.me : null;
   const t = since(goKey(s));
   const dur = durOf(s);
   let visible = 0;
@@ -313,7 +313,7 @@ export default {
   },
 
   render(root, s, o) {
-    const me = o.me >= 0 ? o.me : null;
+    const me = o.me >= 0 && !o.watching ? o.me : null;
     const scores = scoresOf(s);
     const won = s.phase === 'end' ? leaders(scores) : [];
     const chips = scoreChips(o, scores, { won });

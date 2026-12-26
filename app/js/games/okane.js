@@ -27,7 +27,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pay', q, ms, c: [お金の種類ごとの枚数（MONEY の順）] }
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -82,6 +82,15 @@ export function makeWallet(amount, kinds, rnd) {
   w[i] = g[i] - 1;
   for (let k = 0; k < 20 && !payFrom(amount, kinds, w); k++) w[i + 1] += 1;
   return w;
+}
+// 作ったさいふを覚える（手の一覧は最初から当て直すので、そのたびに全部の問題を作り直すと、むずかしいで部屋を作った人の画面が重かった）。中身は書き換えないこと
+const walletMemo = new Map();
+function walletsOf(key, make) {
+  if (!walletMemo.has(key)) {
+    walletMemo.set(key, make());
+    if (walletMemo.size > 4) walletMemo.delete(walletMemo.keys().next().value);
+  }
+  return walletMemo.get(key);
 }
 // お会計の品物（値段の上限 → 名前の一覧）
 const GOODS = [
@@ -164,7 +173,7 @@ export default {
     // さいふ・お会計は別の乱数で決める（最初の値のときの金額を前と同じにするため）
     const rw = mulberry32((seed ^ 0x9e3779b9) >>> 0);
     const rs = mulberry32((seed ^ 0x85ebca6b) >>> 0);
-    const wallets = r.wallet ? qs.map((a) => makeWallet(a, MONEY[level], rw)) : null;
+    const wallets = r.wallet ? walletsOf(`${seed}:${level}:${qs.length}`, () => qs.map((a) => makeWallet(a, MONEY[level], rw))) : null;
     const items = r.shop ? qs.map((a) => makeItems(a, rs)) : null;
     return { n, seed, rules: r, level, qs, wallets, items, q: -1, phase: 'ready', solved: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0 };
   },
@@ -231,11 +240,12 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
-    const end = cpuTime(s, s.q, p);
+    let end = cpuTime(s, s.q, p);
     if (end === null || end >= limitOf(s)) return null;
+    end = Math.round(cpuAt(qKey(s), took, end, limitOf(s)));
     const t = since(qKey(s));
     return t >= end ? { t: 'pay', q: s.q, ms: Math.max(end, Math.round(t)), c: wanted(s, s.q) } : null;
   },
@@ -274,10 +284,9 @@ export default {
     card.innerHTML = `${priceHtml}`;
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかが払った！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, limit, AFTER_MS));
-      } else card.append(timeBar(key, limit, { secs: true }));
+      const someone = s.solved.some((v) => v !== null);
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${someone ? '' : ' style="visibility:hidden"'}>だれかが払った！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の盤がずれて、押す所が外れないように）
+      card.append(someone ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }));
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';
@@ -404,7 +413,7 @@ export default {
   },
 };
 
-// 押した瞬間に効かせる（CPU を待つ間、部屋を作った人の画面は何度も作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
+// 押した瞬間に効かせる（ほかの人の手が届くたびに作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
 const press = (b, fn) => {
   b.onpointerdown = (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); fn(); };
   b.onclick = (e) => { if (e.detail === 0) fn(); };

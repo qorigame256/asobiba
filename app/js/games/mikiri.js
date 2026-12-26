@@ -26,7 +26,7 @@
 //   r と「その回はもう押したか」で、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, leaders, winnersText } from './party.js';
+import { since, leaders, winnersText, cpuFrom } from './party.js';
 import { play } from '../sound.js';
 
 const LIMIT = 3000; // 「！」が出てから押せる時間
@@ -117,7 +117,7 @@ function resolve(s) {
 let ui = null; // { mount, rk: その回の鍵, field, sign, msg, shownAt, sent, cur: { s, o } }
 const cpuPlan = new Map();
 
-function planOf(s, p) {
+function planOf(s, p, took) {
   const key = `${s.seed}:${s.r}:${p}`;
   let plan = cpuPlan.get(key);
   if (!plan) {
@@ -129,7 +129,11 @@ function planOf(s, p) {
     cpuPlan.set(key, plan);
     if (cpuPlan.size > 500) cpuPlan.delete(cpuPlan.keys().next().value);
   }
-  return plan;
+  // 途中から代わったら、合図のあとの分だけ押す時刻を遅らせる（代わる前に押したことにしない）
+  const from = Math.round(cpuFrom(keyOf(s), took)), go = timing(s).intro + timing(s).wait;
+  if (from <= (plan.fly ? plan.at : go)) return plan;
+  const react = plan.react + Math.max(0, from - go);
+  return { fly: false, react, at: go + react };
 }
 
 const secs = (ms) => (ms / 1000).toFixed(3) + '秒';
@@ -322,14 +326,14 @@ export default {
   },
 
   // CPU: 回ごとに、押す時刻（かまえから）とフライングするかを1回だけ決める。ホストの画面で「かまえ」からその時間がたったら押す
-  cpuDelay(s, p) {
+  cpuDelay(s, p, took) {
     if (s.phase !== 'wait') return 500;
-    return Math.max(30, planOf(s, p).at - since(keyOf(s)));
+    return Math.max(30, planOf(s, p, took).at - since(keyOf(s)));
   },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'wait') return null;
-    const plan = planOf(s, p);
-    if (since(keyOf(s)) < plan.at - 5) return null;
+    const plan = planOf(s, p, took);
+    if (since(keyOf(s)) < plan.at - 5 || plan.react > LIMIT) return null;
     return plan.fly ? { t: 'fly', r: s.r } : { t: 'hit', r: s.r, ms: plan.react };
   },
 

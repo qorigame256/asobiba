@@ -59,6 +59,15 @@
       "expect": [
         "紙相撲は1人"
       ]
+    },
+    {
+      "name": "通報の入口をホームの一番下から消す",
+      "file": "native/www/index.html",
+      "old": "お問い合わせ・通報・ライセンス</button>",
+      "new": "お問い合わせ</button>",
+      "expect": [
+        "ホームの一番"
+      ]
     }
   ]
 }

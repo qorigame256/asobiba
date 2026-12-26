@@ -65,15 +65,28 @@ function finish(s) {
 }
 
 const cpuPlan = new Map();
+const BACK_SAFE_MS = 2000; // 自分の画面が TAKE_MS より長く止まっていたとき、戻ってから縄を引っかかりに数えない間（弾幕回避の2秒の守りと同じ長さ）
 const TAKE_MS = 1500; // CPU に見られていない間がこれより空いた席は、代わりに打ち始めた所と見る（裏に回ったタブの1秒おきより長くする）
 let loc = null; // この端末の跳んだ記録 { key, presses, judged, missSent }
+// この端末の人が引っかかった縄（無ければ null）。loc = { presses 押した時刻, judged 次に見る縄, seen 最後に見た時刻, safe ここまでの縄は数えない }。
+// 画面が止まっていた間（別のアプリ・待合室・開き直し）と、戻ってから2秒の縄は数えない。戻った瞬間にまとめて判定して脱落していた（2026-12-25）
+export function missedRope(loc, t, T) {
+  if (t - loc.seen >= TAKE_MS) loc.safe = t + BACK_SAFE_MS;
+  loc.seen = t;
+  while (loc.judged < BEATS && t >= T[loc.judged] + LATE + 30) {
+    const k = loc.judged++;
+    if (T[k] > loc.safe && !cleared(loc.presses, k, T)) return k;
+  }
+  return null;
+}
+
 let ui = null;
 let keysBound = false;
 function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.jump || !ui.wrap.isConnected || document.activeElement?.tagName === 'BUTTON' || !keyForGame(e, ui.wrap)) return;
+    if (e.code !== 'Space' || !ui?.jump || !ui.wrap.isConnected || !keyForGame(e, ui.wrap)) return;
     e.preventDefault();
     if (!e.repeat) ui.jump();
   });
@@ -200,7 +213,7 @@ export default {
     card.append(cv);
     const note = document.createElement('p');
     note.className = 'cc-log';
-    if (loc?.key !== tk) loc = { key: tk, presses: [], judged: 0, airUntil: 0 };
+    if (loc?.key !== tk) loc = { key: tk, presses: [], judged: 0, airUntil: 0, seen: -Infinity, safe: 0 };
     const hurt = new Map(); // 席 → 赤くする終わりの時刻
     const lastLives = s.lives.slice();
     ui.update = () => {
@@ -211,7 +224,7 @@ export default {
     };
     let btn = null;
     const playing = () => ui.state.phase === 'play' && me !== null && alive(ui.state, me) && ui.o.canMove;
-    ui.jump = () => {
+    ui.jump = me === null || s.phase !== 'play' ? null : () => { // 無ければスペースを使わない（観戦・決着のあとは、選んだボタンのもの）
       if (!playing()) return;
       const t = since(tk);
       if (t < loc.airUntil + 120) return; // 跳んでいる間（と着地の直後）は押しても何もしない
@@ -225,8 +238,8 @@ export default {
       btn.type = 'button';
       btn.className = 'btn primary nw-btn';
       btn.textContent = 'ジャンプ！';
-      btn.onpointerdown = (e) => { e.preventDefault(); ui.jump(); };
-      btn.onclick = (e) => { if (e.detail === 0) ui.jump(); };
+      btn.onpointerdown = (e) => { e.preventDefault(); ui.jump?.(); };
+      btn.onclick = (e) => { if (e.detail === 0) ui.jump?.(); };
       wrap.append(btn);
     }
     wrap.append(note);
@@ -235,15 +248,14 @@ export default {
     // 跳べたかを決める（各自の端末で）
     const judge = () => {
       if (!wrap.isConnected || ui?.wrap !== wrap) return;
+      const was = loc.judged;
       if (playing()) {
-        const t = since(tk);
-        while (loc.judged < BEATS && t >= T[loc.judged] + LATE + 30) {
-          const k = loc.judged++;
-          if (!cleared(loc.presses, k, T)) { o.onMove({ t: 'miss', k }); break; }
-        }
+        const k = missedRope(loc, since(tk), T);
+        if (k !== null) o.onMove({ t: 'miss', k });
       } else if (ui.state.phase === 'play' && !ui.o.canMove) {
         while (loc.judged < BEATS && since(tk) >= T[loc.judged] + LATE + 30) loc.judged++; // 動かせない間（待合室から戻った直後）の縄は、あとから引っかかったことにしない
       }
+      if (loc.judged !== was) ui.update(); // 「◯回目」はここで進める（跳べている間は、描き直しが来ない）
       setTimeout(judge, 30);
     };
     // 跳べなかった回を後から送らないよう、始めは今の時刻までを済みにする（描き直しで途中から入ったとき）

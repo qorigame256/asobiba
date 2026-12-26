@@ -301,7 +301,7 @@ export default {
         b.className = 'btn primary';
         b.textContent = x.rolls === 0 ? 'サイコロを振る' : `残りを振り直す（${x.rolls + 1}回目）`;
         b.disabled = keeping.every(Boolean);
-        press(b, () => o.onMove({ t: 'roll', r: s.round, k: x.rolls + 1, keep: x.rolls === 0 ? [false, false, false, false, false] : keeping.slice() })); // 2回届いても k で弾く
+        b.onclick = () => o.onMove({ t: 'roll', r: s.round, k: x.rolls + 1, keep: x.rolls === 0 ? [false, false, false, false, false] : keeping.slice() }); // 2回届いても k で弾く。押した瞬間にしない（下の表を見ようとなぞっただけで、残す前に振り直した）。上の boxKey で作り直しが止まるので click でよい
         act.append(b);
         box.append(act);
       }
@@ -319,7 +319,7 @@ export default {
     const thead = document.createElement('tr');
     thead.innerHTML = '<th>役</th>' + order.map((p) => {
       const waiting = !res && this.canAct(s, p);
-      return `<th style="width:${64 / s.n}%" class="${p === me ? 'mine' : ''}${res?.winners.includes(p) ? ' won' : ''}"><span class="yt-name">${esc(nameP(p))}</span>${waiting ? '<small>考え中</small>' : res ? '' : '<small>✓</small>'}${o.away[p] ? '<small>応答なし</small>' : ''}</th>`;
+      return `<th style="width:${64 / s.n}%" class="${p === me ? 'mine' : ''}${res?.winners.includes(p) ? ' won' : ''}"><span class="yt-name">${esc(nameP(p))}</span>${waiting ? '<small>考え中</small>' : res ? '' : '<small>✓</small>'}${o.away[p] ? '<small>応答なし</small>' : o.sub?.[p] ? '<small>CPU</small>' : ''}</th>`;
     }).join('');
     table.append(thead);
     const canScore = me !== null && this.canAct(s, me) && s.pl[me].rolls > 0;
@@ -355,7 +355,7 @@ export default {
             const after = bonusInfo(s.pl[me].sheet.map((v, c) => (c === cat ? sc : v)));
             ahead = bonusLong(after);
             b.style.padding = '1px 2px';
-            b.append(subLine(bonusShort(after), after.state === 'no' ? '#b54a3c' : after.state === 'got' ? 'var(--p2)' : 'var(--muted)'));
+            b.append(subLine(bonusShort(after), after.state === 'no' ? 'var(--red-ink, #b54a3c)' : after.state === 'got' ? 'var(--p2)' : 'var(--muted)'));
           }
           b.setAttribute('aria-label', `${label}に ${sc}点を書く${joker ? '（ジョーカー）' : ''}${plus ? `（ヨットのボーナス +${plus}点）` : ''}${ahead ? `。書くと ${ahead}` : ''}`);
           if (ahead) b.title = `書くと ${ahead}`;
@@ -371,7 +371,7 @@ export default {
           const b = bonusInfo(s.pl[p].sheet);
           td.className = 'yt-sub' + (p === me ? ' mine' : '');
           td.textContent = b.state === 'got' ? `+${BONUS}` : `${b.upper}/${BONUS_AT}`;
-          td.append(subLine(bonusShort(b), b.state === 'got' ? 'var(--p2)' : b.state === 'no' ? '#b54a3c' : '', '.7rem'));
+          td.append(subLine(bonusShort(b), b.state === 'got' ? 'var(--p2)' : b.state === 'no' ? 'var(--red-ink, #b54a3c)' : '', '.7rem'));
           td.title = bonusLong(b);
           return td;
         }, 'bonus');
@@ -411,7 +411,7 @@ export default {
 
 let last = null; // 最後に描いた局面と描き方 { s, o }
 let ui = null; // いま出している画面 { box, boxKey, wrap, table, tableKey }
-// 押した瞬間に効かせる（CPU を待つ間、部屋を作った人の画面は何度も作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
+// 押した瞬間に効かせる（ほかの人の手が届くたびに作り直されるので、click だと押して離す間にボタンが入れ替わって消える。ビンゴと同じ。2026-12-23 の点検）。click はキーボードで押したときだけ
 const press = (b, fn) => {
   b.onpointerdown = (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); fn(); };
   b.onclick = (e) => { if (e.detail === 0) fn(); };

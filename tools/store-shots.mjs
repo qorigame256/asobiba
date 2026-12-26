@@ -1,10 +1,12 @@
 // App Store の画面写真（見出し＋実際の画面）を書き出す（画面に出さないブラウザ）。
 // 使い方:
-//   node tools/store-shots.mjs [--only <名前,名前>] [--out <フォルダ>] [--no-build]
+//   node tools/store-shots.mjs [--size <大きさ,大きさ>] [--only <名前,名前>] [--out <フォルダ>] [--no-build]
+//     --size は下の SIZES の名前（iphone・ipad・iphone-m）。書かなければ iphone と ipad の2組。
 //     --only は下の SHOTS の name だけを撮る（例: --only invite,mahjong）。
 //     先に tools/build-native.mjs で native/www を作り直す（--no-build で飛ばす）。
-// 書き出すもの: <out>/<番号>-<名前>.png（1320 x 2868。6.9 インチの iPhone の縦。App Store Connect の「Screenshot specifications」が受け付ける大きさで、
-//   これがあれば小さい iPhone 用は Apple が縮めて使う）と <out>/raw/<名前>.png（見出しを付ける前の画面だけの絵）。既定の <out> は Git に入れない tools/out/store-shots。
+// 書き出すもの: <out>/<番号>-<名前>.png（iPhone）・<out>/ipad/…・<out>/iphone-m/… と、それぞれの raw/<名前>.png（見出しを付ける前の画面だけの絵）。既定の <out> は Git に入れない tools/out/store-shots。
+//   大きさは App Store Connect の「Screenshot specifications」（2026-12-24 に読んだ）: iPhone は 1320 x 2868（6.9 インチ。小さい iPhone 用は Apple が縮めて使う見込み）、
+//   iPad は 2064 x 2752（13 インチ。iPad でも動くアプリでは必須）。iphone-m（1206 x 2622）は、登録の画面で足りないと言われたときの備え。
 //   番号は App Store に並べる順（1枚目がいちばん目に入る）。
 // 見せ方は tools/store-shots.html（2026-12-04 本人の選択「A アプリの地にそろえる」）。見出しの字体は Git に入れない tools/fonts-src/ の元の字体を読む（無ければ止まる）。
 //
@@ -20,16 +22,25 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { ROOT, fail, startServer } from './play-common.mjs';
 
-const opt = { out: path.join(ROOT, 'tools', 'out', 'store-shots'), build: true, only: null };
+// 画面の大きさ（CSS の px）と倍率・書き出し先。見出しと画面の置き方は store-shots.html の .p[data-size]
+const SIZES = {
+  iphone: { width: 440, height: 956, scale: 3, dir: '' },
+  ipad: { width: 1032, height: 1376, scale: 2, dir: 'ipad' },
+  'iphone-m': { width: 402, height: 874, scale: 3, dir: 'iphone-m' },
+};
+const opt = { out: path.join(ROOT, 'tools', 'out', 'store-shots'), build: true, only: null, sizes: ['iphone', 'ipad'] };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   const need = () => argv[++i] ?? fail(`${a} の後ろに値が要ります`);
   if (a === '--out') opt.out = path.resolve(need());
   else if (a === '--only') opt.only = need().split(',');
+  else if (a === '--size') opt.sizes = need().split(',');
   else if (a === '--no-build') opt.build = false;
   else fail(`知らないオプションです: ${a}`);
 }
+const badSize = opt.sizes.filter((n) => !SIZES[n]);
+if (badSize.length) fail(`--size に知らない名前があります: ${badSize.join(', ')}（あるのは ${Object.keys(SIZES).join(', ')}）`);
 const FONT = path.join(ROOT, 'tools', 'fonts-src', 'ZenMaruGothic-Bold.ttf');
 if (!fs.existsSync(FONT)) fail(`見出しの字体がありません: ${FONT}（tools/make-fonts.mjs の元の字体と同じ場所）`);
 
@@ -69,7 +80,8 @@ const SHOTS = [
     await page.evaluate(() => {
       const el = [...document.querySelectorAll('h1, h2, h3')].find((x) => x.textContent.trim().startsWith('ゲームを選ぶ'));
       if (!el) throw new Error('ホームに「ゲームを選ぶ」の見出しが無い');
-      window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16);
+      if (innerWidth >= 900) window.scrollTo(0, 0); // iPad は左に上の欄・右に一覧の2列なので、いちばん上から
+      else window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 16);
     });
     await sleep(600);
   } },
@@ -149,8 +161,6 @@ let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) fail(`playwright-core が見つかりません（探した場所: ${modDirs.join(' / ')}）`);
 
-const rawDir = path.join(opt.out, 'raw');
-fs.mkdirSync(rawDir, { recursive: true });
 const { base, stop: stopServer } = await startServer(www);
 let browser = null;
 for (const channel of ['chrome', 'msedge']) {
@@ -158,11 +168,10 @@ for (const channel of ['chrome', 'msedge']) {
 }
 if (!browser) { stopServer(); fail('Chrome も Edge も起こせません'); }
 
-// 6.9 インチの iPhone と同じ 440 x 956 の画面を3倍で撮る（1320 x 2868）
-const VIEW = { viewport: { width: 440, height: 956 }, deviceScaleFactor: 3, locale: 'ja-JP', isMobile: true, hasTouch: true };
+const viewOf = (z) => ({ viewport: { width: z.width, height: z.height }, deviceScaleFactor: z.scale });
 
-async function rawShot(s) {
-  const ctx = await browser.newContext(VIEW);
+async function rawShot(s, z) {
+  const ctx = await browser.newContext({ ...viewOf(z), locale: 'ja-JP', isMobile: true, hasTouch: true });
   await ctx.addInitScript(() => {
     window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
     // 日替わりの遊び（2026-12-04。app/js/unlock.js）: 撮る遊びがその日の組でなくても部屋を作れるよう、「全部の遊び」を買ってある形にする（課金の部品だけ偽物。Claude の判断）
@@ -183,22 +192,23 @@ async function rawShot(s) {
     await page.waitForSelector('#game-list .tile');
     await sleep(1500);
     const shot = await s.act(page); // act が絵（Buffer）を返したら、それを使う（弾幕回避）
-    const file = path.join(rawDir, `${s.name}.png`);
+    const file = path.join(opt.out, z.dir, 'raw', `${s.name}.png`);
     if (Buffer.isBuffer(shot)) fs.writeFileSync(file, shot);
     else await page.screenshot({ path: file });
     return { file, errors };
   } finally { await ctx.close(); }
 }
 
-async function compose(s, rawFile, n) {
-  const ctx = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 3 });
+async function compose(s, rawFile, n, size) {
+  const z = SIZES[size];
+  const ctx = await browser.newContext(viewOf(z));
   const page = await ctx.newPage();
   try {
     const url = pathToFileURL(path.join(ROOT, 'tools', 'store-shots.html')).href
-      + `?img=${encodeURIComponent(pathToFileURL(rawFile).href)}&h=${encodeURIComponent(s.h)}`;
+      + `?img=${encodeURIComponent(pathToFileURL(rawFile).href)}&h=${encodeURIComponent(s.h)}&size=${size}`;
     await page.goto(url);
     const fit = await page.evaluate(() => window.ready);
-    const file = path.join(opt.out, `${n}-${s.name}.png`);
+    const file = path.join(opt.out, z.dir, `${n}-${s.name}.png`);
     await page.screenshot({ path: file });
     return { file, fit };
   } finally { await ctx.close(); }
@@ -206,15 +216,18 @@ async function compose(s, rawFile, n) {
 
 let ok = true;
 const list = SHOTS.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => !opt.only || opt.only.includes(s.name));
-for (const { s, n } of list) {
-  try {
-    const { file: raw, errors } = await rawShot(s);
-    const { file, fit } = await compose(s, raw, n);
-    console.log(`${errors.length ? 'NG' : 'OK'} ${file}（見出し ${fit.font}px・幅 ${fit.width}px）${errors.length ? ' … ' + errors.slice(0, 3).join(' / ') : ''}`);
-    if (errors.length) ok = false;
-  } catch (e) {
-    ok = false;
-    console.log(`NG ${s.name} … ${e.message.split('\n')[0]}`);
+for (const size of opt.sizes) {
+  fs.mkdirSync(path.join(opt.out, SIZES[size].dir, 'raw'), { recursive: true });
+  for (const { s, n } of list) {
+    try {
+      const { file: raw, errors } = await rawShot(s, SIZES[size]);
+      const { file, fit } = await compose(s, raw, n, size);
+      console.log(`${errors.length ? 'NG' : 'OK'} ${file}（見出し ${fit.font}px・幅 ${fit.width}px）${errors.length ? ' … ' + errors.slice(0, 3).join(' / ') : ''}`);
+      if (errors.length) ok = false;
+    } catch (e) {
+      ok = false;
+      console.log(`NG ${size} ${s.name} … ${e.message.split('\n')[0]}`);
+    }
   }
 }
 await browser.close();

@@ -1,0 +1,336 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1224-b-logic.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/tenken1224-b-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "timeoutSec": 60,
+  "ranPattern": "^(OK|NG)  ",
+  "breaks": [
+    {
+      "name": "ひたいカードが席ごとの順位を返さない",
+      "file": "app/js/games/hitai.js",
+      "old": "winner: top[0], ranking: s.ranking, places, place }",
+      "new": "winner: top[0], ranking: s.ranking, places }",
+      "expect": [
+        "ひたいカード: 同じ持ち点の2人は同じ順位・同じ音"
+      ]
+    },
+    {
+      "name": "引き分けは順位があっても0点",
+      "file": "app/js/games/index.js",
+      "old": "if (res.draw === true && !okArr(res.place)) return none;",
+      "new": "if (res.draw === true) return none;",
+      "expect": [
+        "順位で点: 引き分けでも、先に抜けた人とは差が付く"
+      ]
+    },
+    {
+      "name": "勝った人がいない引き分けを負けの音にする",
+      "file": "app/js/sound.js",
+      "old": "(res.draw || !mine)) return",
+      "new": "(!mine)) return",
+      "expect": [
+        "音: 勝った人がいない引き分けは、全員が引き分けの音"
+      ]
+    },
+    {
+      "name": "みんなの負けで観戦の人に勝ちの音",
+      "file": "app/js/sound.js",
+      "old": "(res.draw || !mine)) return",
+      "new": "(res.draw)) return",
+      "expect": [
+        "音: みんなの負けは、観戦の人だけ引き分けの音"
+      ]
+    },
+    {
+      "name": "シーソーの引き分けで全員を勝ちにする",
+      "file": "app/js/games/seesaw.js",
+      "old": "return { winner: null, draw: true, falls: s.falls };",
+      "new": "return { winners, draw: true, falls: s.falls };",
+      "expect": [
+        "シーソー: 落とした回数がみんな同じなら、だれの勝ちにもしない"
+      ]
+    },
+    {
+      "name": "スピードは下が並んでも winners を付ける",
+      "file": "app/js/games/speed.js",
+      "old": "if (firsts.length > 1 && !res.draw)",
+      "new": "if (new Set(s.place).size < ranking.length && !res.draw)",
+      "expect": [
+        "スピード: 下が並んでも、2位は「負け」にならない"
+      ]
+    },
+    {
+      "name": "スピードの引き分けで全員に勝ちの色",
+      "file": "app/js/games/speed.js",
+      "old": "s.place[p] === 1 && !drawn",
+      "new": "s.place[p] === 1",
+      "expect": [
+        "スピード: 引き分けではだれにも勝ちの色を付けない"
+      ]
+    },
+    {
+      "name": "ポーカーのチップなしはいつも winners を付ける",
+      "file": "app/js/games/poker.js",
+      "old": "...(winners.length > 1 ? { winners } : {}), ranking",
+      "new": "winners, ranking",
+      "expect": [
+        "ポーカー: チップなしの2位は「負け」にならない"
+      ]
+    },
+    {
+      "name": "ポーカーの一覧に番号を付けない",
+      "file": "app/js/games/poker.js",
+      "old": "if (fin) li.value = fin.place[p];",
+      "new": "if (!fin) li.value = 0;",
+      "expect": [
+        "ポーカー: 一覧の番号が順位と同じ"
+      ]
+    },
+    {
+      "name": "はさみ将棋の引き分けに順位を付けない",
+      "file": "app/js/games/hasami.js",
+      "old": "if (won && (won.winner !== null || out.length))",
+      "new": "if (won && won.winner !== null)",
+      "expect": [
+        "はさみ将棋3人: 引き分けの前に脱落した人は3位"
+      ]
+    },
+    {
+      "name": "はさみ将棋の引き分けで取った数も比べる",
+      "file": "app/js/games/hasami.js",
+      "old": "(winner === null ? 0 : taken[q])",
+      "new": "taken[q]",
+      "expect": [
+        "はさみ将棋3人: 引き分けの前に脱落した人は3位"
+      ]
+    },
+    {
+      "name": "かくれ大将でも待ったを出す",
+      "file": "app/js/games/hasami.js",
+      "old": "return rules?.king === 'on';",
+      "new": "return rules?.king === true;",
+      "expect": [
+        "はさみ将棋: かくれ大将のときだけ待ったを出さない"
+      ]
+    },
+    {
+      "name": "3人将棋の引き分けに順位を付けない",
+      "file": "app/js/games/shogi3.js",
+      "old": "const place = out.length ?",
+      "new": "const place = out.length > 9 ?",
+      "expect": [
+        "将棋3人: 引き分けの前に脱落した人は3位"
+      ]
+    },
+    {
+      "name": "4人将棋の引き分けに順位を付けない",
+      "file": "app/js/games/shogi4.js",
+      "old": "const place = out.length ?",
+      "new": "const place = out.length > 9 ?",
+      "expect": [
+        "将棋4人: 引き分けの前に脱落した人は4位"
+      ]
+    },
+    {
+      "name": "石取りの3人以上で勝ちを数えない",
+      "file": "app/js/games/nim.js",
+      "old": "lose && s.n > 2 ? { winners",
+      "new": "lose && s.n > 99 ? { winners",
+      "expect": [
+        "石取りゲーム（4人）: 「勝ち！」の判子の人と、勝ちに数える人が同じ"
+      ]
+    },
+    {
+      "name": "石取りの文を winners で見分ける",
+      "file": "app/js/games/nim.js",
+      "old": "if (res.got) {",
+      "new": "if (res.winners && (res.got ??= [0, 0, 0])) {",
+      "expect": [
+        "石取り: 3人以上の負けの文"
+      ]
+    },
+    {
+      "name": "ババ抜きで勝ちを1人だけ数える",
+      "file": "app/js/games/babanuki.js",
+      "old": "{ winners: s.out.slice() }",
+      "new": "{ winners: s.out.slice(0, 1) }",
+      "expect": [
+        "ババ抜き（4人）: 「勝ち！」の判子の人と、勝ちに数える人が同じ"
+      ]
+    },
+    {
+      "name": "指スマで勝ちを1人だけ数える",
+      "file": "app/js/games/yubisuma.js",
+      "old": "res.winners = s.out.slice();",
+      "new": "res.winners = s.out.slice(0, 1);",
+      "expect": [
+        "指スマ（4人）: 「勝ち！」の判子の人と、勝ちに数える人が同じ"
+      ]
+    },
+    {
+      "name": "ババ抜き・指スマの点も全員そろえる",
+      "file": "app/js/games/index.js",
+      "old": "if (!(rk && Number.isInteger(res.loser))) for",
+      "new": "for",
+      "expect": [
+        "ババ抜き: 順位で点の値は変わらない",
+        "指スマ: 順位で点の値は変わらない"
+      ]
+    },
+    {
+      "name": "大富豪の勝ちの色を最後の回の1位に付ける",
+      "file": "app/js/games/daifugo.js",
+      "old": "const tops = fin ? fin.winners ?? [fin.winner] :",
+      "new": "const tops = fin && !s.match ? [fin.winner] :",
+      "expect": [
+        "大富豪: 何回か勝負の勝ちの色は合計点の優勝者",
+        "大富豪: 同点優勝は全員に勝ちの色"
+      ]
+    },
+    {
+      "name": "いろあわせの勝ちの色を1人だけに付ける",
+      "file": "app/js/games/colors.js",
+      "old": "const tops = fin ? fin.winners ?? [fin.winner] : [];",
+      "new": "const tops = fin ? [fin.winner] : [];",
+      "expect": [
+        "いろあわせ: 点数で勝負の同点優勝は全員に勝ちの色"
+      ]
+    },
+    {
+      "name": "はさみ将棋の選びを次の対局へ残す",
+      "file": "app/js/games/hasami.js",
+      "old": "const key = `${o.gk}:",
+      "new": "const key = `",
+      "expect": [
+        "はさみ将棋{}: 選んだ駒は同じ対局では残り、次の対局へは残らない"
+      ]
+    },
+    {
+      "name": "将棋の選びを次の対局へ残す",
+      "file": "app/js/games/shogi.js",
+      "old": "const key = `${o.gk}:",
+      "new": "const key = `",
+      "expect": [
+        "将棋{}: 選んだ駒は同じ対局では残り、次の対局へは残らない"
+      ]
+    },
+    {
+      "name": "3人将棋の選びを次の対局へ残す",
+      "file": "app/js/games/shogi3.js",
+      "old": "const key = `${o.gk}:",
+      "new": "const key = `",
+      "expect": [
+        "将棋{\"players\":3}: 選んだ駒は同じ対局では残り、次の対局へは残らない"
+      ]
+    },
+    {
+      "name": "4人将棋の選びを次の対局へ残す",
+      "file": "app/js/games/shogi4.js",
+      "old": "const key = `${o.gk}:",
+      "new": "const key = `",
+      "expect": [
+        "将棋{\"players\":4}: 選んだ駒は同じ対局では残り、次の対局へは残らない"
+      ]
+    },
+    {
+      "name": "3×4の選びを次の対局へ残す",
+      "file": "app/js/games/shogi34.js",
+      "old": "const key = `${o.gk}:",
+      "new": "const key = `",
+      "expect": [
+        "将棋{\"size\":\"zoo\"}: 選んだ駒は同じ対局では残り、次の対局へは残らない"
+      ]
+    },
+    {
+      "name": "マンカラの選びを次の対局へ残す",
+      "file": "app/js/games/mancala.js",
+      "old": "const sKey = `${o.gk}:",
+      "new": "const sKey = `",
+      "expect": [
+        "マンカラ{}: 選んだ駒は同じ対局では残り、次の対局へは残らない"
+      ]
+    },
+    {
+      "name": "3人将棋の描き直しが外側を通らない",
+      "file": "app/js/games/shogi3.js",
+      "old": "const draw = o.redraw;",
+      "new": "const draw = () => render(root, s, o);",
+      "expect": [
+        "将棋3人: 「王手！」の間に駒を押しても字が残る"
+      ]
+    },
+    {
+      "name": "4人将棋の描き直しが外側を通らない",
+      "file": "app/js/games/shogi4.js",
+      "old": "const draw = o.redraw;",
+      "new": "const draw = () => render(root, s, o);",
+      "expect": [
+        "将棋4人: 「王手！」の間に駒を押しても字が残る"
+      ]
+    },
+    {
+      "name": "3×4の描き直しが外側を通らない",
+      "file": "app/js/games/shogi34.js",
+      "old": "const draw = o.redraw;",
+      "new": "const draw = () => render(root, s, o, players);",
+      "expect": [
+        "将棋3×4: 「王手！」の間に駒を押しても字が残る"
+      ]
+    },
+    {
+      "name": "王手の字を同じ鍵では出し直さない",
+      "file": "app/js/games/shogi.js",
+      "old": "(flash.key !== key || Date.now() - flash.at >= FLASH_MS)",
+      "new": "(flash.key !== key)",
+      "expect": [
+        "将棋2人: 「さっきの手」でも「王手！」が出る",
+        "将棋3人: 「さっきの手」でも「王手！」が出る"
+      ]
+    },
+    {
+      "name": "数え上がりを1つしか覚えない",
+      "file": "app/js/games/util.js",
+      "old": "upSeen.filter((x) => x !== hit)].slice(0, 2)",
+      "new": "upSeen.filter((x) => x !== hit)].slice(0, 1)",
+      "expect": [
+        "数え上がり: 2つの局面を行き来しても続きから"
+      ]
+    },
+    {
+      "name": "数え上がりをいくつでも覚える",
+      "file": "app/js/games/util.js",
+      "old": "upSeen.filter((x) => x !== hit)].slice(0, 2)",
+      "new": "upSeen.filter((x) => x !== hit)]",
+      "expect": [
+        "数え上がり: 3つ前のものは最初から"
+      ]
+    },
+    {
+      "name": "数え上がりを忘れない",
+      "file": "app/js/games/util.js",
+      "old": "export function upAgain() { upSeen = []; }",
+      "new": "export function upAgain() {}",
+      "expect": [
+        "数え上がり: 忘れさせたら最初から"
+      ]
+    },
+    {
+      "name": "待ったで数え上がりを忘れさせない",
+      "file": "app/js/main.js",
+      "old": "    upAgain(); // 打ち直した手でも",
+      "new": "    // 打ち直した手でも",
+      "expect": [
+        "数え上がり: 待ったで手が戻ったら忘れさせる"
+      ]
+    }
+  ]
+}

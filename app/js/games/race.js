@@ -22,7 +22,7 @@
 //   k が今と同じで、その人がまだ選んでいないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { since, timeBar, SEAT_COLORS } from './party.js';
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 
 const LIMIT = 20000;
 const limitOf = (s) => s.limit ?? LIMIT;
@@ -292,6 +292,7 @@ export default {
   },
 
   render(root, s, o) {
+    this._last = { s, o }; // 選び直しの描き直し（pick）は、押している間にほかの人の手が届いていても最後の局面で描く
     const me = o.me >= 0 && !o.watching ? o.me : -1;
     const c = courseOf(s.course);
     root.innerHTML = '';
@@ -366,13 +367,15 @@ export default {
         if (isSel) el('line', { x1: car.x + 0.5, y1: car.y + 0.5, x2: x + 0.5, y2: y + 0.5, class: 'rc-path' + (tr.crash ? ' crash' : '') });
       }
       // 押した所にいちばん近い点を選ぶ。点はスマホの幅で直径9pxほどと小さく、自分の車の下の点（速さ0の「・」）は車に隠れて押せなかった（2026-12-24）
-      svg.addEventListener('click', (e) => {
-        const m = svg.getScreenCTM();
+      let m = null;
+      svg.addEventListener('pointerdown', () => { m = svg.getScreenCTM(); }); // 押している間に作り直されると、離したときには測れない
+      tapUp(svg, (e) => {
+        if (svg.isConnected) m = svg.getScreenCTM();
         if (!m) return;
         const px = (e.clientX - m.e) / m.a, py = (e.clientY - m.f) / m.d;
         const far = ([x, y]) => Math.hypot(x - px, y - py);
         const best = opts.reduce((b, t) => (!b || far(t) < far(b) ? t : b), null);
-        if (best && far(best) <= 1.5) this.pick(root, s, o, selKey, best[2]);
+        if (best && far(best) <= 1.5) this.pick(root, selKey, best[2]);
       });
     }
     // 車
@@ -415,7 +418,7 @@ export default {
         b.textContent = arrows[i];
         b.title = i === 4 ? '速さを変えない' : '';
         b.disabled = !ok;
-        b.onclick = () => this.pick(root, s, o, selKey, a);
+        tapUp(b, () => this.pick(root, selKey, a));
         pad.append(b);
       });
       const go = document.createElement('button');
@@ -425,12 +428,12 @@ export default {
       const selTr = sel ? trace(c, car.x, car.y, sx, sy) : null;
       go.disabled = !sel;
       go.textContent = !sel ? '進む先を選んでね' : selTr.crash ? 'はみ出すけど進む' : selTr.fin !== null ? 'ゴールへ！' : 'ここへ進む';
-      go.onclick = () => {
+      tapUp(go, () => {
         if (!sel || go.dataset.sent) return;
         go.dataset.sent = '1';
         this._sel.delete(selKey);
         o.onMove({ t: 'go', k: s.k, a: sel });
-      };
+      });
       const row = document.createElement('div');
       row.className = 'rc-ctl';
       row.append(pad, go);
@@ -444,12 +447,12 @@ export default {
     wrap.append(note);
   },
 
-  pick(root, s, o, selKey, a) {
+  pick(root, selKey, a) {
     if (!this._sel) this._sel = new Map();
     const cur = this._sel.get(selKey);
     if (cur && sameA(cur, a)) return; // もう一度押しても決めない（ボタンで決める）
     this._sel.set(selKey, a);
     if (this._sel.size > 50) this._sel.delete(this._sel.keys().next().value);
-    this.render(root, s, { ...o, fresh: false }); // 選び直しで車の動きを出し直さない
+    this.render(root, this._last.s, { ...this._last.o, fresh: false }); // 選び直しで車の動きを出し直さない
   },
 };

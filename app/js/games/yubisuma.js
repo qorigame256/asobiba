@@ -9,6 +9,7 @@
 // 数え上げ（2026-11-26 の UI・UX の13回目）: 一斉に開いた直後、上がった親指を画面の並び順に1本ずつ光らせて数え（親の数を超えた分は赤い番号）、
 //   数え終わったら当たり・はずれを出し、当たりなら親の片手（右端の1つ）が下りる。時刻で進めるので、途中で描き直しても続きから動く。
 
+import { tapUp } from './util.js';
 import { replaySteps, restartReplay, seen, since } from './party.js';
 
 const clone = (s) => ({ ...s, hands: s.hands.slice(), picks: s.picks.slice(), out: s.out.slice() });
@@ -31,6 +32,7 @@ function ended(s) {
 
 /* ---------- 画面 ---------- */
 
+let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンも、これで描く
 let sel = { key: null, up: null, call: null }; // 選び中の内容（通信で描き直されても消えないように外に持つ）
 
 export default {
@@ -59,6 +61,7 @@ export default {
     if (!ended(s)) return null;
     const rest = activeList(s);
     const res = { winner: s.out[0], ranking: [...s.out, ...rest], loser: s.rules.end === 'last' ? rest[0] ?? null : null };
+    if (res.loser !== null) res.winners = s.out.slice(); // 最後の1人まで: 残った1人のほかは全員の勝ち（成績表・連勝も。2026-12-25 本人の決定）
     if (s.rules.end === 'first') res.place = s.hands.map((_, p) => (active(s, p) ? 2 : 1)); // 抜けていない人は全員同じ2位（席の順で順位を付けない）
     return res;
   },
@@ -75,7 +78,7 @@ export default {
     const done = s.picks.filter((x) => x !== null).length;
     const parent = s.parent === me ? 'あなた' : pn(s.parent);
     if (me >= 0 && active(s, me) && s.picks[me] !== null) return `親は${parent}。ほかの人を待っています…（${done}/${n}人）`;
-    return `親は<b>${parent}</b>。親指の本数を選んでください（${done}/${n}人が選んだ）`;
+    return `親は<b>${parent}</b>。${me < 0 ? 'みんなが親指の本数を選んでいます' : '親指の本数を選んでください'}（${done}/${n}人が選んだ）`;
   },
 
   apply(s0, m) {
@@ -117,7 +120,8 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
-    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の回の数え上げが初めから流れた。2026-11-27 の Codex の点検）
+    last = { s, o };
+    const draw = () => this.render(root, last.s, { ...last.o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の回の数え上げが初めから流れた。2026-11-27 の Codex の点検）
     const can = o.canMove;
     const key = `${s.n}:${s.round}:${s.hands.join()}`;
     if (sel.key !== key) sel = { key, up: null, call: null };
@@ -148,6 +152,7 @@ export default {
     }
     const upEls = []; // 上がった親指（画面の並び順）
     let downEl = null; // 当たったときに下りる親の手
+    const tells = []; // 数え終わる（done）まで前のままにする所: 当たった親の残りの手・抜けた札・決着の順位（先に変わると、数える前に当たったと分かる）
 
     // 全員
     const grid = document.createElement('div');
@@ -171,6 +176,7 @@ export default {
         const t = document.createElement('span');
         t.className = 'cc-tag ' + cls;
         t.textContent = text;
+        if (cls === 'rank' && (res || (L?.out && p === L.parent))) tells.push((done) => { t.style.visibility = done ? '' : 'hidden'; });
         head.append(t);
       }
       box.append(head);
@@ -192,7 +198,11 @@ export default {
       box.append(thumbs);
       const left = document.createElement('div');
       left.className = 'ys-left';
-      left.textContent = out ? '抜けた' : `残り ${s.hands[p]}手`;
+      const hit = !!L?.hit && p === L.parent;
+      tells.push((done) => {
+        left.textContent = done || !hit ? (out ? '抜けた' : `残り ${s.hands[p]}手`) : `残り ${L.hands[p]}手`;
+        if (hit) box.classList.toggle('out', done && out);
+      });
       box.append(left);
       grid.append(box);
     }
@@ -201,6 +211,7 @@ export default {
       const parent = nameP(L.parent);
       const n = upEls.length;
       const ms = Math.min(3200, Math.max(700, n * 340));
+      if (anim && res) grid.dataset.endHold = String((n ? 450 + ms : 0) + 600); // 判子と勝ち負けの音・文は、手が下りてから（main.js の render）
       replaySteps(ckey, grid, n, ms, (k) => {
         upEls.forEach((t, i) => {
           t.classList.toggle('lit', i < k);
@@ -209,14 +220,21 @@ export default {
           else delete t.dataset.n;
         });
         const done = k >= n;
+        for (const f of tells) f(done);
         // 数え終わってすぐの間だけ動かす（あとで描き直したときに、もう一度ぽんと出たり手が下りたりしないように）
         const just = done && since('replay:' + ckey) < 450 + ms + 600;
         banner.className = 'ys-last' + (just ? ' pop' : '') + (done && L.hit ? ' hit' : '');
         banner.textContent = done ? finalText : `${L.round}回目: 親の${parent}が「${L.call}」！ 数えると… ${k}本`;
+        const back = `${-Math.max(0, Math.round(since('replay:' + ckey) - (n ? 450 + ms : 0)))}ms`; // 描き直しても続きから動かす
+        banner.style.animationDelay = back;
+        if (downEl) downEl.style.animationDelay = back;
         downEl?.classList.toggle('ysm-down', done);
         downEl?.classList.toggle('still', done && !just);
       }, 450);
-    } else downEl?.classList.add('ysm-down', 'still');
+    } else {
+      for (const f of tells) f(true);
+      downEl?.classList.add('ysm-down', 'still');
+    }
 
     if (me === null || res) return;
     if (!active(s, me)) {
@@ -253,7 +271,7 @@ export default {
         b.type = 'button';
         b.className = 'ys-choice' + (cur === i ? ' on' : '');
         b.textContent = String(i);
-        b.onclick = () => { set(i); draw(); };
+        tapUp(b, () => { set(i); draw(); });
         row.append(b);
       }
       box.append(row);
@@ -269,11 +287,11 @@ export default {
     ok.className = 'btn primary';
     ok.textContent = isParent ? (sel.call === null ? 'いっせーの…' : `いっせーの「${sel.call}」！`) : '決める';
     ok.disabled = sel.up === null || (isParent && sel.call === null);
-    ok.onclick = () => {
+    tapUp(ok, () => {
       const m = { t: 'pick', r: s.round, up: sel.up };
       if (isParent) m.call = sel.call;
       o.onMove(m);
-    };
+    });
     actions.append(ok);
     root.append(actions);
   },

@@ -112,7 +112,8 @@ export default {
     if (!this.done(s)) return null;
     const loser = s.hands.findIndex((h) => h.length);
     const ranking = [...s.out, ...(loser >= 0 ? [loser] : [])];
-    return { winner: ranking[0], loser: loser >= 0 ? loser : null, ranking };
+    // 最後に残った1人のほかは全員の勝ち（成績表・連勝も。2026-12-25 本人の決定）
+    return { winner: ranking[0], ...(loser >= 0 ? { winners: s.out.slice() } : {}), loser: loser >= 0 ? loser : null, ranking };
   },
   resultText(res, me, pn) {
     if (res.loser === null) return '全員上がり！';
@@ -262,7 +263,7 @@ export default {
       root.append(p);
     }
 
-    // 自分の手札（数字の順に並べて見せる。引かれる順番は見せている並びとは別）
+    // 自分の手札（局面の順のまま。引く人から見た裏向きの並びと同じ）
     if (me !== null) {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';

@@ -20,7 +20,7 @@ export default kit({ sit, host: hostBack, again, lobby, prev });
 // いまの部屋の中身（タブごとの保存）。edit で書き換えてから読み込み直すと、その中身で始まる
 const saved = (p, code) => q(p, (c) => JSON.parse(sessionStorage.getItem('bg2-room-' + c)), code);
 const patch = async (p, code, v) => {
-  await q(p, ([c, x]) => { const k = 'bg2-room-' + c; sessionStorage.setItem(k, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(k)), ...x })); }, [code, v]);
+  await q(p, ([c, x]) => { const k = 'bg2-room-' + c; sessionStorage.setItem(k, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(k)), ...x })); Storage.prototype.setItem = () => {}; }, [code, v]); // 閉じるときの保存（main.js の pagehide）で書き換えを消さない
   await p.reload();
   await p.waitForSelector('#screen-play:not([hidden])');
 };

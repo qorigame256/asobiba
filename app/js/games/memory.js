@@ -81,6 +81,7 @@ export default {
   },
   // はずれた2枚を見せる間は少し長く待つ
   cpuDelay(s) { return s.open.length === 2 ? 1300 : 650; },
+  ffDelay(s) { return s.open.length === 2 ? 1300 : 200; }, // 早送りでも、はずれの2枚は見せる（このあと人の番が来ることがある）
 
   resultText(res, me, pn) {
     if (res.winners.includes(me)) {

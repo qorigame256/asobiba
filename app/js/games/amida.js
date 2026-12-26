@@ -282,7 +282,7 @@ export default {
     const mine = self !== null && s.phase === 'hide' ? hidList(s.hidden[self]) : [];
     const linesNow = [...s.lines, ...mine.filter((h) => canDraw(s.lines, h.r, h.c)).map((h) => ({ ...h, p: self, hid: true }))];
     for (const l of s.lines) {
-      mk('line', { x1: X(l.c), y1: Y(l.r), x2: X(l.c + 1), y2: Y(l.r), class: 'am-h' + (l.hid ? ' hid' : '') + (l === s.lines.at(-1) && o.fresh && !shown ? ' pop' : ''), stroke: l.p < 0 ? '#555' : SEAT_COLORS[l.p % SEAT_COLORS.length] });
+      mk('line', { x1: X(l.c), y1: Y(l.r), x2: X(l.c + 1), y2: Y(l.r), class: 'am-h' + (l.hid ? ' hid' : '') + (l === s.lines.at(-1) && o.fresh && !shown && s.hidden.every((x) => x === null) ? ' pop' : ''), stroke: l.p < 0 ? '#555' : SEAT_COLORS[l.p % SEAT_COLORS.length] });
     }
     for (const h of mine) mk('line', { x1: X(h.c), y1: Y(h.r), x2: X(h.c + 1), y2: Y(h.r), class: 'am-h hid mine', stroke: SEAT_COLORS[self % SEAT_COLORS.length] });
     if (shown) {

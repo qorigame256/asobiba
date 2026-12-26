@@ -139,9 +139,9 @@
   },
   {
    "name": "3×4の将棋: 選び直しで fresh のまま描く",
-   "file": "app/js/games/shogi34.js",
-   "old": "const draw = () => render(root, s, { ...o, fresh: false }, players);",
-   "new": "const draw = () => render(root, s, o, players);",
+   "file": "app/js/games/shogi.js",
+   "old": "const redraw = () => this.render(root, s, { ...o, fresh: false });",
+   "new": "const redraw = () => this.render(root, s, o);",
    "expect": [
     "again"
    ]

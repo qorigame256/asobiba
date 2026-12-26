@@ -1,0 +1,55 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "native/www",
+    "tools/probes/unlock-shots.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+  },
+  "test": [
+    "node",
+    "tools/probes/unlock-shots.mjs",
+    "--no-build",
+    "--only",
+    "14-ad-iphone"
+  ],
+  "failPattern": "^ +✗ (.{5})",
+  "ranPattern": "^ +[✓✗] ",
+  "timeoutSec": 150,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "小窓の下の余白に帯の高さが無い（native/www を壊す。先に tools/build-native.mjs で作っておく）",
+      "file": "native/www/css/style.css",
+      "old": "16px calc(16px + var(--ad-h, 0px) + env(safe-area-inset-bottom)); background",
+      "new": "16px calc(16px + env(safe-area-inset-bottom)); background",
+      "expect": [
+        "遊びの小窓"
+      ]
+    },
+    {
+      "name": "待合室の段と帯の間をあけない（native/www を壊す。先に tools/build-native.mjs で作っておく）",
+      "file": "native/www/css/style.css",
+      "old": "min(var(--ad-h, 0px), 16px)",
+      "new": "0px",
+      "expect": [
+        "待合室の「"
+      ]
+    },
+    {
+      "name": "抽選の札が帯の高さを見ない（native/www を壊す。先に tools/build-native.mjs で作っておく）",
+      "file": "native/www/js/main.js",
+      "old": "return innerHeight - (ad ? ad + px('--safe-b') : 0);",
+      "new": "return innerHeight;",
+      "expect": [
+        "抽選の札が"
+      ]
+    }
+  ]
+}

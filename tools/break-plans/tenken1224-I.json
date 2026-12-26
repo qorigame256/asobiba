@@ -1,0 +1,402 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/probes/tenken1224-i-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/tenken1224-i-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 400,
+  "breaks": [
+    {
+      "name": "スロットカーの受け口が残る",
+      "file": "app/js/games/slotcar.js",
+      "old": "own.me === null || !own.canvas.isConnected) return;",
+      "new": "own.me === null) return;",
+      "expect": [
+        "スロットカーのあとのウミガメ: 質問の欄の押しと右クリックを止めない"
+      ]
+    },
+    {
+      "name": "ヒット＆ブローを class で見分ける",
+      "file": "app/js/games/hitblow.js",
+      "old": "!pad.isConnected ||",
+      "new": "!root.classList.contains('hb') ||",
+      "expect": [
+        "ヒット＆ブローから花火へ替えたあと、数字のキーで前の盤が出ない"
+      ]
+    },
+    {
+      "name": "並べ替えが指の番号を見ない",
+      "file": "app/js/games/cards.js",
+      "old": "      if (ev.pointerId !== e.pointerId) return; // つまんだ指だけを見る\n",
+      "new": "",
+      "expect": [
+        "手札の並べ替え: 2本目の指が触れて離れても、つまんだ指の所に入る"
+      ]
+    },
+    {
+      "name": "並べ替えが別の指の離しで決まる",
+      "file": "app/js/games/cards.js",
+      "old": "    const up = (ev) => {\n      if (ev.pointerId !== e.pointerId) return;\n",
+      "new": "    const up = (ev) => {\n",
+      "expect": [
+        "手札の並べ替え: 2本目の指が触れて離れても、つまんだ指の所に入る"
+      ]
+    },
+    {
+      "name": "15パズルが番号を見ずに忘れる",
+      "file": "app/js/games/slide.js",
+      "old": "      if (!sw || sw.id !== e.pointerId) return;\n      swipe = null;",
+      "new": "      swipe = null;\n      if (!sw || sw.id !== e.pointerId) return;",
+      "expect": [
+        "15パズル: なで始めに2本目の指が触れて離れても動く"
+      ]
+    },
+    {
+      "name": "たるが番号を見ずに忘れる",
+      "file": "app/js/games/taru.js",
+      "old": "      if (!d || d.id !== e.pointerId) return;\n      drag = null;\n",
+      "new": "      drag = null;\n      if (!d || d.id !== e.pointerId) return;\n",
+      "expect": [
+        "海賊のたる: なでている間に2本目の指が触れても、列の正面で止まる"
+      ]
+    },
+    {
+      "name": "たるが描き直しで斜めに残る",
+      "file": "app/js/games/taru.js",
+      "old": "    if (view.dragging) {",
+      "new": "    if (false) {",
+      "expect": [
+        "海賊のたる: なでている間に描き直されても、列の正面で止まる"
+      ]
+    },
+    {
+      "name": "ホッケーが2本目の指も使う",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (held && !e.isPrimary) return;\n",
+      "new": "",
+      "expect": [
+        "エアホッケー: 2本目の指が触れても、マレットは1本目の指の所"
+      ]
+    },
+    {
+      "name": "ホッケーで古い指が残る",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (held && !e.isPrimary) return;\n",
+      "new": "    if (held) return;\n",
+      "expect": [
+        "エアホッケー: 離した知らせが届かなかった古い指は、次の指に替わる"
+      ]
+    },
+    {
+      "name": "tapUp が触れた瞬間に効く",
+      "file": "app/js/games/util.js",
+      "old": "    const board = b.closest('.board');\n",
+      "new": "    fn(e);\n    const board = b.closest('.board');\n",
+      "expect": [
+        "ジグソーの「あきらめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "色水づくりの絵の具: 触れて送る・押す・押している間の作り直し・キーボード",
+        "かぶったら0点の「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "風船ふくらましの「やめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "せりあいの「出す」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "じゃんけん階段の手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "あっち向いてホイの手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ためてビームの「ためる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "指スマの「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ヒット＆ブローの「予想する」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "見えない鬼ごっこの「ここへ動く」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ブラックジャックの「ヒット」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "方眼紙レースの「ここへ進む」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "tapUp が window を待たない",
+      "file": "app/js/games/util.js",
+      "old": "    for (const t of [b, window]) { t.addEventListener('pointerup', up);",
+      "new": "    for (const t of [b]) { t.addEventListener('pointerup', up);",
+      "expect": [
+        "ジグソーの「あきらめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "色水づくりの絵の具: 触れて送る・押す・押している間の作り直し・キーボード",
+        "かぶったら0点の「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "風船ふくらましの「やめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "せりあいの「出す」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "じゃんけん階段の手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "あっち向いてホイの手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ためてビームの「ためる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "指スマの「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ヒット＆ブローの「予想する」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "見えない鬼ごっこの「ここへ動く」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ブラックジャックの「ヒット」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "方眼紙レースの「ここへ進む」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "tapUp が外れたボタンを待たない",
+      "file": "app/js/games/util.js",
+      "old": "    for (const t of [b, window]) { t.addEventListener('pointerup', up);",
+      "new": "    for (const t of [window]) { t.addEventListener('pointerup', up);",
+      "expect": [
+        "ジグソーの「あきらめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "色水づくりの絵の具: 触れて送る・押す・押している間の作り直し・キーボード",
+        "かぶったら0点の「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "せりあいの「出す」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "じゃんけん階段の手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "あっち向いてホイの手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ためてビームの「ためる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "指スマの「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ヒット＆ブローの「予想する」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "見えない鬼ごっこの「ここへ動く」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ブラックジャックの「ヒット」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "方眼紙レースの「ここへ進む」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "tapUp が別のゲームでも効く",
+      "file": "app/js/games/util.js",
+      "old": " || (board && (!board.isConnected || board.classList.item(1) !== name))",
+      "new": "",
+      "expect": [
+        "ジグソーの「あきらめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "色水づくりの絵の具: 触れて送る・押す・押している間の作り直し・キーボード",
+        "かぶったら0点の「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "風船ふくらましの「やめる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "せりあいの「出す」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "じゃんけん階段の手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "あっち向いてホイの手: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ためてビームの「ためる」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "指スマの「決める」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ヒット＆ブローの「予想する」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "見えない鬼ごっこの「ここへ動く」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "ブラックジャックの「ヒット」: 触れて送る・押す・押している間の作り直し・キーボード",
+        "方眼紙レースの「ここへ進む」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "ジグソーの「あきらめる」を元の形に戻す",
+      "file": "app/js/games/jigsaw.js",
+      "old": "tapUp(pass, giveUp);",
+      "new": "pass.onclick = giveUp;",
+      "expect": [
+        "ジグソーの「あきらめる」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "色水づくりの絵の具を元の形に戻す",
+      "file": "app/js/games/iromizu.js",
+      "old": "tapUp(b, () => send(c));",
+      "new": "b.onclick = () => send(c);",
+      "expect": [
+        "色水づくりの絵の具: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "風船ふくらましの「やめる」を元の形に戻す",
+      "file": "app/js/games/fusen.js",
+      "old": "tapUp(stop, hitStop);",
+      "new": "stop.onpointerdown = stop.onclick = hitStop;",
+      "expect": [
+        "風船ふくらましの「やめる」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "せりあいの「出す」を元の形に戻す",
+      "file": "app/js/games/seri.js",
+      "old": "tapUp(ok, () => o.onMove({ t: 'bid', r: s.round, v: sel.v }));",
+      "new": "ok.onclick = () => o.onMove({ t: 'bid', r: s.round, v: sel.v });",
+      "expect": [
+        "せりあいの「出す」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "ためてビームの「ためる」を元の形に戻す",
+      "file": "app/js/games/tamebeam.js",
+      "old": "tapUp(b, onclick);",
+      "new": "b.onclick = onclick;",
+      "expect": [
+        "ためてビームの「ためる」: 触れて送る・押す・押している間の作り直し・キーボード"
+      ]
+    },
+    {
+      "name": "せりあいが古い局面で描く",
+      "file": "app/js/games/seri.js",
+      "old": "this.render(root, last.s, { ...last.o, fresh: false });",
+      "new": "this.render(root, s, { ...o, fresh: false });",
+      "expect": [
+        "せりあい: 押している間にほかの人が出しても、札が選べて、ほかの人の「出した」が消えない"
+      ]
+    },
+    {
+      "name": "続けて来る click を捨てない",
+      "file": "app/js/games/util.js",
+      "old": "      swallowClick(b);\n",
+      "new": "",
+      "expect": [
+        "離した所に出た別のボタンは、続けて来る click では押されず、次に押せば効く"
+      ]
+    },
+    {
+      "name": "ヨットを触れた瞬間に戻す",
+      "file": "app/js/games/yacht.js",
+      "old": "        b.onclick = () => o.onMove({ t: 'roll'",
+      "new": "        b.onpointerdown = b.onclick = () => o.onMove({ t: 'roll'",
+      "expect": [
+        "ヨット: 「振る」は触れただけでは振らず、押して離すと振る"
+      ]
+    },
+    {
+      "name": "ことばさがしの幅が伸びる",
+      "file": "app/js/games/kotoba.js",
+      "old": "          t.append(` (${lenOf(wd.w)})`);\n",
+      "new": "          if (f) t.append(` (${lenOf(wd.w)})`);\n",
+      "expect": [
+        "ことばさがし: 一覧を隠すで、見つかっても一覧の字数（札の幅）が変わらない"
+      ]
+    },
+    {
+      "name": "数字タッチの札が古いまま",
+      "file": "app/js/games/numtouch.js",
+      "old": " ui.extra = extra; return; }",
+      "new": " return; }",
+      "expect": [
+        "数字タッチ: 2人目に押し終えた人の札も「クリア！」のまま"
+      ]
+    },
+    {
+      "name": "ダウトの並べ替えで fresh のまま",
+      "file": "app/js/games/doubt.js",
+      "old": "map((i) => shownHand[i])); this.render(root, s, { ...o, fresh: false }); });",
+      "new": "map((i) => shownHand[i])); this.render(root, s, o); });",
+      "expect": [
+        "ダウト: 受付の間に手札を並べ替えても、場の札が出る動きをくり返さない"
+      ]
+    },
+    {
+      "name": "さいふを覚えない",
+      "file": "app/js/games/okane.js",
+      "old": "  if (!walletMemo.has(key)) {",
+      "new": "  if (true) {",
+      "expect": [
+        "お金ぴったり払い: 同じ対局のさいふは作り直さず、別の対局とは混ざらない"
+      ]
+    },
+    {
+      "name": "時間切れの時計が短い帯を見ない",
+      "file": "app/js/games/party.js",
+      "old": "Math.max(0, Math.min(limit - since(key), seen(key + ':after') ? after - since(key + ':after') : Infinity));",
+      "new": "Math.max(0, limit - since(key));",
+      "expect": [
+        "まちがい字さがし: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "人ごみさがし: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "ひよこかぞえ: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "シルエットクイズ: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "難読漢字: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "漢字たし算: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "まんなかの漢字: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "道案内早押し: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "ならべかえ言葉: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "なぞなぞ早押し: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "抜けた数さがし: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "音当て: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "数のきまり当て: 短い帯が0になったら「時間切れ！」と出て押せなくなる",
+        "10を作れ: 短い帯が0になったら「時間切れ！」と出て押せなくなる"
+      ]
+    },
+    {
+      "name": "難読漢字が時計を掛け直さない",
+      "file": "app/js/games/kanji.js",
+      "old": "      if (s.phase === 'open') ui.cut?.();\n",
+      "new": "",
+      "expect": [
+        "難読漢字: 短い帯が0になったら「時間切れ！」と出て押せなくなる"
+      ]
+    },
+    {
+      "name": "10を作れが時計を掛け直さない",
+      "file": "app/js/games/make10.js",
+      "old": "      if (s.phase === 'open') ui.cut?.();\n",
+      "new": "",
+      "expect": [
+        "10を作れ: 短い帯が0になったら「時間切れ！」と出て押せなくなる"
+      ]
+    },
+    {
+      "name": "連打のボタンでページが動く",
+      "file": "app/css/style.css",
+      "old": ".sm-canvas.live, .board button.sm-tap:not(:disabled) { touch-action: none; }",
+      "new": ".sm-canvas.live, .board button.sm-tap:not(:disabled) { touch-action: manipulation; }",
+      "expect": [
+        "連打するボタンの上では、指が滑ってもページが動かない指定"
+      ]
+    },
+    {
+      "name": "拡大鏡が触れた要素で受けない",
+      "file": "app/js/main.js",
+      "old": "  e.target.addEventListener('touchend', loupeEnd, { passive: false });\n",
+      "new": "",
+      "expect": [
+        "拡大鏡: ねらっている間に描き直されても窓が残らず、離した所に1回だけ置く"
+      ]
+    },
+    {
+      "name": "離した合図を触れた要素で受けない",
+      "file": "app/js/main.js",
+      "old": "    for (const k of ['touchend', 'touchcancel']) e.target.addEventListener(k, up,",
+      "new": "    for (const k of []) e.target.addEventListener(k, up,",
+      "expect": [
+        "自分の番: 盤に置いた指を離せば、描き直しで外れていても盤の所へ戻る"
+      ]
+    },
+    {
+      "name": "CPU が「まだ」のたびに描き直す",
+      "file": "app/js/main.js",
+      "old": "      else if (now && !game.result(now) && S.conn !== 'error') { scheduleCpu(game, now, null); scheduleReferee(game, now, null); }\n",
+      "new": "",
+      "expect": [
+        "ならべかえ言葉: CPU が考えている間、押しているボタンが作り直されない",
+        "水はかり: CPU が考えている間、押しているボタンが作り直されない",
+        "兵の振り分け: CPU が考えている間、押しているボタンが作り直されない",
+        "闇鍋: CPU が考えている間、押しているボタンが作り直されない",
+        "2色爆弾サバイバル: CPU が考えている間、押しているボタンが作り直されない",
+        "大縄とび: CPU が考えている間、押しているボタンが作り直されない",
+        "ビーチフラッグス: CPU が考えている間、押しているボタンが作り直されない",
+        "英単語クイズ: 部屋を作った人の画面でも「時間切れ！」が読める"
+      ]
+    },
+    {
+      "name": "ダウトのマウスを click に戻す",
+      "file": "app/js/games/doubt.js",
+      "old": "if (e.pointerType === 'mouse' && e.button === 0) f(); });",
+      "new": "});",
+      "expect": [
+        "ダウト: マウスは押した瞬間・指は離したときに、1回だけ効く"
+      ]
+    },
+    {
+      "name": "変換の Enter・Esc を渡す",
+      "file": "app/js/main.js",
+      "old": "(e.key === 'Enter' || e.key === 'Escape')) e.stopPropagation(); }, true);",
+      "new": "false) e.stopPropagation(); }, true);",
+      "expect": [
+        "部屋の名前: 変換を決める Enter では閉じず、次の Enter で決まる",
+        "ゲームを変える小窓: 変換を取り消す Esc では閉じず、ふつうの Esc で閉じる"
+      ]
+    },
+    {
+      "name": "今の盤へを click だけに戻す",
+      "file": "app/js/main.js",
+      "old": "if (e.pointerType === 'mouse' && e.button === 0) ffwSkip(e); });",
+      "new": "});",
+      "expect": [
+        "早送りの「今の盤へ」: マウスは押した瞬間に飛び、指は離すまで待つ"
+      ]
+    }
+  ]
+}

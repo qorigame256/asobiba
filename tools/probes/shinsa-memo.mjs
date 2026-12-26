@@ -36,7 +36,7 @@ check('アプリ内課金', goods.length === 10 && !long.length, `${goods.length
 const code = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/(^|\s)\/\/.*$/gm, '');
 const { GAMES } = await import(new URL('app/js/games/index.js', root));
 const screen = [code(read('app/index.html')), code(read('app/js/main.js')), ...Object.values(GAMES).flatMap((g) => [g.name, ...(g.settings ?? []).map((s) => s.label)])].join('\n');
-const names = [...new Set(memo.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー々]+/gu) ?? [])];
+const names = [...new Set(memo.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー々・]+/gu) ?? [])].filter((w) => /[^・]/.test(w)); // 「・」では切らない（切ると、名前の一部がほかの所にあるだけで通る）
 const gone = names.filter((w) => !screen.includes(w));
 check('画面の字', names.length > 20 && !gone.length, `${names.length}個。いまの画面に無いもの: ${gone.join('・') || 'なし'}`);
 

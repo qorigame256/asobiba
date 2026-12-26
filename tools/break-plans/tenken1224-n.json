@@ -1,0 +1,428 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1224-n-logic.mjs",
+    "tools/probes/fake-dom.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "SHOW": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1224-n-logic.mjs"
+  ],
+  "failPattern": "^NG  (.+?)(?: — .*)?$",
+  "ranPattern": "^OK  ",
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "3人将棋: 選んだだけでも新しい手として描く",
+      "file": "app/js/games/shogi3.js",
+      "old": "const draw = () => render(root, s, { ...o, fresh: false });",
+      "new": "const draw = () => render(root, s, o);",
+      "expect": [
+        "3人将棋: 駒を選んでも裏返りをくり返さない"
+      ]
+    },
+    {
+      "name": "4人将棋: 同じ",
+      "file": "app/js/games/shogi4.js",
+      "old": "const draw = () => render(root, s, { ...o, fresh: false });",
+      "new": "const draw = () => render(root, s, o);",
+      "expect": [
+        "4人将棋: 駒を選んでも裏返りをくり返さない"
+      ]
+    },
+    {
+      "name": "せりあい: いつもふくらむ",
+      "file": "app/js/games/seri.js",
+      "old": " && s.bids.every((x) => x === null) ?",
+      "new": " ?",
+      "expect": [
+        "せりあい: 前の回の結果の箱は、出た手だけふくらむ"
+      ]
+    },
+    {
+      "name": "せりあい: 判子を待たせない",
+      "file": "app/js/games/seri.js",
+      "old": "if (opening && res) box",
+      "new": "if (false) box",
+      "expect": [
+        "せりあい: 最後の回は開き終わるまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "せりあい: 勝った人の色を先に付ける",
+      "file": "app/js/games/seri.js",
+      "old": "res && !opening ? res.winners",
+      "new": "res ? res.winners",
+      "expect": [
+        "せりあい: 開き終わるまで勝った人の色を付けない"
+      ]
+    },
+    {
+      "name": "ダウト: いつもふくらむ",
+      "file": "app/js/games/doubt.js",
+      "old": "if (o.fresh && !s.passed.length && !Object.keys(s.calls).length)",
+      "new": "if (o.fresh)",
+      "expect": [
+        "ダウト: 伏せた札は、出た手だけふくらむ"
+      ]
+    },
+    {
+      "name": "ブラックジャック: いつもふくらむ",
+      "file": "app/js/games/blackjack.js",
+      "old": "if (o.fresh && !popped.has(k))",
+      "new": "if (o.fresh)",
+      "expect": [
+        "ブラックジャック: 引いた札は1度だけふくらむ"
+      ]
+    },
+    {
+      "name": "あみだ: いつもふくらむ",
+      "file": "app/js/games/amida.js",
+      "old": " && s.hidden.every((x) => x === null) ?",
+      "new": " ?",
+      "expect": [
+        "あみだくじ陣取り: 横線は、引いた手だけふくらむ"
+      ]
+    },
+    {
+      "name": "ビンゴの玉: いつもふくらむ",
+      "file": "app/js/games/bingo.js",
+      "old": "o.fresh && ballSeen !== key",
+      "new": "o.fresh",
+      "expect": [
+        "ビンゴ: 玉は出た手だけふくらむ"
+      ]
+    },
+    {
+      "name": "ビンゴのマス: いつもふくらむ",
+      "file": "app/js/games/bingo.js",
+      "old": "o.fresh && cellSeen !== cellKey",
+      "new": "o.fresh",
+      "expect": [
+        "ビンゴ: 開けたマスは1度だけふくらむ"
+      ]
+    },
+    {
+      "name": "あと一歩の印: いつも落ちる",
+      "file": "app/js/games/util.js",
+      "old": "(reachOn.has(key) ? '' : ' new')",
+      "new": "' new'",
+      "expect": [
+        "ホイ: 「あと1点」は付いたときだけ落ちる",
+        "階段: 「あと1勝」は付いたときだけ落ちる"
+      ]
+    },
+    {
+      "name": "ホイ: 点を先に増やす",
+      "file": "app/js/games/acchi.js",
+      "old": "paintPts(k === 2)",
+      "new": "paintPts(true)",
+      "expect": [
+        "ホイ: 「ホイ！」の前に点を増やさない",
+        "ホイ: 最後の手で「勝ち」の札を先に出さない"
+      ]
+    },
+    {
+      "name": "ホイ: 指の振りを始めから",
+      "file": "app/js/games/acchi.js",
+      "old": "f.style.animationDelay = back;",
+      "new": "",
+      "expect": [
+        "ホイ: 指の振りは描き直しても続きから"
+      ]
+    },
+    {
+      "name": "ホイ: 帯を始めから",
+      "file": "app/js/games/acchi.js",
+      "old": "banner.style.animationDelay = back;",
+      "new": "",
+      "expect": [
+        "ホイ: 帯も描き直しても続きから"
+      ]
+    },
+    {
+      "name": "ホイ: 判子を待たせない",
+      "file": "app/js/games/acchi.js",
+      "old": "if (anim && res) grid",
+      "new": "if (false) grid",
+      "expect": [
+        "ホイ: 最後の手は当たりの輪が出るまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "指スマ: 先に変える",
+      "file": "app/js/games/yubisuma.js",
+      "old": "for (const f of tells) f(done);",
+      "new": "for (const f of tells) f(true);",
+      "expect": [
+        "指スマ: 数え終わる前に「残り◯手」を変えない",
+        "指スマ: 数え終わる前に抜けた形にしない",
+        "指スマ: 最後の手で順位を先に出さない"
+      ]
+    },
+    {
+      "name": "指スマ: 下りる手を始めから",
+      "file": "app/js/games/yubisuma.js",
+      "old": "if (downEl) downEl.style.animationDelay = back;",
+      "new": "",
+      "expect": [
+        "指スマ: 下りる手は描き直しても続きから"
+      ]
+    },
+    {
+      "name": "指スマ: 判子を待たせない",
+      "file": "app/js/games/yubisuma.js",
+      "old": "if (anim && res) grid",
+      "new": "if (false) grid",
+      "expect": [
+        "指スマ: 最後の手は手が下りるまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "階段: 段の数を先に進める",
+      "file": "app/js/games/kaidan.js",
+      "old": "rows[p][1].textContent = `${v}/${goal}段`;",
+      "new": "rows[p][1].textContent = `${Math.min(s.pos[p], goal)}/${goal}段`;",
+      "expect": [
+        "階段: 上る前に段の数を進めない"
+      ]
+    },
+    {
+      "name": "階段: 順位を先に出す",
+      "file": "app/js/games/kaidan.js",
+      "old": "t.style.visibility = 'hidden'; wonTags.push(t);",
+      "new": "",
+      "expect": [
+        "階段: 最後の手で順位を先に出さない"
+      ]
+    },
+    {
+      "name": "階段: 判子を待たせない",
+      "file": "app/js/games/kaidan.js",
+      "old": "if (chant.length && anim && res) hill",
+      "new": "if (false) hill",
+      "expect": [
+        "階段: 最後の手はコマが着くまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "戦争: 判子を待たせない",
+      "file": "app/js/games/sensou.js",
+      "old": "if (touching && o.fresh && res) others",
+      "new": "if (false) others",
+      "expect": [
+        "戦争: 最後の手は手がはじけるまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "戦争: 順位を先に出す",
+      "file": "app/js/games/sensou.js",
+      "old": "k >= n ? '' : 'hidden'",
+      "new": "''",
+      "expect": [
+        "戦争: 触れる前に順位を出さない"
+      ]
+    },
+    {
+      "name": "ポーカー: 字を待たせない",
+      "file": "app/js/games/poker.js",
+      "old": "if (cls === 'rank' || cls === 'prev') late(t);",
+      "new": "",
+      "expect": [
+        "ポーカー: 札が返り終わるまで勝ちと役の字を待たせる"
+      ]
+    },
+    {
+      "name": "ポーカー: 勝った数を先に増やす",
+      "file": "app/js/games/poker.js",
+      "old": "(done || !got(p) ? 0 : 1)",
+      "new": "0",
+      "expect": [
+        "ポーカー: 勝った人の数も札が返ってから"
+      ]
+    },
+    {
+      "name": "ポーカー: 判子を待たせない",
+      "file": "app/js/games/poker.js",
+      "old": "if (fin && lift > 0) table",
+      "new": "if (false) table",
+      "expect": [
+        "ポーカー: 最後の見せ合いは札が返るまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "シーソー: 判子を待たせない",
+      "file": "app/js/games/seesaw.js",
+      "old": "if (res && fallen && o.fresh) svg",
+      "new": "if (false) svg",
+      "expect": [
+        "シーソー: 落ちた最後の手"
+      ]
+    },
+    {
+      "name": "多数決の陣地: 判子を待たせない",
+      "file": "app/js/games/tasuu.js",
+      "old": "if (res && res.gave === undefined) row",
+      "new": "if (false) row",
+      "expect": [
+        "多数決の陣地: 最後の数比べ"
+      ]
+    },
+    {
+      "name": "海戦: 最初の弾で判子を出す",
+      "file": "app/js/games/kaisen.js",
+      "old": "String((k - 1) * 140 + 870)",
+      "new": "String(870)",
+      "expect": [
+        "海戦: 最後の弾が着くまで判子を待たせる"
+      ]
+    },
+    {
+      "name": "たる: 判子を待たせない",
+      "file": "app/js/games/taru.js",
+      "old": "if (res && out && o.fresh) stage",
+      "new": "if (false) stage",
+      "expect": [
+        "海賊のたる: 最後の当たり"
+      ]
+    },
+    {
+      "name": "氷割り: 判子を待たせない",
+      "file": "app/js/games/koori.js",
+      "old": "if (res && fresh) grid",
+      "new": "if (false) grid",
+      "expect": [
+        "ペンギンの氷割り: 落ちた手"
+      ]
+    },
+    {
+      "name": "ためてビーム: 判子を待たせない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "else if (res && beaming && o.fresh && L.ev.length) grid",
+      "new": "else if (false) grid",
+      "expect": [
+        "ためてビーム: 最後のビーム"
+      ]
+    },
+    {
+      "name": "ためてビーム: 名前の札を残す",
+      "file": "app/js/games/tamebeam.js",
+      "old": "else if (s.rules.team) endTeamIntro();",
+      "new": "",
+      "expect": [
+        "ためてビーム: 1回目の結果が届いたら名前の札を消す"
+      ]
+    },
+    {
+      "name": "チーム分け: 幕を待たない",
+      "file": "app/js/games/party.js",
+      "old": "if (document.querySelector('.vs-fx'))",
+      "new": "if (false)",
+      "expect": [
+        "チーム分け: 顔合わせの幕の裏で始めない"
+      ]
+    },
+    {
+      "name": "灯り: 待たせる長さが違う",
+      "file": "app/js/games/akari.js",
+      "old": "countPlan(sc).end)}",
+      "new": "countPlan(sc).from)}",
+      "expect": [
+        "灯りの陣取り: 数え終わるまで状態の欄の数を待たせる"
+      ]
+    },
+    {
+      "name": "光線の鏡: 待たせない",
+      "file": "app/js/games/kousen.js",
+      "old": "s.won && s.gave === undefined ? ` data",
+      "new": "false ? ` data",
+      "expect": [
+        "光線の鏡: 数え終わるまで状態の欄の数を待たせる"
+      ]
+    },
+    {
+      "name": "マンカラ: 覚えを消さない",
+      "file": "app/js/games/mancala.js",
+      "old": "if (!fresh && sowing.key !== key)",
+      "new": "if (false)",
+      "expect": [
+        "マンカラ: 「さっきの手」でもう一度まく"
+      ]
+    },
+    {
+      "name": "傾ける盤: 覚えを消さない",
+      "file": "app/js/games/katamuki.js",
+      "old": "if (!o.fresh && ui.tipped !== tipKey)",
+      "new": "if (false)",
+      "expect": [
+        "傾ける盤: 「さっきの手」でもう一度傾く"
+      ]
+    },
+    {
+      "name": "傾ける盤: 線の絵も数える",
+      "file": "app/js/games/katamuki.js",
+      "old": "svg.setAttribute('data-noghost', '');",
+      "new": "",
+      "expect": [
+        "さっきの手: 傾ける盤はマスだけを比べる"
+      ]
+    },
+    {
+      "name": "マンカラ: 子のいちばん多い入れ物を比べる",
+      "file": "app/js/main.js",
+      "old": "if (pits.length) return [...pits];",
+      "new": "",
+      "expect": [
+        "さっきの手: マンカラは穴を比べる"
+      ]
+    },
+    {
+      "name": "砂山崩し: 文を先に出す",
+      "file": "app/js/games/sunayama.js",
+      "old": "const last = wait ? '' : logText",
+      "new": "const last = logText",
+      "expect": [
+        "砂山崩し: 流し直しの間は「倒した」を出さない"
+      ]
+    },
+    {
+      "name": "点と線: 仮の盤でも覚えを替える",
+      "file": "app/js/games/dots.js",
+      "old": "if (root.isConnected) cur = s;",
+      "new": "cur = s;",
+      "expect": [
+        "点と線: 薄い線を出しても、飛んでいる間の点が変わらない"
+      ]
+    },
+    {
+      "name": "スロー: 結果の文を先に出す",
+      "file": "app/js/main.js",
+      "old": "holdEndText(status, res, hold || endHold);",
+      "new": "holdEndText(status, res, endHold);",
+      "expect": [
+        "決め手のスロー: 結果の文も隠す"
+      ]
+    },
+    {
+      "name": "スロー: 飛ばしても文を隠したまま",
+      "file": "app/js/main.js",
+      "old": "  crownLater(0);\n  showEndText();",
+      "new": "  crownLater(0);",
+      "expect": [
+        "決め手のスロー: 飛ばしたら文をすぐ出す"
+      ]
+    }
+  ]
+}

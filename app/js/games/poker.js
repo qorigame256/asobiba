@@ -446,7 +446,8 @@ export default {
     const top = Math.max(...s.wins);
     const winners = s.ranking.filter((p) => s.wins[p] === top);
     const place = s.wins.map((v) => 1 + s.wins.filter((x) => x > v).length); // 同じ勝ち数なら同じ順位
-    return { winner: winners.length === 1 ? winners[0] : null, winners, ranking: s.ranking, pts: s.wins.slice(), place };
+    // winners は同点優勝のときだけ（あると、sound.js の endSound がほかの全員を負けにする）
+    return { winner: winners.length === 1 ? winners[0] : null, ...(winners.length > 1 ? { winners } : {}), ranking: s.ranking, pts: s.wins.slice(), place };
   },
   startSound: 'shuffle',
   // 効果音（sound.js の名前）。a = 前の局面、b = 今の局面、m = 打たれた手、me = 自分の番号
@@ -583,6 +584,13 @@ export default {
     // 役の札を持ち上げる（上の handCards）。ほかの人の札は (席の順 − 1)×120ms＋j×50ms 遅れて 420ms で返るので、最後の札が返り終わってから
     const lift = shown ? liftWait(`pk:${s.seed}:${s.handNo}`, o.fresh && root.isConnected, (s.n - 2) * 120 + 4 * 50 + 420 + 80) : 0;
     const liftEls = [];
+    const tells = []; // 札が返り終わったら新しい数に替える所（勝った数・持ち点）
+    // 勝ち負けが分かる字は、札が返り終わるまで見せない（決め手の一言 .pk-why と同じ動き）
+    const late = (e) => { if (lift > 0) { e.classList.add('pk-wait'); e.style.setProperty('--d', `${Math.round(lift)}ms`); } return e; };
+    const got = (p) => h.result?.got[p] || 0;
+    const winsNow = (p, done) => s.wins[p] - (done || !got(p) ? 0 : 1);
+    const chipsNow = (p, done) => s.chips[p] - (done ? 0 : got(p));
+    const tell = (e, text) => { e.textContent = text(!(lift > 0)); if (lift > 0) tells.push(() => { e.textContent = text(true); }); };
     const markLift = (els, cards, p) => {
       const use = handCards(cards, h.result.ev[p]);
       if (!use.length) return; // 役なしはどの札も動かさない
@@ -597,13 +605,14 @@ export default {
     for (let k = me === null ? 0 : 1; k < s.n; k++) {
       const p = ((me ?? 0) + k) % s.n;
       const chip = document.createElement('div');
-      chip.className = 'cc-opp' + (this.turn(s) === p ? ' turn' : '') + (tops.includes(p) ? ' won' : '');
+      chip.className = 'cc-opp' + (this.turn(s) === p ? ' turn' : '');
+      if (tops.includes(p)) liftEls.push([chip, ['won']]);
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = (h.dealer === p ? 'Ⓓ ' : '') + o.names[p];
       const info = document.createElement('div');
       info.className = 'cc-opp-count';
-      info.textContent = simple(s) ? `${s.wins[p]}勝` : isAlive(s, p) || h.cards[p] ? `持ち点 ${s.chips[p]}` : '脱落';
+      tell(info, (done) => (simple(s) ? `${winsNow(p, done)}勝` : isAlive(s, p) || h.cards[p] ? `持ち点 ${chipsNow(p, done)}` : '脱落'));
       chip.append(name, info);
       if (!simple(s) && h.cards[p] && (h.bet[p] || h.phase !== 'end')) {
         const b = document.createElement('div');
@@ -638,6 +647,7 @@ export default {
         const t = document.createElement('span');
         t.className = 'cc-tag ' + cls;
         t.textContent = text;
+        if (cls === 'rank' || cls === 'prev') late(t);
         chip.append(t);
       }
       opps.append(chip);
@@ -646,6 +656,7 @@ export default {
 
     const table = document.createElement('div');
     table.className = 'pk-table';
+    if (fin && lift > 0) table.dataset.endHold = String(Math.round(lift + 300)); // 判子と勝ち負けの音・文は、札が返って役の札が持ち上がってから（main.js の render）
     table.dataset.flySrc = 'table'; // 配る札が飛んでくる所（2026-11-09）
     const phaseName = { bet1: '1回目の賭け', draw: '札の交換', bet2: '2回目の賭け', end: '勝負' }[h.phase];
     const limit = s.rules.end === 'hands' ? ` / ${s.rules.hands}回` : '';
@@ -672,8 +683,10 @@ export default {
     if (s.ranking) {
       const list = document.createElement('ol');
       list.className = 'df-ranking';
+      late(list);
       for (const p of s.ranking) {
         const li = document.createElement('li');
+        if (fin) li.value = fin.place[p]; // 同じ勝ち数・持ち点なら同じ番号
         li.textContent = simple(s) ? `${nameP(p)}（${s.wins[p]}勝）` : `${nameP(p)}（持ち点 ${s.chips[p]}）`;
         list.append(li);
       }
@@ -685,11 +698,12 @@ export default {
       const head = document.createElement('div');
       head.className = 'cc-hand-head';
       const ev = evaluate(h.cards[me]);
-      head.textContent = simple(s) ? `${nameP(me)}（${s.wins[me]}勝）` : `${nameP(me)}（${h.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${s.chips[me]}・賭け ${h.bet[me]}）`;
+      const mine = document.createElement('span');
+      tell(mine, (done) => (simple(s) ? `${nameP(me)}（${winsNow(me, done)}勝）` : `${nameP(me)}（${h.dealer === me ? 'Ⓓ 親・' : ''}持ち点 ${chipsNow(me, done)}・賭け ${h.bet[me]}）`));
       const now = document.createElement('small');
-      now.textContent = (h.folded[me] ? 'この勝負は降りました' : `いまの役: ${handName(ev)}`)
-        + (h.result?.got[me] ? (simple(s) ? '／ この勝負に勝ち！' : `／ +${h.result.got[me]} 獲得`) : '');
-      head.append(now);
+      now.textContent = h.folded[me] ? 'この勝負は降りました' : `いまの役: ${handName(ev)}`;
+      if (got(me)) now.append(late(Object.assign(document.createElement('span'), { textContent: simple(s) ? '／ この勝負に勝ち！' : `／ +${got(me)} 獲得` })));
+      head.append(mine, now);
       root.append(head);
 
       const hand = document.createElement('div');
@@ -754,8 +768,8 @@ export default {
     }
 
     // 役の札を持ち上げる（上の handCards）: 返り終わるまでは待ってから付ける（付けると translate と opacity が .3秒で動く）
-    if (liftEls.length) {
-      const on = () => { for (const [e, cls] of liftEls) e.classList.add(...cls); };
+    if (liftEls.length || tells.length) {
+      const on = () => { for (const [e, cls] of liftEls) e.classList.add(...cls); for (const f of tells) f(); };
       if (lift > 0) setTimeout(on, lift);
       else on();
     }

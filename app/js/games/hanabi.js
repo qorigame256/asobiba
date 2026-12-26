@@ -18,7 +18,7 @@
 // 手: { p, t: 'pick', r: 何回目, k: 形の番号 } / { p: -1, t: 'launch' | 'done' | 'next' }
 
 import { mulberry32, shuffle } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
 export const SHAPES = [
@@ -263,9 +263,9 @@ export default {
     }
     return winnersText(res.winners, me, pn);
   },
-  phaseText(s) {
+  phaseText(s, me) {
     const r = roundsOf(s.rules) > 1 ? `${s.round + 1}回目 / ${roundsOf(s.rules)}・` : '';
-    if (s.phase === 'pick') return `${r}花火の形を選んでください`;
+    if (s.phase === 'pick') return `${r}${me < 0 ? 'みんなが花火の形を選んでいます' : '花火の形を選んでください'}`;
     if (s.phase === 'fly') return `${r}🎆 打ち上げ！`;
     if (s.phase === 'shown') return `${r}まもなく次の打ち上げ`;
     return '';
@@ -321,7 +321,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'pick' ? 200 : 600; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     const key = `hanabi:${s.seed}:${s.round}`;
     let plan = cpuPlan.get(key + ':' + p);
@@ -330,7 +330,7 @@ export default {
       cpuPlan.set(key + ':' + p, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(key) >= plan.at ? { t: 'pick', r: s.round, k: plan.k } : null;
+    return since(key) >= cpuAt(key, took, plan.at, PICK_MS) ? { t: 'pick', r: s.round, k: plan.k } : null;
   },
 
   render(root, s, o) {

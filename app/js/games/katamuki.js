@@ -246,6 +246,7 @@ function overlay(grid, k) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'ktm-ov');
+  svg.setAttribute('data-noghost', ''); // 盤の子の数を比べる所（main.js の ghostOne・cellsOf）では数えない
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('viewBox', `0 0 ${k} ${k}`);
   svg.setAttribute('preserveAspectRatio', 'none');
@@ -401,6 +402,7 @@ export default {
     grid.style.setProperty('--pt', `var(--p${col(s.turn)})`); // 置ける所の印に使う、番の人の色
     // 傾けた手が届いたら、盤がその向きへ一度傾いて戻る（石は flyPlay が前の位置から滑らせる）
     const tipKey = `${s.seed}:${s.ply}`;
+    if (!o.fresh && ui.tipped !== tipKey) ui = { ...ui, tipped: null }; // 1手前に戻った盤（「↺ さっきの手」・待った）を描いたら忘れる
     if (o.fresh && s.last?.d !== undefined && !quiet && ui.tipped !== tipKey) {
       ui = { ...ui, tipped: tipKey };
       grid.classList.add('tip', 'tip' + s.last.d);

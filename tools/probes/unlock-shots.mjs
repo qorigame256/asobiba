@@ -4,7 +4,8 @@
 // アプリ版のふりは tools/iap-shots.mjs と同じ（window.webkit の偽物と Capacitor の PluginHeaders）。課金の部品（NativePurchases）に加えて
 // 広告の部品（AdMob）も名乗らせ、リワード広告は「見終わる（reward）」か「途中で閉じる（close）」を選べる。
 // 部屋の場面は公開の中継サーバーにつなぐ（アプリ版の部屋の通り道）。ホストが部屋を作り、ゲストが部屋コードで入って、ゲストの投票の札がホストの開けた遊びだけかを見る。
-// 13-shinsa-… の4つは、審査の人に渡すメモ（docs/審査に出す材料.md の「2. 審査メモ」）の手順をそのとおりになぞる（2026-12-24。審査に出す前にも流す: --only shinsa）。
+// 帯広告は高さを知らせ、同じ場所に灰色の帯を重ねて置く（args の adH。殻の本物の帯と同じく、押せる物の上に重なれば押せない）。
+// 13-shinsa-… の5つは、審査の人に渡すメモ（docs/審査に出す材料.md の「2. 審査メモ」）の手順をそのとおりになぞる（2026-12-24。審査に出す前にも流す: --only shinsa。振動と実績の場所は 12-app-extras が見るので、--only 12-app-extras も流す）。
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,14 +32,14 @@ if (!pw) fail(`playwright-core が見つかりません（探した場所: ${mod
 const P = 'io.github.qorigame256.asobiba.';
 const ID = { all: P + 'allgames', pick5: P + 'pick5', set: P + 'allgamesnoads', noads: P + 'removeads' };
 
-// ページより先に置く偽物。args は { owned: [商品の番号], reward: 'reward' | 'close' }
-function fakeShell({ owned, reward }) {
+// ページより先に置く偽物。args は { owned: [商品の番号], reward: 'reward' | 'close', adH: 帯広告の高さ }
+function fakeShell({ owned, reward, adH = 61 }) {
   window.webkit = { messageHandlers: { bridge: { postMessage() {} } } };
   const m = (name, rtype = 'promise') => ({ name, rtype });
   const listeners = {};
   window.__rewardShown = 0;
   const fire = (ev, data = {}) => (listeners[ev] ?? []).forEach((fn) => fn(data));
-  const adMethods = ['requestConsentInfo', 'showConsentForm', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'initialize', 'setApplicationMuted', 'showBanner', 'hideBanner', 'resumeBanner', 'prepareInterstitial', 'showInterstitial', 'prepareRewardVideoAd', 'showRewardVideoAd', 'removeListener'];
+  const adMethods = ['requestConsentInfo', 'showConsentForm', 'trackingAuthorizationStatus', 'requestTrackingAuthorization', 'initialize', 'setApplicationMuted', 'showBanner', 'hideBanner', 'resumeBanner', 'removeBanner', 'prepareInterstitial', 'showInterstitial', 'prepareRewardVideoAd', 'showRewardVideoAd', 'removeListener'];
   window.Capacitor = {
     PluginHeaders: [
       { name: 'NativePurchases', methods: [m('getProduct'), m('getPurchases'), m('purchaseProduct'), m('restorePurchases'), m('addListener', 'callback'), m('removeListener')] },
@@ -57,6 +58,14 @@ function fakeShell({ owned, reward }) {
       if (plugin === 'AdMob') {
         if (method === 'requestConsentInfo') return { status: 'NOT_REQUIRED', isConsentFormAvailable: false, canRequestAds: true };
         if (method === 'trackingAuthorizationStatus') return { status: 'authorized' };
+        if (/^(show|resume|hide|remove)Banner$/.test(method)) {
+          const on = method === 'showBanner' || method === 'resumeBanner';
+          let ad = document.getElementById('fake-ad');
+          if (!ad) { ad = Object.assign(document.createElement('div'), { id: 'fake-ad', textContent: '帯広告' }); document.body.append(ad); }
+          ad.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${adH}px;z-index:9999;display:${on ? 'grid' : 'none'};place-items:center;background:#bbb;color:#333`;
+          if (method !== 'removeBanner') fire('bannerAdSizeChanged', { width: innerWidth, height: on ? adH : 0 });
+          return {};
+        }
         if (method === 'prepareRewardVideoAd') return { adUnitId: a.adId };
         if (method === 'showRewardVideoAd') {
           window.__rewardShown++;
@@ -99,7 +108,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
 async function open(args) {
-  const ctx = await browser.newContext({ viewport: { width: 440, height: 956 }, deviceScaleFactor: 2, locale: 'ja-JP', isMobile: true, hasTouch: true, reducedMotion: args?.motion ? 'no-preference' : 'reduce' }); // motion: true の場面だけ動きを出す（錠が外れる動きを見る 3-reward）
+  const ctx = await browser.newContext({ viewport: args?.view ?? { width: 440, height: 956 }, deviceScaleFactor: 2, locale: 'ja-JP', isMobile: true, hasTouch: true, reducedMotion: args?.motion ? 'no-preference' : 'reduce' }); // motion: true の場面だけ動きを出す（錠が外れる動きを見る 3-reward）
   await ctx.addInitScript(fakeShell, args);
   const page = await ctx.newPage();
   page.errors = [];
@@ -141,6 +150,8 @@ const lockedInCats = '.game-cat:not([data-cat="today"]):not([data-cat="opened"])
 const openRest = async (page) => { await page.locator('.game-cat[data-cat="board"] .rest-tog').click(); await sleep(150); };
 // 今日の遊びの見出しの丸（📺・🛒）は字を aria-label に持つ
 const adBtn = (page) => page.locator('.unlock-bar button').first();
+// 丸を押すと、広告の前に確かめの小窓が出る（2026-12-25）
+const watchAd = async (page) => { await adBtn(page).click(); await page.locator('.leave-pop:not(.closing) .invite-actions button:has-text("見る")').click(); };
 const adText = (page) => adBtn(page).getAttribute('aria-label');
 const shopBtn = '.unlock-bar button[aria-label*="遊びを開ける"]';
 
@@ -196,6 +207,7 @@ await scene('2-locked-sheet', async (check) => {
   check(text.includes('今日はお休み'), '「今日はお休み」と出る');
   check(!text.includes('部屋を作る'), '「部屋を作る」は出ない');
   check(text.includes('広告を見て5つ開ける') && text.includes('買って開ける'), '広告と買うのボタン');
+  check(text.includes('開く5つはランダムです'), '広告のボタンの下に、開く5つがランダムだと出る');
   check(!text.includes('券で開ける'), '券を買っていなければ券のボタンは出ない');
   // お休みの遊びの曜日の丸（2026-12-07。main.js の lockedActions の .lock-week）: 7つ・今日が1つ・その遊びの曜日（これから＝open か、過ぎた＝was）が1つ
   const week = await page.evaluate(() => { const w = document.querySelector('.game-sheet .lock-week'); return w ? { n: w.children.length, today: w.querySelectorAll('.today').length, mine: w.querySelectorAll('.open, .was').length, label: w.getAttribute('aria-label') } : null; });
@@ -206,6 +218,12 @@ await scene('2-locked-sheet', async (check) => {
 await scene('3-reward', async (check) => {
   const page = await home({ owned: [], reward: 'reward', motion: true });
   await adBtn(page).click();
+  const say = await page.locator('.leave-pop .leave-say').textContent();
+  await page.screenshot({ path: path.join(out, '3-reward-ask.png') });
+  await page.locator('.leave-pop:not(.closing) .invite-actions button:has-text("やめる")').click();
+  await sleep(300);
+  check(say.includes('ランダムで5つ開きます') && say.includes('今日あと3回') && await page.evaluate(() => window.__rewardShown) === 0 && await adBtn(page).isEnabled(), `丸を押すと、広告の前にランダムで5つ開くことを知らせ、「やめる」なら広告は出ない（${say}）`);
+  await watchAd(page);
   await page.waitForSelector('.opened-pop .tile');
   const n = await count(page, '.opened-pop .tile');
   check(n === 5, `見終わると5つ開いた小窓（${n}）`);
@@ -227,7 +245,7 @@ await scene('3-reward', async (check) => {
 
 await scene('4-reward-closed', async (check) => {
   const page = await home({ owned: [], reward: 'close' });
-  await adBtn(page).click();
+  await watchAd(page);
   await page.waitForFunction(() => window.__rewardShown > 0);
   await sleep(800);
   check(await count(page, '.opened-pop') === 0, '途中で閉じたら開かない');
@@ -239,7 +257,7 @@ await scene('4-reward-closed', async (check) => {
 await scene('5-reward-limit', async (check) => {
   const page = await home({ owned: [], reward: 'reward' });
   for (let i = 0; i < 3; i++) {
-    await adBtn(page).click();
+    await watchAd(page);
     await page.waitForSelector('.opened-pop .tile');
     await page.locator('.opened-pop button:has-text("閉じる")').click();
     await sleep(300);
@@ -346,6 +364,49 @@ await scene('12-app-extras', async (check) => {
   return page;
 });
 
+// 帯広告に、押す物が重ならない・くっつかない（2026-12-25）。高さは iPhone の61px と iPad の90px、低い画面でも
+const adTop = (page, sel) => page.evaluate((q) => { const e = [...document.querySelectorAll(q)].pop(); return Math.round(document.getElementById('fake-ad').getBoundingClientRect().top - e.getBoundingClientRect().bottom); }, sel);
+for (const [name, view, adH] of [['iphone', { width: 440, height: 956 }, 61], ['ipad', { width: 834, height: 1194 }, 90], ['low', { width: 667, height: 375 }, 50]]) {
+  await scene(`14-ad-${name}`, async (check) => {
+    const page = await home({ owned: [ID.all], reward: 'reward', view, adH });
+    await page.locator('.game-cat.foldable .tile[data-id="tictactoe"]').first().click();
+    await sleep(500);
+    const sheet = await adTop(page, '.game-sheet .pop-foot');
+    check(sheet >= 0, `遊びの小窓の「閉じる」の段は帯の上（すき間 ${sheet}px）`);
+    await page.screenshot({ path: path.join(out, `14-ad-${name}-sheet.png`) });
+    await page.locator('.game-sheet button:has-text("閉じる")').click({ timeout: 5000 });
+    await sleep(300);
+    await page.click('#btn-skin');
+    await sleep(500);
+    const skin = await adTop(page, '.skin-pop .pop-foot');
+    check(skin >= 0, `色の小窓の「閉じる」「購入を復元」の段は帯の上（すき間 ${skin}px）`);
+    await page.locator('.skin-pop button:has-text("閉じる")').click({ timeout: 5000 });
+    await sleep(300);
+    await page.locator('.game-cat.foldable .tile[data-id="tictactoe"]').first().click();
+    await page.click('.game-sheet button:has-text("部屋を作る")');
+    await page.fill('#ask-name', 'こうこく');
+    await page.press('#ask-name', 'Enter');
+    await page.waitForSelector('#dock button:has-text("始める")', { timeout: 30000 });
+    await sleep(2500);
+    const dock = await adTop(page, '#dock button');
+    check(dock >= 24, `待合室の「始める」と帯の間があく（${dock}px）`);
+    await page.screenshot({ path: path.join(out, `14-ad-${name}-lobby.png`) });
+    // 「抽選」の札を1度開いて高さを測り、札が下に出ると帯にちょうど隠れる高さへボタンを動かして開き直す
+    const btn = page.locator('button:has-text("抽選")').first();
+    const openDraw = async (y) => {
+      await btn.evaluate((e, to) => { if (to !== null) { e.style.transition = 'none'; e.style.transform = `translateY(${to - e.getBoundingClientRect().bottom}px)`; } e.click(); }, y ?? null);
+      await page.waitForSelector('.profile-pop');
+      return page.evaluate(() => { const r = document.querySelector('.profile-pop').getBoundingClientRect(); return { h: r.height, gap: Math.round(document.getElementById('fake-ad').getBoundingClientRect().top - r.bottom) }; });
+    };
+    const { h } = await openDraw();
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    const draw = await openDraw(view.height - 20 - h);
+    check(draw.gap >= 0, `抽選の札が帯に隠れない（すき間 ${draw.gap}px）`);
+    return page;
+  });
+}
+
 // 部屋: ホスト（何も買っていない）が部屋を作り、ゲストが入る。ゲストの投票の札はホストの開けた遊びだけ、ホストの「ゲームを変える」の閉じた札は開け方の小窓
 await scene('11-room', async (check) => {
   const host = await home({ owned: [], reward: 'reward' });
@@ -385,7 +446,7 @@ await scene('11-room', async (check) => {
   return host;
 });
 
-// 審査メモの手順のうち、上の場面が見ていない所。互いに関係しない4つなので、別々のページで同時に流す（壊す確認は軽い3つの a- と、2台つなぐ b- に分けて流す。計画は tools/break-plans/shinsa-app-a.json・-b.json）
+// 審査メモの手順のうち、上の場面が見ていない所。互いに関係しない5つなので、別々のページで同時に流す（壊す確認は軽い4つの a- と、2台つなぐ b- に分けて流す。計画は tools/break-plans/shinsa-app-a.json・-b.json）
 const make = async (id) => { // 全部の遊びを買ってある形で、1人で部屋を作る
   const page = await home({ owned: [ID.all], reward: 'reward' });
   await page.locator(`.game-cat.foldable .tile[data-id="${id}"]`).first().click();
@@ -403,6 +464,24 @@ await Promise.all([
     check(/^📅 [月火水木金土日]曜日の遊び$/.test(head), `一番上の見出しは「📅 ○曜日の遊び」（${head}）`);
     await page.click('#btn-skin');
     check(await page.waitForSelector('.skin-pop button:has-text("購入を復元")', { timeout: 8000 }).then(() => true, () => false), '色の小窓に「購入を復元」');
+    return page;
+  }),
+  scene('13-shinsa-a-home', async (check) => {
+    const page = await home({ owned: [ID.all], reward: 'reward' });
+    const foot = page.locator('.home-foot');
+    const ask = foot.locator('button:has-text("お問い合わせ・通報・ライセンス")');
+    const policy = foot.locator('a:has-text("プライバシーポリシー"), button:has-text("プライバシーポリシー")');
+    await ask.scrollIntoViewIfNeeded().catch(() => {});
+    check(await ask.isVisible() && await policy.isVisible(), 'ホームの一番下に「お問い合わせ・通報・ライセンス」と「プライバシーポリシー」');
+    const sheet = async (id, text) => {
+      await page.locator(`.game-cat.foldable .tile[data-id="${id}"]`).first().click();
+      const ok = await page.locator(`.game-sheet button:has-text("${text}")`).isVisible();
+      await page.locator('.game-sheet button:has-text("閉じる")').click();
+      await sleep(300);
+      return ok;
+    };
+    check(await sheet('tictactoe', 'この画面で2人で'), 'マルバツの小窓に「この画面で2人で」');
+    check(await sheet('hockey', 'CPU と対戦'), 'エアホッケーの小窓に「CPU と対戦」');
     return page;
   }),
   scene('13-shinsa-a-soup', async (check) => {

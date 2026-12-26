@@ -19,7 +19,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'tap', q: 何回目, d: [2つ目からの、1つ目からの時刻 ms]（たたく数 − 1 個の整数） }
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, leaders, winnersText, scoreChips } from './party.js';
+import { since, leaders, winnersText, scoreChips, cpuAt } from './party.js';
 import { play, isMuted } from '../sound.js';
 
 const U = 300; // 間隔のもと（ms）
@@ -170,7 +170,7 @@ export default {
 
   // CPU: 「どうぞ」から 0.5〜1.5秒でたたき始め、各音を 40〜150ms の幅でずらす
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.taps[p] !== null) return null;
     const at = s.pats[s.q];
     const key = qKey(s) + ':' + p;
@@ -187,7 +187,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(qKey(s)) >= plan.at ? { t: 'tap', q: s.q, d: plan.d } : null;
+    return since(qKey(s)) >= cpuAt(qKey(s), took, plan.at, openAt(at) + limitOf(s.rules), openAt(at)) ? { t: 'tap', q: s.q, d: plan.d } : null;
   },
 
   render(root, s, o) {

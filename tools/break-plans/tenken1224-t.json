@@ -1,0 +1,227 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1224-t-logic.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "SHOW": "1"
+  },
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1224-t-logic.mjs"
+  ],
+  "failPattern": "^NG  (.+?)(?: — .*)?$",
+  "ranPattern": "^OK  ",
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "タイピング: 予定の時刻のまま答える",
+      "file": "app/js/games/typing.js",
+      "old": "const at = cpuAt(qKey(s), took, plan.at);",
+      "new": "const at = plan.at;",
+      "expect": [
+        "タイピング早打ち: 代わった CPU が、代わる前の時刻で答えない"
+      ]
+    },
+    {
+      "name": "コップ: 代わった分を足さない",
+      "file": "app/js/games/cup.js",
+      "old": "plan.at + (late && late + 1500)",
+      "new": "plan.at",
+      "expect": [
+        "コップのどれ？: 代わった CPU が、代わる前の時刻で答えない"
+      ]
+    },
+    {
+      "name": "見切り: 代わった時刻を見ない",
+      "file": "app/js/games/mikiri.js",
+      "old": "Math.round(cpuFrom(keyOf(s), took))",
+      "new": "0",
+      "expect": [
+        "見切り: 代わった CPU が、代わる前の時刻で答えない"
+      ]
+    },
+    {
+      "name": "水切り: 前から投げていたことにする",
+      "file": "app/js/games/mizukiri.js",
+      "old": "const from = cpuFrom(qKey(s), took);",
+      "new": "const from = 0;",
+      "expect": [
+        "水切り: 代わった CPU が、代わる前の時刻で答えない"
+      ]
+    },
+    {
+      "name": "ダーツ: たまった矢をまとめて投げる",
+      "file": "app/js/games/darts.js",
+      "old": "cpuAt(qKey(s), took, plan.at)",
+      "new": "plan.at",
+      "expect": [
+        "ダーツ: 代わった CPU が、まとめて打たない"
+      ]
+    },
+    {
+      "name": "色水: たまった滴をまとめて落とす",
+      "file": "app/js/games/iromizu.js",
+      "old": "cpuAt(key, took, plan.steps[k].at)",
+      "new": "plan.steps[k].at",
+      "expect": [
+        "色水づくり: 代わった CPU が、まとめて打たない"
+      ]
+    },
+    {
+      "name": "迷路: 代わった瞬間に解く",
+      "file": "app/js/games/meiro.js",
+      "old": "cpuAt(qKey(s), took, plan.at * (door ? 0.8 : 1), limitOf(s))",
+      "new": "plan.at * (door ? 0.8 : 1)",
+      "expect": [
+        "迷路早抜け: 代わった CPU が、その瞬間に答えない"
+      ]
+    },
+    {
+      "name": "ことばさがし: 始めから数える",
+      "file": "app/js/games/kotoba.js",
+      "old": "const from = cpuFrom(qKey(s), took);",
+      "new": "const from = 0;",
+      "expect": [
+        "ことばさがし: 代わった CPU が、その瞬間に答えない"
+      ]
+    },
+    {
+      "name": "まちがい字: 代わった瞬間に答える",
+      "file": "app/js/games/goji.js",
+      "old": "cpuAt(qKey(s), took, plan.at, LIMIT)",
+      "new": "plan.at",
+      "expect": [
+        "まちがい字さがし: 代わった CPU が、その瞬間に答えない"
+      ]
+    },
+    {
+      "name": "共通の部品: 残り時間に縮めない",
+      "file": "app/js/games/party.js",
+      "old": "if (limit === Infinity) return from + at;",
+      "new": "if (limit > 0) return from + at;",
+      "expect": [
+        "cpuAt: 残り時間に縮める",
+        "ナンプレ早解き: 代わった CPU も、締め切りまでに打つ"
+      ]
+    },
+    {
+      "name": "共通の部品: 出題の動きの間に代わったときも数え直す",
+      "file": "app/js/games/party.js",
+      "old": "from <= open || ",
+      "new": "",
+      "expect": [
+        "cpuAt: 打てるようになる前に代わったら予定のまま"
+      ]
+    },
+    {
+      "name": "共通の部品: 締め切りのあとに代わっても打つ",
+      "file": "app/js/games/party.js",
+      "old": "if (from >= limit) return Infinity;",
+      "new": "if (from >= limit) return from;",
+      "expect": [
+        "cpuAt: 締め切りのあとに代わったら打たない"
+      ]
+    },
+    {
+      "name": "流しそうめん: 代わる前に取ったことにする",
+      "file": "app/js/games/somen.js",
+      "old": "from - it.at + 450",
+      "new": "0",
+      "expect": [
+        "流しそうめん: 代わる前の時刻で取らない"
+      ]
+    },
+    {
+      "name": "羽根つき: 落ちた羽根を打ち返す",
+      "file": "app/js/games/hane.js",
+      "old": "if (from > s.d + windowOf(s.d, s.win))",
+      "new": "if (from < 0)",
+      "expect": [
+        "羽根つき: 落ちた羽根を打ち返さない"
+      ]
+    },
+    {
+      "name": "羽根つき: 途中から代わったら打たない",
+      "file": "app/js/games/hane.js",
+      "old": "if (from > s.d + windowOf(s.d, s.win))",
+      "new": "if (from > 0)",
+      "expect": [
+        "羽根つき: 輪に来る前に代わったら打つ"
+      ]
+    },
+    {
+      "name": "大縄とび: いない間の縄を数える",
+      "file": "app/js/games/nawa.js",
+      "old": "T[k] > loc.safe && ",
+      "new": "",
+      "expect": [
+        "大縄とび: 3.5秒止まって戻っても、いない間の縄で減らない",
+        "大縄とび: 開き直した瞬間に減らない"
+      ]
+    },
+    {
+      "name": "大縄とび: 戻ったあとずっと数えない",
+      "file": "app/js/games/nawa.js",
+      "old": "if (t - loc.seen >= TAKE_MS) loc",
+      "new": "if (t - loc.seen >= 0) loc",
+      "expect": [
+        "大縄とび: 戻って2秒たてば、また引っかかる"
+      ]
+    },
+    {
+      "name": "main.js: 待合室へ行った席を待たない",
+      "file": "app/js/main.js",
+      "old": "const LOOK_MS = 10000;",
+      "new": "const LOOK_MS = 0;",
+      "expect": [
+        "main.js: 待合室を2秒・9秒見て戻っても、席の手を送らない（CPU の入らないゲーム）"
+      ]
+    },
+    {
+      "name": "main.js: 部屋を出た人も待つ",
+      "file": "app/js/main.js",
+      "old": "(game.noCpu && S.members.includes(id) && S.away?.includes(id) ?",
+      "new": "(game.noCpu ?",
+      "expect": [
+        "main.js: 部屋を出た人の席は待たずに打つ"
+      ]
+    },
+    {
+      "name": "main.js: 待つ予約とすぐ打つ予約を分けない",
+      "file": "app/js/main.js",
+      "old": "(look ? ':look' : '')",
+      "new": "''",
+      "expect": [
+        "main.js: 待っている間に部屋を出たら、すぐ打つ予約に替える"
+      ]
+    },
+    {
+      "name": "main.js: 打つ所で数え直さない",
+      "file": "app/js/main.js",
+      "old": "if (lookLeft(game, S.order[p]) > 0) { render(); return; }",
+      "new": "",
+      "expect": [
+        "main.js: 戻ってまた行ったら、10秒を数え直す"
+      ]
+    },
+    {
+      "name": "main.js: 代わった時刻を cpu に渡さない",
+      "file": "app/js/main.js",
+      "old": "rulesOf(S.gameId, S.rules), S.cpuTook?.[S.order[p]])",
+      "new": "rulesOf(S.gameId, S.rules))",
+      "expect": [
+        "main.js: ふつうのゲームは待たず、代わった時刻を cpu と cpuDelay に渡す"
+      ]
+    }
+  ]
+}

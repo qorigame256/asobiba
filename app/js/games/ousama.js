@@ -22,8 +22,8 @@
 //     進行役（p = -1）{ t: 'timeout', i, ph: 'pick' | 'play' }
 //   i が局面の命令の回と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32, shuffle, esc } from './util.js';
-import { leaders, winnersText } from './party.js';
+import { mulberry32, shuffle, esc, noHold } from './util.js';
+import { leaders, winnersText, setAway } from './party.js';
 
 export const ROUNDS = 2; // 王様が全員に何周まわるか
 export const LEVELS = ['やさしい', 'ふつう', '鬼'];
@@ -245,6 +245,8 @@ function grid(box) {
   box.append(g);
   return cells;
 }
+// キーボードで押したとき（指・マウスは pointerdown で受けた）。押しっぱなしは1回
+const byKey = (b, fn) => { b.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); noHold(b); };
 const flash = (cell, cls = 'lit', ms = 300) => { cell.classList.add(cls); setTimeout(() => cell.classList.remove(cls), ms); };
 const kioku = {
   id: 'kioku', name: '光った順に押す', icon: '💡',
@@ -266,7 +268,7 @@ const kioku = {
       seq.forEach((c, i) => timers.push(setTimeout(() => flash(cells[c], 'lit', gap * 0.7), 500 + i * gap)));
       timers.push(setTimeout(() => { open = true; cells.forEach((c) => c.classList.add('playable')); }, 500 + len * gap));
     };
-    cells.forEach((cell, c) => cell.addEventListener('pointerdown', (e) => {
+    const tap = (cell, c, e) => {
       e.preventDefault();
       if (!open || over) return;
       const ok = seq[pos] === c;
@@ -275,7 +277,8 @@ const kioku = {
       if (!ok) { over = true; api.done(false, pos); return; }
       pos++;
       if (pos === len) { over = true; api.done(true, len); }
-    }));
+    };
+    cells.forEach((cell, c) => { cell.addEventListener('pointerdown', (e) => tap(cell, c, e)); byKey(cell, (e) => tap(cell, c, e)); });
     return () => timers.forEach(clearTimeout);
   },
   watch(box, l) {
@@ -309,13 +312,15 @@ const renda = {
     let n = 0, t0 = 0, timer = 0, sendT = 0, raf = 0, over = false;
     const finish = () => { if (over) return; over = true; clearInterval(sendT); cancelAnimationFrame(raf); b.disabled = true; api.send({ e: 'n', c: n, end: 1 }); api.done(n >= need, n); };
     const tick = () => { if (!box.isConnected) return;bar.style.setProperty('--left', String(Math.max(0, 1 - (now() - t0) / 5000))); raf = requestAnimationFrame(tick); };
-    b.addEventListener('pointerdown', (e) => {
+    const tap = (e) => {
       e.preventDefault();
       if (over) return;
       if (!t0) { t0 = now(); timer = setTimeout(finish, 5000); sendT = setInterval(() => api.send({ e: 'n', c: n }), 200); tick(); }
       n++;
       count.textContent = `${n} / ${need}`;
-    });
+    };
+    b.addEventListener('pointerdown', tap);
+    byKey(b, tap);
     return () => { clearTimeout(timer); clearInterval(sendT); cancelAnimationFrame(raf); };
   },
   watch(box, l) {
@@ -337,7 +342,7 @@ const don = {
     box.append(sign, b);
     const timers = [];
     let start = false, at = 0, over = false;
-    b.addEventListener('pointerdown', (e) => {
+    const push = (e) => {
       e.preventDefault();
       if (over) return;
       if (!start) {
@@ -359,7 +364,9 @@ const don = {
       sign.textContent = `${sec(ms)}秒`;
       api.send({ e: 'press', ms });
       api.done(ms <= lim, ms);
-    });
+    };
+    b.addEventListener('pointerdown', push);
+    byKey(b, push);
     return () => timers.forEach(clearTimeout);
   },
   watch(box) {
@@ -503,6 +510,7 @@ function faces(s, o, me) {
     const name = div('ou-name', p === me ? 'あなた' : o.names[p]);
     const cnt = div('ou-cnt', s.marks[p] > DOODLE_MAX ? `落書き ${s.marks[p]}` : s.marks[p] ? `落書き ${s.marks[p]}` : '');
     f.append(name, cnt);
+    setAway(f, o, p);
     row.append(f);
   }
   return row;

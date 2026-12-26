@@ -26,7 +26,7 @@
 // 手: { p: -1, t: 'start' | 'end' } / { p, t: 'grab', i: 品の番号, ms }
 
 import { mulberry32 } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, cpuFrom } from './party.js';
 import { seasonOf } from '../season.js';
 import { play } from '../sound.js';
 
@@ -168,9 +168,9 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'play' ? 120 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'play') return null;
-    const t = since(`somen:${s.seed}`);
+    const t = since(`somen:${s.seed}`), from = cpuFrom(`somen:${s.seed}`, took);
     for (let i = 0; i < s.items.length; i++) {
       const it = s.items[i];
       if (it.at > t) break;
@@ -184,10 +184,11 @@ export default {
         cpuPlan.set(key, plan);
         if (cpuPlan.size > 600) cpuPlan.delete(cpuPlan.keys().next().value);
       }
-      if (!plan.want || t - it.at < plan.rt || s.claims[i].some(([q]) => q === p)) continue;
+      const rt = Math.max(plan.rt, from - it.at + 450); // 代わる前に取ったことにしない
+      if (!plan.want || t - it.at < rt || rt > it.d || s.claims[i].some(([q]) => q === p)) continue;
       const own = ownerOf(s.claims[i]);
-      if (own && own[1] < plan.rt) continue; // もう取られている
-      return { t: 'grab', i, ms: Math.round(plan.rt) };
+      if (own && own[1] < rt) continue; // もう取られている
+      return { t: 'grab', i, ms: Math.round(rt) };
     }
     return null;
   },

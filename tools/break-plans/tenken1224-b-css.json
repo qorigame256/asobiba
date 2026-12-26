@@ -1,0 +1,144 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/css",
+    "tools/probes/tenken1223-css-logic.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/tenken1223-css-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: ([^（]*?)(?:（.*)?$",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "ダウトの字を元の濃い色に戻す",
+      "file": "app/css/style.css",
+      "old": ".db-field { position: relative; --red-ink: #ffb3a8; --up-ink: #a8f0bd; }",
+      "new": ".db-field { position: relative; }",
+      "expect": [
+        "ダウト: 大きな字 lie が羅紗の上で読める"
+      ]
+    },
+    {
+      "name": "ダウトの「本当！」だけ元に戻す",
+      "file": "app/css/style.css",
+      "old": " --up-ink: #a8f0bd; }",
+      "new": " }",
+      "expect": [
+        "ダウト: 大きな字 true が羅紗の上で読める"
+      ]
+    },
+    {
+      "name": "矢印の盤の「進む」を白に戻す",
+      "file": "app/css/style.css",
+      "old": ".board .yj-bar button.btn.go { background: var(--accent); border: 1.5px solid var(--accent); color: var(--accent-ink); }",
+      "new": ".board .yj-bar button.btn.go { background: var(--accent); border: 1.5px solid var(--accent); color: #fff; }",
+      "expect": [
+        "目立つ色の地に白を直に書いていない"
+      ]
+    },
+    {
+      "name": "じゃんけん階段の「出さない」を白に戻す",
+      "file": "app/css/style.css",
+      "old": ".kd-x.on small { color: inherit; }",
+      "new": ".kd-x.on small { color: #fff; }",
+      "expect": [
+        "じゃんけん階段の選んだ「出さない」: hoshi で読める"
+      ]
+    },
+    {
+      "name": "せりあいの出した札の字の色を消す",
+      "file": "app/css/style.css",
+      "old": "background: var(--hi, #fff1c2); color: var(--ink); border-color: var(--win); }",
+      "new": "background: var(--hi, #fff1c2); border-color: var(--win); }",
+      "expect": [
+        "せりあいの出した札:  で読める"
+      ]
+    },
+    {
+      "name": "「あと1人」を白に戻す",
+      "file": "app/css/style.css",
+      "old": "background: var(--muted); color: var(--panel); }",
+      "new": "background: var(--muted); color: #fff; }",
+      "expect": [
+        "「あと1人」の印: yoru で読める"
+      ]
+    },
+    {
+      "name": "価値観ならべの名前を薄いままにする",
+      "file": "app/css/style.css",
+      "old": " --muted: #7a5a50;",
+      "new": "",
+      "expect": [
+        "価値観ならべ: 原因の札の名前が読める"
+      ]
+    },
+    {
+      "name": "難読漢字のヒントを濃い茶に戻す",
+      "file": "app/css/style.css",
+      "old": "color: var(--tan-ink, #b06a00); } /* 難読漢字のヒント",
+      "new": "color: #b06a00; } /* 難読漢字のヒント",
+      "expect": [
+        "div.kj-hint: yoru で読める"
+      ]
+    },
+    {
+      "name": "ナンプレのまちがいを濃い赤に戻す",
+      "file": "app/css/style.css",
+      "old": ".np-cell.bad { color: var(--red-ink, #d32f2f);",
+      "new": ".np-cell.bad { color: #d32f2f;",
+      "expect": [
+        "ナンプレのまちがい: yoru で読める"
+      ]
+    },
+    {
+      "name": "目押しの帯の7まで明るくする",
+      "file": "app/css/style.css",
+      "old": ".ms-table .ms-7 { color: var(--red-ink, #d0201a); }",
+      "new": ".ms-table .ms-7, .ms-7 { color: var(--red-ink, #d0201a); }",
+      "expect": [
+        "目押し: 帯の7"
+      ]
+    },
+    {
+      "name": "都道府県タッチの札の決まりを顔にも当てる",
+      "file": "app/css/style.css",
+      "old": ".tf-who > span {",
+      "new": ".tf-who span {",
+      "expect": [
+        "都道府県タッチ: 顔に名前の札の余白が付かない"
+      ]
+    },
+    {
+      "name": "かたち描きの絵の決まりを顔にも当てる",
+      "file": "app/css/style.css",
+      "old": ".kt-mini > svg {",
+      "new": ".kt-mini svg {",
+      "expect": [
+        "かたち描き: 顔の後ろに白い四角が出ない"
+      ]
+    },
+    {
+      "name": "いろあわせの合計の決まりを顔にも当てる",
+      "file": "app/css/style.css",
+      "old": ".cc-gap-total > span {",
+      "new": ".cc-gap-total span {",
+      "expect": [
+        "いろあわせ: 合計の行の顔の左右が空かない"
+      ]
+    },
+    {
+      "name": "麻雀の名札にビリヤードの決まりが勝つ",
+      "file": "app/css/style.css",
+      "old": ".mj-tag.bl { display: block;",
+      "new": ".mj-tag.bl {",
+      "expect": [
+        "麻雀: 左下の名札が縦に伸びない"
+      ]
+    }
+  ]
+}

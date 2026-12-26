@@ -29,7 +29,7 @@
 
 import { jankenWinner } from './acchi.js';
 import { SEAT_COLORS, replaySteps, restartReplay, seen } from './party.js';
-import { reachTag } from './util.js';
+import { reachTag, tapUp } from './util.js';
 import { IS_APP } from '../platform.js';
 
 const HANDS = { g: '✊', c: '✌️', p: '✋' };
@@ -98,11 +98,11 @@ export default {
     if (banning(s)) {
       const nb = s.bans.filter((x) => x !== null).length;
       if (me >= 0 && s.bans[me] !== null) return `出さない手の予告… ほかの人を待っています（${nb}/${s.n}人）`;
-      return `<b>出さない手の予告…</b> 出さない手を1つ選んでください（${nb}/${s.n}人が選んだ）`;
+      return `<b>出さない手の予告…</b> ${me < 0 ? 'みんなが選んでいます' : '出さない手を1つ選んでください'}（${nb}/${s.n}人が選んだ）`;
     }
     const done = s.picks.filter((x) => x !== null).length;
     if (me >= 0 && s.picks[me] !== null) return `じゃんけん… ほかの人を待っています（${done}/${s.n}人）`;
-    return `<b>じゃんけん…</b> 選んでください（${done}/${s.n}人が選んだ）`;
+    return `<b>じゃんけん…</b> ${me < 0 ? 'みんなが選んでいます' : '選んでください'}（${done}/${s.n}人が選んだ）`;
   },
 
   apply(s0, m) {
@@ -194,7 +194,10 @@ export default {
       hill.append(pc);
       return pc;
     });
-    const place = (at) => {
+    const rows = []; // [名前, 段の数]（下の一覧）
+    let climbed = null; // 上り終わったか
+    const wonTags = []; // 決着の順位の札
+    const place = (at, done = true) => {
       const stack = new Map();
       at.forEach((x, p) => {
         const v = Math.min(x, goal);
@@ -202,7 +205,18 @@ export default {
         stack.set(v, k + 1);
         pieces[p].style.left = `${((v + 0.5) / N) * 100}%`;
         pieces[p].style.bottom = `${stepH(v) + 2 + k * 14}px`;
+        rows[p][1].textContent = `${v}/${goal}段`; // 数もコマと一緒に進む（先に進むと、上る前にゴールしたと分かる）
       });
+      if (done === climbed) return;
+      climbed = done;
+      // あと一歩の人に印（2026-11-13。room.md「UI・UX の6回目」）: 次に1回勝てばどの手でも（いちばん短いグリコの3段でも）ゴールに届く人
+      rows.forEach(([name], p) => {
+        const v = done ? s.pos[p] : L.from[p];
+        const near = !(done && res) && v < goal && goal - v <= 3;
+        name.querySelector('.reach-tag')?.remove();
+        if (done || near) name.append(reachTag('あと1勝', 'kaidan:' + p, near));
+      });
+      for (const t of wonTags) t.style.visibility = done ? '' : 'hidden';
     };
     stairs.append(hill);
     for (let p = 0; p < s.n; p++) {
@@ -214,12 +228,9 @@ export default {
       const name = document.createElement('div');
       name.className = 'kd-name';
       name.textContent = nameP(p);
-      const v = Math.min(s.pos[p], goal);
       const num = document.createElement('div');
       num.className = 'kd-num';
-      num.textContent = `${v}/${goal}段`;
-      // あと一歩の人に印（2026-11-13。room.md「UI・UX の6回目」）: 次に1回勝てばどの手でも（いちばん短いグリコの3段でも）ゴールに届く人
-      if (!res && v < goal && goal - v <= 3) name.append(reachTag('あと1勝'));
+      rows.push([name, num]);
       row.append(dot, name, num);
       stairs.append(row);
     }
@@ -227,11 +238,12 @@ export default {
     const chant = L && L.win !== null ? [...STEPS[L.win]] : [];
     const climbers = chant.length ? [...Array(s.n).keys()].filter((p) => L.picks[p] === L.win) : [];
     const akey = L ? `kaidan:${L.r}:${L.from.join()}:${s.pos.join()}` : '';
+    if (chant.length && anim && res) hill.dataset.endHold = String(250 + chant.length * 260 + 250); // 判子と勝ち負けの音・文は、コマがゴールに着いてから（main.js の render）
     if (chant.length && anim) restartReplay(akey); // 開いた瞬間の画面は今から動かす（party.js の restartReplay）
     if (chant.length && (anim || seen('replay:' + akey))) {
       let was = 0;
       replaySteps(akey, hill, chant.length, chant.length * 260, (k) => {
-        place(s.pos.map((x, p) => (climbers.includes(p) ? Math.min(L.from[p] + k, x) : x)));
+        place(s.pos.map((x, p) => (climbers.includes(p) ? Math.min(L.from[p] + k, x) : x)), k >= chant.length);
         if (k === was + 1) {
           const ch = document.createElement('span');
           ch.textContent = chant[k - 1];
@@ -274,6 +286,7 @@ export default {
         const t = document.createElement('span');
         t.className = 'cc-tag ' + cls;
         t.textContent = text;
+        if (res && !climbed && (cls === 'rank' || cls === 'last')) { t.style.visibility = 'hidden'; wonTags.push(t); }
         head.append(t);
       }
       const show = document.createElement('div');
@@ -308,7 +321,7 @@ export default {
     if (!o.canMove) {
       const v = ban ? s.bans[me] : s.picks[me];
       if (v === null) return; // 観戦の人が「見る画面」で選んだ人がまだ選んでいないときは、何も足さない（指スマと同じ）
-      note(`${HAND_NAME[v]}${ban ? 'を出さないと予告しました' : 'で決めました'}。ほかの人を待っています…`);
+      note(`${o.watching ? `${o.names[me]}は ` : ''}${HAND_NAME[v]}${ban ? 'を出さないと予告しました' : 'で決めました'}。ほかの人を待っています…`);
       return;
     }
 
@@ -328,7 +341,7 @@ export default {
       b.title = ban ? `${HAND_NAME[v]}を出さない` : `${HAND_NAME[v]}（${STEPS[v]}）`;
       b.setAttribute('aria-label', b.title);
       if (off) b.disabled = true;
-      else b.onclick = () => { sel.v = v; o.onMove({ t: ban ? 'ban' : 'pick', r: s.r, v }); };
+      else tapUp(b, () => { sel.v = v; o.onMove({ t: ban ? 'ban' : 'pick', r: s.r, v }); });
       row.append(b);
     }
     box.append(h, row);

@@ -237,6 +237,7 @@ export default {
 
   // CPU: 読む深さで強さを変える。実測（2026-11-30。強い方の勝ち・負け・引き分け）: ふつう-よわい 24・6・0（30局）、つよい（3手読み）-ふつう 19・1・0（20局）。
   //   同じ強さどうしは先に動く1番手が勝ちやすい（ふつう 27・13、3手読みのつよい 15・5、4手読みのつよい 12・8）ので、つよいは4手読み（1手の最長 約1秒）にした
+  cpuDelay(s) { return s.last && (s.last.took !== null || s.last.fight) ? 1100 : undefined; }, // 「ポン！」と割れる駒を見せ終わるまで待つ（2026-12-25）
   cpu(s, p, rules) {
     if (s.fuse) return this.cpuFuse(s, p, rules);
     return boardCpu(this, s, rules, (x) => legalOf(x), score, {

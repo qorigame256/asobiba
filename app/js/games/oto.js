@@ -26,7 +26,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 0〜6（ド〜シ）・7〜11（ド♯〜ラ♯。黒い鍵盤もありのとき）か、和音のときは2つの違う音の配列, ms }
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { play, isMuted, wantSounds } from '../sound.js';
 
@@ -214,7 +214,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
@@ -241,7 +241,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at && t < limitOf(s) ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, limitOf(s), askOf(s)) && t < limitOf(s) ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {
@@ -382,7 +382,7 @@ export default {
         if (!keys.isConnected || keys.dataset.sent) return;
         btns.forEach((y) => { y.disabled = true; });
         note.textContent = '時間切れ！';
-      }, Math.max(0, limitOf(s) - t));
+      }, untilOver(key, limitOf(s), AFTER_MS));
     }
   },
 

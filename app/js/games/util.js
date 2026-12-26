@@ -172,9 +172,13 @@ export function setSeatColors(a) { seatColors = Array.isArray(a) ? a : null; }
 export const col = (p) => (seatColors && Number.isInteger(p) && Number.isInteger(seatColors[p]) ? seatColors[p] : p);
 
 // あと一歩の人に印（2026-11-13 本人の選択。room.md「UI・UX の6回目」）: ゲームが自分で描く点の欄に付ける赤い小さな印（順番の帯の印は main.js の addReach）
-export function reachTag(text) {
+// key（ゲーム:席）と on（付くか）も渡す。落ちる動きは付いたときだけ（だれかが選ぶたびの描き直しで落ち直していた）。付かない席も呼ぶ（覚えを消し、次の対局でまた落ちるように）
+const reachOn = new Set();
+export function reachTag(text, key, on) {
+  if (!on) { reachOn.delete(key); return ''; }
   const t = document.createElement('span');
-  t.className = 'reach-tag';
+  t.className = 'reach-tag' + (reachOn.has(key) ? '' : ' new');
+  reachOn.add(key);
   t.textContent = text;
   return t;
 }
@@ -206,6 +210,44 @@ export function keyForGame(e, board) {
   if (e.key === 'Enter') return false;
   if (/^([0-9+\-*/()=x]|Backspace|Arrow(Left|Right))$/i.test(e.key)) t.blur?.();
   return true;
+}
+
+// 選んだボタンの上で Enter を押しっぱなしにすると、ブラウザが click をくり返す。連打の数に入らないように、くり返しを止める
+export const noHold = (b) => b.addEventListener('keydown', (e) => { if (e.repeat) e.preventDefault(); });
+
+// 離したときに1回だけ効かせる（取り消せないボタン・触れた瞬間に効くと困るボタン）。
+//   click だけだと、押している間にほかの人の手で盤が作り直されたとき消える。押した瞬間に効かせると、ページを送ろうと指を置いただけで効く。
+//   外れたボタンと window の両方で離した合図を待つ（作り直しで外れた物にだけ届く端末と、window に届く端末があるため）。指が送る動きになれば pointercancel が来て何もしない。
+//   指は15pxまでのずれを押したと見る（ブラウザの click と同じくらい）。マウスは、押したときのボタンの中で離せばよい。
+//   離すまでに別のゲーム・待合室へ替わっていたら効かせない（盤の class の2つ目で見る）。fn は、自分の描き直しをするなら最後に届いた局面で描くこと（外れたボタンの局面は古い）
+export function tapUp(b, fn) {
+  b.onpointerdown = (e) => {
+    if (e.button !== 0 || b.disabled) return;
+    const id = e.pointerId, x = e.clientX, y = e.clientY;
+    const r = b.getBoundingClientRect();
+    const board = b.closest('.board');
+    const name = board?.classList.item(1);
+    const off = () => { for (const t of [b, window]) { t.removeEventListener('pointerup', up); t.removeEventListener('pointercancel', cancel); } };
+    const cancel = (ev) => { if (ev.pointerId === id) off(); };
+    const up = (ev) => {
+      if (ev.pointerId !== id) return;
+      off();
+      const cx = ev.clientX, cy = ev.clientY;
+      const near = e.pointerType === 'mouse' ? cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom : Math.hypot(cx - x, cy - y) < 15;
+      if (!near || b.disabled || (board && (!board.isConnected || board.classList.item(1) !== name))) return;
+      swallowClick(b);
+      fn(ev);
+    };
+    for (const t of [b, window]) { t.addEventListener('pointerup', up); t.addEventListener('pointercancel', cancel); }
+  };
+  b.onclick = (e) => { if (e.detail === 0) fn(e); }; // キーボードで押したとき
+}
+// 離した所で盤が作り直されると、このあと来る click が同じ所に出た別のボタンに当たるので、1回だけ捨てる
+function swallowClick(b) {
+  const eat = (e) => { if (e.type === 'click' && e.detail && !b.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } off(); };
+  const off = () => { for (const k of ['click', 'pointerdown']) window.removeEventListener(k, eat, true); };
+  for (const k of ['click', 'pointerdown']) window.addEventListener(k, eat, true);
+  setTimeout(off, 400);
 }
 
 // 指でつまんで動かす（2026-11-17 本人の選択。room.md「UI・UX の8回目」。将棋の仲間・はさみ将棋）: 駒を押したまま 8px 以上動かすと「つまんだ」ことにし、
@@ -306,13 +348,15 @@ export function glyphs(str) {
 let phraseSeg;
 // 上の知らせの数え上がり（かべ置きレース・矢印の盤の .kw-up）が、出てから何ミリ秒たったか（2026-12-24）。知らせは描き直しのたびに作り直され、
 // 前はそのたびに前の数から数え直していた。key（対局の種・手数・直前の手）ごとに始めた時刻を覚え、style.css の --ago に負の遅れとして入れて続きから動かす。
-// 「↺ さっきの手」（main.js の replayLast）は upAgain で忘れさせて、もう一度数え上げる
-let upSeen = { key: null, at: 0 };
+// 「↺ さっきの手」（main.js の replayLast）と、待ったで手が戻ったとき（tickClock）は upAgain で忘れさせて、もう一度数え上げる。
+// ふりかえりでは描き直すたびに終わりの局面と見ている局面の鍵が続けて来るので、新しく使った順に2つ覚える
+let upSeen = []; // [鍵, 始めた時刻]
 export function upAgo(key) {
-  if (upSeen.key !== key) upSeen = { key, at: Date.now() };
-  return Date.now() - upSeen.at;
+  const hit = upSeen.find((x) => x[0] === key) ?? [key, Date.now()];
+  upSeen = [hit, ...upSeen.filter((x) => x !== hit)].slice(0, 2);
+  return Date.now() - hit[1];
 }
-export function upAgain() { upSeen.key = null; }
+export function upAgain() { upSeen = []; }
 
 export function phraseHtml(text) {
   if (phraseSeg === undefined) phraseSeg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('ja', { granularity: 'word' }) : null;

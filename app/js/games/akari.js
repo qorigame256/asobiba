@@ -239,6 +239,14 @@ function flyLamp(fromCell, lamp, p) {
   setTimeout(() => { if (wrap.isConnected) done(); }, FLY_MS + 400); // 画面が隠れていて終わりの知らせが遅れても、本物を出す
 }
 
+const COUNT_GAP = 260; // 数え上げで人が替わる間
+// 決着の数え上げの時刻（ms）: 始まり（開いた隠し灯りの「ポン」を見てから）・1マスの間・終わり。render の数え上げと、状態の欄の数を待たせる長さ（info）の両方で使う
+const countPlan = (sc) => {
+  const sum = sc.reduce((a, b) => a + b, 0);
+  const from = 500, step = Math.min(60, 1500 / Math.max(1, sum));
+  return { from, step, end: from + step * sum + COUNT_GAP * sc.length };
+};
+
 export default {
   id: 'akari',
   name: '灯りの陣取り',
@@ -271,6 +279,7 @@ export default {
     return { ...v, hide: s.hide.map((c, q) => (q === s.turn || s.open[q] ? c : null)) };
   },
 
+  cpuDelay() { return 1200; }, // 灯りの色が広がり終わるまで待つ（2026-12-25）
   cpu(s, p, rules) {
     const mv = s.mv && !s.mv[s.turn] && leftOf(s, s.turn) === 1 ? moveCpu(s, rules) : null; // 引っ越し: 手持ちが最後の1つの番に考える
     if (mv !== null) return mv;
@@ -344,8 +353,9 @@ export default {
     const v = over ? s : viewOf(s, -1); // 広さは、だれの隠し灯りも入れずに数える（決着したら全部）
     const sc = scoresOf(v);
     const left = (p) => s.per - s.order.filter((c) => s.lamps[c] === p).length;
+    const wait = over ? ` data-roll-wait="${Math.round(countPlan(sc).end)}"` : ''; // 決着では、盤の下で数え終わるまで前の数のまま待つ（main.js の rollNums）
     // data-roll: 置いて広さが変わったら数字が回り「+4」「−1」が浮かぶ（main.js の rollNums）。data-left: はね返った灯りが飛んでいく先（render）
-    let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}">${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
+    let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}"${wait}>${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
     // 引っ越し（詳細設定 move）: 直前の手が引っ越しならそう出し、まだ使っていない人を並べる
     if (s.mv && !over) {
       // 使えるのは、まだ使っていず、手持ちの灯りが残り、移せる灯り（隠し灯りでない）を置いてある人（render の canMv と同じ。前は手持ちが無い人も「使える」と出た。
@@ -408,14 +418,13 @@ export default {
     const cntAt = new Array(s.k * s.k).fill(null); // マスが灯る時刻（ms）
     let cntEnd = 0;
     if (counting) {
-      const total = sc.reduce((a, b) => a + b, 0);
-      const step = Math.min(60, 1500 / Math.max(1, total));
-      let t = 500; // 開いた隠し灯りの「ポン」を見てから
+      const plan = countPlan(sc);
+      let t = plan.from;
       for (let p = 0; p < s.n; p++) {
-        for (let c = 0; c < f.who.length; c++) if (f.who[c] === p) { cntAt[c] = t; t += step; }
-        t += 260;
+        for (let c = 0; c < f.who.length; c++) if (f.who[c] === p) { cntAt[c] = t; t += plan.step; }
+        t += COUNT_GAP;
       }
-      cntEnd = t;
+      cntEnd = plan.end;
     }
     const grid = document.createElement('div');
     grid.className = 'ak-grid' + (hiding ? ' hiding' : '') + (moving ? ' moving' : '');

@@ -1,0 +1,20 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js", "tools/probes/tenken1224-w-logic.mjs"],
+  "cwd": "copy",
+  "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
+  "test": ["node", "tools/probes/tenken1224-w-logic.mjs"],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "timeoutSec": 120,
+  "ranPattern": "^(OK|NG)  ",
+  "breaks": [
+    {"name":"「づ」をそろえない","file":"app/js/games/kanji.js","old":"kana(t).replace(/づ/g, 'ず')","new":"kana(t)","expect":["難読漢字の「づ」と「ず」はどちらで打っても正解"]},
+    {"name":"読みまちがいも正解にする","file":"app/js/games/kanji.js","old":"yomis.some((y) => zu(y) === zu(text))","new":"yomis.length > 0 && !!text","expect":["難読漢字の「よくある読みまちがい」は正解にならない"]},
+    {"name":"雑魚の「じゃこ」を外す","file":"app/js/games/kanji-data.js","old":"雑魚:ざこ/じゃこ","new":"雑魚:ざこ","expect":["難読漢字の辞書にある別の読みも正解"]},
+    {"name":"キックボードとスクーターを並べる","file":"app/js/games/kage.js","old":", キックボード: ['スクーター']","new":"","expect":["シルエットのキックボードの影に「スクーター」が並ばない"]},
+    {"name":"「けしごむ」を戻す","file":"app/js/games/narabe-data.js","old":"['まないた', 'いえのもの']","new":"['けしごむ', 'いえのもの']","expect":["ならべかえの「いえのもの」に、別の家の物にも並べられる言葉が無い"]},
+    {"name":"おまけの説明を戻す","file":"app/js/games/todofuken.js","old":"desc: '◎ の人のうち","new":"desc: 'その県の中（◎）を押した人のうち","expect":["都道府県タッチの速さのおまけの説明が「◎ の人」"]},
+    {"name":"ナンプレが keyForGame を通さない","file":"app/js/games/nanpure.js","old":" || !keyForGame(e, ui.wrap)","new":"","expect":["画面全体でキーを受けるゲームは、どれも keyForGame を通す"]}
+  ]
+}

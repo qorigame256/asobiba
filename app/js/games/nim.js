@@ -218,11 +218,13 @@ export default {
     const lose = s.rules.last === 'lose';
     // 最後を取った人が負けのとき、2人なら相手の勝ち。3人以上は「負けが1人」として表す
     const winner = lose ? (s.n === 2 ? 1 - s.ender : null) : s.ender;
-    return { winner, loser: lose ? s.ender : null, ender: s.ender };
+    // 3人以上の「負けが1人」は、ほかの全員を勝ちに数える（成績表・連勝・王冠を判子とそろえる）
+    const winners = lose && s.n > 2 ? { winners: Array.from({ length: s.n }, (_, p) => p).filter((p) => p !== s.ender) } : null;
+    return { winner, ...winners, loser: lose ? s.ender : null, ender: s.ender };
   },
 
   resultText(res, me, pn) {
-    if (res.winners) {
+    if (res.got) {
       const best = res.got[res.winners[0]];
       if (res.winners.includes(me)) {
         const others = res.winners.filter((p) => p !== me);
@@ -280,6 +282,7 @@ export default {
   // 山3つ: 取った数で勝負は7割、いちばん大きい山から取れるだけ。勝ち・負けは筋の良い手（ニム和）を、石が7個より多い間は5割・7個以下では7割で打ち
   // （ニム和は人には見つけにくいので、序盤は山1つより少し弱めた。終盤は人も読めるので山1つと同じ）、無ければ7割はいちばん大きい山から1個取って様子を見る。
   // 3人以上でも同じ考えで打つ（山1つと同じ）。残りは取れる手から適当に
+  cpuDelay(s) { return s.last?.split ? 1150 : undefined; }, // 分けた山の石が滑り終わるまで待つ（2026-12-25）
   cpu(s) {
     const list = legalMoves(s);
     if (multi(s)) {

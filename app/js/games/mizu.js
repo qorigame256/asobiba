@@ -22,7 +22,7 @@
 //   f = 入れる・e = 捨てる・p = 移す（p01 は 0 番から 1 番へ）。数字は入れ物の番号（左から 0）
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, replaySteps } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, replaySteps, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const LEVELS = [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']];
@@ -216,7 +216,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.qs[s.q];
     const key = qKey(s) + ':' + p;
@@ -230,7 +230,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at && t < LIMIT ? { t: 'done', q: s.q, ops: plan.ops, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, LIMIT) && t < LIMIT ? { t: 'done', q: s.q, ops: plan.ops, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {

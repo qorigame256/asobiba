@@ -16,7 +16,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, speedLine } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, speedLine, cpuAt } from './party.js';
 
 export const LEVELS = {
   easy: { label: 'やさしい', lo: 1, hi: 9, k: 5, gap: 1000, cpu: 0.85 },
@@ -149,7 +149,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.ans[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -165,8 +165,8 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    const t = since(qKey(s)) - flashMs(s);
-    return t >= plan.at ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
+    const open = flashMs(s), t = since(qKey(s)) - open;
+    return t >= cpuAt(qKey(s), took, open + plan.at, open + ANSWER, open) - open ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {

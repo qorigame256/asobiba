@@ -12,7 +12,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, h: 'g' | 'c' | 'p', ms }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 export const HANDS = ['g', 'c', 'p'];
@@ -133,7 +133,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.qs[s.q];
     const key = qKey(s) + ':' + p;
@@ -146,7 +146,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at ? { t: 'ans', q: s.q, h: plan.h, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, LIMIT) ? { t: 'ans', q: s.q, h: plan.h, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {

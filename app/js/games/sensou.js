@@ -185,6 +185,7 @@ export default {
     root.innerHTML = '';
     root.className = 'board ss';
 
+    const late = []; // 決着の順位・いま消えた人の「負け」は、タッチが当たって指が立ってから
     const rankOf = (p) => (res ? res.ranking.indexOf(p) + 1 : 0);
     const panel = (p) => {
       const box = document.createElement('div');
@@ -202,6 +203,7 @@ export default {
         const t = document.createElement('span');
         t.className = 'cc-tag ' + cls;
         t.textContent = text;
+        if (cls === 'rank' || (text === '負け' && L?.out && p === L.to)) late.push(t);
         head.append(t);
       }
       box.append(head);
@@ -235,7 +237,8 @@ export default {
     root.append(log);
 
     if (me !== null) root.append(panel(me));
-    if (touching) touchAnim(root, L, tkey);
+    if (touching) touchAnim(root, L, tkey, late);
+    if (touching && o.fresh && res) others.dataset.endHold = String(WAIT_MS + (L.add + 1) * STEP_MS + 400); // 判子と勝ち負けの音・文は、手がはじけてから（main.js の render）
 
     if (me === null || !can) return;
     const hint = document.createElement('p');
@@ -288,7 +291,7 @@ export default {
 const STEP_MS = 90; // 指が1本立つ間
 const WAIT_MS = 150; // 触れるまで（動き始めから 150 + 90 = 240ms で触れる）
 const REACH_MS = 480; // 伸びて戻るまで（半分で触れる。CSS の snt-reach と合わせる）
-function touchAnim(root, L, key) {
+function touchAnim(root, L, key, late) {
   const a = root.querySelector(`[data-ph="${L.p}:${L.from}"]`);
   const b = root.querySelector(`[data-ph="${L.to}:${L.hand}"]`);
   if (!a || !b) return;
@@ -315,6 +318,7 @@ function touchAnim(root, L, key) {
     // はじける絵は動き終わってすぐの間だけ（あとで描き直したときに、もう一度はじけないように）
     b.classList.toggle('snt-burst', burst && since('replay:' + key) < WAIT_MS + n * STEP_MS + 600);
     if (k === 1) b.classList.add('snt-hit');
+    for (const e of late) e.style.visibility = k >= n ? '' : 'hidden';
     if (label) label.textContent = shown ? `${side} ${shown}` : `${side} ×`;
   }, WAIT_MS);
 }

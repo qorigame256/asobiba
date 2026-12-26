@@ -11,7 +11,7 @@
 // ホイの動き（2026-11-26 の UI・UX の13回目）: 一斉に開いた直後、「あっち向いて…」で指は ✊・顔は正面、「ホイ！」で指と顔が同時に向きを変え、
 //   同じ向きだった顔に赤い輪、当てた人に「+1点」（同じ回に何人も当てたらその数）。時刻で進めるので、途中で描き直しても続きから動く。
 
-import { reachTag } from './util.js';
+import { reachTag, tapUp } from './util.js';
 import { replaySteps, restartReplay, seen, since } from './party.js';
 
 const HANDS = { g: '✊', c: '✌️', p: '✋' };
@@ -80,7 +80,7 @@ export default {
     const done = s.picks.filter((x) => x !== null).length;
     const what = s.phase === 'janken' ? 'じゃんけん…' : 'あっち向いて…';
     if (me >= 0 && s.picks[me] !== null) return `${what} ほかの人を待っています（${done}/${s.n}人）`;
-    return `<b>${what}</b> 選んでください（${done}/${s.n}人が選んだ）`;
+    return `<b>${what}</b> ${me < 0 ? 'みんなが選んでいます' : '選んでください'}（${done}/${s.n}人が選んだ）`;
   },
 
   apply(s0, m) {
@@ -148,12 +148,13 @@ export default {
     const fingers = []; // [指の span, 向き]
     const faces = []; // [顔の span, 矢印の span, 向き, 同じ向きだったか]
     const pluses = []; // [入れ物, 当てた数]
+    const ptsEls = []; // [席, 点の欄]
+    const wonTags = []; // 決着の「勝ち」の札
 
     // 全員（前の回に出したものを出す）
     const grid = document.createElement('div');
     grid.className = 'ys-players';
     const seats = me === null ? [...Array(s.n).keys()] : [...Array(s.n).keys()].map((k) => (me + k) % s.n);
-    const top = Math.max(...s.scores);
     for (const p of seats) {
       const box = document.createElement('div');
       const winSide = s.phase === 'hoi' && s.hands[p] === s.win;
@@ -173,6 +174,7 @@ export default {
         const t = document.createElement('span');
         t.className = 'cc-tag ' + cls;
         t.textContent = text;
+        if (res && cls === 'rank') wonTags.push(t);
         head.append(t);
       }
       const show = document.createElement('div');
@@ -201,24 +203,40 @@ export default {
       } else show.textContent = '❔';
       const pts = document.createElement('div');
       pts.className = 'ys-left';
-      pts.textContent = `${s.scores[p]}点` + (s.scores[p] === top && top > 0 && !res ? ' 👑' : '');
-      // あと一歩の人に印（2026-11-13。room.md「UI・UX の6回目」）: あと1点で勝ちの人
-      if (!res && s.scores[p] === goalOf(s) - 1) pts.append(reachTag('あと1点'));
+      ptsEls.push([p, pts]);
       box.append(head, show, pts);
       grid.append(box);
     }
     root.append(grid);
+    // 点・王冠・「あと1点」・決着の「勝ち」。ホイで当たった分は、当たりの輪が出る（done）まで足さない（先に増えると「ホイ！」の前に当たったと分かる）
+    const paintPts = (done) => {
+      const sc = done ? s.scores : s.scores.map((v, p) => v - L.hits.filter(([w]) => w === p).length);
+      const top = Math.max(...sc);
+      const over = done && res;
+      for (const [p, pts] of ptsEls) {
+        pts.textContent = `${sc[p]}点` + (sc[p] === top && top > 0 && !over ? ' 👑' : '');
+        // あと一歩の人に印（2026-11-13。room.md「UI・UX の6回目」）: あと1点で勝ちの人
+        const near = !over && sc[p] === goalOf(s) - 1;
+        if (done || near) pts.append(reachTag('あと1点', 'acchi:' + p, near));
+      }
+      for (const t of wonTags) t.style.visibility = done ? '' : 'hidden';
+    };
     if (L?.kind === 'hoi') {
       // k: 0「あっち向いて…」/ 1「ホイ！」で指と顔が向く / 2 当たりの輪と「+1点」。動かさないときは 2 の形だけ（輪と点の動きは付けない）
       const MS = 900, WAIT = 250;
       const paint = (k, moving) => {
+        paintPts(k === 2);
+        const gone = moving ? since('replay:' + hkey) - (k === 1 ? WAIT + MS / 2 : WAIT + MS) : 0; // この段が始まってからの時間
+        const back = `${-Math.max(0, Math.round(gone))}ms`; // 描き直しても続きから動かす
         const just = moving && since('replay:' + hkey) < WAIT + MS + 700; // 動き終わってすぐの間だけ（あとの描き直しで動き直さないように）
         for (const [f, dir] of fingers) {
           f.textContent = k ? FINGER[dir] : '✊';
           f.className = 'acm-finger' + (k ? ' to-' + dir : '') + (k === 1 && moving ? ' swing' : '');
+          f.style.animationDelay = back;
         }
         for (const [face, arrow, dir, hit] of faces) {
           face.className = 'acm-face' + (k ? ' to-' + dir : '') + (k === 2 && hit ? ' hit' + (just ? ' ring' : '') : '');
+          face.style.setProperty('--rd', back);
           arrow.classList.toggle('on', k > 0);
         }
         for (const [box, got] of pluses) {
@@ -227,16 +245,19 @@ export default {
           const t = document.createElement('span');
           t.className = 'acm-plus';
           t.textContent = `+${got}点`;
+          t.style.animationDelay = back;
           box.append(t);
         }
         if (moving) {
           banner.textContent = k === 0 ? 'あっち向いて…' : k === 1 ? 'ホイ！' : finalText;
           banner.className = 'ys-last' + (k === 2 && L.hits.length ? ' hit' : '') + (k === 1 || (k === 2 && just) ? ' pop' : '');
+          banner.style.animationDelay = back;
         }
       };
+      if (anim && res) grid.dataset.endHold = String(WAIT + MS + 450); // 判子と勝ち負けの音・文は、当たりの輪が出てから（main.js の render）
       if (hoiAnim) replaySteps(hkey, grid, 2, MS, (k) => paint(k, true), WAIT);
       else paint(2, false);
-    }
+    } else paintPts(true);
 
     const note = (t) => { const x = document.createElement('p'); x.className = 'cc-log'; x.textContent = t; root.append(x); };
     if (res) return;
@@ -244,7 +265,7 @@ export default {
     if (!o.canMove) {
       const v = s.picks[me];
       if (v === null) return; // 観戦の人が「見る画面」で選んだ人がまだ選んでいないときは、何も足さない（指スマと同じ）
-      note(`${s.phase === 'janken' ? HAND_NAME[v] : DIR_NAME[v] + 'を'}で決めました。ほかの人を待っています…`);
+      note(`${o.watching ? `${o.names[me]}は ` : ''}${s.phase === 'janken' ? `${HAND_NAME[v]}で` : `${DIR_NAME[v]}に`}決めました。ほかの人を待っています…`);
       return;
     }
 
@@ -264,7 +285,7 @@ export default {
       b.textContent = s.phase === 'janken' ? HANDS[v] : iWon ? FINGER[v] : FACE[v];
       b.title = s.phase === 'janken' ? HAND_NAME[v] : DIR_NAME[v];
       b.setAttribute('aria-label', b.title);
-      b.onclick = () => { sel.v = v; o.onMove({ t: 'pick', r: s.r, v }); };
+      tapUp(b, () => { sel.v = v; o.onMove({ t: 'pick', r: s.r, v }); });
       row.append(b);
     }
     box.append(h, row);

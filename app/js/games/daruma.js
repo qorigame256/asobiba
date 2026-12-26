@@ -24,7 +24,7 @@
 //    人が交代でのときは { p: 鬼の席 か -1, t: 'turn', k: 何回目か } も
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips } from './party.js';
+import { since, scoreChips, cpuAt, renameEls } from './party.js';
 import { play } from '../sound.js';
 
 const SPEED = 10; // 1秒押して進む長さ
@@ -75,7 +75,7 @@ function bindKeys() {
   document.addEventListener('pointerup', up);
   document.addEventListener('pointercancel', up);
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.wrap.isConnected || !keyForGame(e, ui.wrap)) return;
+    if (e.code !== 'Space' || !ui?.wrap.isConnected || ui.me === null || ui.s.phase === 'end' || !keyForGame(e, ui.wrap)) return;
     e.preventDefault();
     if (ui.oniKey) { ui.oniKey(); return; } // 人の鬼の回で、自分が鬼のとき
     spaceHeld = true;
@@ -86,6 +86,8 @@ function bindKeys() {
     spaceHeld = false;
     if (run) run.holding = !!run.press;
   });
+  // 押したまま別の窓へ行くと、離した知らせが届かない
+  window.addEventListener('blur', () => { spaceHeld = false; if (run) run.holding = !!run.press; });
 }
 
 export default {
@@ -186,7 +188,7 @@ export default {
 
   // CPU: 鬼が言っている間の5〜8割くらい進む。2割ほどは止まりそこねて見つかる。回の終わりに送る
   cpuDelay() { return 200; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     const key = rKey(s) + ':' + p;
     if (humanOni(s)) {
@@ -196,7 +198,7 @@ export default {
         cpuPlan.set(key, plan);
         if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
       }
-      if (p === oniOf(s)) return since(rKey(s)) >= plan.at ? { t: 'turn', k: s.k } : null;
+      if (p === oniOf(s)) return since(rKey(s)) >= cpuAt(rKey(s), took, plan.at, HUMAN_MAX) ? { t: 'turn', k: s.k } : null;
       if (!s.turn) return null;
       plan.walk ??= Math.min(WALK_CAP, since(rKey(s))); // 振り向いたのを知ったときまで言っていたことにする
       if (since(rKey(s) + ':turn') < HUMAN_LOOK) return null;
@@ -225,6 +227,7 @@ export default {
     const mount = `${s.seed}:${s.k}:${s.phase}:${me}`;
     const oniP = s.phase === 'run' ? oniOf(s) : -1; // 人の鬼の回の鬼（自動のときは -1）
     const oniName = (p) => (p === me ? 'あなた' : o.names[p]);
+    const laneName = (p) => oniName(p) + (p === oniP ? ' 👹' : '');
     const extra = (p) => (p === oniP ? '<span class="pt-ok">👹鬼</span>' : s.phase === 'run' && s.sub[p] ? '<span class="pt-ok">✓</span>' : '');
     const chips = scoreChips(me === null ? { ...o, me: -1 } : o, s.pos.map(() => 0), { won: this.result(s)?.winners ?? [], extra, steady: true });
     chips.querySelectorAll('.pt-score').forEach((x, p) => { x.innerHTML = `${Math.floor((Math.min(L, s.pos[p]) / L) * 100)}<small>%</small>`; });
@@ -232,13 +235,14 @@ export default {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.s = s;
+      renameEls(ui.names, laneName);
       return;
     }
     root.innerHTML = '';
     root.className = 'board kj dr';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, chips, s };
+    ui = { mount, wrap, chips, s, me, names: [] };
     wrap.append(chips);
     root.append(wrap);
 
@@ -269,7 +273,8 @@ export default {
       lane.className = 'dr-lane' + (p === me ? ' mine' : '') + (p === oniP ? ' oni' : '');
       const nm = document.createElement('div');
       nm.className = 'dr-name';
-      nm.textContent = (p === me ? 'あなた' : o.names[p]) + (p === oniP ? ' 👹' : '');
+      nm.textContent = laneName(p);
+      ui.names.push([p, nm]);
       const track = document.createElement('div');
       track.className = 'dr-track';
       const man = document.createElement('span');

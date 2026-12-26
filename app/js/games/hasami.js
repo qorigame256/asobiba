@@ -168,10 +168,10 @@ function seen3(hist, key) {
   return n;
 }
 
-// 順位（1 が一番上）: 勝った人 → 残っている人（取った数の多い順）→ 脱落した人（あとまで残った順。同じ1手で脱落した2人（tie）は同じ順位。2026-12-22 本人の決定）
+// 順位（1 が一番上）: 勝った人 → 残っている人（取った数の多い順。引き分けなら全員1位）→ 脱落した人（あとまで残った順。同じ1手で脱落した2人（tie）は同じ順位。2026-12-22 本人の決定）
 const outRank = (out, q) => { let i = out.findIndex((o) => o.p === q); while (out[i]?.tie) i--; return i; };
 function place3(winner, alive, taken, out) {
-  const st = [0, 1, 2].map((q) => (q === winner ? 1000 : alive[q] ? 100 + taken[q] : outRank(out, q)));
+  const st = [0, 1, 2].map((q) => (q === winner ? 1000 : alive[q] ? 100 + (winner === null ? 0 : taken[q]) : outRank(out, q)));
   return st.map((v) => 1 + st.filter((x) => x > v).length);
 }
 
@@ -225,7 +225,7 @@ function apply3(s, m) {
   const hist = { key, prev: s.hist, cap: cap.length > 0 || out.length > s.out.length };
   if (!won && seen3(hist, key) >= 3) won = { winner: null, repeat: true };
   else if (!won && ply >= MAX_PLY3) won = { winner: null, long: true };
-  if (won && won.winner !== null) won.place = place3(won.winner, alive, taken, out);
+  if (won && (won.winner !== null || out.length)) won.place = place3(won.winner, alive, taken, out);
   return { ...s, ...(king && { king }), board, turn, taken, alive, out, last: { f, t, cap }, ply, won, hist };
 }
 
@@ -289,6 +289,7 @@ export default {
   players: ['1番手（歩）', '2番手（と）', '3番手（金）'],
   // 詳細設定の人数（2〜3人）。待合室の席の数になる
   seatCount(rules) { return rules?.players === 3 ? 3 : 2; },
+  noUndo(rules) { return rules?.king === 'on'; }, // かくれ大将があるときは「待った」を出さない（取った駒が大将でないと知ったまま取り直せてしまうため。2026-12-25 本人の決定）
   settings: [
     { key: 'players', label: '人数', def: 2, desc: '3人では、下・右・左の辺に1列ずつ並べる（角と上の辺は空き）。自分の駒2つでほかの人の駒をはさむと取れる', choices: [[2, '2人'], [3, '3人']] },
     { key: 'size', label: '盤の大きさ', desc: '7×7 は駒が7個ずつで、早く終わる', def: 9, choices: [[9, '9×9'], [7, '7×7（駒7個ずつ・短い）']] },
@@ -414,7 +415,7 @@ export default {
       return k;
     };
     const pick = picking(s); // かくれ大将: 大将を選んでいる間
-    const key = `${s.n}:${s.ply}:${o.me}${pick ? ':k' + s.turn : ''}`;
+    const key = `${o.gk}:${s.n}:${s.ply}:${o.me}${pick ? ':k' + s.turn : ''}`;
     if (ui.key !== key) ui = { key, from: null };
     const can = o.canMove && !s.won;
     const legal = can && !pick ? movesOf(s.board, s.turn) : [];

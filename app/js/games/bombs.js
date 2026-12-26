@@ -50,7 +50,7 @@ export const incFuse = (k) => FUSE + (INC_FUSE - FUSE) * ((k * 0.6180339887) % 1
 export const H = 1.45; // 1.42 から: 「⏸ 退避」の見出しを上の枠と下の点線の間に収めるため、退避スペースを 0.025 下げた（2026-11-17 見た目の点検）
 const SHELTER = { x0: 0.02, x1: 0.98, y0: 1.28, y1: 1.42, cap: 5 }; // 退避スペース（盤の下）
 const STOP_SEC = 3; // 描き替えがこれより長く止まったら、止まっていたと見る（裏に回った画面でもふつうは1秒おき）
-const AWAY_SEC = 40; // これより長く止まっていたら、その間はホストの CPU が代わりに打っている（main.js の LOST_MS と同じ）
+const AWAY_SEC = 5; // これより長く止まっていたら、その間はホストの CPU が代わりに打っている（main.js の LOOK_CPU_MS と同じ長さ）
 const CATCH_MS = 5000; // 戻ってから、止まっていた間の局面が届くのを待つ長さ
 const RETRY_MS = 500; // 局面に入っていない自分の爆発・送りを送り直す間
 const R = 0.035; // 爆弾の半径
@@ -517,6 +517,7 @@ export default {
   ready: true,
   multi: true,
   realtime: true,
+  lookCpu: true,
   minPlayers: 2,
   maxPlayers: 10,
   settings: [

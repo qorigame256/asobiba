@@ -310,7 +310,7 @@ export default {
     };
     cv.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (!canThrow()) return;
+      if ((ui.aim && !e.isPrimary) || !canThrow()) return; // 引いている間の2本目の指には持ち替えない（isPrimary は、ほかに触れている指が無いとき）
       cv.setPointerCapture?.(e.pointerId);
       ui.aim = { sx: e.clientX, sy: e.clientY, x: 0, y: 0, id: e.pointerId };
     });

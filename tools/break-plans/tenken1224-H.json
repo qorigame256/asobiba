@@ -1,0 +1,364 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1224-h-logic.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/tenken1224-h-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "止まった対局も自己ベストに数える",
+      "file": "app/js/games/danmaku.js",
+      "old": "ui?.me === p && stallOf(s) ? null : ",
+      "new": "",
+      "expect": [
+        "弾幕回避: 止まったまま決着しても自己ベストに数えない"
+      ]
+    },
+    {
+      "name": "止まったことを覚えない",
+      "file": "app/js/games/danmaku.js",
+      "old": "stalled = ui.cur.s.seed;",
+      "new": "stalled = null;",
+      "expect": [
+        "弾幕回避: 戻って描き替えたあとも、その対局は数えない"
+      ]
+    },
+    {
+      "name": "裏から戻っても守らない",
+      "file": "app/js/games/danmaku.js",
+      "old": "if (stop >= AWAY_MS) ui.safeUntil",
+      "new": "if (stop >= 1e9) ui.safeUntil",
+      "expect": [
+        "弾幕回避: 裏から戻って2秒は当たらない"
+      ]
+    },
+    {
+      "name": "待合室から戻っても守らない",
+      "file": "app/js/games/danmaku.js",
+      "old": "const lateSafe = s.phase",
+      "new": "const lateSafe = lateSeed === s.seed && s.phase",
+      "expect": [
+        "弾幕回避: 待合室から戻って2秒は当たらない"
+      ]
+    },
+    {
+      "name": "砲台が本人を見ない",
+      "file": "app/js/games/danmaku.js",
+      "old": "(uiOf(s)?.me === p ? { x: ui.x, y: ui.y } : uiOf(s)?.ghosts.get(p)); //",
+      "new": "uiOf(s)?.ghosts.get(p); //",
+      "expect": [
+        "弾幕回避: CPU の砲台が、部屋を作った人もねらう"
+      ]
+    },
+    {
+      "name": "弾幕の blur を消す",
+      "file": "app/js/games/danmaku.js",
+      "old": "ui.keys.clear(); };",
+      "new": "; };",
+      "expect": [
+        "弾幕回避: キーを押したまま窓を替えたら止まる"
+      ]
+    },
+    {
+      "name": "代わる長さがずれる",
+      "file": "app/js/games/bombs.js",
+      "old": "const AWAY_SEC = 5;",
+      "new": "const AWAY_SEC = 40;",
+      "expect": [
+        "よそ見で代わる長さが main.js・弾幕回避・2色爆弾でそろっている"
+      ]
+    },
+    {
+      "name": "2色爆弾が代わらない",
+      "file": "app/js/games/bombs.js",
+      "old": "lookCpu: true",
+      "new": "lookCpu: false",
+      "expect": [
+        "よそ見で席を代わるのは弾幕回避と2色爆弾だけ"
+      ]
+    },
+    {
+      "name": "雪玉を残す",
+      "file": "app/js/games/yuki.js",
+      "old": "if (now - ui.last > 1000) ui.balls = [];",
+      "new": "",
+      "expect": [
+        "雪合戦: 裏にいた間の雪玉では当たらない"
+      ]
+    },
+    {
+      "name": "玉入れを待たない",
+      "file": "app/js/games/tamaire.js",
+      "old": "ui.waitTo = now + 2000;",
+      "new": "ui.waitTo = 0;",
+      "expect": [
+        "玉入れ: 裏から戻った直後に入れた玉も点になる"
+      ]
+    },
+    {
+      "name": "綱引きを足さない",
+      "file": "app/js/games/tsuna.js",
+      "old": "if (s.taps[me] > had) ui.count",
+      "new": "if (false) ui.count",
+      "expect": [
+        "綱引き: 待合室から戻った直後の連打も全部効く"
+      ]
+    },
+    {
+      "name": "ビーチの代打が寝たまま",
+      "file": "app/js/games/beach.js",
+      "old": "(o.cpu?.[p] || o.sub?.[p]) &&",
+      "new": "o.cpu?.[p] &&",
+      "expect": [
+        "ビーチ: 途切れた人の代わりの CPU が、旗まで走って見える"
+      ]
+    },
+    {
+      "name": "ビーチで持ち替える",
+      "file": "app/js/games/beach.js",
+      "old": "if (!ui.ptr?.down || ui.ptr.id === e.pointerId || e.isPrimary) ui.ptr",
+      "new": "ui.ptr",
+      "expect": [
+        "ビーチ: 走っている途中に2本目の指が触れて離れても走り続ける"
+      ]
+    },
+    {
+      "name": "人形が止まったまま",
+      "file": "app/js/games/tsoccer.js",
+      "old": "!!(o.cpu?.[q] || o.sub?.[q] || o.away?.[q])",
+      "new": "!!o.cpu?.[q]",
+      "expect": [
+        "テーブルサッカー: 途切れた人の人形が、本物の CPU と同じに動く"
+      ]
+    },
+    {
+      "name": "大縄とびがボタンで外す",
+      "file": "app/js/games/nawa.js",
+      "old": "ui.wrap.isConnected || !keyForGame",
+      "new": "ui.wrap.isConnected || document.activeElement?.tagName === 'BUTTON' || !keyForGame",
+      "expect": [
+        "大縄とび: 盤の外のボタンを押したあとも、スペースが遊びに効く"
+      ]
+    },
+    {
+      "name": "積み上げタワーがボタンで外す",
+      "file": "app/js/games/tower.js",
+      "old": "ui.wrap.isConnected || !keyForGame",
+      "new": "ui.wrap.isConnected || document.activeElement?.tagName === 'BUTTON' || !keyForGame",
+      "expect": [
+        "積み上げタワー: 盤の外のボタンを押したあとも、スペースが遊びに効く"
+      ]
+    },
+    {
+      "name": "チキンがボタンで外す",
+      "file": "app/js/games/chicken.js",
+      "old": "'input, textarea, select'",
+      "new": "'input, textarea, select, button'",
+      "expect": [
+        "チキンレース: 盤の外のボタンを押したあとも、スペースが遊びに効く"
+      ]
+    },
+    {
+      "name": "水切りがボタンで外す",
+      "file": "app/js/games/mizukiri.js",
+      "old": "'input, textarea, select'",
+      "new": "'input, textarea, select, button'",
+      "expect": [
+        "水切り: 選ばれたボタンでスペースを外さない"
+      ]
+    },
+    {
+      "name": "大縄が観戦でも止める",
+      "file": "app/js/games/nawa.js",
+      "old": "me === null || s.phase !== 'play' ? null : () =>",
+      "new": "() =>",
+      "expect": [
+        "大縄とび: 観戦と決着のあとはスペースを止めない"
+      ]
+    },
+    {
+      "name": "タワーが観戦でも止める",
+      "file": "app/js/games/tower.js",
+      "old": "me === null ? null : () =>",
+      "new": "() =>",
+      "expect": [
+        "積み上げタワー: 観戦と決着のあとはスペースを止めない"
+      ]
+    },
+    {
+      "name": "綱引きが観戦でも止める",
+      "file": "app/js/games/tsuna.js",
+      "old": "ui.me === null || ui.cur.s.phase",
+      "new": "ui.cur.s.phase",
+      "expect": [
+        "綱引き連打: 観戦と決着のあとはスペースを止めない"
+      ]
+    },
+    {
+      "name": "だるまが観戦でも止める",
+      "file": "app/js/games/daruma.js",
+      "old": "ui.me === null || ui.s.phase === 'end' || ",
+      "new": "",
+      "expect": [
+        "だるまさんがころんだ: 観戦と決着のあとはスペースを止めない"
+      ]
+    },
+    {
+      "name": "スロットカーが決着でも止める",
+      "file": "app/js/games/slotcar.js",
+      "old": "ui.cur.s.phase === 'end' || ",
+      "new": "",
+      "expect": [
+        "スロットカー: 観戦と決着のあとはスペースを止めない"
+      ]
+    },
+    {
+      "name": "だるまの blur を消す",
+      "file": "app/js/games/daruma.js",
+      "old": "window.addEventListener('blur'",
+      "new": "window.addEventListener('blur-x'",
+      "expect": [
+        "だるまさん: スペースを押したまま窓を替えたら止まる"
+      ]
+    },
+    {
+      "name": "紙相撲のくり返しを数える",
+      "file": "app/js/games/sumo.js",
+      "old": "if (!e.repeat) doTap(e)",
+      "new": "doTap(e)",
+      "expect": [
+        "紙相撲: スペースの押しっぱなしは1回だけ"
+      ]
+    },
+    {
+      "name": "紙相撲が決着でも止める",
+      "file": "app/js/games/sumo.js",
+      "old": "me < 0 || game.over || !keyForGame",
+      "new": "!keyForGame",
+      "expect": [
+        "紙相撲: 観戦と決着のあとはスペースを止めない"
+      ]
+    },
+    {
+      "name": "Enter の押しっぱなしを止めない",
+      "file": "app/js/games/util.js",
+      "old": "if (e.repeat) e.preventDefault(); });",
+      "new": "});",
+      "expect": [
+        "紙相撲: ボタンの上の Enter の押しっぱなしを止める",
+        "綱引き: ボタンの上の Enter の押しっぱなしを止める",
+        "王様ゲーム（5秒で連打）: キーで押せて、押しっぱなしは止める"
+      ]
+    },
+    {
+      "name": "水切りで持ち替える",
+      "file": "app/js/games/mizukiri.js",
+      "old": "(ui.aim && !e.isPrimary) || ",
+      "new": "",
+      "expect": [
+        "水切り: 引いている途中に2本目の指が触れて離れても投げられる"
+      ]
+    },
+    {
+      "name": "ストラックアウトで持ち替える",
+      "file": "app/js/games/strike.js",
+      "old": "(ui.aim && !e.isPrimary) || ",
+      "new": "",
+      "expect": [
+        "ストラックアウト: 引いている途中に2本目の指が触れて離れても投げられる"
+      ]
+    },
+    {
+      "name": "消しゴム落としで持ち替える",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (own.drag && !e.isPrimary) return;",
+      "new": "",
+      "expect": [
+        "消しゴム落とし: 引いている途中に2本目の指が触れて離れても投げられる"
+      ]
+    },
+    {
+      "name": "たるの押しを消す",
+      "file": "app/js/games/taru.js",
+      "old": "      if (!d || d.id !== e.pointerId) return;\n      drag = null;",
+      "new": "      drag = null;\n      if (!d || d.id !== e.pointerId) return;",
+      "expect": [
+        "海賊のたる: 穴を押している間に2本目の指が触れて離れても刺さる"
+      ]
+    },
+    {
+      "name": "ぴったりのキー",
+      "file": "app/js/games/pittari.js",
+      "old": "if (e.detail === 0) stop(e);",
+      "new": "",
+      "expect": [
+        "ぴったりストップ: キーで押すと手が出る"
+      ]
+    },
+    {
+      "name": "旗揚げのキー",
+      "file": "app/js/games/flags.js",
+      "old": "if (e.detail === 0) b.onpointerdown(e);",
+      "new": "",
+      "expect": [
+        "旗揚げ: キーで押すと手が出る"
+      ]
+    },
+    {
+      "name": "記憶リレーのキー",
+      "file": "app/js/games/kioku.js",
+      "old": "if (e.detail === 0) b.onpointerdown(e);",
+      "new": "",
+      "expect": [
+        "記憶リレー: キーで押すと手が出る"
+      ]
+    },
+    {
+      "name": "王様ゲームのキー",
+      "file": "app/js/games/ousama.js",
+      "old": "if (e.detail === 0) fn(e);",
+      "new": "",
+      "expect": [
+        "王様ゲーム（5秒で連打）: キーで押せて、押しっぱなしは止める",
+        "王様ゲーム（ドンで押す）: キーで押せて、押しっぱなしは止める",
+        "王様ゲーム（光った順に押す）: キーで押せて、押しっぱなしは止める"
+      ]
+    },
+    {
+      "name": "スイカ割りのキー",
+      "file": "app/js/games/suika.js",
+      "old": "if (e.detail === 0) say(v);",
+      "new": "",
+      "expect": [
+        "スイカ割り: 声のボタンがキーでも押せる"
+      ]
+    },
+    {
+      "name": "ホッケーで両方受け取る",
+      "file": "app/js/games/hockey.js",
+      "old": "if (!pr && vs[i] === net.ver[i] && dv.includes(o)",
+      "new": "if (false && dv.includes(o)",
+      "expect": [
+        "エアホッケー: 同じ番号で渡し合ったら、席の小さい側の渡しが勝つ（2台とも持ち主にならない）"
+      ]
+    },
+    {
+      "name": "ホスト自身を代わらない",
+      "file": "app/js/main.js",
+      "old": "if (id === S.myId) return isHidden() &&",
+      "new": "if (id === S.myId) return false && isHidden() &&",
+      "expect": [
+        "よそ見の席を代わる条件（5秒・合図の途切れ・ホスト自身・ほかのゲームとゲストの端末は代わらない）"
+      ]
+    }
+  ]
+}

@@ -18,7 +18,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ok', q, w: 並べた言葉, ms } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { NARABE } from './narabe-data.js';
 
@@ -146,7 +146,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const word = NARABE[s.qs[s.q].i][0];
@@ -160,7 +160,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (t < plan.at || t >= LIMIT) return null;
+    if (t < cpuAt(qKey(s), took, plan.at, LIMIT) || t >= LIMIT) return null;
     return plan.ok ? { t: 'ok', q: s.q, w: word, ms: Math.round(t) } : { t: 'pass', q: s.q };
   },
 
@@ -306,7 +306,7 @@ export default {
         if (!pool.isConnected) return;
         pool.querySelectorAll('button').forEach((b) => { b.disabled = true; });
         note.textContent = '時間切れ！';
-      }, Math.max(0, LIMIT - since(key)));
+      }, untilOver(key, LIMIT, AFTER_MS));
     }
     wrap.append(note);
   },

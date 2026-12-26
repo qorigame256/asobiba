@@ -68,6 +68,7 @@ const reachCount = (open) => LINES.filter((l) => l.filter((i) => open[i]).length
 const reachText = (k) => (k === 1 ? 'リーチ' : k === 2 ? 'ダブルリーチ' : k === 3 ? 'トリプルリーチ' : `${k}重リーチ`);
 
 let spoken = null;
+let ballSeen = null, cellSeen = null; // 描いた玉（種:何個目）と、描いたカードの開けた数。だれかが押しただけの描き直しでは動かさない
 let preloaded = null; // 声のファイルを前もって取った対局の種
 // 読み上げる言葉（tools/voice-texts.mjs が声のファイルを作るのに使う）
 const sayNumber = (v) => `${YOMI[letterOf(v)]}、${v}`;
@@ -236,10 +237,12 @@ export default {
     ball.className = 'kj-card bg-now';
     if (s.k) {
       const v = s.order[s.k - 1];
-      ball.innerHTML = `<div class="bg-ball${o.fresh ? ' pop' : ''}"><small>${letterOf(v)}</small>${v}</div>`
+      const key = `${s.seed}:${s.k}`;
+      const newBall = o.fresh && ballSeen !== key;
+      ballSeen = key;
+      ball.innerHTML = `<div class="bg-ball${newBall ? ' pop' : ''}"><small>${letterOf(v)}</small>${v}</div>`
         + `<div class="bg-prev">${s.order.slice(Math.max(0, s.k - 7), s.k - 1).reverse().map((x) => `<span>${x}</span>`).join('')}</div>`
         + `<div class="kj-sub">${s.k}個目 / 75</div>`;
-      const key = `${s.seed}:${s.k}`;
       if (s.rules.voice && s.phase === 'play' && spoken !== key) { spoken = key; speak(sayNumber(v), 'bingo'); }
     } else ball.innerHTML = '<div class="kj-word small">よーい…</div><div class="kj-sub">まもなく最初の数字が出ます</div>';
     root.append(ball);
@@ -258,10 +261,13 @@ export default {
       card.append(h);
     }
     const now = s.k ? s.order[s.k - 1] : null;
+    const cellKey = `${s.seed}:${seat}:${open.filter(Boolean).length}`;
+    const newCell = o.fresh && cellSeen !== cellKey;
+    cellSeen = cellKey;
     s.cards[seat].forEach((v, i) => {
       const cell = document.createElement(canTap ? 'button' : 'div');
       cell.className = 'bg-cell' + (open[i] ? ' open' : '') + (v === 0 ? ' free' : '') + (lit.has(i) ? ' line' : '')
-        + (s.k && v === now && open[i] && o.fresh ? ' pop' : '')
+        + (s.k && v === now && open[i] && newCell ? ' pop' : '')
         + (s.phase === 'play' && v && v === now ? ' now' : '') // いま出た数字のマス
         + (s.phase === 'play' && v && v !== now && !open[i] && drawn.has(v) ? ' called' : ''); // 前に出て、まだ押していないマス
       cell.textContent = v === 0 ? 'FREE' : v;

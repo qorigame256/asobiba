@@ -31,8 +31,8 @@
     {
       "name": "すごろく: 順番の帯の王冠を待たせない（直す前の形）",
       "file": "app/js/main.js",
-      "old": "const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band');\n  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band')",
-      "new": "const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak');\n  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak')",
+      "old": "const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail');\n  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail')",
+      "new": "const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .trail');\n  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .trail')",
       "expect": [
         "goal-two"
       ]

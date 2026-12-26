@@ -1191,6 +1191,7 @@ const game = {
       if (ui === own && own.cur.s.phase === 'show' && own.rep && !own.rep.done) { own.rep.skip = true; return; } // 決着のスローは押すと飛ばせる
       if (own.me === null) return;
       e.preventDefault();
+      if (own.drag && !e.isPrimary) return; // 引いている間の2本目の指には持ち替えない（isPrimary は、ほかに触れている指が無いとき）
       own.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* 指がもう離れている */ }
     });

@@ -1,0 +1,49 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "cwd": "copy",
+ "timeoutSec": 180,
+ "copy": [
+  "app/js",
+  "tools/probes/node-dom.mjs",
+  "tools/probes/watch-seat.mjs"
+ ],
+ "test": [
+  "node",
+  "tools/probes/watch-seat.mjs",
+  "mannaka",
+  "seri",
+  "nanpure"
+ ],
+ "failPattern": "^NG  (\\w+)",
+ "ranPattern": "回描いた",
+ "breaks": [
+  {
+   "name": "変わらない遊びを一覧に足す",
+   "file": "app/js/main.js",
+   "old": "'keiba', 'mahjong'",
+   "new": "'keiba', 'mannaka', 'mahjong'",
+   "expect": [
+    "mannaka"
+   ]
+  },
+  {
+   "name": "手札のある遊びを一覧から外す",
+   "file": "app/js/main.js",
+   "old": "'sensou', 'seri', 'sevens'",
+   "new": "'sensou', 'sevens'",
+   "expect": [
+    "seri"
+   ]
+  },
+  {
+   "name": "選んだ人の盤を出さない",
+   "file": "app/js/games/nanpure.js",
+   "old": "const b = boards.get(vp);",
+   "new": "const b = null;",
+   "expect": [
+    "nanpure"
+   ]
+  }
+ ]
+}

@@ -353,6 +353,14 @@ export default {
 
   sound(a, b) { return b.last && Number.isInteger(b.last.w) ? 'wall' : 'place'; },
 
+  // 直前の壁でだれかのゴールまでが遠くなったら、「+2」（info の .kw-plus。0.7秒待ってから出る）を見せてから打つ（2026-12-25）
+  cpuDelay(s) {
+    if (!Number.isInteger(s.last?.w)) return undefined;
+    const g = geo(s.n), before = s.walls.slice();
+    before[s.last.w] = 0;
+    return s.sides.some((side, q) => distOf(g, s.walls, side, s.pos[q]) > distOf(g, before, side, s.pos[q])) ? 1300 : undefined;
+  },
+
   info(s) {
     const g = geo(s.n);
     const name = (q) => `<b class="pl p${col(q)}">${this.players[col(q)]}</b>`;

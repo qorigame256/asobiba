@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'word', r: 何こ目のお題か, text } / { p, t: 'play', r }
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { since, kana, scoreChips, timeBar, winnersText, leaders } from './party.js';
+import { since, kana, scoreChips, timeBar, winnersText, leaders, cpuAt } from './party.js';
 import { TOPICS } from './kachikan-data.js';
 import { shown as filtered } from '../filter.js';
 
@@ -179,7 +179,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'play' ? 150 : 400; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     const topic = TOPICS[s.topics[s.r]];
     if (s.phase === 'write' && s.words[p] === null) {
       const key = rKey(s) + ':w' + p;
@@ -190,7 +190,7 @@ export default {
         cpuPlan.set(key, plan);
         if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
       }
-      return since(rKey(s)) >= plan.at ? { t: 'word', r: s.r, text: plan.text } : null;
+      return since(rKey(s)) >= cpuAt(rKey(s), took, plan.at, WRITE_MS) ? { t: 'word', r: s.r, text: plan.text } : null;
     }
     if (s.phase !== 'play' || s.state[p] !== 'hand') return null;
     const prev = s.order.length ? s.nums[s.order[s.order.length - 1]] : 0;

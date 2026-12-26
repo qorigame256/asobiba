@@ -12,8 +12,8 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → go → show（光る）→ open → input →（全員押した / 時間切れ）→ close → shown → go …
 // 手: { p: -1, t: 'go' | 'open' | 'close' } / { p, t: 'in', r: 何回目, keys: [押したボタン 0〜3 …] }（1回に1人1度だけ）
 
-import { mulberry32 } from './util.js';
-import { since, scoreChips, timeBar } from './party.js';
+import { mulberry32, noHold } from './util.js';
+import { since, scoreChips, timeBar, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
 const MAX = 30;
@@ -166,7 +166,7 @@ export default {
   // CPU: 長くなるほど間違えやすい（3個で3%、5個で16%、7個で32%、9個で48%）。押し終えるまでの時間は 1個 0.45秒＋1秒
   // 逆の回は1つ長いのと同じだけ間違えやすく（3個で10%、5個で24%、7個で40%）、押し始めも0.8秒遅い
   cpuDelay(s) { return s.phase === 'input' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     const len = lenOf(s);
     const rev = revOf(s);
@@ -184,7 +184,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    if (since(keyOf(s, 'in')) < plan.at) return null;
+    if (since(keyOf(s, 'in')) < cpuAt(keyOf(s, 'in'), took, plan.at, inputMs(len, rev))) return null;
     return { t: 'in', r: s.round, keys: plan.keys };
   },
 
@@ -290,6 +290,8 @@ export default {
           card.append(timeBar(inKey, inputMs(len, rev)));
           btns.forEach((b, k) => {
             b.disabled = false;
+            b.onclick = (e) => { if (e.detail === 0) b.onpointerdown(e); }; // キーボードで押したとき
+            noHold(b);
             b.onpointerdown = (e) => {
               e.preventDefault();
               if (b.disabled) return;

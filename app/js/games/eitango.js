@@ -20,7 +20,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'try', q: 問題番号, text: 答え, ms, n: その問題で何回目の答えか } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy, cpuAt } from './party.js';
 import { EITANGO } from './eitango-data.js';
 import { REVIEW_CSS } from './kanji.js';
 
@@ -221,7 +221,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -231,7 +231,7 @@ export default {
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     const ms = Math.round(t);
     const [words] = s.qs[s.q];

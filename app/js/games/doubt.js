@@ -164,6 +164,7 @@ export default {
     if (s.phase === 'toss') return s.tossers.includes(me) ? '当たり！ 捨てる札を1枚えらぶ' : 'ダウトした人が札を1枚ずつ捨てています';
     if (s.phase !== 'doubt') return '';
     if (me === s.played.p) return 'ダウトされるか…';
+    if (me < 0) return 'ダウトを待っています…';
     return s.join && Object.keys(s.calls).length && !(me in s.calls) ? 'ダウトに相乗りする？' : 'うそだと思ったら「ダウト！」';
   },
   startSound: 'shuffle',
@@ -395,7 +396,7 @@ export default {
         if (s.played.p !== me) e.dataset.flyFrom = `opp:${s.played.p}`;
         cards.append(e);
       }
-      if (o.fresh) cards.classList.add('pop');
+      if (o.fresh && !s.passed.length && !Object.keys(s.calls).length) cards.classList.add('pop'); // 札が出た手だけ（「通す」が届くたびに動いていた）
     } else if (s.reveal && s.reveal.by !== null) {
       for (const c of s.reveal.cards) {
         const e = cardEl(c);
@@ -449,8 +450,8 @@ export default {
         const row = document.createElement('div');
         row.className = 'cc-actions db-actions';
         row.append(
-          button('通す', 'secondary', () => o.onMove({ t: 'pass', w: s.plays })),
-          button('ダウト！', 'primary db-call', () => o.onMove({ t: 'doubt', w: s.plays, ms: Math.round(since(key)) })),
+          quick('通す', 'secondary', () => o.onMove({ t: 'pass', w: s.plays })),
+          quick('ダウト！', 'primary db-call', () => o.onMove({ t: 'doubt', w: s.plays, ms: Math.round(since(key)) })),
         );
         root.append(row);
       }
@@ -483,7 +484,7 @@ export default {
         for (const r of opts) {
           const b = button(rankLabel(r), num === r ? 'primary' : 'secondary', () => {
             pick.num = r;
-            this.render(root, s, o);
+            this.render(root, s, { ...o, fresh: false });
           });
           b.style.cssText = 'min-width: 64px; min-height: 48px; font-size: 1.3rem;';
           b.setAttribute('aria-pressed', String(num === r));
@@ -510,13 +511,13 @@ export default {
           e.onclick = () => {
             if (picked.has(c)) picked.delete(c);
             else if (picked.size < 4) picked.add(c);
-            this.render(root, s, o);
+            this.render(root, s, { ...o, fresh: false });
           };
         }
         row.append(e);
       }
       fanHand(row, !!(can || tossing)); // 手札を扇形に持つ（2026-11-10）。相乗りで捨てる札を選ぶ間も持ち上げる
-      if (!o.watching) dragSort(row, (order) => { setOwnOrder(ownKey, order.map((i) => shownHand[i])); this.render(root, s, o); });
+      if (!o.watching) dragSort(row, (order) => { setOwnOrder(ownKey, order.map((i) => shownHand[i])); this.render(root, s, { ...o, fresh: false }); });
       root.append(head);
       if (say) root.append(say);
       root.append(row);
@@ -667,6 +668,12 @@ function settle(s) {
 const picked = new Set(); // 出す札としてえらんでいる札（この端末だけ）
 const pick = { num: 0 }; // 前後どれでもよい、で言う数字としてえらんでいる数字（この端末だけ。0 はまだ）
 
+// マウスは押した瞬間に受ける（受付の4秒の間に、ほかの人の「通す」で作り直されると click が消えた）。指は離したとき（押した瞬間だと、ページを送ろうとしただけで「ダウト！」になる）
+function quick(text, cls, f) {
+  const b = button(text, cls, f);
+  b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) f(); });
+  return b;
+}
 function button(text, cls, onClick) {
   const b = document.createElement('button');
   b.type = 'button';

@@ -21,8 +21,8 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'stop', r: 何回目（0 から）, k: 押した回数（割れたときは割れる回数そのもの） }
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS, replaySteps, restartReplay, seen } from './party.js';
+import { mulberry32, tapUp } from './util.js';
+import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS, replaySteps, restartReplay, seen, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
 // みんなの風船が一斉にふくらみ直す（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。party-games.md）
@@ -182,7 +182,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.stops[p] !== null) return null;
     const key = rKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -194,11 +194,11 @@ export default {
     }
     const pop = s.pops[s.r];
     const k = Math.min(plan.aim, pop); // 割れる回数に届いたら、そこで割れる
-    return since(rKey(s)) >= plan.start + k * plan.gap ? { t: 'stop', r: s.r, k } : null;
+    return since(rKey(s)) >= cpuAt(rKey(s), took, plan.start + k * plan.gap, LIMIT) ? { t: 'stop', r: s.r, k } : null;
   },
 
   render(root, s, o) {
-    // CPU が決めるまでの間、ホストの端末は CPU の予約のたびに描き直しを呼ぶ（main.js の scheduleCpu）。局面も見る人も変わっていなければそのまま残す
+    // 局面も見る人も変わっていない描き直し（人の出入り・接続の表示など）では、そのまま残す
     const same = `${s.seed}:${s.step}:${o.me}:${o.canMove}:${o.watching}:${o.names.join('|')}:${JSON.stringify(o.away)}:${JSON.stringify(o.sub ?? null)}`;
     if (ui.root === root && ui.same === same && ui.wrap && root.contains(ui.wrap)) return;
     const me = o.me >= 0 && !o.watching ? o.me : null;
@@ -317,17 +317,15 @@ export default {
       stage.classList.add('bump');
       paint();
     };
-    const hitStop = (e) => {
+    const hitStop = () => {
       if (!loc || done() || !o.canMove) return;
-      e.preventDefault();
       play('chip', 0.6);
       send();
       paint();
     };
     pump.onpointerdown = hitPump;
     pump.onclick = (e) => { if (e.detail === 0) hitPump(e); }; // キーボードで押したとき
-    stop.onpointerdown = hitStop;
-    stop.onclick = (e) => { if (e.detail === 0) hitStop(e); };
+    tapUp(stop, hitStop); // やめるは取り消せないので、離したときに
     const row = document.createElement('div');
     row.className = 'fs-btns';
     row.append(pump, stop);

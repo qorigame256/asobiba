@@ -18,7 +18,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'put', q, pts: [[x, y] | null ×6] }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
 const ROUNDS = 3;
@@ -171,7 +171,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 400 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.put[p]) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -182,7 +182,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(qKey(s)) >= plan.at ? { t: 'put', q: s.q, pts: plan.pts } : null;
+    return since(qKey(s)) >= cpuAt(qKey(s), took, plan.at, LIMIT) ? { t: 'put', q: s.q, pts: plan.pts } : null;
   },
 
   render(root, s, o) {

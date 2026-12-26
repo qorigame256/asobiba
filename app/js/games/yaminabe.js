@@ -29,7 +29,7 @@
 // 手: { p, t: 'put', r: 何回目, i: 手元の何番目 } / { p, t: 'eat', r, k: 何口目, go: もう1口か, to?: あーんの相手 } / { p: -1, t: 'lid' | 'took' | 'close' | 'next' }
 
 import { mulberry32, shuffle } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 import { drawItem, drawPot, PULL_MS, REVEAL_MS, SCENE_W, SCENE_H } from './yaminabe-draw.js';
 
@@ -258,7 +258,7 @@ export default {
   },
 
   cpuDelay() { return 300; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     if (s.phase === 'put') {
       const key = `ynb:put:${s.seed}:${s.round}`;
@@ -267,11 +267,11 @@ export default {
         const can = [0, 1, 2].filter((i) => isWeird(s.hands[p][i]) === weird);
         return { at: 1500 + Math.random() * 4000, i: can[Math.floor(Math.random() * can.length)] };
       });
-      return since(key) >= plan.at ? { t: 'put', r: s.round, i: plan.i } : null;
+      return since(key) >= cpuAt(key, took, plan.at, PUT_MS) ? { t: 'put', r: s.round, i: plan.i } : null;
     }
     const key = `ynb:eat:${s.seed}:${s.round}:${s.bite}`;
     const plan = planOf(`${key}:${p}`, () => ({ at: 900 + Math.random() * 2600, ...cpuBite(s, p) }));
-    return since(key) >= plan.at ? { t: 'eat', r: s.round, k: s.bite, go: plan.go, ...(plan.to !== undefined && { to: plan.to }) } : null;
+    return since(key) >= cpuAt(key, took, plan.at, EAT_MS) ? { t: 'eat', r: s.round, k: s.bite, go: plan.go, ...(plan.to !== undefined && { to: plan.to }) } : null;
   },
 
   render(root, s, o) {

@@ -32,7 +32,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pick', r: 何回目（0 から）, a: [5つの戦場の人数], d: 決戦場（決戦場ありのときだけ。0〜4） }
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { flipTimes, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar } from './party.js';
+import { flipTimes, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
 import { mulberry32 } from './util.js';
 
 export const FIELDS = 5;
@@ -231,7 +231,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.picks[p] !== null) return null;
     const key = rKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -241,7 +241,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(rKey(s)) >= plan.at ? { t: 'pick', r: s.r, a: plan.a, ...(s.kessen ? { d: plan.d } : {}) } : null;
+    return since(rKey(s)) >= cpuAt(rKey(s), took, plan.at, LIMIT) ? { t: 'pick', r: s.r, a: plan.a, ...(s.kessen ? { d: plan.d } : {}) } : null;
   },
 
   render(root, s, o) {

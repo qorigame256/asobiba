@@ -44,6 +44,8 @@ import { CPU_SETTING, esc } from './util.js';
 // 海の見出しの名前（2026-11-22 本人の依頼「〇番手の海を○○（設定してある名前）の海に」）: オンラインでは main.js が席ごとの名前を o.names で渡す。
 // 名前は外から来た文字なので、見出しは textContent で出し、innerHTML に入れるときは esc を通す。名前が無い（同じ画面の確認など）ときは席の呼び名
 const seatName = (q, o) => (typeof o?.names?.[q] === 'string' && o.names[q] ? o.names[q] : game.players[q]);
+// 自分の海の見出し。観戦の人がほかの人の画面を見ているとき（o.watching。me はその人の席）は名前で出す（room.md）
+const mySea = (me, o) => (o.watching ? `${seatName(me, o)}の海` : 'あなたの海');
 
 export const N = 10; // 最初の一辺
 export const SHIPS = [5, 4, 3, 3, 2]; // 10×10 の船
@@ -473,7 +475,7 @@ function render3(root, s, o) {
   const status = document.createElement('p');
   status.className = 'cc-log';
   const left = (q) => fleetOf(sizeOf(s)).length - sunk3(s, q).length;
-  status.innerHTML = '残りの船: ' + Array.from({ length: np(s) }, (_, q) => `<b class="pl p${q}">${q === me ? 'あなた' : esc(seatName(q, o))}</b> ${s.out[q] ? '脱落' : `${left(q)}隻`}${s.hitN ? `・ヒット ${s.hitN[q]}` : ''}`).join(' ／ ')
+  status.innerHTML = '残りの船: ' + Array.from({ length: np(s) }, (_, q) => `<b class="pl p${q}">${q === me && !o.watching ? 'あなた' : esc(seatName(q, o))}</b> ${s.out[q] ? '脱落' : `${left(q)}隻`}${s.hitN ? `・ヒット ${s.hitN[q]}` : ''}`).join(' ／ ')
     + (o.canMove ? (np(s) > 3 ? '<br>どれかの海のマスを押すと、残っている全員の海の同じマスに撃ちます' : '<br>どちらかの海のマスを押すと、残っている2人の海の同じマスに撃ちます') : '');
   root.append(status);
   const n = np(s);
@@ -483,7 +485,7 @@ function render3(root, s, o) {
     const shoot = o.canMove && me !== null && !s.out[q] ? (i) => o.onMove(i) : null;
     root.append(sea3(s, q, { title: `${seatName(q, o)}の海${s.out[q] ? '（脱落）' : ''}`, showShips: over || s.out[q], onShoot: shoot, mine: me, small: me === null && n < 4 }));
   }
-  if (me !== null) root.append(sea3(s, me, { title: 'あなたの海', showShips: true, small: n < 4, mine: me }));
+  if (me !== null) root.append(sea3(s, me, { title: mySea(me, o), showShips: true, small: n < 4, mine: me }));
 }
 
 /* ---------- 画面 ---------- */
@@ -493,6 +495,7 @@ let plc = { key: null, ships: [], sel: 0, vert: false }; // 並べている途�
 // 「✎ メモ」を押している間は、マスを押すと撃たずに × を付け外しする（相手の番の間も付けられる）。key は自分の席（対局が替わったら、船を並べる間に消す）
 let ksMemo = { key: null, cells: new Set(), on: false };
 let sonarMode = null; // ソナーで調べる所を選んでいる途中なら「手の数:自分の番号」（描き直しで消えないよう外に持つ）
+const SHELL_GAP = 140; // 一斉射撃の弾を1発ずつずらす ms
 let fxKey = null; // 着弾の動きを付けた手（同じ手で描き直したとき、推理のメモの付け外しなど、もう一度落とさない）
 let salvoSel = { key: null, cells: [] }; // サルボで選んでいる途中のマス（この端末だけ。手の一覧に入れない。key は「手の数:自分の番号」）
 let shiftMode = { key: null, k: null }; // 船を動かす: 動かす船を選んでいる途中なら key に「手の数:自分の番号」、k に選んだ船の番号
@@ -613,6 +616,12 @@ const game = {
     return moveCpu(s, p, rules) ?? (s.salvo ? salvoCpu(s, p, rules) : kaisenCpu(s, p, rules));
   },
 
+  // 一斉射撃（サルボ）は、最後の弾の当たり外れが出るまで待つ（2026-12-25。1発のときは今までどおり）
+  cpuDelay(s) {
+    const n = s.last?.salvo?.length ?? 1;
+    return n > 1 ? (n - 1) * SHELL_GAP + 850 : undefined;
+  },
+
   sound(a, b) {
     const l = b.last;
     if (!l || l.placed || l.moved) return 'place';
@@ -655,13 +664,14 @@ const game = {
     for (const c of root.querySelectorAll('.ks-cell.last')) {
       if (!c.matches('.hit, .miss')) continue;
       c.classList.add('impact');
-      c.style.setProperty('--d', `${k++ * 140}ms`);
+      c.style.setProperty('--d', `${k++ * SHELL_GAP}ms`);
       const shell = document.createElement('span');
       shell.className = 'ks-shell';
       const fx = document.createElement('span');
       fx.className = 'ks-fx ' + (c.classList.contains('hit') ? 'hit' : 'miss');
       for (const e of [shell, fx]) { e.setAttribute('aria-hidden', 'true'); c.append(e); }
     }
+    if (k && this.result(s)) root.querySelector('.ks-cell.impact').dataset.endHold = String((k - 1) * 140 + 870); // 判子は最後の弾の火花が消えてから（main.js の render）
   },
 
   renderSeas(root, s, o) {
@@ -679,7 +689,7 @@ const game = {
         p.className = 'cc-log';
         p.textContent = `${seatName(s.turn, o)}が船を並べています…`;
         root.append(p);
-        if (me !== null && s.grid[me]) root.append(sea3(s, me, { title: 'あなたの海', showShips: true, mine: me }));
+        if (me !== null && s.grid[me]) root.append(sea3(s, me, { title: mySea(me, o), showShips: true, mine: me }));
         return;
       }
       const p = document.createElement('p');
@@ -688,10 +698,10 @@ const game = {
       root.append(p);
       if (over) {
         // 並べている途中の参りました: ふつうに終わったときと同じく、並べ終わった人の海を船つきで見せる（観戦・参った人にも。2026-11-12 の Codex の点検）
-        for (const q of [0, 1]) if (s.grid[q]) root.append(sea(s, q, { title: q === me ? 'あなたの海' : `${seatName(q, o)}の海`, showShips: true, small: q !== me }));
+        for (const q of [0, 1]) if (s.grid[q]) root.append(sea(s, q, { title: q === me ? mySea(me, o) : `${seatName(q, o)}の海`, showShips: true, small: q !== me }));
         return;
       }
-      if (me !== null && s.grid[me]) root.append(sea(s, me, { title: 'あなたの海', showShips: true }));
+      if (me !== null && s.grid[me]) root.append(sea(s, me, { title: mySea(me, o), showShips: true }));
       return;
     }
 
@@ -700,8 +710,9 @@ const game = {
     status.className = 'cc-log';
     if (me !== null) {
       const left = (p) => fleetOf(sizeOf(s)).length - sunkList(s, p).length;
-      status.textContent = `残りの船: あなた ${left(1 - me)}隻 ／ 相手 ${left(me)}隻` + (s.salvo && !over ? `（サルボ: 1回に ${salvoCount(s, me)}発）` : '')
-        + (s.shift && !over ? `　船を動かせる回数: あなた ${s.shift[me]} ／ 相手 ${s.shift[1 - me]}` : '');
+      const [mine, his] = o.watching ? [seatName(me, o), seatName(1 - me, o)] : ['あなた', '相手'];
+      status.textContent = `残りの船: ${mine} ${left(1 - me)}隻 ／ ${his} ${left(me)}隻` + (s.salvo && !over ? `（サルボ: 1回に ${salvoCount(s, me)}発）` : '')
+        + (s.shift && !over ? `　船を動かせる回数: ${mine} ${s.shift[me]} ／ ${his} ${s.shift[1 - me]}` : '');
     }
     root.append(status);
 
@@ -742,7 +753,7 @@ const game = {
     const noteCell = (i) => { if (ksMemo.cells.has(i)) ksMemo.cells.delete(i); else ksMemo.cells.add(i); draw(); };
     const shoot = shifting ? null : memoOn ? noteCell : aiming ? (i) => { sonarMode = null; o.onMove({ t: 'sonar', c: i }); } : salvo ? toggle : o.canMove ? (i) => o.onMove(i) : null;
     root.append(sea(s, 1 - me, { title: shifting ? foe : memoOn ? `${foe} — 「ここには無い」と思うマスを押して × を付ける（もう一度で消す）` : title, showShips: over, onShoot: shoot, aiming, picked, memo: over ? null : ksMemo.cells }));
-    if (!over) {
+    if (!over && !o.watching) {
       const row = document.createElement('div');
       row.className = 'cc-actions ks-acts';
       const b = document.createElement('button');
@@ -789,7 +800,7 @@ const game = {
       if (canSonar) btn(aiming ? 'ソナーをやめて撃つ' : '📡 ソナーを使う（1回だけ）', aiming ? 'ghost' : 'secondary', () => { sonarMode = aiming ? null : `${s.count}:${me}`; draw(); });
       root.append(acts);
     }
-    root.append(sea(s, me, { title: 'あなたの海', showShips: true, small: true }));
+    root.append(sea(s, me, { title: mySea(me, o), showShips: true, small: true }));
   },
 };
 

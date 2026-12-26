@@ -465,6 +465,7 @@ export default {
     const act = document.createElement('div');
     act.className = 'jr-act';
     const note = (text) => { const p = document.createElement('p'); p.className = 'cc-log'; p.textContent = text; act.append(p); };
+    const who = o.watching ? `${o.names[me]}は ` : ''; // 観戦で見ている人の名前
     const row = (els) => { const d = document.createElement('div'); d.className = 'cc-actions um-buttons'; d.append(...els); act.append(d); };
     if (s.phase === 'day' && me !== null && o.canMove) {
       row([button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote', d: s.day }); }); })]);
@@ -473,7 +474,7 @@ export default {
       if (me !== null && o.canMove) {
         note('追放する人に投票してください');
         row(s.cands.filter((q) => q !== me).map((q) => button(nameP(q), 'primary', () => o.onMove({ t: 'vote', to: q, v: s.vote, d: s.day }))));
-      } else if (me !== null && s.alive[me]) note(chose ? `${nameP(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…');
+      } else if (me !== null && s.alive[me]) note(who + (chose ? `${nameP(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…'));
     } else if (s.phase === 'night') {
       const role = me !== null ? s.roles[me] : null;
       if (me !== null && o.canMove) {
@@ -483,8 +484,8 @@ export default {
         row(others.map((q) => button(nameP(q), 'primary', () => o.onMove({ t, to: q, d: s.day }))));
       } else if (me !== null && s.alive[me] && NIGHT_ROLES.has(role)) {
         const done = role === 'wolf' ? s.night.bite[me] : role === 'seer' ? s.night.see : s.night.guard;
-        note(chose ? `${nameP(done)}を${{ wolf: '襲う', seer: '占った', knight: '守る' }[role]}ことにしました。朝を待っています…`
-          : `${{ wolf: '襲う', seer: '占う', knight: '守る' }[role]}人を選んでいます…`);
+        note(who + (chose ? `${nameP(done)}を${{ wolf: '襲う', seer: '占った', knight: '守る' }[role]}ことにしました。朝を待っています…`
+          : `${{ wolf: '襲う', seer: '占う', knight: '守る' }[role]}人を選んでいます…`));
       } else note('夜です。朝になるのを待っています…');
     }
     ui.act.replaceWith(act);

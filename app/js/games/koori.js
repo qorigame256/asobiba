@@ -15,7 +15,7 @@
 //     盤の広さは局面の氷の数（ice.length）から決める（5×5 のときの局面は前と全く同じ形。広さを局面に別に持たない）。
 // 手: { p, t: 'hit', c: [たたくマスの番号（0〜24（7×7 は 0〜48）。小さい順・1〜2個）] }
 
-import { SEAT_COLORS, winnersText } from './party.js';
+import { winnersText } from './party.js';
 
 export const N = 5;
 export const CENTER = 12;
@@ -103,6 +103,7 @@ export default {
   },
 
   cpuDelay() { return 900; },
+  ffDelay() { return 700; }, // 早送りでも、氷が沈む 0.6秒は見せ終わる
   cpu(s) {
     const all = movesOf(s.ice);
     const safe = all.filter((c) => !hitResult(s.ice, c).drop);
@@ -145,6 +146,7 @@ export default {
     const grid = document.createElement('div');
     grid.className = 'koori-grid';
     const fresh = o.fresh && s.last;
+    if (res && fresh) grid.dataset.endHold = '900'; // 判子はペンギンが沈んでから（style.css の koori-peng。main.js の render）
     for (let i = 0; i < side * side; i++) {
       const cell = document.createElement(can && i !== mid && s.ice[i] ? 'button' : 'div');
       const gone = !s.ice[i];
@@ -164,7 +166,6 @@ export default {
         pg.textContent = '🐧';
         cell.append(pg);
       }
-      if (justHit && !gone) cell.style.setProperty('--hit', SEAT_COLORS[s.last.p % SEAT_COLORS.length]);
       if (cell.tagName === 'BUTTON') {
         cell.type = 'button';
         cell.setAttribute('aria-label', `${Math.floor(i / side) + 1}行${(i % side) + 1}列の氷`);

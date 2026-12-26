@@ -383,6 +383,7 @@ export default {
   sound() { return null; }, // 打つ音・落ちる音は動きを見せる中で鳴らす
   // CPU は前の打球の動き（d は 1/30 秒の数）を見せ終わってから打つ
   cpuDelay(s) { return 1400 + ((s.last?.d ?? 0) * 1000) / 30; },
+  ffDelay(s) { return this.cpuDelay(s) - 1200; }, // 早送りでは考える間だけ縮め、玉の転がりは見せ終わる
 
   apply(s0, m) {
     if (!m || m.t !== 'shot' || s0.winner !== null || m.p !== s0.turn || m.n !== s0.shots) return null;

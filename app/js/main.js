@@ -7,7 +7,7 @@
 // 部屋: members = いま部屋にいる人の id（先頭がホスト）。人数の上限は MAX_MEMBERS。names = id → 表示名。
 // 対局の参加者（ゲームの中のプレイヤー番号 → 人の id）:
 //   盤のゲーム: 待合室でホストが先手と後手を選ぶ（pick。人か 'cpu'）。もう一回では先手と後手を入れ替える。
-//     席は2つ。詳細設定で人数が決まるゲーム（seatCount を持つマルバツ・コネクトフォー・リバーシ・点と線・将棋・マンカラ・海戦ゲーム・五目並べ・立体四目並べ・はさみ将棋・エアホッケー）は人数ぶん選び、もう一回では打つ順番を1つずつ回す。
+//     席は2つ。詳細設定で人数が決まるゲーム（app/js/games/ を seatCount で検索する）は人数ぶん選び、もう一回では打つ順番を1つずつ回す。
 //     ほかの人は観戦。手には p を付けない（どちらの番かは局面で決まる）。
 //   カードゲーム（multi）: 対局を始めるときにホストが order を決める。
 //   オンラインでは、どちらも order が null の間は待合室。
@@ -52,7 +52,7 @@ import { SKINS, shownSkins, needText, usable, currentSkin, setSkin, checkSkin, n
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 見間違えやすい I O 0 1 を除く
 const CODE_LEN = 5;
 const HEARTBEAT_MS = 5000;
-const LOST_MS = 40000; // 合図がこれより長く途切れたら抜けたと見る（2026-10-30 に20秒から延ばした。スマホで少し裏に回っただけで「応答なし」にならないように。ホストの端末は同じ長さだけ合図が無い人の番を CPU に打たせる＝下の gone）。変えたら bombs.js の AWAY_SEC もそろえる
+const LOST_MS = 40000; // 合図がこれより長く途切れたら抜けたと見る（2026-10-30 に20秒から延ばした。スマホで少し裏に回っただけで「応答なし」にならないように。ホストの端末は同じ長さだけ合図が無い人の番を CPU に打たせる＝下の gone）。よそ見で代わるゲームは下の LOOK_CPU_MS
 const MAX_MEMBERS = 10; // 部屋に入れる人数の上限（観戦を含む）
 const CPU_DELAY_MS = 600; // CPU が手を打つまでの間（速すぎると何が起きたか追えない）
 const NAME_KEY = 'bg-name';
@@ -93,7 +93,7 @@ function myDev() {
 
 /* ---------- 再読み込みしても部屋に戻れるよう、タブごとに覚えておく ---------- */
 
-const SAVED_FIELDS = ['myId', 'isHost', 'gameId', 'round', 'first', 'seed', 'order', 'cpus', 'moves', 'members', 'names', 'rules', 'prev', 'carry', 'pick', 'banned', 'clock', 'undo', 'streak', 'beg', 'tally', 'stay', 'line', 'marks', 'timer', 'history', 'ready', 'votes', 'roomName', 'cpuAuto', 'hidden', 'ptsMode', 'freePick', 'devs', 'bannedDevs', 'again', 'away', 'bench', 'draw', 'colors', 'colorKeep', 'lockPw', 'pw', 'locked', 'teams', 'playersSet', 'swaps'];
+const SAVED_FIELDS = ['myId', 'isHost', 'gameId', 'round', 'first', 'seed', 'order', 'cpus', 'moves', 'members', 'names', 'rules', 'prev', 'carry', 'pick', 'banned', 'clock', 'undo', 'streak', 'beg', 'tally', 'stay', 'line', 'marks', 'timer', 'history', 'ready', 'votes', 'roomName', 'cpuAuto', 'hidden', 'ptsMode', 'freePick', 'devs', 'bannedDevs', 'again', 'away', 'bench', 'draw', 'colors', 'colorKeep', 'lockPw', 'pw', 'locked', 'teams', 'playersSet', 'swaps', 'refAt'];
 const roomKey = (code) => 'bg2-room-' + code;
 function loadRoom(code) {
   try { return JSON.parse(sessionStorage.getItem(roomKey(code))); } catch { return null; }
@@ -107,11 +107,12 @@ function saveRoom() {
   saveLastRoom(data);
 }
 window.addEventListener('pagehide', () => { if (!notInYet()) saveRoom(); }); // 最後の手のあとに始まった時計も覚える
-// 部屋を作った人は、離れていたのが HOST_CLOCK_MS までのときだけ続きから数える（長く離れて戻ったとき、いまの問題がいきなり時間切れにならないように。ゲストは作った人の時計に合わせる）
+// 部屋を作った人は、離れていたのが HOST_CLOCK_MS までのときだけ続きから数える（長く離れて戻ったとき、いまの問題がいきなり時間切れにならないように。開いたままのゲストの時計は動かないので、0のまま締め切りを待つ。作った人の時計に合うのは、新しく見に来た人だけ）
 const HOST_CLOCK_MS = 60000;
 function lendSaved(saved) {
   const c = saved?.clocks, ago = Date.now() - c?.at;
   if (ago >= 0 && (!saved.isHost || ago <= HOST_CLOCK_MS)) lendClocks(c.t, ago);
+  else if (saved) saved.refAt = null; // 時計を最初から数えるときは、締め切りも最初から（scheduleReferee）
 }
 function forgetRoom(code) {
   try { sessionStorage.removeItem(roomKey(code)); } catch { /* 無視 */ }
@@ -122,13 +123,14 @@ function forgetRoom(code) {
 // 閉じてしまった部屋へ、ホームの「↩ さっきの部屋へ」で戻れる。出すのは、その部屋にまだ誰か（ホストかほかの人）がいる間だけ（本人の決定）。自分で部屋を出たら出さない。
 // 仕組み（Claude の判断）: 部屋にいる間、タブごとの保存（sessionStorage）と同じ中身を端末の保存（localStorage の LAST_KEY）にも写し、
 // 部屋にいるタブは HEARTBEAT_MS ごとに LAST_AT_KEY（どの部屋に・いつ・どのタブが）を書く。ホームを開いたとき、それが途切れていれば（そのタブはもう無い）
-// 中継サーバーで部屋に type: 'probe' を送り、部屋の人のだれかが 'here' を返したらボタンを出す。返事が無ければ部屋は閉じたと見て覚えを消す。
+// 中継サーバーで部屋に type: 'probe' を送り、部屋の人のだれかが 'here' を返したらボタンを出す。返事が無いまま約4分たてば部屋は閉じたと見て覚えを消す。
 // ボタンを押すと覚えた中身をタブごとの保存へ戻し、再読み込みと同じ形で部屋へ入る（同じ id なので、ホストも席も前のまま）。
 // 前のタブが iPhone で裏に止まっていただけで、あとで動き出したときは、LAST_AT_KEY のタブが替わっているのを見て、そのタブは黙って部屋を出る（同じ id が2つ並ばないように）。
 const LAST_KEY = 'bg-last-room';
 const LAST_AT_KEY = 'bg-last-room-at';
 const TAB_ID = newId();
 const LAST_PROBE_MS = 6000; // 部屋の人の返事を待つ長さ
+const LAST_SILENT_MAX = 12; // 続けてこの回数（約4分）返事が無ければ、部屋に誰もいないと見て覚えを消す
 const LAST_RECHECK_MS = 15000; // ボタンを出している間、部屋にまだだれかいるかを確かめ直す間（2026-11-13 Codex の点検の指摘。空になった部屋のボタンが残っていた）
 const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 // この画面がいま持っている部屋を、別のタブが「さっきの部屋へ」で持っていった（そのタブがいま動いている）
@@ -166,6 +168,11 @@ function savedRoom(code) {
   if (saved && (saved.isHost || saved.gameId)) return saved;
   const last = readJson(LAST_KEY);
   return last?.code === code && last.data?.isHost && last.data.myId && !lastFresh(readJson(LAST_AT_KEY), code) ? last.data : saved;
+}
+// ゲストが同じ部屋へ新しい id で入り直しても、前にいたときの「隠した人」を続ける
+function hiddenBefore(code) {
+  const last = readJson(LAST_KEY);
+  return last?.code === code && Array.isArray(last.data?.hidden) ? last.data.hidden : undefined;
 }
 function resumeHost() {
   if (S.full || S.lockWait) return; // 部屋を作った人がほかで答えている
@@ -218,6 +225,7 @@ function checkLastRoom() {
   let ready = false;
   let timer = null;
   let got = false;
+  let silent = 0; // 続けて返事が無かった回数
   let drops = 0; // つながりが切れた回数（問い合わせを送ってから返事を待つ間に切れたかを見る）
   const done = () => { clearTimeout(timer); try { net?.close(); } catch { /* 無視 */ } if (lastProbe === handle) lastProbe = null; };
   const handle = { close: done };
@@ -231,13 +239,17 @@ function checkLastRoom() {
       // つなぎ直している間に送った問い合わせ・返事を待つ間に一度でも切れた問い合わせでは決めない（返事を取りこぼしただけかもしれない。
       // 2026-11-14 Codex の点検の指摘。送った直後に切れて6秒以内に戻ると、人がいる部屋のボタンと覚えを消していた）
       if (!ready || !sentReady || drops !== sentDrops) { probe(); return; }
-      done(); hide(); forgetLastRoom(last.code); // つながったのに返事が無い = 部屋に誰もいない
+      hide();
+      // 相手の画面が裏で止まっているだけのことがあるので、1回では決めない（すぐ消すと、部屋を作った人が作った人として戻れなくなった。2026-12-25）
+      if (++silent < LAST_SILENT_MAX) { timer = setTimeout(probe, LAST_RECHECK_MS); return; }
+      done(); forgetLastRoom(last.code); // つながったのに返事が無いまま = 部屋に誰もいない
     }, LAST_PROBE_MS);
   };
   try {
     net = connectRoom(last.code, probeId, (msg) => {
       if (msg.type !== 'here' || msg.to !== probeId || lastProbe !== handle || got) return;
       got = true;
+      silent = 0;
       clearTimeout(timer);
       if (S) { done(); return; }
       if (box.hidden) showLastRoom(box, last);
@@ -566,13 +578,19 @@ const LOUPE_CELL = 40; // これより小さい（幅か高さ。px）マスの�
 const loupeDefault = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const loupePref = () => (typeof viewPref.loupe === 'boolean' ? viewPref.loupe : loupeDefault());
 let loupe = null;
+const loupeCancel = () => loupeEnd(null);
 function loupeStart(e) {
-  if (e.touches.length !== 1) { loupeEnd(null); return; }
+  loupeCancel(); // 前の窓が残っていれば消す
+  if (e.touches.length !== 1) return;
   if (!loupePref() || !S || !LOUPE_GAMES.has(S.gameId) || el('screen-play').hidden) return;
   const board = el('board');
   const cell = board.querySelector('.playable')?.getBoundingClientRect();
   if (!cell || Math.min(cell.width, cell.height) >= LOUPE_CELL) return;
   e.preventDefault();
+  // 指を当てている間に盤が描き直されると、あとの合図は外れた要素にだけ届く。盤のほかに、触れた要素でも受ける（同じ関数なので2回目は何もしない）
+  e.target.addEventListener('touchmove', loupeMove, { passive: false });
+  e.target.addEventListener('touchend', loupeEnd, { passive: false });
+  e.target.addEventListener('touchcancel', loupeCancel);
   const rect = board.getBoundingClientRect();
   const wrap = document.createElement('div');
   wrap.className = 'loupe';
@@ -621,7 +639,7 @@ function loupeEnd(e) {
   b.addEventListener('touchstart', loupeStart, { passive: false });
   b.addEventListener('touchmove', loupeMove, { passive: false });
   b.addEventListener('touchend', loupeEnd, { passive: false });
-  b.addEventListener('touchcancel', () => loupeEnd(null));
+  b.addEventListener('touchcancel', loupeCancel);
 }
 
 /* ---------- 長押しで大きく見る（2026-11-16 本人の選択。room.md「UI・UX の7回目」） ---------- */
@@ -688,6 +706,13 @@ function peekEnd() {
   if (peek.box) pressSwallow = Date.now() + 400;
   peek = null;
 }
+// 画面の見えている下の端。App Store 版の帯広告は画面の上に描かれるので、出ていればその上の端（帯は iPhone の下の帯のすぐ上に付く）
+function viewBottom() {
+  const cs = getComputedStyle(document.documentElement);
+  const px = (name) => parseFloat(cs.getPropertyValue(name)) || 0;
+  const ad = px('--ad-h');
+  return innerHeight - (ad ? ad + px('--safe-b') : 0);
+}
 function peekShow() {
   if (!peek) return;
   const g = GAMES[peek.id];
@@ -701,7 +726,7 @@ function peekShow() {
   document.body.append(box);
   const w = box.offsetWidth, h = box.offsetHeight, r = peek.rect;
   let top = r.top - h - 10; // 指と札が隠れないよう札の上に（上が足りなければ下に）
-  if (top < 8) top = Math.min(r.bottom + 10, window.innerHeight - h - 8);
+  if (top < 8) top = Math.min(r.bottom + 10, viewBottom() - h - 8);
   box.style.left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8) + 'px';
   box.style.top = Math.max(8, top) + 'px';
   peek.box = box;
@@ -1654,7 +1679,7 @@ function openDrawMenu(anchor) {
   const r = anchor.getBoundingClientRect(); // 押したあとに測る（描き直しの途中ではない）
   const w = box.offsetWidth, h = box.offsetHeight;
   const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
-  const top = r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - 8 - h);
+  const top = r.bottom + 8 + h < viewBottom() ? r.bottom + 8 : Math.max(8, r.top - 8 - h);
   Object.assign(box.style, { left: `${left}px`, top: `${top}px` });
   profileFor = DRAW_MENU;
 }
@@ -1947,7 +1972,7 @@ function countResult(res, st, game) {
     const key = recordKey(game, rulesOf(S.gameId, S.rules));
     let list = [...(best?.[key] ?? [])];
     S.order.forEach((id, p) => {
-      if (!id || isCpu(id) || cpuControlled(id)) return;
+      if (!id || isCpu(id) || cpuControlled(id) || lookTook.has(`${S.code}:${S.round}:${id}`)) return;
       const v = game.record.of(st, p, S.moves);
       if (!Number.isInteger(v)) return;
       const i = list.findIndex((x) => x.id === id);
@@ -2017,7 +2042,7 @@ function rulesOf(gameId, rules) {
 const KEEP_KEYS = new Set(['players', 'peek', 'danger', 'wide', 'cpu', 'speed', 'season', 'level', 'time', 'rounds', 'hands', 'length', 'points', 'voice', 'handicap', 'window', 'hint', 'goal', 'choice', 'pits', 'deal', 'waits', 'safe', 'autopromo', 'tsumogiri', 'digits', 'shanten', 'match', 'check', 'mallet', 'stones', 'diffs', 'kind', 'tries', 'until', 'field', 'frames', 'weight', 'bumper', 'guide', 'ask', 'holes', 'gap', 'teams', 'team', 'judge', 'drops', 'lives', 'flash', 'boxes', 'every', 'onis', 'games', 'face', 'type', 'clue', 'back', 'black', 'bar', 'hut', 'chord', 'laps', 'author', 'maker']); // author = 一筆書きの問題を描く・maker = 間違い探しの仕込む人（どちらも問題の数が人数で決まるので、judge と同じく抽選しない。2026-12-22 の Claude の判断）・laps = スロットカーの周回（長さ。2026-12-10 の Claude の判断）・chord = 音当ての和音（難しさ。2026-11-25 の Claude の判断）・back =イライラ棒の戻る場所・black = 音当ての黒い鍵盤も（どちらも難しさ。2026-11-24 の Claude の判断）・bar = イライラ棒の動くじゃま・hut = ひよこかぞえの小屋（どちらも難しさ。2026-11-24 の2回目の Codex の点検のあと本人が推奨を承認）・clue = ナンプレ早解きの時間でヒント（手伝いの好み。hint と同じ。2026-11-22 の Claude の判断）・type = 数のきまり当ての答え方（難読漢字の答え方と同じく、難しさと好みなので抽選しない。2026-11-18 の Claude の判断）・face = 時計あわせの文字盤の数字（難しさ。2026-11-16 の Claude の判断）・danger = あぶない所の知らせ（好み。2026-11-12 の Claude の判断）・games = シーソーにのせるの何回戦（長さ。2026-11-12 の Claude の判断）・peek = 相手の迷いを見せる（好み。2026-11-11 の Claude の判断）・every = 見えない鬼ごっこの見える間隔（難しさ）・onis = 鬼の数（人数）（2026-11-11 の Claude の判断）・drops = 羽根つきの落とせる回数（長さ）・lives = 価値観ならべのライフの数（難しさ）（2026-11-05 の Claude の判断）・gap = ビンゴの数字の間・teams = 綱引きのチームの数（2026-11-03。時間の長さと人数なので抽選しない。Claude の判断）・team = ためてビームのチーム戦（人数を偶数にそろえて CPU が増えるので、綱引きのチームの数と同じく抽選しない。2026-12-04 の Claude の判断）・judge = 大喜利の審査員が選ぶ（回数が人数で決まるので抽選しない。2026-11-03 の Claude の判断）・flash = 多いのはどっちの絵の見える時間（難しさ）・boxes = 多いのはどっちの箱の数（答えの数。シルエットクイズの choice と同じ）（2026-11-09 の Claude の判断）・season = 流しそうめんの季節（見た目の好み。2026-11-10 の Claude の判断）
 const luckSettings = (game) => (game.settings ?? []).filter((x) => !KEEP_KEYS.has(x.key) && (x.key !== 'size' || ['tictactoe', 'shogi'].includes(game.id)));
 
-// 盤のゲームの席の数（詳細設定で人数が決まるマルバツ・コネクトフォー・リバーシ・点と線は 2〜4、将棋・マンカラ・海戦ゲーム・五目並べ・立体四目並べ・はさみ将棋・エアホッケーは 2〜3。ほかは2）
+// 盤のゲームの席の数（詳細設定で人数が決まるゲーム（seatCount を持つもの）は 2〜4。ほかは2）
 const boardSeats = (gameId, rules) => GAMES[gameId]?.seatCount?.(rulesOf(gameId, rules)) ?? 2;
 
 // 盤のゲームの席の呼び名。将棋の仲間（呼び名に「先手」が入るゲーム）だけ先手・後手、ほかは「1番手」「2番手」…（2026-11-22 本人の依頼。将棋は除くのを本人が選んだ。board-games.md）
@@ -2064,10 +2089,18 @@ const cpuControlled = (id) => isCpu(id) || !S.members.includes(id) || !!S.away?.
 // 合図が来なかった回数（S.quiet。生存確認のたびに1つ足し、何か届いたら0）で見る。ホストの側が裏に回っていた・切れていた間を「相手が抜けた」と数えると、
 // 戻った直後（相手の合図が届く前）に全員の番を CPU が打ってしまうため。ホストの合図が戻っていない間は数え直す（生存確認の所）。
 // 席は人のまま（cpuControlled には入れない。記録・待った・毎フレーム動くゲームの席は今までどおり）。
+// ゲームの lookCpu（弾幕回避・2色爆弾。2026-12-25 本人の決定）: 当たりや爆発を自分の端末の描き替えで決めるので、裏に回った人は負けなかった。よそ見が LOOK_CPU_MS 続いた人の席も
+// CPU が動かし、戻ったら本人に返す。ホスト自身の席も同じ（cpu() は描き替えが止まっていても動く）。裏にいる知らせが届かなかった人は、合図の来ない回数で見る（alive で見ないわけは上と同じ）
 const QUIET_TICKS = Math.ceil(LOST_MS / HEARTBEAT_MS);
 const SELF_FRESH_MS = HEARTBEAT_MS * 2 + 2000; // ホストの合図がこれより新しく戻っていれば「ホストはつながっている」と見る
 const gone = (id) => !!S.isHost && !isCpu(id) && id !== S.myId && S.members.includes(id) && (S.quiet?.[id] ?? 0) >= QUIET_TICKS;
-const cpuPlays = (id) => cpuControlled(id) || gone(id);
+const LOOK_CPU_MS = 5000; // 変えたら bombs.js の AWAY_SEC もそろえる
+const lookGone = (id) => {
+  if (!S.isHost || isCpu(id) || !S.members.includes(id) || !GAMES[S.gameId]?.lookCpu) return false;
+  if (id === S.myId) return isHidden() && hiddenAt !== null && Date.now() - hiddenAt >= LOOK_CPU_MS;
+  return (lookOff[id] === true && Date.now() - lookAt[id] >= LOOK_CPU_MS) || (S.quiet?.[id] ?? 0) * HEARTBEAT_MS >= LOOK_QUIET_MS + LOOK_CPU_MS;
+};
+const cpuPlays = (id) => cpuControlled(id) || gone(id) || lookGone(id);
 // 待合室で CPU を選べるか。毎フレーム動くゲーム（エアホッケー）は、liveCpu が認めたとき（3人）だけ
 const cpuPickable = (game) => !game?.live || !!game.liveCpu?.(rulesOf(S.gameId, S.rules));
 
@@ -2353,7 +2386,9 @@ function toast(text, who = null) {
   t.className = 'toast-it';
   t.dataset.t = text;
   if (who && S?.members?.includes(who)) t.append(voterMark(who));
-  t.append(text);
+  const m = document.createElement('span'); // 直に入れると、横に並べる入れ物の中で文が CPU の顔の所で分かれる
+  m.textContent = text;
+  t.append(m);
   const more = box.childElementCount ? TOAST_MORE_MS : 0;
   box.append(t);
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 200); }, TOAST_MS + more);
@@ -3179,7 +3214,10 @@ function lockedActions(id, box, actions, room) {
     openGameSheet(id, { room, unlocked: true }); // お知らせは出さず、開き直した小窓の中で錠が外れる（2026-12-18。UI・UX の36回目の4。前はお知らせが次に開いた小窓のボタンに重なった）
   }));
   const ad = rewardButton(room);
-  if (ad) actions.append(ad);
+  if (ad) {
+    actions.append(ad);
+    if (adLeft() > 0) actions.append(Object.assign(document.createElement('p'), { className: 'lock-ad-note', textContent: `開く${AD_OPEN}つはランダムです（この遊びとは限りません）` }));
+  }
   if (canBuyNoAds()) actions.append(makeButton('🛒 買って開ける', openUnlockShop, 'secondary'));
 }
 // リワード広告のボタン（広告の部品が無い端末では null）。見終わったら5つ開けて、開いた遊びの小窓を出す
@@ -3196,6 +3234,8 @@ function rewardButton(room = false, variant = 'secondary', round = false) {
   };
   const b = makeButton(label(), async () => {
     if (b.disabled) return;
+    // 絵だけの丸は、くじで開くことを広告の前に知らせる（2026-12-25 本人の決定。AdMob の決まり。字のボタンがある小窓では、ボタンの下の1行で知らせる）
+    if (round && !(await askYesNo({ title: '広告を見ますか？', say: `最後まで見ると、お休みの遊びがランダムで${AD_OPEN}つ開きます（今日あと${adLeft()}回）`, yes: '見る' }))) return;
     b.disabled = true;
     put('📺 広告を読み込んでいます…');
     const r = await showReward();
@@ -3616,7 +3656,7 @@ function finalMark(text) {
 
 // 結果の文も判子と同じだけ待たせる（2026-12-03 の Codex の点検のあと本人が推奨を承認。前は data-end-hold の数え上げ・輪が下りる間に、状態の欄に「○○の勝ち」と成績が先に出ていた）。
 // 待つ間に描き直されても隠したままにするため、いつまで隠すかを対局ごとに覚える。隠すのは見えなくするだけで、欄の高さは変えない
-// 連勝の行（.streak）も隠す（今の対局の勝ちを数えた「2連勝中」が判子より先に読めた。2026-12-04 の Codex の点検）
+// 連勝の行（.streak）も隠す（今の対局の勝ちを数えた「2連勝中」が判子より先に読めた。2026-12-04 の Codex の点検）。点の移り変わりの線（.trail）も、右端に最後の点が出るので隠す（2026-12-25）
 let endText = null;
 function holdEndText(status, res, endHold) {
   if (!res) return;
@@ -3624,11 +3664,18 @@ function holdEndText(status, res, endHold) {
   if (endHold) endText = { key, until: Date.now() + endHold };
   const left = endText?.key === key ? endText.until - Date.now() : 0;
   if (left <= 0) return;
-  const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band');
-  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band').forEach((x) => { x.style.visibility = 'hidden'; });
+  const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail');
+  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail').forEach((x) => { x.style.visibility = 'hidden'; });
   const e = endText;
   clearTimeout(holdEndText.timer);
   holdEndText.timer = setTimeout(() => { if (endText === e) parts().forEach((x) => x.style.removeProperty('visibility')); }, left);
+}
+
+// 決め手のスローを押して飛ばしたとき（slowSkip）: 隠していた文をすぐ出す
+function showEndText() {
+  endText = null;
+  clearTimeout(holdEndText.timer);
+  for (const x of el('status').children) x.style.removeProperty('visibility');
 }
 
 function statusHtml(game, st, res) {
@@ -3703,7 +3750,8 @@ function tickClock(game, st, res) {
   const now = Date.now();
   let c = S.clock;
   if (!c || c.key !== key) c = { key, at: now, len: 0, turn: game.turn(st), res: false, log: [] };
-  if (S.moves.length < c.len) { // 「1手戻す」
+  if (S.moves.length < c.len) { // 「1手戻す」・待った
+    upAgain(); // 打ち直した手でも「ゴールまで」の数え上がりを最初から見せる
     c = { ...c, len: S.moves.length, log: c.log.slice(0, S.moves.length), at: now };
   }
   if (S.moves.length > c.len) {
@@ -3782,13 +3830,17 @@ function watchTurnLimit(game, st, res) {
     toast(p === myPlayer() ? '⏰ 時間切れ！ おまかせで置きます' : `⏰ ${game.players[col(p)]}の時間切れ`);
   }, Math.max(0, due));
   if (!S.isHost) return;
-  setTimeout(() => {
+  // 戻ってすぐ打つと、離れている間に送られた手が消えるので、読み込み直したときと裏で止まっていたときは少し待つ（scheduleReferee と同じ）
+  const at = Math.max(Date.now(), S.clock.at + lim + TURN_LIMIT_GRACE, S.enterAt + RELOAD_WAIT_MS);
+  const auto = (again) => {
     if (S !== session || keyNow() !== key) return;
+    if (!again && Date.now() - at > LATE_TIMER_MS) { setTimeout(() => auto(true), RELOAD_WAIT_MS); return; }
     const now = replay(S);
     if (!now || game.result(now) || game.turn(now) !== p) return;
     const move = game.timeoutMove?.(now, p, rulesOf(S.gameId, S.rules)) ?? null;
     if (move !== null && game.apply(now, move)) pushMove(move);
-  }, Math.max(0, due + TURN_LIMIT_GRACE));
+  };
+  setTimeout(() => auto(false), at - Date.now());
 }
 
 setInterval(() => {
@@ -3890,6 +3942,7 @@ function keepPlace(key, fn) {
 
 // 決着のあとに描いた盤の見比べ（render の「決着のあとの描き直しでは…盤を作り直さない」）: { sig: boardSig の値, node: そのとき描いた盤の最初の子 }
 let boardKeep = null;
+let boardStale = false; // 「この人を隠す」を押した（render が盤を作り直させる）
 // 盤の描き方を変えうるもの。opts の関数（onMove・peek・stream）は JSON に入らない。fresh・gaveNow は新しい手のときだけ立つので外す。
 // 色の組（data-skin）と html の class（字の大きさ・色に形・ひかえめ）・画面の大きさも入れる（canvas に色を写すゲーム・大きさを測って描くゲームがあるため）
 function boardSig(key, opts) {
@@ -4155,9 +4208,10 @@ function renderPage() {
   // 参りましたの手（util.js の withGiveUp）は盤が動かないので、ゲームには新しい手として渡さない（渡すと、局面に残っている直前の手の動き（返る石・ぶつかる駒・潮の「+1」など）が
   // もう一度流れた。2026-12-01 の Codex の点検のあと本人が推奨を承認）。参りましたで決着した瞬間の動きを出したいゲームは gaveNow を見る（灯りの陣取りの数え上げ・隠し灯りが開く）
   const gaveNow = fresh && S.moves.at(-1)?.give === true;
-  const opts = { canMove: canMove(game, st, res), onMove: onBoardMove, fresh: fresh && !gaveNow, gaveNow, me: watchSeat(game), view: boardView(game), names: boardNames() };
+  const opts = { canMove: canMove(game, st, res), onMove: onBoardMove, fresh: fresh && !gaveNow, gaveNow, ...watchView(game), view: boardView(game), names: boardNames() };
   if (!game.multi) Object.assign(opts, { peek: opts.canMove ? sendPeek : null, peekIn: peekInNow() }); // 相手の迷いが見える（2026-11-11）
   if (!game.multi) opts.rules = rulesOf(S.gameId, S.rules); // あぶない所の知らせ（2026-11-12）など、描くときに詳細設定を見るゲームのため
+  if (!game.multi) opts.gk = reviewKey(); // 対局を見分ける鍵（選びかけの駒を次の対局へ残さないため。はさみ将棋・将棋・マンカラ）
   if (!game.multi) opts.feet = feetNow(game); // 盤の上の足あと（2026-11-17）
   const slow = fresh && res && slowWanted(game, prevLen, res); // 決め手のスロー（2026-11-10）: 線を引くのを盤を描く前に遅らせておく
   if (slow) lineHold.until = Date.now() + SLOW_LINE - 160; // winLine はこの時刻からいつもの 160ms 待って引く
@@ -4168,7 +4222,6 @@ function renderPage() {
       sub: S.order.map((id) => !isCpu(id) && cpuPlays(id)), // 部屋を出た人・合図が途切れた人（ホストの端末だけが知る）の席を CPU が代わりに打っている
       away: S.order.map((id) => !isCpu(id) && S.members.includes(id) && !alive(id)),
       hidden: S.order.map((id) => !!S.hidden?.includes(id)), // 「この人を隠す」を押した人の席（その人の言葉と絵を出さない）
-      watching: myPlayer() === SPECTATOR && opts.me !== SPECTATOR, // 観戦の人がほかの人の画面を見ている（me はその人の番号）
       // 見た目だけの中身（ほかの人の位置など）を送りっぱなしにする。届いた側ではゲームの onStream が受け取る
       // important（2026-11-20）: 届くまで送り直す（qos 1。net.js の見張りにも捨てられない）。雪合戦の雪玉が乗った知らせ。続けて送る間隔の中でだけ使う（CLAUDE.md の中継サーバーの項）
       stream: (d, important) => { if (S?.mode === 'online') send({ type: 'stream', gameId: S.gameId, round: S.round, d }, important ? 1 : 0); },
@@ -4181,7 +4234,12 @@ function renderPage() {
   //   ゲームの中の描き直しで替わっていないか。盤の最初の子で見る）
   const sig = res && !game.live ? boardSig(key, opts) : null;
   const keep = sig !== null && !fresh && !gaveNow && boardKeep?.sig === sig && !!board.firstElementChild && boardKeep.node === board.firstElementChild;
-  if (!keep) game.render(board, st, opts);
+  // 「この人を隠す」のあとの1回は、盤を空にして作り直させる（同じ場面なら盤を作り直さないゲームで、前の名前が残っていた）。
+  // 自分が答えている間は、打ちかけが消えるので空にしない。toggleHidden の中で空にすると、render が長さを測る前にページが縮む
+  const wipe = boardStale && game.multi && !opts.canMove;
+  boardStale = false;
+  if (wipe) board.replaceChildren();
+  if (!keep || wipe) game.render(board, st, opts);
   boardKeep = sig === null ? null : { sig, node: board.firstElementChild };
   appendPeek(game, st, board, opts);
   if (game.multi) delete board.dataset.seats; else board.dataset.seats = boardSeats(S.gameId, S.rules); // 色に形を添える（2026-11-11。3〜4人の盤だけ）
@@ -4199,7 +4257,8 @@ function renderPage() {
   // 決着の演出を盤が見せている間（灯りの陣取りの数え上げ。2026-11-27 の UI・UX の14回目）: ゲームが盤の中の要素に data-end-hold（ms）を付けたら、勝ち負けの音・判子をその分待たせる
   const endHold = fresh && res && !hold && !lessMotion() ? Number(board.querySelector('[data-end-hold]')?.dataset.endHold) || 0 : 0;
   if (hold || endHold) { sceneMemo.hold = hold || endHold; status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', (hold || endHold) + 'ms'); } // 名場面は判子のあと（決め手のスローでは判子が遅れるので、その分待つ。2026-11-12 の Codex の点検）
-  holdEndText(status, res, endHold);
+  holdEndText(status, res, hold || endHold);
+  if (endHold) { crownLater(endHold); trailLater(endHold); } // 帯と点の線も、見えるようになってから動かす（決め手のスローの王冠は slowFinish が遅らせる）
   rollNums(status); // 点の数字が回る（2026-11-10）
   rollNums(board);
   if (beginner && opts.canMove && BEG_GAMES.has(S.gameId) && [...board.querySelectorAll('.playable, .usable, button')].some((e) => getComputedStyle(e).getPropertyValue('--beg').trim() === '1')) {
@@ -4370,6 +4429,9 @@ function saidBySeat(game, n) {
 // 増えていれば炎をふくらませ、止まっていれば（2以上 → 2未満）煙を1回出す。顔ぶれやゲームが変わった（連勝の鍵が変わった）ときは比べない（Claude の判断）。
 // 順番の帯の無いゲーム（全員が同時に動く早押しなど）には出ない（状態の欄の「🔥 ○○ 3連勝中」は今までどおり）
 let flameSeen = { key: null, n: {} };
+// ふくらむ炎と煙の始まる時刻。結果の文・判子を待たせる間は帯ごと隠れているので、王冠と一緒に判子のころまで遅らせ（crownLater）、途中の描き直しでも続きから出す（2026-12-25）
+let flameFx = { key: null, t: 0, grow: new Set(), smoke: new Set() };
+const FLARE_MS = 450, SMOKE_MS = 800; // style.css の tf-flare・tf-smoke の長さ
 // 前の対局の勝者に王冠（2026-11-10 本人の選択。room.md「演出・アニメーションの3回目」）: 決着したら、勝った人の順番の帯の札の角に 👑 を落とし、
 // 次の対局が始まるまで（結果の画面の間）残す。連勝の炎と両方出す（本人が推奨を承認）。落ちる動きは決着ごとに1回で、描き直しても続きから（落ち始めた時刻を覚える）。
 // Claude の判断: 決め手のスロー（slowFinish）の間は落とさず、判子と同じころに落とす
@@ -4390,18 +4452,28 @@ function addFlame(card, id) {
   if (!st || st.key !== streakKey() || !id) return;
   const n = st.wins?.[id];
   const was = flameSeen.key === st.key ? flameSeen.n[id] ?? 0 : n;
-  if (Number.isInteger(n) && n >= 2) {
+  const key = `${timerKey()}:${S.moves.length}`;
+  const on = Number.isInteger(n) && n >= 2;
+  if (on ? n > was : was >= 2) {
+    if (flameFx.key !== key) flameFx = { key, t: Date.now(), grow: new Set(), smoke: new Set() };
+    flameFx[on ? 'grow' : 'smoke'].add(id);
+  }
+  const ago = flameFx.key === key ? Date.now() - flameFx.t : Infinity;
+  if (on) {
     const f = document.createElement('span');
-    f.className = 'turn-flame' + (n > was ? ' grow' : '');
+    const grow = ago < FLARE_MS && flameFx.grow.has(id);
+    f.className = 'turn-flame' + (grow ? ' grow' : '');
+    if (grow) f.style.setProperty('--fd', `${-ago}ms`);
     f.setAttribute('aria-hidden', 'true'); // 状態の欄に「🔥 ○○ 3連勝中」と出ている
     f.style.setProperty('--fs', Math.min(2, 1 + (n - 2) * 0.2) + 'rem');
     f.innerHTML = `<span class="tf-f">🔥</span><span class="tf-n">${n}</span>`;
     card.append(f);
-  } else if (was >= 2) {
+  } else if (ago < SMOKE_MS && flameFx.smoke.has(id)) {
     const s = document.createElement('span');
     s.className = 'turn-smoke';
     s.setAttribute('aria-hidden', 'true');
     s.textContent = '💨';
+    s.style.animationDelay = `${-ago}ms`;
     card.append(s);
   }
 }
@@ -4517,7 +4589,7 @@ function openProfile(anchor, id) {
   const r = anchor.getBoundingClientRect();
   const w = box.offsetWidth, h = box.offsetHeight;
   const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
-  const top = r.bottom + 8 + h < innerHeight ? r.bottom + 8 : Math.max(8, r.top - 8 - h);
+  const top = r.bottom + 8 + h < viewBottom() ? r.bottom + 8 : Math.max(8, r.top - 8 - h);
   Object.assign(box.style, { left: `${left}px`, top: `${top}px` });
   profileFor = id;
 }
@@ -4541,9 +4613,11 @@ function profileTargets(root) {
 }
 
 /* ---------- 観戦の人が、だれの手元を見るか選ぶ（2026-10-26 本人の依頼） ---------- */
-// 手札や自分だけの盤があるゲーム（カードゲーム（multi）と、隠す情報のある盤のゲーム（noLocal。海戦ゲーム））で、観戦の人だけに出す。
+// 手札や自分だけの盤があるゲーム（WATCH_GAMES と、隠す情報のある盤のゲーム（noLocal。海戦ゲーム））で、観戦の人だけに出す。
+// 人を選んでも見え方が変わらないゲームには出さない（2026-12-25 本人の決定）。一覧に入れるかは、描いて比べる tools/probes/watch-seat.mjs が見る。
 // 選んだ人の席の番号をゲームの me に渡す（canMove は myPlayer で見るので、見るだけで打てない）。選びは人の id で覚え、この端末だけ（送らない・保存しない）。
-const watchable = (game) => S.mode === 'online' && (game.multi || game.noLocal) && !game.live;
+const WATCH_GAMES = new Set(['acchi', 'babanuki', 'bingo', 'colors', 'daifugo', 'doubt', 'flags', 'hitai', 'hitblow', 'ishin', 'jinro', 'kaidan', 'keiba', 'mahjong', 'nanpure', 'oekaki', 'poker', 'sensou', 'seri', 'sevens', 'slide', 'speed', 'strike', 'tamebeam', 'umigame', 'wordwolf', 'yacht', 'yaminabe', 'yubisuma']);
+const watchable = (game) => S.mode === 'online' && (WATCH_GAMES.has(game.id) || game.noLocal) && !game.live;
 // 観戦の人は全員の手札を開いて見られる（2026-11-19 の UI・UX の10回目。room.md）: 「みんなの手札を開く」を選ぶと S.watchId を PEEK_ALL にし、
 // ゲームにはみんなの画面（me は観戦）を描かせたうえで、ゲームの peekHands が作る全員の手札の欄を盤の下に足す。持っているゲームにだけ選びを出す（Claude の判断:
 // 手札が伏せてあるトランプ6つ。ブラックジャック・ひたいカード・スピードは観戦の画面でもともと見える分で足りるので付けない）
@@ -4560,6 +4634,11 @@ function watchSeat(game) {
   if (me !== SPECTATOR || !watchable(game) || !S.watchId) return me;
   const i = S.order?.indexOf(S.watchId) ?? -1;
   return i >= 0 ? i : me;
+}
+// ゲームに渡す me と watching（観戦の人がほかの人の画面を見ている。me はその人の番号）。盤を描く所は全部これで渡す
+function watchView(game) {
+  const me = watchSeat(game);
+  return { me, watching: myPlayer() === SPECTATOR && me !== SPECTATOR };
 }
 function appendWatchSelect(game) {
   if (!watchable(game) || myPlayer() !== SPECTATOR || !S.order) return;
@@ -4607,9 +4686,20 @@ async function goAwayLobby(game, st, res) {
   render();
 }
 function backFromLobby() {
-  S.lobbyView = false;
+  if (S.clkAsk === 'back') return;
   // 「行った」の知らせがまだホストから返っていなくても送る（すぐ戻ったときに代打が残らないように。届く順は送った順）
   if (S.order?.includes(S.myId)) send({ type: 'away', on: false, round: S.round });
+  if (!GAMES[S.gameId]?.multi || S.conn !== 'ready') { showBoard(); return; }
+  // 待合室にいる間に始まった問題の時計を、ホストからもらってから盤を描く（先に描くと0から数え始め、もう動かさない。party.js の lendClocks）。届かなければ BACK_WAIT_MS で戻る
+  const session = S;
+  S.clkAsk = 'back';
+  askState();
+  setTimeout(() => { if (S === session && S.clkAsk === 'back') showBoard(); }, BACK_WAIT_MS);
+}
+const BACK_WAIT_MS = 1500;
+function showBoard() {
+  S.clkAsk = false;
+  S.lobbyView = false;
   render();
 }
 function renderAwayLobby(game, st) {
@@ -4675,8 +4765,9 @@ const againVer = () => (S.again?.round === S.round && Number.isInteger(S.again.v
 // newRound が、前の対局の当て直しを終えてから S.rules へ移す
 const againRules = () => (S.again?.round === S.round && S.again.rules && typeof S.again.rules === 'object' ? S.again.rules : null);
 const nextRulesOf = () => ({ ...rulesOf(S.gameId, S.rules), ...againRules() });
-// 部屋を作った人がふりかえりを見ている間は20秒を止め、見終わってから数え直す（2026-12-23 本人の決定。感想戦が20秒で打ち切られていた）
-const againHeld = () => (S.isHost ? reviewing() : S.hostReview?.key === reviewKey() && S.hostReview.k < S.moves.length);
+// 部屋を作った人がふりかえりを見ている間は20秒を止め、見終わってから数え直す（2026-12-23 本人の決定。感想戦が20秒で打ち切られていた）。
+// 作った人が「もう一回」を押したら、見終わったと見て数え始める（2026-12-25 本人の決定）
+const againHeld = () => !againIds().includes(S.members[0]) && (S.isHost ? reviewing() : S.hostReview?.key === reviewKey() && S.hostReview.k < S.moves.length);
 const againWith = (ids, v = againVer(), rules = againRules()) => ({ round: S.round, ids, v, ...(rules ? { rules } : {}) });
 function sayAgain(ok) {
   if (S.isHost) onAgain(S.myId, ok, S.round, againVer());
@@ -5126,9 +5217,11 @@ function appendReplayLast(game, res) {
   ctl().append(b);
 }
 function cellsOf(board) {
+  const pits = board.querySelectorAll('[data-pit]'); // マンカラ: 石の多い穴の中を盤と取り違えないように、穴を比べる
+  if (pits.length) return [...pits];
   let best = board;
   for (const e of board.querySelectorAll('*')) if (e.children.length > best.children.length) best = e;
-  return [...best.children];
+  return [...best.children].filter((c) => !c.hasAttribute('data-noghost')); // 線・光の絵（傾ける盤・光線の鏡）は手で増え減りする
 }
 function cellSig(e) {
   const parts = [e.textContent, e.dataset.fill !== undefined ? 'fill' : '']; // 印だけで埋まる物（data-fill。点と線の線）も見る（2026-11-11 Codex の点検）
@@ -5143,7 +5236,7 @@ function replayLast(game) {
   const board = el('board');
   const token = ++replayToken;
   upAgain();
-  game.render(board, prev, { canMove: false, onMove: () => {}, fresh: false, me: watchSeat(game), view: boardView(game), names: boardNames() });
+  game.render(board, prev, { canMove: false, onMove: () => {}, fresh: false, ...watchView(game), view: boardView(game), names: boardNames() });
   const before = cellsOf(board).map(cellSig);
   setTimeout(() => {
     if (token !== replayToken || !S || timerKey() !== key) return;
@@ -5195,8 +5288,11 @@ function ffwdNow(game) {
   const view = replay({ ...S, moves: S.moves.slice(0, k) });
   if (!view) { ffwStop(false); return false; }
   el('status').innerHTML = `<div class="status-main">ここまでの流れ</div><div class="status-sub">${k}手目 / ${S.moves.length}手</div><div class="ffw-bar"><i style="width:${(k / S.moves.length * 100).toFixed(1)}%"></i></div>`;
-  game.render(el('board'), view, { canMove: false, onMove: () => {}, fresh: false, me: watchSeat(game), view: boardView(game), names: boardNames() });
-  ctl().append(makeButton('⏭ 今の盤へ', ffwSkip, 'secondary'));
+  game.render(el('board'), view, { canMove: false, onMove: () => {}, fresh: false, ...watchView(game), view: boardView(game), names: boardNames() });
+  const skip = makeButton('⏭ 今の盤へ', ffwSkip, 'secondary');
+  // 1手ごとに作り直すので、マウスは押した瞬間に受ける（離すのを待つと消える）。指は離したとき（押した瞬間に消すと、同じ所に出たボタンを離したときに押してしまう）
+  skip.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) ffwSkip(e); });
+  ctl().append(skip);
   return true;
 }
 function ffwStop(draw) {
@@ -5499,6 +5595,11 @@ function feetNow(game) {
 const TRAIL_KEYS = ['scores', 'points', 'chips'];
 const TRAIL_MS = 2200; // 線を引き終わるまで（style.css の tr-draw。1秒待って1.2秒で引く）
 let trailMemo = { key: null, rows: null, at: null }; // at = 最初に出した時刻（引いている間に描き直されたら続きから引く。2026-12-23。前は描き直しで、引き終わった形へ飛んでいた）
+function trailLater(ms) {
+  if (trailMemo.at === null) return;
+  trailMemo.at = Date.now() + ms;
+  document.querySelector('#status > .trail > .trail-svg')?.style.setProperty('--tt', `${ms}ms`);
+}
 function trailOf(game, st) {
   const v = game.trail ? game.trail(st) : TRAIL_KEYS.map((k) => st?.[k]).find((a) => Array.isArray(a) && a.length >= 2 && a.every((x) => typeof x === 'number' && Number.isFinite(x)));
   return Array.isArray(v) ? v.slice() : null;
@@ -5755,8 +5856,9 @@ function slowFinish(board) {
   return SLOW_HOLD;
 }
 function crownLater(ms) {
-  crownAt.t = Date.now() + ms;
-  for (const c of document.querySelectorAll('.turn-crown')) c.style.animationDelay = `${ms}ms`;
+  crownAt.t = flameFx.t = Date.now() + ms;
+  for (const c of document.querySelectorAll('.turn-crown, .turn-smoke')) c.style.animationDelay = `${ms}ms`;
+  for (const f of document.querySelectorAll('.turn-flame.grow')) f.style.setProperty('--fd', `${ms}ms`);
 }
 // ms 後に fn。決め手のスローの途中でなければすぐ。skip = 押して飛ばしたときも（すぐ）呼ぶか、always = 次の対局へ進んでいても呼ぶか
 function slowAt(ms, fn, skip = true, always = false) {
@@ -5775,6 +5877,7 @@ function slowSkip() {
   slowNow = null;
   finishLine();
   crownLater(0);
+  showEndText();
   for (const job of s.jobs) {
     if (job.done) continue;
     job.done = true;
@@ -5857,7 +5960,11 @@ let scrolledAt = 0;
 let boardWait = null;
 if (typeof window !== 'undefined') {
   const seen = () => { scrolledAt = Date.now(); };
-  window.addEventListener('touchstart', () => { touching = true; seen(); }, { passive: true, capture: true });
+  window.addEventListener('touchstart', (e) => {
+    touching = true;
+    seen();
+    for (const k of ['touchend', 'touchcancel']) e.target.addEventListener(k, up, { passive: true, once: true }); // 触れた要素が描き直しで外れると、離した合図が window に届かない
+  }, { passive: true, capture: true });
   window.addEventListener('touchmove', seen, { passive: true, capture: true });
   const up = () => { touching = false; seen(); if (boardWait) { clearTimeout(boardWait); boardWait = setTimeout(backToBoard, BOARD_IDLE_MS); } };
   window.addEventListener('touchend', up, { passive: true, capture: true });
@@ -6183,6 +6290,13 @@ function dealToOthers(board, B, list, wait, at, t0) {
       setTimeout(() => g.remove(), delay + f.dur + 40);
     }
   });
+}
+// 札や駒が全部着くまでの残り（ms）。CPU は着いてから打つ（scheduleCpu）
+function flyLeft() {
+  const now = Date.now();
+  let left = 0;
+  for (const f of flights.values()) left = Math.max(left, f.t0 + f.delay + f.dur - now);
+  return left;
 }
 function flyResume() {
   const board = el('board');
@@ -7142,8 +7256,10 @@ function appendMemberPanel() {
 const HIDDEN_NAME = '🙈 隠した人';
 function toggleHidden(id) {
   const was = !!S.hidden?.includes(id);
-  S.hidden = was ? S.hidden.filter((x) => x !== id) : [...(S.hidden ?? []), id];
+  const ids = [id, ...Object.keys(S.swaps ?? {}).filter((x) => S.swaps[x] === id)]; // 出て入り直した人は、前の id の席の名前も一緒に
+  S.hidden = was ? S.hidden.filter((x) => !ids.includes(x)) : [...new Set([...(S.hidden ?? []), ...ids])];
   saveRoom();
+  boardStale = true;
   toast(was ? '隠すのをやめました' : 'この人の名前・言葉・絵を、あなたの画面だけで隠しました');
   render();
 }
@@ -7176,6 +7292,7 @@ function replaceMember(old, neu, name) {
   S.carry = rekey(S.carry); // 前の順位（大富豪のカード交換など）
   if (S.hidden) S.hidden = S.hidden.map(swap);
   S.viewId = swap(S.viewId); // 「⇅ 盤の向き」で下に来る人
+  S.watchId = swap(S.watchId); // 観戦の「👀 見る画面」
   S.swaps = Object.fromEntries([...Object.entries(S.swaps ?? {}).map(([k, v]) => [k, swap(v)]), [old, neu]].filter(([, v]) => S.members.includes(v))); // 前の id → 今の id。ゲストの画面の「隠す」も続くように state で送る
   if (S.colorKeep?.of) S.colorKeep = { ...S.colorKeep, of: rekey(S.colorKeep.of) }; // 入り直しても次の対局で前の色のまま（seatColorsFor）
   S.teams = rekey(S.teams); // 入り直してもホストが決めたチームの組のまま（2026-12-04 の Codex の点検）
@@ -7479,7 +7596,7 @@ function ghostOne(game, st, board, move, cls, at) {
   try { next = game.apply(game.ghostBase ? game.ghostBase(st) : st, move); } catch { next = null; }
   if (!next) return;
   const tmp = document.createElement('div');
-  try { game.render(tmp, next, { canMove: false, onMove() {}, fresh: false, me: watchSeat(game), view: boardView(game), names: boardNames() }); } catch { return; }
+  try { game.render(tmp, next, { canMove: false, onMove() {}, fresh: false, ...watchView(game), view: boardView(game), names: boardNames() }); } catch { return; }
   const empty = (c) => !c.textContent.trim() && !c.children.length;
   // 中身を持たず印（class）だけで埋まったと描く物（点と線の線）は、ゲームが data-fill を付けて知らせる（2026-11-11 Codex の点検。前は相手の迷いが何も出なかった）
   const filled = (c) => c.dataset?.fill !== undefined;
@@ -7545,17 +7662,26 @@ function onBoardMove(move) {
 
 // ホストの端末だけが CPU（と部屋を出た人の席）の手を考える
 let cpuSeq = 0;
+// CPU の入らないゲーム（お絵描き当て・ウミガメのスープなど）で待合室を見に行った人の席は、10秒たつまで代わりに打たない（2026-12-25。1〜1.5秒で「降りる」「答えを明かす」が
+// 送られ、待合室を2秒見て戻るだけで回や対局が終わっていた）。部屋を出た人の席は今までどおりすぐ打つ
+const LOOK_MS = 10000;
+const lookLeft = (game, id) => (game.noCpu && S.members.includes(id) && S.away?.includes(id) ? Math.max(0, (S.cpuTook?.[id] ?? 0) + LOOK_MS - performance.now()) : 0);
 function scheduleCpu(game, st, res) {
   if (!S.isHost || S.mode !== 'online' || !S.order || res) return;
+  // 席ごとの、CPU が打ち始めた時刻。cpu() と cpuDelay() に渡し、途中から代わった CPU が過ぎた時刻に答えないようにする（party.js の cpuAt）
+  const took = (S.cpuTook ??= {});
+  for (const id of S.order) if (cpuPlays(id)) took[id] ??= performance.now(); else delete took[id];
   const canAct = (s, i) => (game.multi ? game.canAct(s, i) : game.turn(s) === i);
   // 同時に動くゲーム（realtime）は CPU ごとに別々に予約し、相手が動いても取り消さない
   // （取り消すと相手が速いと CPU が永久に動けない。1人ずつだと、待っている CPU の後ろの CPU が動けない）
   const ps = S.order.map((id, i) => i).filter((i) => cpuPlays(S.order[i]) && canAct(st, i));
+  for (const p of ps) if (lookGone(S.order[p]) && !game.outOf?.(st, p)) lookTook.add(`${S.code}:${S.round}:${S.order[p]}`);
   // みんなが同時に押す場面（concurrent）も CPU ごとに予約する。1人ずつだと、何もしない CPU（null を返す）が前にいると後ろの CPU が動けない
   // （ウミガメの「答えを見る？」で、言い出した人と返事をしていない人が部屋を出ると返事待ちが終わらなかった。2026-11-04 Codex の点検の指摘）
   for (const p of game.realtime || game.concurrent?.(st) ? ps : ps.slice(0, 1)) {
     // 待ったで手が減ると同じ長さに戻るので、待ったの回数も鍵に入れる（入れないと「もう予約してある」と見て CPU が止まる）
-    const key = game.realtime ? `${S.gameId}:${S.round}:rt:${p}` : `${S.gameId}:${S.round}:${S.undo ?? 0}:${S.moves.length}:${p}`;
+    const look = lookLeft(game, S.order[p]);
+    const key = (game.realtime ? `${S.gameId}:${S.round}:rt:${p}` : `${S.gameId}:${S.round}:${S.undo ?? 0}:${S.moves.length}:${p}`) + (look ? ':look' : ''); // 待っている間に部屋を出たら、すぐ打つ予約に替える
     if (S.cpuKeys[p] === key) continue; // もう予約してある
     S.cpuKeys[p] = key;
     // 予約ごとの番号: 取り消された予約（席に人が入って cpuKeys が消えた）のタイマーが、同じ鍵で予約し直したあと（その人がまた出て席が空き直した）に効かないように、
@@ -7565,19 +7691,28 @@ function scheduleCpu(game, st, res) {
     const session = S;
     const len = S.moves.length;
     const gid = S.gameId, round = S.round;
-    setTimeout(() => {
+    const ff = !look && cpuOnlyLeft(game, st);
+    const fire = () => {
       // 予約のあとでゲームか対局が替わったら何もしない（前のゲームの CPU が新しいゲームの局面で考えて例外になっていた。2026-10-30 に見つけた）
       if (S !== session || S.gameId !== gid || S.round !== round) { if (S === session && S.cpuKeys[p] === key) S.cpuKeys[p] = null; return; }
       if (S.cpuKeys[p] !== key || S.cpuToks?.[p] !== tok || (!game.realtime && S.moves.length !== len)) return;
+      // 札を配り終わる・駒が着くまで待つ（途中で打つと、描き直しで残りの札が一度に滑った。2026-12-25）。番のある遊びの1手目は、始まりの顔合わせが消えるのも待つ。
+      // 早送りの間と、同時に動く遊びの2手目からは待たない。押して配りを飛ばしたらすぐ打てるよう、短く区切って見直す
+      const left = ff || (game.realtime && S.moves.length) ? 0 : Math.max(flyLeft(), !game.realtime && !S.moves.length ? introUntil - Date.now() : 0);
+      if (left > 60) { setTimeout(fire, Math.min(left, 250)); return; }
       S.cpuKeys[p] = null;
       if (!cpuPlays(S.order?.[p])) { render(); return; } // 予約のあとで、観戦の人がこの席に入った（途中から空いた席に入る）・合図が途切れていた人が戻った
+      if (lookLeft(game, S.order[p]) > 0) { render(); return; } // 一度戻って、また待合室へ行った
       const now = replay(S);
-      const m = now && !game.result(now) && canAct(now, p) ? game.cpu(now, p, rulesOf(S.gameId, S.rules)) : null; // null = いまは何もしない
+      const m = now && !game.result(now) && canAct(now, p) ? game.cpu(now, p, rulesOf(S.gameId, S.rules), S.cpuTook?.[S.order[p]], isCpu(S.order[p])) : null; // null = いまは何もしない
       const move = game.multi && m ? { ...m, p } : m; // 盤のゲームの手には p を付けない（手が 0 のこともある）
       const after = move !== null ? game.apply(now, move) : null;
       if (after) pushMove(move);
-      else render(); // 打てなかったら予約し直す
-    }, cpuOnlyLeft(game, st) ? game.ffDelay?.(st, p) ?? Math.min(FF_DELAY_MS, game.cpuDelay?.(st, p) ?? CPU_DELAY_MS) : game.cpuDelay?.(st, p) ?? CPU_DELAY_MS);
+      // CPU が「まだ」（null）なら画面は描き直さず、予約だけし直す（0.1〜0.2秒おきの描き直しで、押しているボタンが作り替わり、マウスの click が消えていた。room.md の「壊しやすい所」）
+      else if (now && !game.result(now) && S.conn !== 'error') { scheduleCpu(game, now, null); scheduleReferee(game, now, null); }
+      else render();
+    };
+    setTimeout(fire, look || (ff ? game.ffDelay?.(st, p) ?? Math.min(FF_DELAY_MS, game.cpuDelay?.(st, p) ?? CPU_DELAY_MS) : game.cpuDelay?.(st, p, took[S.order[p]]) ?? CPU_DELAY_MS));
   }
 }
 
@@ -7590,7 +7725,7 @@ function scheduleCpu(game, st, res) {
 // 試しの手は乱数で選ぶので、たまたま早く決着して人の番が来ないこともある（いろあわせ・海賊のたる・シーソーで、人がまだ残っているのに「CPU だけ」と見た）。
 // そのため FF_TRIES 回試して全部で人の番が来なかったときだけ「CPU だけ」と見、一度そう見ても対局の間ずっととはせず、手が進むたびに見直す（S.ffMemo。試す手数と時間に上限）。
 // 見誤っても、その1手が少し速くなるだけ（人の手は速めない）。
-// 前の手の動きが長いゲーム（テーブルクロス引き・輪投げ・砂山崩し・すごろく）と、脱落した人が出た回の結果を見せるひたいカードは、ゲームの ffDelay で前の手の動きを見せ終わるまで待つ（0.2秒で次を打つと、最後の人の引く動きと数え上げが途中で切れていた。2026-12-04 の Codex の点検。直す推奨を本人が承認）。
+// 前の手の動きが長いゲーム（テーブルクロス引き・輪投げ・砂山崩し・すごろく・ビリヤード・ペンギンの氷割り。神経衰弱ははずれの2枚を見せる間だけ）と、脱落した人が出た回の結果を見せるひたいカードは、ゲームの ffDelay で前の手の動きを見せ終わるまで待つ（0.2秒で次を打つと、最後の人の引く動きと数え上げが途中で切れていた。2026-12-04 の Codex の点検。直す推奨を本人が承認）。
 const FF_DELAY_MS = 200;
 const FF_MAX_STEPS = 400;
 const FF_MAX_MS = 60;
@@ -7632,6 +7767,11 @@ function cpuRollouts(game, st, human, rules, t0) {
 
 // 時間で進むゲームの進行役。ホストの端末だけが時間を計り、referee(局面) が返す手を ms 後に足す。
 // 同じ key のうちは計り直さない（ほかの人が動くたびに締め切りが延びないように）
+// S.refAt = 締め切りの時刻（部屋の覚えに入れる）。読み込み直しても、画面の残り時間と同じく続きから待つ（2026-12-25。前は最初から待ち直し、全員が残り0秒のまま長く待った）。
+// 戻ってすぐ締め切ると、離れている間に送られた答えが、つながる前に消える。そのため、読み込み直したときと、裏で止まっていた予約が遅れて動いたときは、RELOAD_WAIT_MS だけ待つ。
+// 待ち直すのは同じ締め切りで1回だけ（again。裏のタブは予約が1分おきになることがあり、待ち直しが続くため）
+const RELOAD_WAIT_MS = 3000;
+const LATE_TIMER_MS = 2000; // 予約がこれより遅れて動いたら、裏で止まっていたと見る
 function scheduleReferee(game, st, res) {
   if (!S.isHost || S.mode !== 'online' || !game.referee || res) return;
   const r = game.referee(st);
@@ -7639,16 +7779,21 @@ function scheduleReferee(game, st, res) {
   const key = `${S.gameId}:${S.round}:${r.key}`;
   if (S.refKey === key) return;
   S.refKey = key;
+  const again = S.refAt?.key === key; // 同じ画面のうちは上の refKey で返るので、重なるのは読み込み直しか待ち直しのときだけ
+  const ms = Math.min(r.ms, again ? Math.max(RELOAD_WAIT_MS, S.refAt.at - Date.now()) : Infinity);
+  S.refAt = { key, at: Date.now() + ms, again };
   const session = S;
   setTimeout(() => {
     if (S !== session || S.refKey !== key) return;
     S.refKey = null;
+    if (!S.refAt.again && Date.now() - S.refAt.at > LATE_TIMER_MS) { S.refAt.at = 0; render(); return; }
+    S.refAt = null;
     const now = replay(S);
     const r2 = now && !game.result(now) ? game.referee(now) : null;
     const move = r2 && `${S.gameId}:${S.round}:${r2.key}` === key ? { ...r2.move, p: -1 } : null;
     if (move && game.apply(now, move)) pushMove(move);
     else render();
-  }, r.ms);
+  }, ms);
 }
 
 // 新しい対局へ。カードゲームは lobby なら待合室へ、そうでなければ今の顔ぶれですぐ始める
@@ -7896,7 +8041,7 @@ function renderLive(game) {
       onOver: (rank, no) => noteLiveOver(rank, no, mountAt), // 決着を自分の記録に数える（2026-11-19 本人の決定。エアホッケー・紙相撲）
       send: (d, important) => send({ type: 'live', gameId: S.gameId, round: S.round, d }, important ? 1 : 0),
     });
-  }
+  } else if (S.mode === 'online') S.liveHandle?.rename?.(S.order.map(nameOf)); // 「この人を隠す」・席の交代
   openMenu(); // エアホッケー・紙相撲の下の段は、全部「⚙ 部屋のメニュー」に入る
   appendReactions();
   if (S.mode === 'online' && S.isHost) menuCtl().append(lobbyAllButton(), gameSelect());
@@ -8104,6 +8249,7 @@ function enterRoom(code, saved, id = null) {
     : {
       mode: 'online', code, myId: id ?? newId(), isHost: false,
       gameId: null, round: 0, first: 0, seed: 0, order: null, cpus: 0, moves: [], members: [], names: {}, rules: {}, prev: null, carry: null, pick: null,
+      hidden: hiddenBefore(code),
     };
   saveRoom();
   setUrlRoom(code);
@@ -8120,7 +8266,7 @@ function enterPlay() {
   Object.assign(S, {
     conn: S.mode === 'online' ? 'connecting' : 'local', seen: {}, full: false, hostLeft: false,
     shownKey: null, shownLen: 0, lostKey: null, lostSig: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
-    enterAt: Date.now(), readyAt: null, hereAt: null, noRoom: false,
+    enterAt: Date.now(), readyAt: null, hereAt: null, noRoom: false, clkAsk: S.mode === 'online' && !S.isHost,
   });
   showScreen('play');
   armBack();
@@ -8476,6 +8622,8 @@ function closeBar(fn = closeInvite, ...before) {
   row.append(...before, makeButton('閉じる', fn, 'secondary'));
   return row;
 }
+// 日本語の変換を決める Enter・取り消す Esc は、画面の側（小窓を閉じる・部屋の名前を決める など）へ渡さない（Mac。Safari は isComposing が付かないので 229 も見る）
+document.addEventListener('keydown', (e) => { if ((e.isComposing || e.keyCode === 229) && (e.key === 'Enter' || e.key === 'Escape')) e.stopPropagation(); }, true);
 function closeInvite() { document.querySelector('.qr-full')?.remove(); dropPop(document.querySelector('.invite-pop:not(.closing)')); syncLook(); }
 // 小窓を閉じる（2026-11-06 の画面の切り替え）: ふわっと消してから外す。消える間は押せず（.closing）、読み上げにも出さず、id も外す
 // （すぐ次の小窓を開くことがあり、同じ id が2つになると「あなたの名前」の字を押したとき消える方の欄へ行くため）
@@ -9300,12 +9448,17 @@ function openNet() {
 const HIDDEN_RECONNECT_MS = 3000;
 let hiddenAt = null;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (document.visibilityState === 'hidden') {
+    hiddenAt = Date.now();
+    if (S?.mode === 'online' && !notInYet()) saveRoom(); // 裏で画面が捨てられると pagehide が来ないことがあるので、時計と締め切りをここでも覚える
+    return;
+  }
   const long = hiddenAt !== null && Date.now() - hiddenAt > HIDDEN_RECONNECT_MS;
   hiddenAt = null;
   if (S?.mode === 'online' && takenByOther(readJson(LAST_AT_KEY))) { yieldRoom(); return; } // 裏で止まっている間に、別のタブが「さっきの部屋へ」でこの部屋に戻った（つなぎ直して古い中身を送る前に出る）
   if (!long || S?.mode !== 'online' || !S.net) return;
   const old = S.net;
+  if (!S.isHost) S.clkAsk ||= true; // いない間に始まった問題の残り時間をそろえる
   openNet(); // 赤い帯は出さない（新しいつなぎ方が 'ready' を知らせたら hello を送り直す）
   old.close();
 });
@@ -9313,14 +9466,23 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- よそ見中の印（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: ほかのアプリやタブへ行っている人の、順番の帯の札を薄くして 💤 を付ける ---------- */
 // Claude の判断: 裏に回ったとき・戻ったときに type: 'look' を送り、生存確認の ping とあいさつ（hello）にも hid（裏にいるか）を載せる（届かなかった 'look' を次の ping で直す）。
 // iPhone などは裏に回ると通信を止めるので、'look' が出ていく前に止まることがある。そのため合図が LOOK_QUIET_MS より長く途切れた人も、よそ見中と見る
-// （LOST_MS（40秒）を過ぎたら今までどおり抜けた人の扱いで、印は付けない）。送りっぱなしで、手の一覧に入れない（対局には関わらない）。CPU と自分には付けない
+// （LOST_MS（40秒）を過ぎたら今までどおり抜けた人の扱いで、印は付けない）。送りっぱなしで、手の一覧に入れない。CPU と自分には付けない
+// 対局に関わるのは、CPU が席を代わるゲーム（lookCpu。上の lookGone）だけ
 const LOOK_QUIET_MS = HEARTBEAT_MS * 2 + 2000;
 const lookOff = {}; // 人の id → 裏にいると知らせてきたか（保存しない。古い版の端末は hid を送らないので、いつも false）
+const lookAt = {}; // 人の id → 裏にいると初めて知らせてきた時刻
+const lookTook = new Set(); // よそ見の間に CPU が代わった `部屋:対局:人`（部屋の最高記録に入れない）
+// よそ見が LOOK_CPU_MS 続いたころに描き直して、CPU の予約を始める
+const lookTick = () => { if (S?.isHost && S.mode === 'online' && S.order && GAMES[S.gameId]?.lookCpu) render(); };
 const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 const offscreen = (id) => !!id && id !== S?.myId && !isCpu(id) && (S?.members ?? []).includes(id) && alive(id) && (lookOff[id] === true || Date.now() - (S.seen[id] ?? 0) > LOOK_QUIET_MS);
 const offKey = () => (S?.members ?? []).filter(offscreen).join();
 document.addEventListener('visibilitychange', () => {
   if (S?.mode === 'online' && S.conn === 'ready') send({ type: 'look', hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined });
+  if (isHidden()) { setTimeout(lookTick, LOOK_CPU_MS + 50); return; }
+  // ホストごと止まっていた間は、戻ってきた人の知らせも届いていない。数え直す
+  if (S && Date.now() - (S.selfAt ?? 0) > SELF_FRESH_MS) for (const id of Object.keys(lookAt)) lookAt[id] = Date.now();
+  lookTick(); // 自分の席をすぐ返してもらう
 });
 
 function send(msg, qos) { S?.net?.send(msg, qos); }
@@ -9358,7 +9520,9 @@ function healPeer(msg) {
   else return;
   healedAt = now;
 }
-function askState() { send({ type: 'hello', isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }
+// S.clkAsk = ホストの時計がほしい（hello の ck。ホストが state より先に clocks を送る）: 開いたばかりの画面と、裏から戻った画面は true、待合室から盤へ戻る画面は 'back'（backFromLobby）。
+// 画面を開いたまま通信だけ切れた人には渡さない（見えていなかった秒数まで、押した速さに足されるため）
+function askState() { send({ type: 'hello', ck: S.clkAsk ? true : undefined, isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }
 
 function onConn(status) {
   const back = status === 'ready' && S.everReady && S.conn !== 'ready';
@@ -9368,7 +9532,7 @@ function onConn(status) {
     S.everReady = true;
     S.readyAt = Date.now(); // まちがえた部屋コード（nobodyHere）は、つながってからの時間で見る
     S.pingAt = null;
-    send({ type: 'hello', isHost: S.isHost, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.isHost ? undefined : S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined });
+    send({ type: 'hello', ck: S.clkAsk ? true : undefined, isHost: S.isHost, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.isHost ? undefined : S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined });
     if (S.isHost) { setBeg(S.myId, beginner); setMark(S.myId, myMark()); sendState(); }
     // ゲストは手の一覧も送り直す。裏から戻ってつなぎ方を作り直すと、まだ届いていなかった手は古いつなぎ方と一緒に捨てられるため
     // （ホストが食い違いを見て手を足し直す。ホストのほうが正しければ state が返ってきて合わせる）
@@ -9389,6 +9553,7 @@ function onMessage(msg) {
   if (S.quiet) S.quiet[msg.from] = 0; // 合図が途切れた人の番を CPU が打つ（gone）: 何か届いたら数え直す
   const wasLook = `${lookWhat[msg.from] ?? ''}|${newTo[msg.from] ?? ''}`;
   if (msg.type === 'look' || msg.type === 'ping' || msg.type === 'hello') {
+    if (msg.hid === true && !lookOff[msg.from]) { lookAt[msg.from] = Date.now(); setTimeout(lookTick, LOOK_CPU_MS + 50); }
     lookOff[msg.from] = msg.hid === true; // よそ見中の印（2026-11-17）
     lookWhat[msg.from] = LOOK_ICONS[msg.w] ? msg.w : ''; // 待合室でいま見ている物（2026-12-01）
     newTo[msg.from] = typeof msg.nw === 'string' && GAMES[msg.nw] ? msg.nw : ''; // このゲームがはじめて（2026-12-03）
@@ -9432,7 +9597,10 @@ function onMessage(msg) {
       if (!S.isHost) { adoptState(msg); if (catchWait && Array.isArray(msg.members) && msg.members.includes(S.myId)) flushCatchUp(); } // 見ていない間に起きたこと: 戻ってから最初の state で見比べる（UI・UX の19回目の節）。取り込まない state（まだ入れてもらう前）では見比べない（2026-12-04 の Codex の点検）
       break;
     case 'clocks': // 途中から開いた画面に、遊んでいる人の時計（ホストからだけ。すぐあとに state が届く）
-      if (!S.isHost && (!S.members.length || msg.from === S.members[0])) lendClocks(msg.t);
+      if (!S.isHost && (!S.members.length || msg.from === S.members[0])) {
+        lendClocks(msg.t);
+        if (S.clkAsk === 'back') showBoard();
+      }
       return;
     case 'full':
       S.full = true;
@@ -9540,6 +9708,15 @@ function onMessage(msg) {
   render();
 }
 
+// 部屋を出てから同じ端末で入り直した人は、席は継がないが「この人を隠す」は続ける（2026-12-25）。前の id は途中の対局の席に残るので、隠した人の一覧から外さない
+function linkPast(dev, neu) {
+  const past = Object.keys(S.devs ?? {}).filter((id) => id !== neu && S.devs[id] === dev && !S.members.includes(id));
+  if (!past.length) return;
+  if (S.hidden?.some((id) => past.includes(id)) && !S.hidden.includes(neu)) S.hidden = [...S.hidden, neu];
+  const now = (id) => (past.includes(id) ? neu : id);
+  S.swaps = Object.fromEntries([...Object.entries(S.swaps ?? {}).map(([k, v]) => [k, now(v)]), ...past.map((id) => [id, neu])].filter(([, v]) => S.members.includes(v)));
+}
+
 function acceptMember(msg) {
   const dev = typeof msg.dev === 'string' && /^[a-z0-9]{12}$/.test(msg.dev) ? msg.dev : '';
   if (S.banned.includes(msg.from) || (dev && S.bannedDevs?.includes(dev))) { send({ type: 'kick', to: msg.from }); return; }
@@ -9562,11 +9739,11 @@ function acceptMember(msg) {
     return;
   }
   // 端末の印は部屋に入れてから覚える（鍵の「一度入ったことのある端末」に使うため。2026-11-13 Codex の点検の指摘: 満員で断った端末も、あとで鍵をパスワードなしで抜けられた）
-  if (dev) S.devs = { ...(S.devs ?? {}), [msg.from]: dev };
+  if (dev) { linkPast(dev, msg.from); S.devs = { ...(S.devs ?? {}), [msg.from]: dev }; }
   setBeg(msg.from, msg.beg === true);
   setMark(msg.from, msg.mark);
   saveRoom();
-  if (S.order && GAMES[S.gameId]?.multi) send({ type: 'clocks', to: msg.from, t: clocksOut() }); // state より先に送る（描く前に控えておくため）
+  if (msg.ck === true && S.order && GAMES[S.gameId]?.multi) send({ type: 'clocks', to: msg.from, t: clocksOut() }); // state より先に送る（描く前に控えておくため）
   sendState();
 }
 
@@ -9602,11 +9779,14 @@ function adoptState(msg) {
   const oldRules = nextRulesOf(); // 結果の画面でホストがルールを変えたかを見るため（againRuleNote）
   const oldVer = S.round === msg.round && S.gameId === msg.gameId ? againVer() : Infinity;
   S.rules = msg.rules && typeof msg.rules === 'object' ? msg.rules : {};
-  // 隠した人・盤の下に来る人が入り直して id が替わっても、そのまま続ける（replaceMember の swaps）
+  // 隠した人・盤の下に来る人・見る画面の人が入り直して id が替わっても、そのまま続ける（replaceMember の swaps）
   if (msg.swaps && typeof msg.swaps === 'object') {
     const now = (id) => (typeof id === 'string' && Object.hasOwn(msg.swaps, id) && msg.members.includes(msg.swaps[id]) ? msg.swaps[id] : id);
-    if (S.hidden) S.hidden = S.hidden.map(now);
-    S.viewId = now(S.viewId);
+    if (S.hidden) S.hidden = [...new Set(S.hidden.flatMap((id) => [id, now(id)]))]; // 前の id も残す（部屋を出た人の席は、途中の対局では前の id のまま）
+    const seat = (id) => (msg.order?.includes?.(id) ? id : now(id)); // 同じく、席に残っている間は前の id で見る
+    S.viewId = seat(S.viewId);
+    S.watchId = seat(S.watchId);
+    S.swaps = msg.swaps; // toggleHidden が見る
   }
   S.beg = Array.isArray(msg.beg) ? msg.beg.filter((id) => typeof id === 'string') : [];
   S.streak = msg.streak && typeof msg.streak === 'object' && msg.streak.wins && typeof msg.streak.wins === 'object' ? msg.streak : null;
@@ -9677,6 +9857,7 @@ function adoptState(msg) {
   const rv = msg.review;
   setHostReview(rv && rv.key === reviewKey() && Number.isInteger(rv.k) && rv.k >= 0 && rv.k <= S.moves.length ? rv : null);
   lobbyChime(membersBefore, wasLobby);
+  if (S.clkAsk === true) S.clkAsk = false;
   saveRoom();
 }
 
@@ -9727,7 +9908,7 @@ function onMoves(msg) {
 /* ---------- 待った（盤のゲームのオンライン） ---------- */
 // 2026-10-06 本人の決定: 自分の最後の手の前まで戻す（そのあとのほかの人の手も消える）。対局しているほかの人（CPU の席は数えない）の
 // 誰か1人が「いいよ」を押したら戻る。ほかの人が全員 CPU ならすぐ戻る。ほかの人が全員「だめ」なら取り下げ。
-// 海戦ゲームと、三すくみの「伏せ駒」・多数決の陣地の「一斉に置く」・灯りの陣取りの「隠し灯り」には付けない（ゲームの noUndo。隠れていた物を見てから打ち直せるため）。
+// 海戦ゲームと、三すくみの「伏せ駒」・多数決の陣地の「一斉に置く」・灯りの陣取りの「隠し灯り」・はさみ将棋の「かくれ大将」には付けない（ゲームの noUndo。隠れていた物を見てから打ち直せるため）。
 // 戻すのはホストの端末だけ（手を削って undo を進め、一覧を送る）。頼みごとは S.undoAsk = { key, by, len, no: [だめと言った人] }（保存しない）。
 
 // それぞれの手を打った人（手の前の番）。盤のゲームの手には打った人が入っていないので、局面を当て直して調べる
@@ -9867,7 +10048,7 @@ setInterval(() => {
     if (Date.now() - (S.selfAt ?? 0) < SELF_FRESH_MS) { S.quiet ??= {}; for (const id of S.members) if (id !== S.myId) S.quiet[id] = (S.quiet[id] ?? 0) + 1; }
     else S.quiet = {};
   }
-  const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter(gone).join() + '|' + offKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す
+  const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter((id) => gone(id) || lookGone(id)).join() + '|' + offKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す
   // 通信の棒の段（sigKey）は待合室の名前の札にしか出さないので、段が変わっただけで描き直すのは待合室の間だけ（2026-12-08 本人の選択「直す」）。
   //   対局に入ると sigKey が空になり、前は始まって最初のこの見回りで盤を作り直して、そのとき動いていた演出（光線の鏡の光・「先」の印 など）が最後の形へ飛んでいた
   const sig = sigKey();
@@ -10209,7 +10390,7 @@ async function shareSumImage(sum) {
   g.fillStyle = '#fffdf8'; g.strokeStyle = '#e4dccf'; g.lineWidth = 2;
   g.beginPath(); if (g.roundRect) g.roundRect(24, 24, W - 48, H - 48, 22); else g.rect(24, 24, W - 48, H - 48); g.fill(); g.stroke();
   g.fillStyle = '#d9643a'; g.fillRect(24, 24, 10, H - 48);
-  const fit = (text, x, y, max) => { let t = text; while (t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2) + '…'; g.fillText(t, x, y); };
+  const fit = (text, x, y, max) => { const cs = [...text]; let t = text; while (cs.length > 1 && g.measureText(t).width > max) { cs.pop(); t = cs.join('') + '…'; } g.fillText(t, x, y); };
   g.textBaseline = 'alphabetic';
   g.fillStyle = '#2d2a26'; g.font = font(34, 700); fit(`${sum.where}で`, 60, 92, W - 120);
   g.font = font(48, 700); g.fillText(`${sum.mine}局・${sum.wins}勝`, 60, 154);

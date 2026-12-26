@@ -1,0 +1,123 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "docs/審査に出す材料.md",
+    "tools/check-private.mjs",
+    "tools/probes/tenken1223-app-logic.mjs",
+    "tools/probes/tenken1224-q-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "-e",
+    "const{spawnSync}=require('child_process');let bad=0;for(const f of ['tenken1223-app','tenken1224-q']){const r=spawnSync(process.execPath,['tools/probes/'+f+'-logic.mjs'],{encoding:'utf8'});console.log(r.stdout+r.stderr);if(r.status)bad=1}process.exit(bad)"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {
+      "name": "前のページの帯を外さない",
+      "file": "app/js/ads.js",
+      "old": "await admob.removeBanner().catch(() => {});",
+      "new": ""
+    },
+    {
+      "name": "ページを離れるとき帯を隠さない",
+      "file": "app/js/ads.js",
+      "old": "window.addEventListener('pagehide', () => setBanner(false));",
+      "new": ""
+    },
+    {
+      "name": "帯の失敗のあと頼み直せない",
+      "file": "app/js/ads.js",
+      "old": "  bannerOn = false; // true の",
+      "new": "  // true の"
+    },
+    {
+      "name": "失敗のあと間をあけない",
+      "file": "app/js/ads.js",
+      "old": "performance.now() + BANNER_WAIT_MS",
+      "new": "0"
+    },
+    {
+      "name": "向きが変わっても帯を作り直さない",
+      "file": "app/js/ads.js",
+      "old": "window.addEventListener('resize', onTurn);",
+      "new": ""
+    },
+    {
+      "name": "読み込みの間の向きの変化を見落とす",
+      "file": "app/js/ads.js",
+      "old": "bannerLoading = false; onTurn(); }",
+      "new": "bannerLoading = false; }"
+    },
+    {
+      "name": "幅が同じでも作り直す",
+      "file": "app/js/ads.js",
+      "old": " || pageW() === bannerW",
+      "new": ""
+    },
+    {
+      "name": "遅い帯を隠し直さない（読み込みの終わりを手で起こす形）",
+      "file": "app/js/ads.js",
+      "old": "else if (s?.height > 0) hideLate();",
+      "new": "else if (s?.height > 9999) hideLate();"
+    },
+    {
+      "name": "印の無い UTF-16 を読まない",
+      "file": "tools/check-private.mjs",
+      "old": "raw.replace(/\\0/g, '')",
+      "new": "raw"
+    },
+    {
+      "name": "UTF-16 のファイルを UTF-8 として読む",
+      "file": "tools/check-private.mjs",
+      "old": "? 'utf16le' : 'utf8'",
+      "new": "? 'utf8' : 'utf8'"
+    },
+    {
+      "name": "URL の形のパスを見ない",
+      "file": "tools/check-private.mjs",
+      "old": ".replace(/%5c/gi, '\\\\').replace(/%2f/gi, '/').replace(/%3a/gi, ':')",
+      "new": ""
+    },
+    {
+      "name": "逃がし文字のすぐ後ろの名前を見ない",
+      "file": "tools/check-private.mjs",
+      "old": "|(?<=\\\\\\\\[nrt])",
+      "new": ""
+    },
+    {
+      "name": "決まった利用者名でも名前を探す",
+      "file": "tools/check-private.mjs",
+      "old": " && !COMMON.has(user.toLowerCase())",
+      "new": ""
+    },
+    {
+      "name": "書かない名前を見ない",
+      "file": "tools/check-private.mjs",
+      "old": "  if (app) for (const w",
+      "new": "  if (!1) for (const w"
+    },
+    {
+      "name": "bg- でない頭の鍵を足す",
+      "file": "app/js/games/party.js",
+      "old": "const HOLD_KEY = 'bg-hold-see';",
+      "new": "const HOLD_KEY = 'bg-hold-see';\nexport const zz = () => localStorage.setItem('party-last', '1');"
+    },
+    {
+      "name": "KEY で終わらない名前に鍵を入れる",
+      "file": "app/js/games/party.js",
+      "old": "const HOLD_KEY = 'bg-hold-see';",
+      "new": "const HOLD_KEY = 'bg-hold-see';\nconst LAST = 'bg-topten';\nexport const zz = () => localStorage.setItem(LAST, '1');"
+    }
+  ]
+}

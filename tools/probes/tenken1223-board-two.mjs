@@ -271,7 +271,7 @@ async function reselect(ctx, sel) {
   const { host, ok, shot, sleep, timeLeft, game } = ctx;
   await begin(ctx, game);
   // CPU が1手打って自分の番になるまで、自分の番なら CPU の考えで打つ。三すくみは、CPU が駒を取った手を待つ
-  const ready = () => q(host, (g) => { const s = window.__s, o = window.__o; return !!(o?.canMove && s?.last && (g !== 'sukumi' || (s.last.took !== null && s.last.took !== undefined))); }, game);
+  const ready = () => q(host, (g) => { const s = window.__s, o = window.__o; return !!(o?.canMove && s?.last && (g !== 'sukumi' || (s.last.took !== null && s.last.took !== undefined)) && (g !== 'daifugo' || s.last.t === 'play')); }, game);
   for (let i = 0; i < 300 && timeLeft() > 15000 && !(await ready()); i++) {
     // 駒を取られる前に対局が終わったら、もう一回（適当に動かすので、運で先に負けることがある）
     if (await q(host, () => !!window.__G.result(window.__s))) { await q(host, () => document.querySelector('#dock .again-ok')?.click()); await sleep(1500); continue; }
@@ -298,7 +298,7 @@ async function reselect(ctx, sel) {
   await shot(host, 'reselect');
   const an = await q(host, () => window.__an);
   ok('1 相手の手のあと、選べる形になった', got && n > 0, { got, n });
-  ok('2 選び直しても、前の手の動きが出ない', looks.size > 1 && !an.some((x) => /dye|morph|pop|wash|crack|sink/i.test(x)), { 絵: looks.size, an });
+  ok('2 選び直しても、前の手の動きが出ない', looks.size > 1 && !an.some((x) => /dye|morph|pop|wash|crack|sink|^sio-/i.test(x)), { 絵: looks.size, an });
   return { an, n, 絵: looks.size };
 }
 

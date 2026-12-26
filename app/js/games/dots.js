@@ -318,7 +318,7 @@ export default {
     }
     const els = [...root.querySelectorAll('.dt-box')]; // 四角の番号の順
     if (!s.boxes.some((q) => q !== null)) { held.fill(0); heldGen++; }
-    cur = s;
+    if (root.isConnected) cur = s; // 2回押しの薄い線を作る仮の盤（main.js の ghostOne）では替えない
     if (fresh !== null && !res) hitSpecial(s, fresh, els);
     countUp(s, res, o, root, els);
     queueMicrotask(showHeld); // 状態の欄は盤のあとに同じ流れで作られるので、作り終えた直後（画面に出る前）に数字を書き換える

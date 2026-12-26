@@ -153,6 +153,7 @@ export function dragSort(box, onDone) {
       mark?.classList.remove('sort-before', 'sort-after');
     };
     const move = (ev) => {
+      if (ev.pointerId !== e.pointerId) return; // つまんだ指だけを見る
       const dx = ev.clientX - x0, dy = ev.clientY - y0;
       if (!on) {
         if (Math.hypot(dx, dy) < 10) return; // 指で縦になでたときは、ブラウザがページを動かして pointercancel が来る（touch-action: pan-y）
@@ -168,7 +169,8 @@ export function dragSort(box, onDone) {
       mark = to === from ? null : items[to];
       mark?.classList.add(to > from ? 'sort-after' : 'sort-before');
     };
-    const up = () => {
+    const up = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
       stop();
       if (!on) return;
       sortSwallow = Date.now() + 350;
@@ -180,7 +182,7 @@ export function dragSort(box, onDone) {
       order.splice(to, 0, from);
       onDone(order); // 描き直すまで、つまんだ札は離した所に置いたまま（札が飛ぶ動きが、そこから新しい場所へ寄せる）
     };
-    const cancel = () => { stop(); if (on) clear(); };
+    const cancel = (ev) => { if (ev.pointerId !== e.pointerId) return; stop(); if (on) clear(); };
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', cancel);

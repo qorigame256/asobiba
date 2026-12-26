@@ -41,8 +41,8 @@
   {
    "name": "state のあとに送る",
    "file": "app/js/main.js",
-   "old": "  if (S.order && GAMES[S.gameId]?.multi) send({ type: 'clocks', to: msg.from, t: clocksOut() }); // state より先に送る（描く前に控えておくため）\n  sendState();",
-   "new": "  sendState();\n  if (S.order && GAMES[S.gameId]?.multi) setTimeout(() => send({ type: 'clocks', to: msg.from, t: clocksOut() }), 600);",
+   "old": "  if (msg.ck === true && S.order && GAMES[S.gameId]?.multi) send({ type: 'clocks', to: msg.from, t: clocksOut() }); // state より先に送る（描く前に控えておくため）\n  sendState();",
+   "new": "  sendState();\n  if (msg.ck === true && S.order && GAMES[S.gameId]?.multi) setTimeout(() => send({ type: 'clocks', to: msg.from, t: clocksOut() }), 600);",
    "expect": [
     "jinro"
    ]

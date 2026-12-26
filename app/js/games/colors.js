@@ -702,13 +702,16 @@ export default {
       root.append(head);
     }
 
+    const fin = this.result(s);
+    const tops = fin ? fin.winners ?? [fin.winner] : []; // 同点優勝なら全員に勝ちの色
+
     // ほかの人（自分の次の席から順に）
     const opps = document.createElement('div');
     opps.className = 'cc-opps';
     for (let k = me === null ? 0 : 1; k < s.n; k++) {
       const p = ((me ?? 0) + k) % s.n;
       const chip = document.createElement('div');
-      chip.className = 'cc-opp' + (s.winner === null && s.turn === p ? ' turn' : '') + (s.winner === p ? ' won' : '');
+      chip.className = 'cc-opp' + (s.winner === null && s.turn === p ? ' turn' : '') + (tops.includes(p) ? ' won' : '');
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = o.names[p];

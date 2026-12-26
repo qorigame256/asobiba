@@ -464,6 +464,7 @@ function step() {
   const { s, o } = ui.cur;
   const now = performance.now();
   const dt = Math.min(0.05, (now - ui.last) / 1000);
+  if (now - ui.last > 1000) ui.balls = []; // 裏にいた間に届いた雪玉が、戻った瞬間にまとめて飛んで当たらないように
   ui.last = now;
   const live = playing(s);
   releaseSims(s, o, ui.ghosts);
@@ -720,7 +721,7 @@ export default {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const chips = scoreChips(o, s.got, {
       gain: false,
-      extra: (p) => `<span style="color:${teamOf(p) ? '#777' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span> ${s.dead[p] ? (canRaise(s, p) ? '💫' : '💀') : '❤'.repeat(Math.max(0, capOf(s, p) - s.hits[p]))}`,
+      extra: (p) => `<span style="color:${teamOf(p) ? 'var(--muted)' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span> ${s.dead[p] ? (canRaise(s, p) ? '💫' : '💀') : '❤'.repeat(Math.max(0, capOf(s, p) - s.hits[p]))}`,
     });
     const key = `${s.seed}:${me}`;
     if (ui?.key === key && root.contains(ui.canvas)) {

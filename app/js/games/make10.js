@@ -12,12 +12,12 @@
 //   ばらばらのときは問題ごとに作る数と4つの数字を種から引き、答えのある組だけ出す（10 も出る）。1つの組だけなら計算は一瞬なので、一覧は作らずその場で解く。
 //   難しさの分け方は10と同じ（解き方の数が HARD_MAX 以下ならむずかしい）。問題に goal を持つのはばらばらのときだけ（10 のときの局面の形は前と同じ）。
 // 2026-11-26 の UI・UX の13回目（本人が全部採用）: 答えを見せる間に、答えの例を札が2枚ずつ合わさる動きで見せる（作りは merge と mergeSteps の上のコメント）。
-// 進行は難読漢字と同じ（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（正解が出たら10秒 / 全員済み1.5秒 / 制限時間）→ close → shown → next …
+// 進行は難読漢字と同じ（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（正解が出たら10秒＋猶予1.5秒 / 全員済み1.5秒 / 制限時間）→ close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'try', q: 問題番号, text: 式（数字と + - * / ( ) だけ）, ms } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
 import { MAKE10 } from './make10-data.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, replaySteps, cpuAt } from './party.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [15, '15問']];
 const READY_MS = 3000;
@@ -249,6 +249,22 @@ function bindKeys() {
   });
 }
 
+// 「毎回ばらばら」で作った問題を数件だけ覚える（局面は手のたびに init から当て直すので、毎回作ると CPU 多めで部屋を作った人の画面がかくかくした。2026-12-25）。
+// 種と設定から決まる値で、qs は書き換えないこと（同じ配列を使い回す）
+const made = new Map();
+function mixQuestions(seed, level, n) {
+  const key = `${seed}:${level}:${n}`;
+  let qs = made.get(key);
+  if (!qs) {
+    const rnd = mulberry32(seed);
+    const seen = new Set();
+    qs = Array.from({ length: n }, () => randomQuestion(level, rnd, seen));
+    made.set(key, qs);
+    if (made.size > 4) made.delete(made.keys().next().value);
+  }
+  return qs;
+}
+
 export default {
   id: 'make10',
   name: '10を作れ',
@@ -270,8 +286,7 @@ export default {
     const r = { level: 'easy', time: '60', rounds: 10, ...rules };
     const rnd = mulberry32(seed);
     // 数字の並びも種からまぜる（小さい順のままだと答えが見えやすい）
-    const seen = new Set();
-    const qs = r.goal === 'mix' ? Array.from({ length: roundsOf(r) }, () => randomQuestion(r.level, rnd, seen))
+    const qs = r.goal === 'mix' ? mixQuestions(seed, r.level, roundsOf(r))
       : shuffle(poolOf(r.level), rnd).slice(0, roundsOf(r)).map((p) => ({ nums: shuffle(p.nums, rnd), ex: p.ex }));
     return {
       n, seed, rules: r, qs, q: -1, phase: 'ready',
@@ -352,7 +367,7 @@ export default {
 
   // CPU: 難しさに応じた確率で、8秒〜制限時間の7割のあいだに答えの例で正解する。正解しない問題は同じころにパスする
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     const key = qKey(s) + ':' + p;
@@ -363,7 +378,7 @@ export default {
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     if (!plan.ok) return { t: 'pass', q: s.q };
     return { t: 'try', q: s.q, text: s.qs[s.q].ex, ms: Math.round(t) };
@@ -389,6 +404,7 @@ export default {
       ui.chips = chips;
       ui.bar?.(s.solved.some((v) => v !== null));
       this.note(s, me);
+      if (s.phase === 'open') ui.cut?.();
       return;
     }
 
@@ -586,12 +602,13 @@ export default {
       if (k === 'Enter' || k === '=') { submit(); return true; }
       return false;
     };
-    setTimeout(() => {
+    ui.cut = () => setTimeout(() => { // 途中で短い帯に替わったら掛け直す
       if (!box.isConnected) return;
       box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       sent = true;
       note.textContent = '時間切れ！';
-    }, Math.max(0, limit - since(key)));
+    }, untilOver(key, limit, AFTER_MS));
+    ui.cut();
     return box;
   },
 
@@ -622,11 +639,15 @@ export default {
     const note = ui?.note;
     if (!note) return;
     if (s.phase === 'open') {
-      const someone = s.solved.some((v) => v !== null);
+      const someone = s.solved.filter((v) => v !== null).length;
       if (me !== null && s.solved[me] !== null) note.textContent = `正解！（${secText(s.solved[me])}）ほかの人を待っています`;
       else if (me !== null && s.passed[me]) note.textContent = 'パスしました。ほかの人を待っています';
       else if (me === null) note.textContent = '観戦中';
-      else if (someone) note.textContent = 'ほかの人が正解しました。もうすぐ締め切り！ 正解すれば点がもらえます';
+      else if (someone) {
+        // 正解した人が増えたときだけ書く（描き直しのたびに書くと、「10になりません」がすぐ消えた）
+        if (ui.told !== someone) note.textContent = 'ほかの人が正解しました。もうすぐ締め切り！ 正解すれば点がもらえます';
+        ui.told = someone;
+      }
       else if (!note.textContent) note.textContent = `4つの数字を1回ずつ使って${goalOf(s.qs[s.q])}を作ろう`;
     } else if (s.phase === 'shown' && s.last) {
       note.textContent = s.last.winners.length ? '' : '正解した人はいませんでした';

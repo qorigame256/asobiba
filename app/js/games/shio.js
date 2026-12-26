@@ -201,6 +201,7 @@ export default {
   ],
 
   cpu(s, p, rules) { return shioCpu(this, s, rules); },
+  cpuDelay(s) { return s.gain ? 1250 : undefined; }, // 潮が上がった直後は、波・沈む色・流される石を見せ終わるまで待つ（riseTimes。2026-12-25）
 
   init({ rules = {}, seed = 0 } = {}) {
     const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;

@@ -19,7 +19,7 @@
 //   両方ゼロ以下なら小さい札で取らないようにする。
 // 手: { p, t: 'bid', r: 何回目か（0から）, v: 出す数 }。r と「この回はもう出したか」で、同じ手が2回来ても2回目は反則になる。
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, tapUp } from './util.js';
 import { scoreChips, leaders, winnersText, ranks } from './party.js';
 
 const POINTS = [-5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -39,6 +39,7 @@ const openAt = new Map(); // 対局の種:回 → 開き始めた時刻
 let openTimer = null;
 const quiet = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンも、これで描く
 let sel = { key: null, v: null }; // 選び中の札（通信で描き直されても消えないように外に持つ）
 
 export default {
@@ -96,7 +97,7 @@ export default {
   phaseText(s, me) {
     const done = s.bids.filter((x) => x !== null).length;
     if (me >= 0 && s.bids[me] !== null) return `ほかの人を待っています…（${done}/${s.n}人）`;
-    return `出す札を選んでください（${done}/${s.n}人が出した）`;
+    return `${me < 0 ? 'みんなが出す札を選んでいます' : '出す札を選んでください'}（${done}/${s.n}人が出した）`;
   },
 
   apply(s0, m) {
@@ -146,7 +147,8 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
-    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
+    last = { s, o };
+    const draw = () => this.render(root, last.s, { ...last.o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const key = `${s.round}:${s.n}`;
     if (sel.key !== key) sel = { key, v: null };
     const res = this.result(s);
@@ -164,7 +166,7 @@ export default {
     if (opening) openTimer = setTimeout(() => { if (root.isConnected && root.classList.contains('sr')) this.render(root, s, { ...o, fresh: false }); }, judgeAt + 430 - passed);
     const held = opening && passed < judgeAt && L0.who >= 0 ? s.scores.map((v, p) => v - gainOf(L0, p)) : s.scores;
     root.append(scoreChips({ ...o, me }, held, {
-      won: res ? res.winners : [],
+      won: res && !opening ? res.winners : [],
       extra: (p) => (res ? '' : s.bids[p] !== null ? '<span class="pt-ok">出した✓</span>' : '考え中…'),
     }));
 
@@ -172,8 +174,9 @@ export default {
     const L = s.last;
     if (L) {
       const box = document.createElement('div');
-      box.className = 'sr-last' + (o.fresh ? ' pop' : '') + (opening ? ' opening' : '');
+      box.className = 'sr-last' + (o.fresh && s.bids.every((x) => x === null) ? ' pop' : '') + (opening ? ' opening' : '');
       if (opening) box.style.setProperty('--j', `${Math.round(judgeAt - passed)}ms`);
+      if (opening && res) box.dataset.endHold = String(Math.round(judgeAt + 400 - passed)); // 最後の回: 判子と勝ち負けの音・文は、取った人が出てから（main.js の render）
       const head = document.createElement('div');
       if (L.got) {
         // 2枚から選ぶ: 置き場ごとに、だれが取ったか（取った人がいなければ持ち越し）
@@ -234,7 +237,7 @@ export default {
     const head = document.createElement('div');
     head.className = 'cc-hand-head';
     head.textContent = o.canMove ? '出す数字の札を選ぶ（同じ数字を出した人とは打ち消し合います）'
-      : s.bids[me] === null ? '札を選んでいます…' : `${s.bids[me]} を出しました。ほかの人を待っています…`; // 観戦の人がこの席の画面を見ているとき、まだ出していないことがある
+      : `${o.watching ? `${o.names[me]}は ` : ''}${s.bids[me] === null ? '札を選んでいます…' : `${s.bids[me]} を出しました。ほかの人を待っています…`}`; // 観戦の人がこの席の画面を見ているとき、まだ出していないことがある
     root.append(head);
     const row = document.createElement('div');
     row.className = 'sr-hand';
@@ -245,7 +248,7 @@ export default {
       b.className = 'sr-card' + (sel.v === v ? ' on' : '') + (!has ? ' used' : '') + (s.bids[me] === v ? ' sent' : '');
       b.textContent = String(v);
       b.disabled = !has || !o.canMove;
-      b.onclick = () => { sel.v = v; draw(); };
+      tapUp(b, () => { sel.v = v; draw(); });
       row.append(b);
     }
     root.append(row);
@@ -258,7 +261,7 @@ export default {
       // 前の回の発表の途中は出せない（全員がすぐ出すと次の回の結果で発表が途中で消えた。2026-11-25 の Codex の点検のあと本人が推奨を承認）。札は選んでおける
       ok.textContent = opening ? '発表中…' : sel.v === null ? '札を選んでください' : `${sel.v} を出す`;
       ok.disabled = sel.v === null || opening;
-      ok.onclick = () => o.onMove({ t: 'bid', r: s.round, v: sel.v });
+      tapUp(ok, () => o.onMove({ t: 'bid', r: s.round, v: sel.v }));
       act.append(ok);
       root.append(act);
     }

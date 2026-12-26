@@ -25,7 +25,7 @@
 // 手: { p: -1, t: 'next' | 'close', c?: 順番に走るの何番目 } / { p, t: 'brake', q: 何回目, ms: 走り出してからブレーキを押すまで }
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, leaders, winnersText, scoreChips, SEAT_COLORS } from './party.js';
+import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuFrom, renameEls } from './party.js';
 import { play } from '../sound.js';
 
 const ROUND_CHOICES = [[3, '3回'], [5, '5回'], [10, '10回']];
@@ -212,7 +212,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 80 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.brakes[p] !== null || (s.order && runnerOf(s) !== p)) return null;
     const x = xOf(s, p);
     const key = qKey(s) + ':' + p;
@@ -222,7 +222,8 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(qKey(s)) - GO >= plan.tb ? { t: 'brake', q: s.q, ms: plan.tb } : null;
+    const tb = Math.max(plan.tb, Math.min(x.T, Math.round(cpuFrom(qKey(s), took) - GO))); // 一度代わって戻った人がまた抜けたときも、前の予定の時刻に押したことにしない
+    return since(qKey(s)) - GO >= tb ? { t: 'brake', q: s.q, ms: tb } : null;
   },
 
   render(root, s, o) {
@@ -248,13 +249,15 @@ export default {
     // 同じ場面のうちは札だけ差し替え、車線は描き直さない（ほかの人のブレーキで車の絵を作り直すと、動きがちらつくため）。
     // ほかの人のブレーキは、車線の動きが s を毎回見直して拾う（ui.s）
     const mount = `${s.seed}:${s.q}:${s.cur ?? ''}:${s.phase}:${me}:${me !== null && s.brakes[me] !== null}:${!!o.canMove}`; // canMove: 待合室から戻ったら作り直す（2026-12-22 の点検）
+    const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     if (ui?.mount === mount && root.contains(ui.chips)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
       ui.s = s;
+      renameEls(ui.names, nameP);
       return;
     }
-    ui = { mount, chips, s };
+    ui = { mount, chips, s, names: [] };
     root.innerHTML = '';
     root.className = 'board ck';
     root.append(chips);
@@ -286,7 +289,8 @@ export default {
       lane.className = 'ck-lane' + (p === me ? ' me' : '');
       const name = document.createElement('span');
       name.className = 'ck-name';
-      name.textContent = p === me ? 'あなた' : o.names[p];
+      name.textContent = nameP(p);
+      ui.names.push([p, name]);
       const car = document.createElement('div');
       car.className = 'ck-car';
       car.innerHTML = carSvg(SEAT_COLORS[p % SEAT_COLORS.length]);
@@ -437,7 +441,7 @@ export default {
 // PC のスペースキー・Enter でブレーキ（対局の画面にチキンレースのブレーキが出ているときだけ）
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
-    if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target?.closest?.('input, textarea, select, button')) return;
+    if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target?.closest?.('input, textarea, select')) return;
     const b = document.querySelector('.board.ck .ck-brake');
     if (!b || b.disabled || !keyForGame(e, b)) return;
     e.preventDefault();

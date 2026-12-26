@@ -27,7 +27,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms, mv: [抜いた場所, 置いた場所] }（取る問題は置いた場所が -1、足す問題は抜いた場所が -1）
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -345,11 +345,12 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
-    const end = cpuTime(s, s.q, p);
+    let end = cpuTime(s, s.q, p);
     if (end === null || end >= LIMIT) return null;
+    end = Math.round(cpuAt(qKey(s), took, end, LIMIT));
     const t = since(qKey(s));
     const Q = s.qs[s.q];
     // おまけありで2通りの問題は、CPU も半分ほどもう1つの直し方で解く（種・何問目・席から決める）
@@ -389,10 +390,9 @@ export default {
     if (Q.alt) card.insertAdjacentHTML('beforeend', '<div class="mb-two">🎁 直し方は2通り（先に解いた人とちがう直し方なら +1点）</div>');
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかが解いた！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, LIMIT, AFTER_MS));
-      } else card.append(timeBar(key, LIMIT, { secs: true }));
+      const someone = s.solved.some((v) => v !== null);
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${someone ? '' : ' style="visibility:hidden"'}>だれかが解いた！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の盤がずれて、押す所が外れないように）
+      card.append(someone ? afterBar(key, LIMIT, AFTER_MS) : timeBar(key, LIMIT, { secs: true }));
     } else {
       const t = document.createElement('div');
       t.className = 'kj-sub';
@@ -484,7 +484,7 @@ export default {
       paint();
     };
     const back = () => { if (!playing || loc.sent || undo.disabled) return; loc.mv = null; loc.sel = null; loc.bad = false; paint(); };
-    undo.onpointerdown = (e) => { if (e.button !== 0) return; e.preventDefault(); back(); }; // 棒と同じく押した瞬間に（click だと、CPU を待つ間の作り直しで消えた。2026-12-23 の点検）
+    undo.onpointerdown = (e) => { if (e.button !== 0) return; e.preventDefault(); back(); }; // 棒と同じく押した瞬間に（click だと、押している間の作り直しで消えた。2026-12-23 の点検）
     undo.onclick = (e) => { if (e.detail === 0) back(); }; // キーボードで押したとき
     wrap.append(board, undo, note);
     paint();

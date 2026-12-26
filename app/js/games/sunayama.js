@@ -864,13 +864,15 @@ export default {
       });
       const chipsBox = document.createElement('div'); // 削った分が点: 点数の札
       chipsBox.className = 'sy-chips';
-      root.append(chipsBox, wrap, gauge, amtBox, log);
+      const gone = document.createElement('p'); // 点の札が無いときの「応答なし」「CPU が代わりに」
+      gone.className = 'cc-log sy-gone';
+      root.append(chipsBox, wrap, gauge, amtBox, log, gone);
       const buf = document.createElement('canvas');
       buf.width = BW; buf.height = BH;
       const bctx = buf.getContext('2d');
       ui = {
         key, canvas, ctx: canvas.getContext('2d'), buf, bctx, img: bctx.createImageData(BW, BH), pick: new Float32Array(BW * BH),
-        wrap, gauge, amtBox, chipsBox, sentA: -1, log, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
+        wrap, gauge, amtBox, chipsBox, sentA: -1, log, gone, me, cur: { s, o }, scale: 300, shown: s.k, drag: null, rep: null, ghost: null, held: null, fall: null,
         painted: null, paintN: 0, paintedLen: -1, send: o.stream, sentK: -1, lastSend: 0, dg: 0,
         tilt: null, parts: [], dust: [], hist: [],
       };
@@ -917,17 +919,25 @@ export default {
       const left = ui.rep ? Math.max(0, ui.rep.dur - (now() - ui.rep.t0)) : 0;
       const fallLeft = ui.fall ? Math.max(0, FALL_MS - (now() - ui.fall.at)) : FALL_MS;
       ui.wrap.dataset.endHold = String(Math.round(left + fallLeft + reviewLen(ui.hist.length) + 300)); // ふりかえりを引き終わるまで
+      if (left > 0) { // だれが倒したかの文・札・勝った人の色は、流し直しが終わってから
+        const u = ui;
+        u.tellAt = now() + left;
+        setTimeout(() => { if (ui === u && u.cur.s.k === s.k && u.canvas.isConnected) this.render(root, u.cur.s, { ...u.cur.o, fresh: false }); }, left + 20);
+      }
     }
+    const wait = res && ui.tellAt ? Math.max(0, ui.tellAt - now()) : 0;
 
     // 削った分が点: 点数の札（倒した人は「💥 倒した」）
     ui.chipsBox.hidden = !s.pts;
     if (s.pts) {
-      const extra = (p) => (res && p === res.loser ? '<span class="pt-ng">💥 倒した</span>' : '');
-      ui.chipsBox.replaceChildren(scoreChips(o, s.pts, { turn: s.phase !== 'end' ? s.turn : null, won: res?.winners ?? [], extra, steady: true }));
+      const extra = (p) => (res && !wait && p === res.loser ? '<span class="pt-ng">💥 倒した</span>' : '');
+      ui.chipsBox.replaceChildren(scoreChips(o, s.pts, { turn: s.phase !== 'end' ? s.turn : null, won: (!wait && res?.winners) || [], extra, steady: true, gainDelay: wait }));
     }
+    ui.gone.textContent = s.pts || res ? '' : o.names.map((x, p) => (o.away?.[p] ? `${x}: 応答なし` : o.sub?.[p] ? `${x}: CPU が代わりに` : '')).filter(Boolean).join(' ／ ');
+    ui.gone.hidden = !ui.gone.textContent;
     // だれの番か・名前は上の順番の帯に出ている（盤の中には名前の札を置かない。Claude の判断）
     const ask = ui.mine && s.phase === 'pick';
-    const last = logText(s, nameP, ask);
+    const last = wait ? '' : logText(s, nameP, ask);
     ui.amtBox.hidden = !ask || ui.sentA === s.k;
     ui.log.textContent = s.phase !== 'play' || !ui.mine ? last : `${last}${last ? ' ' : ''}山をなぞって砂をすくう`;
     updGauge();

@@ -10,7 +10,7 @@ export const checks = {
 };
 export default kit({ 'tenken1223-quick': run, 'watch-kanji': watch('kanji'), 'watch-typing': watch('typing') });
 
-// #38 本当の部屋に途中から観戦で入り、「👀 見る画面」でホストを選ぶ
+// #38 本当の部屋に途中から観戦で入る（この2本には「👀 見る画面」の欄が出ない。人を選んだ見え方は、下の試しの盤で見る）
 function watch(id) {
   return async (ctx) => {
     const { host, join, ok, shot, sleep } = ctx;
@@ -18,10 +18,8 @@ function watch(id) {
     await startGame(ctx);
     const w = await join('みる人');
     await grabState(w, id);
-    await w.waitForSelector('#controls select', { timeout: 10000 });
-    await w.selectOption('#controls select', await q(w, () => [...document.querySelectorAll('#controls select option')].find((x) => x.textContent.startsWith('ホスト')).value));
-    await q(w, () => document.activeElement?.blur());
-    ok('前提: ホストの画面を観戦している', await waitFor(w, () => window.__o?.watching && window.__o.names[window.__o.me] === 'ホスト', null, 12000));
+    ok('前提: 観戦している', await waitFor(w, () => window.__o?.me === -1, null, 12000));
+    ok('「見る画面」の欄は出ない', await q(w, () => !document.querySelector('.game-select')));
     const n = await q(w, () => window.__s.q + 1);
     ok('前提: 次の問題が出る', await waitFor(w, (n) => window.__s.phase === 'open' && window.__s.q >= n, n, 45000));
     await sleep(300);
@@ -32,7 +30,7 @@ function watch(id) {
       const s = window.__s;
       window.__o.onMove(id === 'kanji' ? { t: 'try', q: s.q, text: s.qs[s.q][1][0], ms: 900, n: 1 } : { t: 'type', q: s.q, text: s.qs[s.q][1][0], ms: 2500 });
     }, id);
-    ok('前提: ホストの正解が届く', await waitFor(w, () => window.__s.phase === 'open' && window.__s.solved[window.__o.me] !== null, null, 4000));
+    ok('前提: ホストの正解が届く', await waitFor(w, () => window.__s.phase === 'open' && window.__s.solved[window.__o.names.indexOf('ホスト')] !== null, null, 4000));
     await sleep(200);
     const b = await look();
     ok('ホストが正解したあとも「観戦中」', b.on === 0 && b.text === '観戦中', b);

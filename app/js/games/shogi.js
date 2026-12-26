@@ -441,7 +441,8 @@ let flash = { key: null, at: 0 }; // いま出している「王手！」（ど�
 function checkFlash(root, s, fresh) {
   if (s.quiet || !gaveCheck(s)) return;
   const key = `${s.ply}|${s.keys[s.keys.length - 1]}`;
-  if (fresh && flash.key !== key) flash = { key, at: Date.now() };
+  // 同じ鍵でも、出し終わっていたら始め直す（「さっきの手」・待ったのあと同じ王手をかけたとき）
+  if (fresh && (flash.key !== key || Date.now() - flash.at >= FLASH_MS)) flash = { key, at: Date.now() };
   const t = Date.now() - flash.at;
   if (flash.key !== key || t >= FLASH_MS) return;
   const e = document.createElement('div');
@@ -577,8 +578,9 @@ export default {
   },
 
   render(root, s, o) {
-    if (multiOf(s)) multiOf(s).render(root, s, o);
-    else if (s.zoo) zoo.render(root, s, o, this.players);
+    const redraw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
+    if (multiOf(s)) multiOf(s).render(root, s, { ...o, redraw });
+    else if (s.zoo) zoo.render(root, s, { ...o, redraw }, this.players);
     else this.renderBoard(root, s, o);
     checkFlash(root, s, o.fresh);
   },
@@ -589,7 +591,7 @@ export default {
     const last = N * N - 1;
     // 自分の駒が下に来るように。観戦と同じ画面の対局では先手が下。盤の向きを変えた（⇅）ときは o.view の人が下
     const bottom = Number.isInteger(o.view) ? o.view : o.me === 1 ? 1 : 0;
-    const key = `${s.ply}:${o.me}`;
+    const key = `${o.gk}:${s.ply}:${o.me}`;
     if (ui.key !== key) ui = { key, from: null, drop: null, promo: null };
     const can = o.canMove && !s.result;
     const legal = can ? legalMoves(s.board, s.hands, s.turn, true, !!s.auto) : []; // いつも成るなら成る手だけなので、確認は出ない

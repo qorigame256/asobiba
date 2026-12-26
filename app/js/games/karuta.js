@@ -13,7 +13,7 @@
 
 import { mulberry32, shuffle, esc } from './util.js';
 import { KOTOWAZA } from './karuta-data.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
 import { speak, preloadVoice } from '../sound.js';
 
 const FIELD = 8;
@@ -151,7 +151,7 @@ export default {
 
   // CPU: 前半が出きってから1.2〜5.2秒のあいだに押す（人が札を探す間をあける）。1割はお手つき
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -162,7 +162,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at, limitOf(s), full)) return null;
     plan.done = true;
     const wrong = s.fields[s.q].filter((c) => c !== null && c !== s.reads[s.q]);
     const c = plan.ok || !wrong.length ? s.reads[s.q] : wrong[Math.floor(Math.random() * wrong.length)];
@@ -237,7 +237,7 @@ export default {
       b.textContent = KOTOWAZA[c][1];
       if (s.phase === 'shown' && c === s.reads[s.q]) b.classList.add('hit');
       b.disabled = !mine;
-      // 押した瞬間に取る（pointerdown）。CPU を待つ間ホストの画面は何度も描き直されるので、click だと押して離す間に札が作り直されて押せないことがあった
+      // 押した瞬間に取る（pointerdown）。ほかの人の手が届くたびに描き直されるので、click だと押して離す間に札が作り直されて押せないことがあった
       // （2026-10-28 Codex の点検の指摘）。キーボード用に click も残し、2回目は disabled で弾く
       b.onpointerdown = (e) => { e.preventDefault(); take(); };
       b.onclick = (e) => { if (e.detail === 0) take(); };

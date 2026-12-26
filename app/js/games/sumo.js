@@ -21,11 +21,11 @@
 //   - CPU は 0.2〜0.34秒に1回トンをし、ぐらつきが 0.55 を超えたら7割の見込みで0.6秒休む（休まないこともあるので、ときどき自分で倒れる）。
 //   - 音: 自分のトンは place（小さめ）、だれかが倒れた・落ちたら punch、回の勝ちが自分なら goal・ほかの人なら pop、3回戦の終わりに win / lose。
 //   - 通信: ゲストはトンを押すたびにホストへ送る（届いたか確かめない。抜けたトンは押さなかったことになる）。前のトンからの間はゲストの端末で測って一緒に送り、
-//     ホストはそれでぐらつきを決める（ほかの早押しと同じく、通信の揺れで不利にならないように）。ホストは0.05秒ごとに全員の位置・向き・ぐらつきを送り、
+//     ホストはそれでぐらつきを決める（ほかの早押しと同じく、通信の揺れで不利にならないように）。ホストは SEND_MS（0.2秒）ごとに全員の位置・向き・ぐらつきを送り、
 //     回の終わり・勝ち負けは必ず届く送り方でも送る。ゲストは届いた位置へなめらかに寄せて描く。だれがトンを押したかは、送ってきた人の席で決める（名乗った席は見ない）。
 
 import { play } from '../sound.js';
-import { glyphs, keyForGame } from './util.js';
+import { glyphs, keyForGame, noHold } from './util.js';
 
 const PLAYERS = ['赤', '青', '緑', '黄'];
 const COLORS = ['#d9643a', '#2f6fb3', '#2e9a52', '#d4a20c'];
@@ -173,8 +173,7 @@ function mount(root, opts) {
   const rounds = roundsOf(opts.rules);
   const me = opts.me >= 0 && opts.me < n ? opts.me : -1;
   const host = !!opts.isHost;
-  const names = (opts.names ?? []).slice(0, n);
-  const seatName = (p) => (p === me ? 'あなた' : names[p] ?? PLAYERS[p]);
+  const seatName = (p) => (p === me ? 'あなた' : opts.names?.[p] ?? PLAYERS[p]);
   const canvas = el('canvas', 'sm-canvas');
   const ctx = canvas.getContext('2d');
   const btn = el('button', 'btn primary sm-tap', '👊 トン！');
@@ -211,7 +210,7 @@ function mount(root, opts) {
   // 状態はホストからしか出ないので、ゲストがホストより先にいるのはホストが始め直したときだけ。開いた直後の need は早く引き継ぐための近道
   // （読み込み直した直後はまだ中継サーバーにつながっておらず届かないことがあるので、これだけに頼らない）
   let heard = false; // ゲスト: ホストから状態が届いたことがあるか（無ければ続きを答えない）
-  let lastHave = -1e9; // ゲスト: 最後に続きを送った時刻（状態は0.05秒ごとに届くので、0.5秒に1回まで）
+  let lastHave = -1e9; // ゲスト: 最後に続きを送った時刻（状態は SEND_MS（0.2秒）ごとに届くので、0.5秒に1回まで）
   // ゲスト: ホストから最後に届いた phaseT。比べるのも続きを送るのもこの値を使う（game.phaseT は数えの表示のために自分の端末でも進めるので、
   // それで比べると、ゲストが少し先へ進んだだけでホストの正しい状態を捨ててしまう）
   let heardPT = 0;
@@ -365,11 +364,12 @@ function mount(root, opts) {
   };
   btn.onpointerdown = doTap;
   btn.onclick = (e) => { if (e.detail === 0) doTap(e); };
+  noHold(btn);
   canvas.onpointerdown = doTap;
   const onKey = (e) => {
-    if (e.code !== 'Space' || !keyForGame(e, canvas)) return;
+    if (e.code !== 'Space' || me < 0 || game.over || !keyForGame(e, canvas)) return;
     e.preventDefault();
-    doTap(e);
+    if (!e.repeat) doTap(e);
   };
   document.addEventListener('keydown', onKey);
 
@@ -443,6 +443,7 @@ function mount(root, opts) {
       const v = Math.min(1, w?.wob ?? 0);
       meter.innerHTML = `<span>ぐらつき</span><i style="--v:${(v * 100).toFixed(0)}%" class="${v > 0.7 ? 'hi' : ''}"></i>`;
       btn.disabled = game.phase !== 'fight' || game.over || !w?.alive;
+      canvas.classList.toggle('live', !btn.disabled);
     }
   }
 
@@ -590,6 +591,11 @@ function mount(root, opts) {
 
   return {
     receive,
+    rename(list) { // 名前が変わった（main.js の renderLive）
+      if (opts.names?.join('\n') === list.join('\n')) return;
+      opts.names = list;
+      showStatus();
+    },
     destroy() {
       alive = false;
       cancelAnimationFrame(raf);

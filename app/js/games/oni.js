@@ -30,7 +30,7 @@
 // 手: { p, t: 'run', k: 何手目（1 から）, to: マスの番号 } / { p, t: 'chase', k, to }
 //   k が今と同じで、その人がまだ動いていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { SEAT_COLORS } from './party.js';
 
 // 決着のあと、通った道を早送りで見せる（2026-11-25 の UI・UX の12回目。本人が選んだ案）。
@@ -203,6 +203,7 @@ function reveal(s) {
   for (const p of aliveRunners(s)) if (!s.grass[s.pos[p]]) { pos[p] = s.pos[p]; ks[p] = s.k; }
   s.seen = { k: s.k, pos, ks };
 }
+let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンも、これで描く
 const picked = new Map(); // この端末で選んだ（まだ決めていない）マス
 
 export default {
@@ -353,6 +354,7 @@ export default {
   },
 
   render(root, s, o) {
+    last = { s, o };
     const me = o.me >= 0 ? o.me : -1;
     const meOni = isOni(s, me) && !o.watching;
     const hide = meOni && s.phase !== 'end'; // 鬼の画面だけ、逃げる人の今の位置を出さない
@@ -442,7 +444,7 @@ export default {
       if (opts.includes(c)) {
         b.classList.add('can');
         if (sel === c) b.classList.add('sel');
-        b.onclick = () => { if (picked.get(key) === c) send(c); else { picked.set(key, c); this.render(root, s, { ...o, fresh: false }); } };
+        tapUp(b, () => { if (picked.get(key) === c) send(c); else { picked.set(key, c); this.render(root, last.s, { ...last.o, fresh: false }); } });
       } else b.disabled = true;
       grid.append(b);
     }
@@ -457,7 +459,7 @@ export default {
       go.className = 'btn primary on-go';
       go.disabled = sel === undefined;
       go.textContent = sel === undefined ? (s.phase === 'run' ? '動く先のマスを選んでね' : '1〜2マス先を選んでね') : sel === s.pos[me] && s.phase === 'run' ? 'ここにとどまる' : 'ここへ動く';
-      go.onclick = () => { if (sel !== undefined) send(sel); };
+      tapUp(go, () => { if (sel !== undefined) send(sel); });
       wrap.append(go);
       note.textContent = s.phase === 'run' ? '光っているマスへ1つ動く（自分のマスを選ぶと、とどまる）。もう一度押すか「ここへ動く」で決まる'
         : `光っているマスへ動く。止まったマスに逃げる人がいれば捕まえる${s.oni2 !== undefined ? '（鬼2人は同時に動く）' : ''}`;

@@ -36,7 +36,7 @@
 //   2026-11-24 の Codex の点検のあと本人が推奨を承認。局面の partN に人ごとの最後の n を持つ）
 
 import { mulberry32, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps, cpuAt, renameEls } from './party.js';
 import { pointsOf } from './make10.js';
 
 const READY_MS = 3000;
@@ -343,7 +343,7 @@ export default {
   // CPU: 軽めは6割・しっかりは4割の問題を、制限時間の2〜7割のころにそろえる（混ぜた動きを逆にたどる）。ただし人がだれかそろえるまではそろえない（2026-11-22）。
   // そろえない問題は同じころにあきらめる。部分点のため、制限時間の15〜40%のころに合っている枚数（最初の枚数から残りの3〜8割ぶん進めた数）を送る
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     let seen = cpuSeats.get(s.seed);
@@ -363,20 +363,21 @@ export default {
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
+    const at = cpuAt(qKey(s), took, plan.at, lim);
     const q = s.qs[s.q];
     const tiles = q.board.length - zerosOf(q.board);
     const start = countOk(q.board);
     const c = Math.min(tiles - 1, start + Math.round((tiles - start) * plan.frac));
     const times = s.solved.filter((v) => v !== null);
     const first = times.length ? Math.min(...times) : null;
-    if (plan.ok && first !== null && t >= Math.max(plan.at, first + plan.lag) && t < lim) {
+    if (plan.ok && first !== null && t >= Math.max(at, first + plan.lag) && t < lim) {
       return { t: 'done', q: s.q, seq: undoOf(s.size, q.path, zerosOf(q.board)), ms: Math.round(t) };
     }
     // 人（cpu() が呼ばれていない席）が全員終わり、だれもそろえていなければ、CPU もあきらめる（だれかがそろえるのを待ち続けないように）
     // 人が全員終わってだれもそろえていなければ、予定の時刻を待たずにあきらめる（2026-11-24 の Codex の点検。前は予定の時刻まで待っていた）
     const humansDone = [...Array(s.n).keys()].every((x) => nowT - (seen.get(x) ?? -Infinity) < CPU_SEEN_MS || doneOf(s, x));
-    if ((first === null && humansDone) || (t >= plan.at && !plan.ok)) return { t: 'pass', q: s.q, c };
-    if (!plan.part && t >= plan.partAt) { plan.part = true; return { t: 'part', q: s.q, c, n: s.partN[p] + 1 }; }
+    if ((first === null && humansDone) || (t >= at && !plan.ok)) return { t: 'pass', q: s.q, c };
+    if (!plan.part && t >= cpuAt(qKey(s), took, plan.partAt, lim)) { plan.part = true; return { t: 'part', q: s.q, c, n: s.partN[p] + 1 }; }
     return null;
   },
 
@@ -401,7 +402,7 @@ export default {
       return s.last.pts[p] ? `<span class="pt-extra">△ +${s.last.pts[p]}</span>` : '<span class="pt-ng">―</span>';
     };
     const chips = scoreChips(o, s.scores, { won, extra, steady: true });
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; ui.s = s; if (ui.bar && ui.anySolved !== anySolved) { ui.anySolved = anySolved; ui.bar(); } ui.paintOthers?.(); return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.chips.replaceWith(chips); ui.chips = chips; ui.s = s; if (ui.bar && ui.anySolved !== anySolved) { ui.anySolved = anySolved; ui.bar(); } renameEls(ui.names, (p) => o.names?.[p] ?? ''); ui.paintOthers?.(); return; }
 
     root.innerHTML = '';
     root.className = 'board kj sl';
@@ -566,7 +567,7 @@ export default {
       swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, i: c >= 0 && c < n && rr >= 0 && rr < n ? rr * n + c : -1 };
       try { grid.setPointerCapture?.(e.pointerId); } catch { /* 取り込めなくても、指を離した所で決める */ }
     };
-    grid.onpointercancel = () => { swipe = null; };
+    grid.onpointercancel = (e) => { if (swipe?.id === e.pointerId) swipe = null; };
     // 指を離すのを待たず、なでた長さが SWIPE_MIN を超えたところで動かす（離すまで動かないと、遅いスマホで「動かない」と感じるため。2026-11-14。Claude の判断）。
     // 1回なでて動かすのは1回だけ（続けて動かすときは、指を離してもう一度なでる。前と同じ）
     grid.onpointermove = (e) => {
@@ -577,8 +578,9 @@ export default {
     };
     grid.onpointerup = (e) => {
       const sw = swipe;
+      if (!sw || sw.id !== e.pointerId) return;
       swipe = null;
-      if (!sw || sw.id !== e.pointerId || sw.done) return;
+      if (sw.done) return;
       act(sw, e);
     };
     const act = (sw, e) => {
@@ -631,6 +633,7 @@ export default {
         const cap = document.createElement('div');
         cap.className = 'sl-mini-cap';
         cap.textContent = o.names?.[p] ?? '';
+        (ui.names ??= []).push([p, cap]);
         box.append(g, cap);
         row.append(box);
         return { p, box, cells };

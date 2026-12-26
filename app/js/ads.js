@@ -33,6 +33,7 @@ export const PICK5_ID = 'io.github.qorigame256.asobiba.pick5';
 export const SET_ID = 'io.github.qorigame256.asobiba.allgamesnoads';
 const AD_EVERY = 3;
 const AD_GAP_MS = 3 * 60 * 1000;
+const BANNER_WAIT_MS = 30 * 1000; // 出ている帯の読み込みに失敗したら、次に頼むまでこの時間をあける（待合室は描き直すたびに setBanner を呼ぶので、続けて頼まないように。Claude の判断）
 const SHOW_WAIT_MS = 120 * 1000; // 全画面広告が閉じた知らせが来なくても、この時間がたったら先へ進める（止まったままにしない）
 
 let admob = null; // 部品（使えないときは null のまま。ウェブ版・部品の無い殻）
@@ -49,6 +50,8 @@ let wantBanner = false;
 let bannerOn = false; // 帯広告を出している（隠しているときは false）
 let bannerMade = false; // showBanner で作った（2回目からは resumeBanner で戻す）
 let bannerLoading = false; // 作った帯を読み込んでいる間（まだ貼られていないので resumeBanner は断られる）
+let bannerAgainAt = 0; // 失敗のあと、帯をまた頼んでよい時刻（performance.now）
+let bannerW = 0; // 帯を作ったときの画面の幅
 let loaded = false; // 全画面広告を用意できている
 let loading = false;
 let counted = 0; // 前の全画面広告のあとに決着した対局の数
@@ -103,12 +106,16 @@ async function startAds() {
   try {
     // 部品は、帯を出す・戻すと高さを、隠す・読み込みに失敗すると0を知らせる。隠したあとの0は、こちらで先に0にしてあるので見なくてよい
     await admob.addListener('bannerAdSizeChanged', (s) => {
-      if (s?.height > 0) bannerLoading = false;
+      if (s?.height > 0) { bannerLoading = false; onTurn(); } // 読み込みの間に向きが変わっていたら作り直す
       if (bannerOn) setInset(Math.ceil(s?.height ?? 0));
       else if (s?.height > 0) hideLate();
     });
+    // 殻に貼った帯はページが移っても残る（規約の画面から戻った・iOS が画面を読み直した）。同意の確かめ（通信）を待つ前に、前のページの帯を外す
+    await admob.removeBanner().catch(() => {});
+    window.addEventListener('pagehide', () => setBanner(false)); // 規約の画面へ持ち越さない
+    window.addEventListener('resize', onTurn);
     // 読み込みに失敗すると部品が帯を消すので、次に出すときは作り直す
-    await admob.addListener('bannerAdFailedToLoad', () => { bannerMade = false; bannerLoading = false; });
+    await admob.addListener('bannerAdFailedToLoad', bannerLost);
     await admob.addListener('interstitialAdLoaded', () => { loaded = true; loading = false; });
     await admob.addListener('interstitialAdFailedToLoad', () => { loaded = false; loading = false; });
     // ヨーロッパなどで要る同意の画面（Google の UMP）。配信は日本だけなので AdMob に文面は作っていないが、配る国を増やしたときのために聞いておく
@@ -151,11 +158,29 @@ function hideLate() {
     try { await admob.hideBanner(); } catch (e) { console.warn('帯広告', e); }
   });
 }
+function bannerLost() {
+  bannerMade = bannerLoading = false;
+  if (!bannerOn) return; // 隠している間の失敗では間をあけない（ホームへ戻ったらすぐ頼む）
+  bannerOn = false; // true のままだと、対局へ1回入るまで頼み直せない
+  setInset(0);
+  bannerAgainAt = performance.now() + BANNER_WAIT_MS;
+}
+// 帯の幅は作ったときの画面の幅で決まるので、向きや窓の幅が変わったら作り直す（隠している間なら、次に出すときに作る）
+const pageW = () => document.documentElement.clientWidth;
+let turnTimer = 0;
+function onTurn() {
+  clearTimeout(turnTimer);
+  turnTimer = setTimeout(() => {
+    if (!bannerMade || bannerLoading || pageW() === bannerW) return;
+    bannerMade = false;
+    if (bannerOn && wantBanner) { bannerOn = false; syncBanner(); }
+  }, 300);
+}
 function syncBanner() {
   if (!ready) return;
   syncing = syncing.then(async () => {
     const want = wantBanner && !noAds;
-    if (want === bannerOn) return;
+    if (want === bannerOn || (want && performance.now() < bannerAgainAt)) return;
     try {
       if (want) {
         bannerOn = true;
@@ -163,8 +188,9 @@ function syncBanner() {
         if (bannerMade && bannerLoading) shown = true; // 読み込みが終われば出る。もう1つ作ると帯が2枚になり、隠すときに1枚残りうる
         else if (bannerMade) shown = await admob.resumeBanner().then(() => true, () => false); // 帯が無くなっていると断られる
         if (!shown) {
+          bannerW = pageW();
           bannerMade = bannerLoading = true; // 頼む前に付ける（失敗の知らせが先に届いても消せるように）
-          await admob.showBanner({ adId: AD_UNITS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0 }).catch((e) => { bannerMade = bannerLoading = false; throw e; });
+          await admob.showBanner({ adId: AD_UNITS.banner, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0 }).catch((e) => { bannerLost(); throw e; });
         }
       } else {
         bannerOn = false;

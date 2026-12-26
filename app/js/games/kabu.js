@@ -17,7 +17,7 @@
 //   チャートの値段の計算（makeChart）は Math.random・Math.sin などを使わない（mulberry32 と四則だけ。端末ごとに値段が割れないように）。
 
 import { mulberry32 } from './util.js';
-import { leaders, winnersText, SEAT_COLORS } from './party.js';
+import { leaders, winnersText, SEAT_COLORS, setAway } from './party.js';
 import { play } from '../sound.js';
 
 export const TICK_MS = 500;
@@ -281,6 +281,7 @@ const KABU = {
       ui.o = o;
       // 空いた席にほかの人が入ったら、札の名前も替える（2026-12-15 の Codex の点検）
       ui.nameEls?.forEach((el, p) => { const t = p === me ? 'あなた' : o.names[p]; if (el.textContent !== t) el.textContent = t; });
+      ui.chipEls?.forEach((el, p) => setAway(el, o, p));
       return;
     }
     const keep = ui?.seed === s.seed && ui?.nt === s.nt ? ui : null; // 同じ対局なら、送り直しを待っている手と、印の出た時刻を引き継ぐ
@@ -308,6 +309,8 @@ const KABU = {
       const ex = document.createElement('div');
       ex.className = 'pt-extra';
       chip.append(name, val, ex);
+      setAway(chip, o, p);
+      (ui.chipEls ??= []).push(chip);
       chips.append(chip);
       return { chip, val, ex, was: '' };
     });

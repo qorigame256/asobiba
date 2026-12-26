@@ -831,7 +831,7 @@ function waitsEl(v) {
     const f = document.createElement('span');
     f.textContent = 'フリテン';
     f.title = '自分の捨て牌に待ちの牌がある・見送った などで、ロンでは和了れません（ツモはできます）';
-    f.style.cssText = 'flex: none; margin-left: 4px; padding: 0 4px; border: 1px solid #c62d1f; border-radius: 4px; color: #c62d1f; font-weight: 700;';
+    f.style.cssText = 'flex: none; margin-left: 4px; padding: 0 4px; border: 1px solid var(--red-ink, #c62d1f); border-radius: 4px; color: var(--red-ink, #c62d1f); font-weight: 700;';
     box.append(f);
   }
   return box;
@@ -872,7 +872,7 @@ function shantenEl(v) {
   if (v.n < 0) box.textContent = '和了りの形';
   else if (v.n === 0) box.textContent = head + 'テンパイ';
   else box.textContent = `${head}テンパイまで あと${v.n}枚`;
-  if (v.n <= 0) Object.assign(box.style, { color: '#1f7a3a', fontWeight: '700' });
+  if (v.n <= 0) Object.assign(box.style, { color: 'var(--up-ink, #1f7a3a)', fontWeight: '700' });
   return box;
 }
 
@@ -1000,7 +1000,7 @@ function yakuPanel(s, close) {
     if (open) {
       const o = document.createElement('div');
       o.textContent = open;
-      o.style.cssText = `font-size: .72rem; color: ${r.open === 0 ? '#c62d1f' : 'var(--muted)'};`;
+      o.style.cssText = `font-size: .72rem; color: ${r.open === 0 ? 'var(--red-ink, #c62d1f)' : 'var(--muted)'};`;
       right.append(o);
     }
     li.append(left, right);
@@ -1256,6 +1256,7 @@ function render(root, s, o) {
   const h = s.h;
   const me = o.me >= 0 ? o.me : 0;
   const watching = o.me < 0;
+  const looking = watching || !!o.watching; // 人を選んで見ている間も、自分の卓の道具（鳴きなし・待ち・テンパイまで・安全な牌）は出さない
   showRed = s.rules.red !== false;
   doraKinds = new Set(Array.from({ length: 1 + h.kans }, (_, i) => E.doraKind(kindOf(doraInd(h, i)), s.n === 3)));
   // 下へスクロールしているとき、ページが短くなると上へ引き戻される（iPhone で牌を押すと戻された）。
@@ -1313,7 +1314,7 @@ function render(root, s, o) {
   hand.append(row);
   const ids = sortHand(h.hands[me].filter((id) => !(h.turn === me && id === h.drawn)));
   if (h.turn === me && h.drawn !== null && h.hands[me].includes(h.drawn)) ids.push(h.drawn);
-  const safe = s.rules.safe && !watching ? safeKinds(s, me) : null;
+  const safe = s.rules.safe && !looking ? safeKinds(s, me) : null;
   ids.forEach((id) => {
     const isDrawn = h.turn === me && id === h.drawn;
     if (watching) { row.append(tileEl(id, { back: true })); return; }
@@ -1336,11 +1337,11 @@ function render(root, s, o) {
     row.append(b);
   });
   let waitShown = false;
-  if (s.rules.waits && !watching) {
+  if (s.rules.waits && !looking) {
     const v = waitView(s, me, myTurn ? ui.sel : null);
     if (v.kinds.length) { row.append(waitsEl(v)); waitShown = true; }
   }
-  if (s.rules.shanten && !watching && !waitShown && h.hands[me]?.length) row.append(shantenEl(shantenView(s, me, myTurn ? ui.sel : null)));
+  if (s.rules.shanten && !looking && !waitShown && h.hands[me]?.length) row.append(shantenEl(shantenView(s, me, myTurn ? ui.sel : null)));
   root.append(hand);
 
   const actions = document.createElement('div');
@@ -1382,12 +1383,12 @@ function render(root, s, o) {
     actions.append(button('見送る', 'ghost', () => o.onMove({ a: 'pass', n: s.seq })));
   } else if (h.phase === 'claim') {
     hint.textContent = '鳴き・ロンの確認を待っています…';
-  } else if (!watching && h.riichi[me]) {
+  } else if (!looking && h.riichi[me]) {
     hint.textContent = 'リーチ中です（和了れない牌は自動でツモ切りします）';
   }
   root.append(actions, hint);
   if (!watching) root.append(meldsEl(h, me, false));
-  if (!watching) root.append(noCallEl(draw));
+  if (!looking) root.append(noCallEl(draw));
 }
 
 // 「鳴きなし」の切り替え（自分の画面だけ。観戦の人には出さない）。style.css は使わず、ここで見た目を付ける

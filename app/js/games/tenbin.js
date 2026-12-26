@@ -31,7 +31,7 @@
 // 手: { p: -1, t: 'next' | 'close' | 'pass' } / { p, t: 'ans', q, b, w, ms, k } / みんなで1台は上のとおり
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -353,11 +353,11 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? (s.share ? 300 : 200) : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     if (s.share) {
       const rnd = mulberry32((s.seed * 43 + s.q * 17 + s.tn * 101 + p * 1031 + 3331) >>> 0);
-      if (since(turnKey(s)) < 1800 + rnd() * 2200) return null;
+      if (since(turnKey(s)) < cpuAt(turnKey(s), took, 1800 + rnd() * 2200, turnMs(s))) return null;
       const H = narrow(s.size, s.fake, s.hist);
       const balls = ballsOf(H);
       const guess = () => ({ t: 'ans', q: s.q, tn: s.tn, b: balls[Math.floor(rnd() * balls.length)] });
@@ -383,10 +383,12 @@ export default {
         at2 = Math.min(at2, limitOf(s) - 1000);
       }
       if (at2 >= limitOf(s)) return null;
+      at2 = Math.round(cpuAt(qKey(s), took, at2, limitOf(s)));
       return t >= at2 ? { t: 'ans', q: s.q, b: b2, w: plan.w, ms: Math.max(at2, Math.round(t)), k: 2 } : null;
     }
     if (plan.b === null || plan.at >= limitOf(s)) return null;
-    return t >= plan.at ? { t: 'ans', q: s.q, b: plan.b, w: plan.w, ms: Math.max(plan.at, Math.round(t)), k: 1 } : null;
+    const at = Math.round(cpuAt(qKey(s), took, plan.at, limitOf(s)));
+    return t >= at ? { t: 'ans', q: s.q, b: plan.b, w: plan.w, ms: Math.max(at, Math.round(t)), k: 1 } : null;
   },
 
   // ほかの人のはかった回数（見た目だけ）
@@ -405,7 +407,7 @@ export default {
     const cap = capOf(s);
     const count = (p) => {
       if (p === me && loc?.key === key) return loc.w;
-      if (o.cpu?.[p]) { const t = since(key); return cpuPlan(s, s.q, p).weighs.filter((x) => x <= t).length; }
+      if (o.cpu?.[p] && !o.sub?.[p]) { const t = since(key); return cpuPlan(s, s.q, p).weighs.filter((x) => x <= t).length; }
       const v = others.get(p);
       return v?.key === key ? v.w : 0;
     };

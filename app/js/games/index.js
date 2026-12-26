@@ -1,6 +1,6 @@
 // 遊べるゲームの一覧。新しいゲームはここに足す。
 //
-// 盤のゲーム（2人用。マルバツ・コネクトフォー・リバーシ・点と線・かべ置きレース・灯りの陣取り・多数決の陣地・満ち潮の島・傾ける盤は詳細設定で3〜4人、将棋・マンカラ・海戦ゲーム・五目並べ・立体四目並べ・はさみ将棋は3人）が持つもの: id / name / icon / desc / ready / players（[先手の呼び名, 後手の呼び名]）
+// 盤のゲーム（2人用。詳細設定で3〜4人にできるものもある。どれかは app/js/games/ を seatCount で検索する）が持つもの: id / name / icon / desc / ready / players（[先手の呼び名, 後手の呼び名]）
 //   init({ rules, seed }) → 最初の局面（rules = 詳細設定の値。使わないゲームは無視してよい。seed = 対局ごとの種。始めの盤をばらばらにするときだけ使う（コネクトフォーのじゃま石））, turn(局面) → 0|1, apply(局面, 手) → 次の局面（反則なら null）,
 //   result(局面) → null（続行中）| { winner: 0|1|null(引き分け), cells: [光らせるマス] },
 //   render(要素, 局面, { canMove, onMove, fresh, me: 自分のプレイヤー番号（観戦は -1、同じ画面の対局は null）, names: 席ごとの名前（オンラインだけ。外から来た文字なので textContent か esc() で出す） }),
@@ -9,8 +9,8 @@
 //   turnLimit(詳細設定) → 秒（任意。1手ごとの持ち時間。0 は無し）と timeoutMove(局面, 席, 詳細設定) → 時間切れのときに代わりに打つ手（オンラインだけ。main.js の watchTurnLimit。マルバツ）,
 //   noLocal: true（任意。相手に見せない情報があるので「この画面で2人で」を出さない。海戦ゲーム）,
 //   noUndo: true か noUndo(詳細設定) → true（任意。オンラインの「待った」を出さない。隠れた情報を見たあとで打ち直せてしまうとき。海戦ゲームはいつも、
-//     三すくみの駒の伏せ駒・多数決の陣地の一斉に置く・灯りの陣取りの隠し灯りは、ありのときだけ）,
-//   seatCount(rules)（任意。詳細設定で人数が決まる盤のゲーム（マルバツ・コネクトフォー・リバーシ・点と線・かべ置きレース・灯りの陣取り・多数決の陣地・満ち潮の島・傾ける盤の3〜4人、将棋・マンカラ・海戦ゲーム・五目並べ・立体四目並べ・はさみ将棋の3人）。待合室の席の数・turn と winner の番号が 0〜人数-1 になる。
+//     三すくみの駒の伏せ駒・多数決の陣地の一斉に置く・灯りの陣取りの隠し灯り・はさみ将棋のかくれ大将は、ありのときだけ）,
+//   seatCount(rules)（任意。詳細設定で人数が決まる盤のゲーム）。待合室の席の数・turn と winner の番号が 0〜人数-1 になる。
 //     players はその人数ぶんの呼び名を持つ。無ければ2人）
 //
 // カードゲーム（multi: true。オンラインのみ・足りない席は CPU）が持つもの: id / name / icon / desc / ready /
@@ -21,8 +21,11 @@
 //   canAct(局面, p) → p がいま手を打てるか,
 //   apply(局面, 手) → 次の局面 | null。手には打った人の番号 p が入っている（本体が足す）,
 //   result(局面) → null | { winner: p, …ゲームが使う情報 }（3人以上で順位が付くゲームは、成績表の順位で点のため順位が分かる欄も持つ。下の seatPoints）,
-//   cpu(局面, p) → p の手（p は付けなくてよい。いまは何もしないなら null）。ホストの端末だけで動く,
-//   render(要素, 局面, { me: 自分の番号（観戦は -1）, names: 各プレイヤーの名前, cpu: CPU が操作中か, sub: 部屋を出た人の席を CPU が代わりに打っているか,
+//   cpu(局面, p, 詳細設定, took) → p の手（p は付けなくてよい。いまは何もしないなら null）。ホストの端末だけで動く。
+//     **途中から席を代わることがある**（部屋を抜けた人・待合室を見に行った人・合図が途切れた人の席。ホストが読み込み直したときは全部の CPU の席）。took = その席を CPU が打ち始めた時刻（performance.now）。
+//     問題や場面の始めから数えた予定の時刻で打つゲームは、予定をそのまま使わず party.js の cpuAt（手に時刻を入れて送るなら、その時刻も同じ値）か cpuFrom を通す。
+//     通さないと、過ぎた時刻に答えたことになって先に答えた人を抜く・代わった瞬間に答える・たまった分をまとめて打つ。同時に動くゲームは tools/probes/tenken1224-t-logic.mjs がまとめて見ている,
+//   render(要素, 局面, { me: 自分の番号（観戦は -1）, names: 各プレイヤーの名前, cpu: CPU が操作中か, sub: 部屋を出た人・合図が途切れた人の席を CPU が代わりに打っているか,
 //     away: 応答が無いか, canMove, onMove, fresh, watching: 観戦の人が「見る画面」でほかの人を選んでいるか（me はその人の番号になる。自分の席として扱わないこと） })。
 //     names は外から来た文字なので textContent で出すか esc() を通す。
 //     PC のキーを document や window で受けるゲームは、util.js の keyForGame(e, 盤) を通す（通さないと、小窓が開いている間も裏の盤が動く）。
@@ -30,11 +33,11 @@
 //     resultText(result, 自分の番号, 名前→HTML) / phaseText(局面, 自分の番号, 名前→HTML)（手番が null のときの状態表示）,
 //     turnHead(局面)（手番があるときも状態表示の頭に添える短い字。「2回戦 / 3」など。無ければ「○○のターン」だけ）,
 //     bandMark(局面, 席)（順番の帯の札に席の番号の代わりに出す1文字の印。席の番号がゲームの中の番号と紛らわしいとき。王様ゲーム）,
-//     cpuDelay(局面, p)（CPU が打つまでの待ち時間 ms。結果を見せたいときに長くする）,
+//     cpuDelay(局面, p, took)（CPU が打つまでの待ち時間 ms。結果を見せたいときに長くする。took は cpu と同じ）,
 //     ffDelay(局面, p)（CPU だけになったら早送り（main.js）のときの待ち時間 ms。無ければ 0.2秒。前の手の動きが長く、0.2秒で次の手を打つと動きが途中で切れるゲームだけ持つ。テーブルクロス引き・輪投げ・すごろく・ひたいカード（脱落した人が出た回の結果）など）,
 //     seats(rules) → 人数（詳細設定で人数が決まるゲーム。待合室の足りない席はすべて CPU）,
 //     quietCpu: true（対局の途中の CPU のひとことを出さない。CPU が動いたことを結果の前に知られたくないゲーム。見切り）,
-//     noCpu: true（CPU を入れないゲーム。人が minPlayers そろうまで始められない。部屋を出た人の席だけ cpu() が動く）,
+//     noCpu: true（CPU を入れないゲーム。人が minPlayers そろうまで始められない。部屋を出た人の席と、待合室へ行って10秒たった人の席だけ cpu() が動く（main.js の lookLeft））,
 //     referee(局面) → null | { key, ms, move }（時間で進むゲーム。ホストが key ごとに ms 計って move を p = -1 として足す。
 //     締め切りや次の問題へ進むのに使う。apply は p = -1 の手をこの進行役の手として受け付ける）,
 //     realtime: true（全員が同時に動くゲーム。手がぶつかったらホストが後ろに足し直すので、手は「どの札を」で表し、
@@ -44,6 +47,7 @@
 //     minor(手)（任意。「打った」に数えない手なら true。あなたの番までに起きたことの数え始めに使う。ババ抜きの手札の並べ替え）,
 //     onStream(中身, 送った人の番号)（見た目だけの中身を受け取る。render の opts.stream(中身) で送ったものが、手の一覧に入らずに届く。
 //     届いたか確かめずに送る。弾幕回避のほかの人の位置・玉入れの仲間の玉。opts.stream(中身, true) は届くまで送り直す（雪合戦の雪玉。続けて送る間隔の中でだけ使う））,
+//     lookCpu: true（ほかのタブやアプリを5秒ほど見ている人の席を、CPU が代わりに動かす。当たりを自分の端末の描き替えで決めるので、裏に回ると負けなくなるゲーム。弾幕回避・2色爆弾）,
 //     evenTeams: true（チームで分かれるゲーム。待合室で全員の数をチームの数の倍数にそろえ、CPU をその数ずつ増減する。玉入れ・綱引き）,
 //     teamCount?: (rules) => チームの数（evenTeams のゲームだけ。無ければ2。綱引きの三つ巴は3。2026-11-03）,
 //     pairsOnly: true（evenTeams で人数を偶数にそろえるだけで、チームには分かれないゲーム。待合室にチームの列を出さない。たたいてかぶってじゃんけん）,
@@ -63,24 +67,24 @@
 //   （自分の番のときだけ o.peek がある）、o.peekIn（{ f, d, a } | null）で番の人の選びを受け取ってマスに .peek・.peek-aim を付ける。util.js の peekMark と PEEK_SETTING。
 //   noPeek(詳細設定) → true なら、その遊び方では送らない（隠した手が分かってしまうとき。灯りの陣取りの隠し灯り・多数決の陣地の一斉に置く）。
 //   noGhost(局面, 手) → true なら、2回押して置くの1回目に、その手を当てた局面を薄く描かない（当てるとまだ見えない物が開く手）
-// 形勢（任意。2026-11-12。2人の盤のゲーム。いまはマルバツ・四目並べ・立体四目並べ・リバーシ・マンカラ・はさみ将棋・将棋）:
+// 形勢（任意。2026-11-12。2人の盤のゲーム。どれかは app/js/games/ を judge(s) で検索する）:
 //   judge(局面) → 席 0 から見た優勢の度合い −100〜100 | null（数えない局面）。Math.random を使わないこと（各端末で数えて同じ数を出すため）。util.js の boardJudge。
 //   main.js が観戦の人の形勢の帯と、ふりかえりの形勢の線・分かれ目に使う。judgeOpen(局面) → true なら対局している人にも帯を出す（形勢を見ても手が変わらない対戦。いまは無い）
 // 結果に名場面（任意。2026-11-12）: scenes(steps, 席の数) → 席ごとの一言（文字。名前は付けない）| null。steps = [{ before, after, move }]。
 //   無い盤のゲームは main.js がいちばん長く考えた手を出す（appendScenes）
-// 色と形を人に付ける（任意。2026-11-13。盤のゲームで、席ごとの色・印（.p0〜.p3 と players）を持つもの。いまはマルバツ・四目並べ・立体四目並べ・点と線・五目並べ・リバーシ）:
+// 色と形を人に付ける（任意。2026-11-13。盤のゲームで、席ごとの色・印（.p0〜.p3 と players）を持つもの。どれかは app/js/games/ を keepColor で検索する）:
 //   keepColor: true を持つと、オンラインのもう一回で先手と後手が入れ替わってもその人の色と形を変えない。render・info で席の番号から色を出す所は util.js の col(席) を通す
 //   （apply・CPU・result では使わない）。players に「先手」「後手」と書いてあるゲーム（将棋・マンカラ・海戦ゲーム・はさみ将棋）には付けない
 // 参りました（2026-11-12）: 下の GIVE_UP に入れた盤のゲームは、手 { give: true } で手番の人が負けを認めて終わる（util.js の withGiveUp が apply と result を包む）
 // 点の移り変わりの線（任意。2026-11-17）: 結果の画面の折れ線は、main.js の trailOf が手を1つずつ当て直して局面の scores・points・chips の変わり目を拾う。
-//   それでは回の区切りが拾えないゲームは trail(局面) → 席ごとの点の配列 | null を持つ（null の局面は線に入れない。いまはヨット）
-// 技の名前（任意。2026-11-06。いまは大富豪・いろあわせ・麻雀）:
+//   それでは回の区切りが拾えないゲームは trail(局面) → 席ごとの点の配列 | null を持つ（null の局面は線に入れない。どれかは app/js/games/ を trail(s) で検索する）
+// 技の名前（任意。2026-11-06。どれかは app/js/games/ を cutin(a で検索する）:
 //   cutin(前の局面, 今の局面, 手, 自分の番号) → { text: 大きく出す字, color: 帯の色, flash?: 'invert'（盤の色を一瞬反転） } | null。
 //     新しい手が届いたときに、届いた手の新しい順に呼び、最初に返ってきた1つを出す（main.js の cutInFx。出ている間は「あなたのターン」の帯を待たせる）
 //
 // 毎フレーム動くゲーム（live: true。エアホッケー・紙相撲）が持つもの: id / name / icon / desc / ready / players（席の呼び名）/ settings / seatCount（任意。上と同じ）,
 //   mount(要素, { mode: 'cpu' | 'two' | 'online', status: 状態表示の要素, me（オンライン: 席の番号、観戦は -1）, names, rules,
-//     send(中身, 大事か), isHost, cpuSeats()（CPU が動かす席の番号。部屋を出た人の席も入る） }) → { receive(中身, 送った人の番号), destroy() }。
+//     send(中身, 大事か), isHost, cpuSeats()（CPU が動かす席の番号。部屋を出た人の席も入る） }) → { receive(中身, 送った人の番号), rename(名前の並び)（「この人を隠す」・席の交代で名前が変わった）, destroy() }。
 //   手の一覧は使わず、ゲームが自分で描いて自分で進める。オンラインでは send で送った中身が相手の receive に届く
 //   （大事でないものは届いたか確かめずに送る）。待合室は盤のゲームと同じで、CPU は liveCpu(rules) が true のとき（エアホッケーの3人・紙相撲）だけ選べる。
 //   onlineOnly: true（紙相撲）なら、ホームに「CPU と対戦」「この画面で2人で」を出さず、mount の mode はいつも 'online'。
@@ -291,15 +295,15 @@ export function winnersOf(res) {
 // 結果の形はゲームごとに違うので、次の順で「強さ」（大きいほど上）を決める。ゲームの結果に足す欄の約束でもある:
 //   place（席ごとの順位。1 が一番上。同じ順位がありうるゲームはこれを持つ）→ ranking と places（ranking の並びごとの順位。ひたいカード）→
 //   ranking と pts（席ごとの合計点。点数で勝負する回数制）→ ranking（上から並べた席。同じ順位なし）→ scores（席ごとの点。teams があるチーム戦は使わない）→
-//   勝った人だけ（勝った人が上・ほかは同じ）。勝った人がいないときは、負けた人（loser）だけが下（ほかは同じ）、それも無ければ place か scores の順位、それも無ければ引き分け。draw: true も引き分け。
+//   勝った人だけ（勝った人が上・ほかは同じ）。勝った人がいないときは、負けた人（loser）だけが下（ほかは同じ）、それも無ければ place か scores の順位、それも無ければ引き分け。draw: true も、place が無ければ引き分け。
 export function seatPoints(res, n) {
   const w = winnersOf(res);
   const none = Array(n).fill(0);
-  if (res.draw === true) return none;
   const okArr = (a) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
+  if (res.draw === true && !okArr(res.place)) return none; // 先に抜けた人がいる引き分け（戦争・ためてビーム）は、下の place で差を付ける
   if (!w.length) {
     if (Number.isInteger(res.loser)) return none.map((_, p) => (p === res.loser ? 0 : 1));
-    // 1位が並んで勝った人がいない（点と線・マンカラ・灯りの陣取り・多数決の陣地・海戦ゲームのヒット数の3〜4人）ときも、席ごとの順位（place）か点（scores）があれば
+    // 1位が並んで勝った人がいない（scores か place を返す3〜4人の盤）ときも、席ごとの順位（place）か点（scores）があれば
     // 下の人とは順位で差を付ける（2026-11-27 本人の決定。並んだ1位どうしは同じ点。全員が並んだら全員0点）
     const st0 = okArr(res.place) ? res.place.map((v) => -v) : okArr(res.scores) && res.teams === undefined ? res.scores : null;
     return st0 ? st0.map((v) => st0.filter((x) => x < v).length) : none;
@@ -316,8 +320,9 @@ export function seatPoints(res, n) {
     rk.forEach((p, i) => { st[p] = n - i; });
   } else if (okArr(res.scores) && res.teams === undefined) st = res.scores.slice();
   else st = none.map((_, p) => (w.includes(p) ? 1 : 0));
-  // 勝った人（同点の1位を含む）は同じ一番上にそろえる（並びの都合で勝った人どうしに差が付かないように）
+  // 勝った人（同点の1位を含む）は同じ一番上にそろえる（並びの都合で勝った人どうしに差が付かないように）。
+  // 負けた1人以外が全員勝ちで抜けた順もあるゲーム（ババ抜き・指スマ。loser と ranking）は、点は抜けた順のままにする
   const top = Math.max(...st.filter(Number.isFinite), 0) + 1;
-  for (const p of w) if (p >= 0 && p < n) st[p] = top;
+  if (!(rk && Number.isInteger(res.loser))) for (const p of w) if (p >= 0 && p < n) st[p] = top;
   return st.map((v) => st.filter((x) => x < v).length);
 }

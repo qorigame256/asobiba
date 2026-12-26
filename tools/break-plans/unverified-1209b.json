@@ -24,7 +24,7 @@
   "stopEarly": true,
   "timeoutSec": 600,
   "breaks": [
-    { "name": "決着のあとも盤を作り直す（12-09 の直しを外す）", "file": "app/js/main.js", "old": "  if (!keep) game.render(board, st, opts);", "new": "  game.render(board, st, opts);", "expect": ["calm-end"] },
+    { "name": "決着のあとも盤を作り直す（12-09 の直しを外す）", "file": "app/js/main.js", "old": "  if (!keep || wipe) game.render(board, st, opts);", "new": "  game.render(board, st, opts);", "expect": ["calm-end"] },
     { "name": "赤い一言を前の 78% に戻す（12-09 の本人の決定の前）", "file": "app/css/style.css", "old": "color: color-mix(in srgb, #e0503e 70%, var(--ink));", "new": "color: color-mix(in srgb, #e0503e 78%, var(--ink));", "expect": ["dark-note"] },
     { "name": "部屋を作った人が出たときの一言を前の文に戻す（12-09 の本人の決定の前）", "file": "app/js/main.js", "old": "say: 'この部屋では、次の対局はもう始められません'", "new": "say: '戻ってくるまで、次の対局は始められません'", "expect": ["host-left"] }
   ]

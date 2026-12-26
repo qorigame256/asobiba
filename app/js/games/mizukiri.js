@@ -39,7 +39,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', q: 何投目, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き）, at: 始まってから離すまでの ms, k: [離してから押した ms, …] }
 
 import { mulberry32, keyForGame } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuFrom } from './party.js';
 import { play } from '../sound.js';
 
 const ROUND_CHOICES = [[1, '1投'], [3, '3投'], [5, '5投']];
@@ -310,16 +310,18 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.res[p]) return null;
-    const key = qKey(s) + ':' + p;
+    const from = cpuFrom(qKey(s), took);
+    const key = `${qKey(s)}:${p}${from ? ':' + took : ''}`;
     let plan = cpuPlan.get(key);
     if (!plan) {
       plan = cpuThrow(layoutOf(s.seed, s.q));
+      if (from) { plan.at = Math.round(from + 1000); plan.sim = simulate(plan, layoutOf(s.seed, s.q)); } // 途中から代わったら今から投げる（葉と岩は投げる時刻で動くので数え直す）
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    if (since(qKey(s)) < plan.at + plan.sim.end * 1000 + 600) return null;
+    if (plan.at > THROW_MS || since(qKey(s)) < plan.at + plan.sim.end * 1000 + 600) return null;
     return { t: 'throw', q: s.q, x: plan.x, y: plan.y, at: plan.at, k: plan.k };
   },
 
@@ -385,9 +387,9 @@ export default {
     cv.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (mine()) { ui.press(); return; }
-      if (!canThrow()) return;
+      if ((ui.aim && !e.isPrimary) || !canThrow()) return; // 引いている間の2本目の指には持ち替えない（isPrimary は、ほかに触れている指が無いとき）
       cv.setPointerCapture?.(e.pointerId);
-      // id: あとから触れた指に持ち替え、その指を離したときだけ投げる（2026-12-17 の Codex の点検。前はほかの指を離しても投げた。ボウリングなどと同じ形）
+      // id: 引き始めた指を離したときだけ投げる
       ui.aim = { sx: e.clientX, sy: e.clientY, x: 0, y: 0, id: e.pointerId };
     });
     cv.addEventListener('pointermove', (e) => {
@@ -775,7 +777,7 @@ function review(s, me) {
 // PC のスペースキー・Enter で「押す」（対局の画面に水切りの川が出ていて、自分の石が飛んでいるときだけ）
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
-    if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target?.closest?.('input, textarea, select, button')) return;
+    if (e.repeat || (e.key !== ' ' && e.key !== 'Enter') || e.target?.closest?.('input, textarea, select')) return;
     if (!document.querySelector('.board.mzk .mzk-canvas') || !ui?.press || !fly || fly.sentAt || !keyForGame(e, document.querySelector('.board.mzk'))) return;
     e.preventDefault();
     ui.press();

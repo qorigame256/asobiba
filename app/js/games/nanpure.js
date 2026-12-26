@@ -25,9 +25,9 @@
 // 進行: ready →（3秒）open →（全員済み1.5秒 / 制限時間）end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', grid, ms, k?（3問のとき何問目か。0 から） } / { p, t: 'pass' }
 
-import { mulberry32, shuffle, askSure } from './util.js';
+import { mulberry32, shuffle, askSure, keyForGame } from './util.js';
 import { NANPURE } from './nanpure-data.js';
-import { since, scoreChips, timeBar, secText } from './party.js';
+import { since, scoreChips, timeBar, secText, cpuAt } from './party.js';
 
 const READY_MS = 3000;
 const GRACE_MS = 1500;
@@ -128,10 +128,7 @@ function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (!ui?.press || !ui.wrap.isConnected || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
-    // 小窓（「あきらめますか？」の askSure など）が出ている間は盤に入れない（ブラウザの confirm は止めていた。2026-12-08 の Codex の点検）
-    if (document.querySelector('body > .invite-pop:not(.closing)')) return;
+    if (!ui?.press || !ui.wrap.isConnected || !keyForGame(e, ui.wrap)) return; // 小窓が開いている間は盤に入れない
     if (ui.press(e.key)) e.preventDefault();
   });
 }
@@ -212,7 +209,7 @@ export default {
 
   // CPU: 9×9 は6割・6×6 は7割の確率で、制限時間の35〜85%のころに解く。解かないときは同じころにあきらめる
   cpuDelay() { return 1000; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = KEY(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -224,7 +221,7 @@ export default {
     const t = since(KEY(s));
     const k = progOf(s, p), cnt = countOf(s);
     // 3問のときは、決めたころまでに等しい間を空けて1問ずつ解く（あきらめるときは決めたころに）
-    if (plan.done || t < (plan.ok ? (plan.at * (k + 1)) / cnt : plan.at)) return null;
+    if (plan.done || t < cpuAt(KEY(s), took, plan.ok ? (plan.at * (k + 1)) / cnt : plan.at, limitOf(s))) return null;
     if (!plan.ok) { plan.done = true; return { t: 'pass' }; }
     if (k + 1 >= cnt) plan.done = true;
     return { t: 'done', grid: qOf(s, k).answer.join(''), ms: Math.round(t), ...(s.qs ? { k } : {}) };
@@ -241,7 +238,7 @@ export default {
 
   render(root, s, o) {
     bindKeys();
-    const s0 = s;
+    const s0 = s, o0 = o;
     const me = o.me >= 0 ? o.me : null;
     const sh = SHAPES[s.size];
     const N = sh.n;
@@ -250,7 +247,7 @@ export default {
     const cnt = countOf(s);
     const res = this.result(s);
     const chipsOf = () => {
-      const s = ui?.s ?? s0;
+      const s = ui?.s ?? s0, o = ui?.o ?? o0;
       const res = this.result(s);
       const extra = (p) => {
         if (res) return s.solved[p] !== null ? `<span class="pt-ok">${res.place[p]}位 ${secText(s.solved[p])}</span>` : '<span class="pt-ng">―</span>';
@@ -265,15 +262,15 @@ export default {
       return c;
     };
     const mine = me !== null ? Math.min(progOf(s, me), cnt - 1) : 0; // この端末が解いている問題
-    const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}:${!!o.watching}`; // 動かせるかが変わったら作り直す（観戦から席に入ったとき）
+    const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}:${!!o.watching}:${o.canMove ? '' : o.names.join('\u0001')}`; // 動かせるかが変わったら作り直す（観戦から席に入ったとき）
     // 見ているほかの人の盤も描き直す（その人の完成の手が届いたら、送りっぱなしの盤が欠けていても答えの盤にする。2026-11-24 の Codex の点検）
-    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.s = s; ui.refresh(); ui.paintBoard?.(watch.p); return; }
+    if (ui?.mount === mount && root.contains(ui.wrap)) { ui.s = s; ui.o = o; ui.refresh(); ui.paintBoard?.(watch.p); return; }
 
     root.innerHTML = '';
     root.className = 'board kj np';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, s };
+    ui = { mount, wrap, s, o };
     const cur = ui; // 同じ画面のまま届いた局面は cur.s（上の「見ているほかの人の盤も描き直す」）
     let chips = chipsOf();
     Object.assign(ui, { refresh: () => { const c = chipsOf(); chips.replaceWith(c); chips = c; } });

@@ -15,7 +15,7 @@ const LENT_MIN = 700;
 const lent = new Map(); // 鍵 → 始まった時刻（この端末の performance.now）
 export function clocksOut() {
   const now = performance.now();
-  return [...shownAt].filter(([k]) => !k.startsWith('replay:')).slice(-30).map(([k, at]) => [k, Math.round(now - at)]);
+  return [...shownAt].filter(([k]) => !k.startsWith('replay:')).slice(-60).map(([k, at]) => [k, Math.round(now - at)]);
 }
 // list = clocksOut() の形。外から来た値なので確かめる。ago = 作られてからたった時間（ミリ秒）
 export function lendClocks(list, ago = 0) {
@@ -38,6 +38,23 @@ export function since(key) {
   return now - shownAt.get(key);
 }
 export const seen = (key) => shownAt.has(key);
+// 途中から代わった CPU（部屋を抜けた人・待合室を見に行った人の席。ホストが読み込み直したときの全部の CPU）が、過ぎた時刻に答えたり、代わった瞬間に答えたりしないための時計（2026-12-25）。
+// took = main.js が cpu() と cpuDelay() に渡す「この席を CPU が打ち始めた時刻」。cpuFrom は key の時計でその時刻を返す（始めから CPU の席は0）
+export function cpuFrom(key, took) {
+  const at = took === undefined ? 0 : since(key) - (performance.now() - took);
+  return at > 500 ? at : 0; // 描き直しのわずかな遅れは「途中から」と見ない
+}
+const SIT_MS = 2500; // 代わってから考え始めるまで。待合室を少し見て戻った人の問題を、いない間に解いてしまわないように
+// 予定の時刻 at（始めから数えた ms）を、代わった所から数え直す。limit（締め切り）があれば残り時間に合わせて縮め、締め切りまでに打つはずだった CPU は必ず打つ
+//（そのまま足すと、残りの人が終わっても CPU を待って次へ進まない）。limit が無ければそのまま足す。open = 打てるようになる時刻（出題の動きのあるゲーム）。それより前に代わったなら予定のまま
+export function cpuAt(key, took, at, limit = Infinity, open = 0) {
+  const from = cpuFrom(key, took);
+  if (!from || from <= open || !(at < limit)) return at;
+  if (limit === Infinity) return from + at;
+  if (from >= limit) return Infinity; // 締め切りのあとの猶予の間に代わったら、もう打たない
+  const start = from + Math.min(SIT_MS, (limit - from) / 3);
+  return start + ((at - open) * (limit - start)) / (limit - open);
+}
 // key の経過時間を ms まで進める（戻さない）。途中から開いた画面の時計を、遊んでいる人の時計に合わせるとき（弾幕回避）
 export function sinceAtLeast(key, ms) {
   const gap = ms - since(key);
@@ -144,11 +161,24 @@ export function scoreChips(o, scores, { turn = null, won = [], extra = null, ste
       }
       fireSeen.set(p, k);
     }
-    if (o.away[p]) chip.append(tag('away', '応答なし'));
-    else if (o.sub?.[p]) chip.append(tag('away', 'CPU が代わりに'));
+    setAway(chip, o, p);
     box.append(chip);
   });
   return box;
+}
+
+// 札に「応答なし」「CPU が代わりに」の印を付ける・外す。札を作り直さないゲームは、描き直すたびに呼ぶ
+export function setAway(chip, o, p) {
+  const text = o.away?.[p] ? '応答なし' : o.sub?.[p] ? 'CPU が代わりに' : '';
+  const old = chip.querySelector('.cc-tag.away');
+  if ((old?.textContent ?? '') === text) return;
+  old?.remove();
+  if (text) chip.append(tag('away', text));
+}
+
+// 対局中に盤を作り直さないゲームで、名前の字だけを今の名前に替える（「この人を隠す」・席の交代）。list = [席, 要素] の並び
+export function renameEls(list, nameP) {
+  list?.forEach(([p, el]) => { const t = nameP(p); if (el.textContent !== t) el.textContent = t; });
 }
 
 function tag(cls, text) {
@@ -293,6 +323,8 @@ export const afterMs = (key, limit, after, grace) => Math.round(Math.min(after +
 // だれかが解いたあとの短い帯（afterBar）が0になったか。なったら答え・CPU の手を送らない（上の猶予の間に新しく押した答えが点になっていた。2026-11-26 の Codex の点検）。
 // 帯をまだ出していない（だれも解いていない）ときは false（ここで時計を始めない）
 export const afterOver = (key, after) => seen(key + ':after') && since(key + ':after') >= after;
+// 答えを受け付けなくなる（制限時間か短い帯が0になる）までの残り。早押しの「時間切れ！」を出す時計に使う（前は制限時間だけを見て、短い帯が0になってもボタンが押せる見た目のままだった）
+export const untilOver = (key, limit, after) => Math.max(0, Math.min(limit - since(key), seen(key + ':after') ? after - since(key + ':after') : Infinity));
 
 export const secText = (ms) => (ms / 1000).toFixed(2) + '秒';
 
@@ -686,7 +718,9 @@ let introKey = null;
 export function teamIntro(host, key, o, n, teamOf, k) {
   if (introKey === key || typeof document === 'undefined') return;
   introKey = key;
-  requestAnimationFrame(() => {
+  const start = () => {
+    if (introKey !== key) return;
+    if (document.querySelector('.vs-fx')) { setTimeout(start, 100); return; } // 顔合わせの幕（main.js）の裏で終わらないように、消えてから
     const r = host.getBoundingClientRect();
     if (!r.width) return;
     const box = document.createElement('div');
@@ -717,7 +751,12 @@ export function teamIntro(host, key, o, n, teamOf, k) {
     }, 350);
     setTimeout(() => box.classList.add('bye'), 2300);
     setTimeout(() => box.remove(), 2650);
-  });
+  };
+  requestAnimationFrame(start);
+}
+export function endTeamIntro() {
+  introKey = null;
+  if (typeof document !== 'undefined') document.querySelector('.team-intro')?.remove();
 }
 
 // 答えを見せる間の早送り（2026-11-26 の UI・UX の13回目。puzzle-games.md）: いちばん速かった人の動かし方・答えの手順などを、答えを見せる間（多くは4秒）に早送りで見せる。

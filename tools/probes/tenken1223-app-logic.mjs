@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const app = new URL('../../app/', import.meta.url);
 const tick = (ms = 0) => new Promise((r) => { setTimeout(r, ms); });
 
+// loadMs が 'hand' なら、帯の読み込みは st.load() を呼んだときに終わる（PC が混んで待ち時間が延びても、順番が変わらないように）
 // 偽物の殻（帯は部品の Swift と同じ順: 読み込みが終わってから貼って高さを知らせ、隠すのは貼ってある帯だけに効く）
 function shell({ owned, loadMs }) {
   const st = { calls: [], onScreen: false, made: false, inset: '', on: {}, owned: new Set(owned) };
@@ -22,9 +23,10 @@ function shell({ owned, loadMs }) {
     initialize: async () => {},
     setApplicationMuted: say('muted'),
     prepareInterstitial: async () => {},
-    showBanner: async () => { st.calls.push('show'); setTimeout(() => { st.made = true; st.onScreen = true; fire('bannerAdSizeChanged', { width: 390, height: 50 }); }, loadMs); },
+    showBanner: async () => { st.calls.push('show'); const done = () => { st.made = true; st.onScreen = true; fire('bannerAdSizeChanged', { width: 390, height: 50 }); }; if (loadMs === 'hand') st.load = done; else setTimeout(done, loadMs); },
     hideBanner: async () => { st.calls.push('hide'); if (st.made) st.onScreen = false; fire('bannerAdSizeChanged', { width: 0, height: 0 }); },
     resumeBanner: async () => { if (!st.made) throw new Error('not found'); st.onScreen = true; fire('bannerAdSizeChanged', { width: 390, height: 50 }); },
+    removeBanner: async () => { st.made = st.onScreen = false; },
     prepareRewardVideoAd: async () => {},
     showRewardVideoAd: async () => { setTimeout(() => { fire('onRewardedVideoAdReward', {}); fire('onRewardedVideoAdDismissed', {}); }, 5); return {}; },
   };
@@ -42,7 +44,7 @@ function shell({ owned, loadMs }) {
 const scenes = {
   // 帯を頼んだ直後に対局へ: 読み込みが終わっても帯は出たままにならない。待合室へ戻れば出る
   async banner() {
-    const st = shell({ owned: [], loadMs: 40 });
+    const st = shell({ owned: [], loadMs: 'hand' });
     const ads = await import(new URL('js/ads.js', app));
     ads.setBanner(true);
     await ads.initAds({ muted: false });
@@ -53,7 +55,9 @@ const scenes = {
     ads.setBanner(true);
     await tick(2);
     ads.setBanner(false);
-    await tick(80);
+    await tick(2);
+    st.load();
+    await tick(10);
     assert.equal(st.calls.filter((c) => c === 'show').length, 1, '読み込みの間に帯を2枚作らない');
     assert.ok(st.made, '帯の読み込みは終わった');
     assert.equal(st.onScreen, false, '読み込みの遅い帯が対局の画面に残らない');
@@ -75,7 +79,9 @@ const scenes = {
     ads.setBanner(false);
     await tick(2);
     ads.setBanner(true);
-    await tick(80);
+    await tick(2);
+    st.load();
+    await tick(10);
     assert.deepEqual([st.calls.filter((c) => c === 'show').length, st.onScreen, st.inset], [1, true, '50px'], '読み込みの間に行って戻っても、帯は1枚だけ出る');
   },
   // 「広告を消す」を買った人: 1回目のリワード広告のあとの消音の切り替えも部品に届く
@@ -152,16 +158,23 @@ assert.ok(!GAMES.kioku.howto.some((t) => t.includes('3回まで間違え')), '�
     'bg-dev': '前の席を引き継ぐための、無作為の番号', 'bg-kicked-': '退出させられたかどうか', 'bg-owner': '持ち主の端末', 'bg-open-ad': '広告を見て開けた遊び', 'bg-picks': '券」で選んだ遊び',
     'bg-haptics': '振動', 'bg-achv': '実績のための数', 'bg-gc': 'ログインできたかどうか', 'bg2-room-': 'いま入っている部屋の様子',
   };
+  // 鍵の決まり文字（◯_KEY = 'bg-…'・頭に付ける文字）と、getItem・setItem・removeItem に直に書いた文字（こちらは頭の形を問わない）。`bg-x-${id}` は ${ の前まで
+  const storeKeys = (t) => [
+    ...[...t.matchAll(/(?:\b(?:\w*_)?KEY\s*=\s*|=>\s*)['"`]((?:bg2?|hockey)-[a-z0-9-]+)/g)].map((m) => m[1]),
+    ...[...t.matchAll(/\b(?:get|set|remove)Item\(\s*(?:'([^']*)'|"([^"]*)"|`([^`$]*))/g)].map((m) => m[1] ?? m[2] ?? m[3]),
+    ...[...t.matchAll(/VOL_KEYS\s*=\s*\{([^}]*)\}/g)].flatMap((m) => [...m[1].matchAll(/['"`]([^'"`]+)['"`]/g)].map((x) => x[1])),
+  ];
   const html = fs.readFileSync(new URL('privacy.html', app), 'utf8');
   const part = html.slice(html.indexOf('<h3>2. 端末の中だけに残す情報</h3>'), html.indexOf('<h3>3. お問い合わせ'));
   const keys = new Set();
   for (const f of fs.readdirSync(new URL('js/', app), { recursive: true })) {
     if (!/\.js$/.test(f)) continue;
     const t = fs.readFileSync(new URL(`js/${String(f).replaceAll('\\', '/')}`, app), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-    // 鍵の決まり文字（◯_KEY = 'bg-…'・getItem('…')・頭に付ける文字）
-    for (const m of t.matchAll(/(?:\b(?:\w*_)?KEY\s*=\s*|[gs]etItem\(|removeItem\(|=>\s*)'((?:bg2?|hockey)-[a-z-]+)'/g)) keys.add(m[1]);
-    for (const m of t.matchAll(/VOL_KEYS\s*=\s*\{([^}]*)\}/g)) for (const x of m[1].matchAll(/'(bg-[a-z-]+)'/g)) keys.add(x[1]);
+    for (const k of storeKeys(t)) keys.add(k);
+    // 名前の付いた鍵は ◯KEY（◯_KEYS）か、下の4つの引数・関数に入れる。ほかの名前だと、上の拾い方に当たらないまま規約への書き漏れに気づけない
+    for (const m of t.matchAll(/\bsetItem\(\s*([A-Za-z_$][\w$]*)/g)) assert.ok(/KEYS?$|^(roomKey|kickedKey|key|k)$/.test(m[1]), `規約: ${f} の setItem(${m[1]}) の鍵は、名前が KEY で終わる定数に入れる`);
   }
+  assert.deepEqual(['setItem(\'bg-top10\', 1)', 'setItem(\'keiba-last\', 1)', 'setItem("bg-topten", 1)', 'setItem(`bg-best-${id}`, 1)', 'const LAST_KEY = "bg-a1"'].flatMap(storeKeys), ['bg-top10', 'keiba-last', 'bg-topten', 'bg-best-', 'bg-a1'], '規約: どの書き方で足した鍵も拾う');
   for (const k of keys) assert.ok(WORDS[k], `規約: 端末に残す鍵 ${k} が、プライバシーポリシーの第2条の2と突き合わせてある`);
   for (const k of Object.keys(WORDS)) assert.ok(keys.has(k), `規約: 鍵 ${k} をコードから拾えている`);
   for (const [k, w] of Object.entries(WORDS)) assert.ok(part.includes(w), `規約: 第2条の2に「${w}」（${k}）がある`);
@@ -171,7 +184,7 @@ assert.ok(!GAMES.kioku.howto.some((t) => t.includes('3回まで間違え')), '�
 
 // check-private.mjs の見分け（見本の文字はその場で組み立てる。このファイルに書くと、その検査に当たるため）
 {
-  const { scan, addedLines } = await import('../check-private.mjs');
+  const { scan, addedLines, appName, decode } = await import('../check-private.mjs');
   const U = 'Users';
   const kinds = (t, f) => scan(t, 'tarou', f).map((x) => `${x.line}:${x.kind}`);
   assert.deepEqual(kinds(`a\nC:/${U}/hanako/Desktop`), ['2:path'], '混入の検査: / 区切りのパス');
@@ -184,6 +197,19 @@ assert.ok(!GAMES.kioku.howto.some((t) => t.includes('3回まで間違え')), '�
   assert.deepEqual(kinds(`C:/${U}/<名前>/ と /${U}/… と %USERPROFILE%`), [], '混入の検査: 書き方の見本には当てない');
   assert.deepEqual(kinds(`C:\\${U}\\Fluffy\\a.png`, 'app/img/mj/Man1.svg'), [], '混入の検査: 牌の絵の作者のパスは数えない');
   assert.deepEqual(kinds(`C:\\${U}\\Fluffy\\a.png`, 'docs/a.md'), ['1:path'], '混入の検査: 牌の絵のほかでは数える');
+  // PowerShell の > が書く形（UTF-16）・URL の形・逃がし文字のすぐ後ろ
+  assert.deepEqual(kinds(decode(Buffer.from(`\ufeff1行目\nC:\\${U}\\hanako と tarou`, 'utf16le'))), ['2:path'], '混入の検査: UTF-16 のファイル');
+  assert.deepEqual(kinds(Buffer.from('a tarou b', 'utf16le').toString('utf8')), ['1:name'], '混入の検査: 印の無い UTF-16');
+  assert.deepEqual(kinds(`file:///C%3A%5C${U}%5Chanako\nC:%2F${U}%2Fhanako`), ['1:path', '2:path'], '混入の検査: URL の形のパス');
+  assert.deepEqual(kinds('"a\\ntarou"'), ['1:name'], '混入の検査: 逃がし文字のすぐ後ろのユーザー名');
+  assert.deepEqual(scan('document.root.className と :root', 'root'), [], '混入の検査: クラウドの決まった利用者名は、名前では探さない');
+  assert.deepEqual(scan(`/${U}/hanako`, 'root').map((x) => x.kind), ['path'], '混入の検査: 決まった利用者名でもパスは見る');
+  // 書かない名前（見本の名前は作り物）
+  const secret = appName(['C:', U, 'x', 'Desktop', 'ひみつ工房', 'a', 'b.json'].join('/'));
+  assert.equal(secret, 'ひみつ工房', '混入の検査: 書かない名前を場所の書き方から取り出す');
+  assert.deepEqual(scan(`あ\nこれはひみつ工房の写し\n${encodeURIComponent('ひみつ工房')}`, 'tarou', '', secret).map((x) => `${x.line}:${x.kind}`), ['2:app', '3:app'], '混入の検査: 書かない名前');
+  assert.deepEqual(scan(decode(Buffer.from('\ufeffひみつ工房', 'utf16le')), 'tarou', '', secret).map((x) => x.kind), ['app'], '混入の検査: UTF-16 のファイルの日本語');
+  assert.equal(appName(undefined), '', '混入の検査: 場所の設定が無ければ名前を見ない');
   assert.deepEqual(addedLines('diff --git a/x b/x\n--- a/x\n+++ b/x y\n@@ -1 +1,2 @@\n-old\n+new\n+++ 中身'), [{ file: 'x y', text: 'new' }, { file: 'x y', text: '++ 中身' }], '混入の検査: 差分の足した行とファイルの名前を見分ける');
 }
 console.log('tenken1223-app OK');

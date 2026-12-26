@@ -140,7 +140,7 @@ async function iromizuPress(ctx) {
 async function jigsawPress(ctx) {
   await begin(ctx);
   await block(ctx.host, ['pass']);
-  await pressAll(ctx, 'あきらめる', '.kj-pass', sentOf, { n: 5, live: () => window.__s?.phase === 'open' && !!document.querySelector('.kj-pass:not(:disabled)') });
+  await pressAll(ctx, 'あきらめる', '.kj-pass', sentOf, { n: 5, live: () => { const b = document.querySelector('.kj-pass'); if (window.__s?.phase !== 'open' || !b) return false; b.disabled = false; return true; } }); // 手を渡さない間は描き直しが来ず、押したあとの押せない形のまま残るので戻す
 }
 
 async function matchboPress(ctx) {

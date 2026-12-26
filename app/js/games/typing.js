@@ -9,7 +9,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'type', q: 問題番号, text, ms }（1問に1人1度だけ。2回目は反則）
 
 import { mulberry32, shuffle, mayFocus } from './util.js';
-import { since, kana, scoreChips, leaders, winnersText, timeBar, secText } from './party.js';
+import { since, kana, scoreChips, leaders, winnersText, timeBar, secText, cpuAt } from './party.js';
 import { TYPING } from './typing-data.js';
 
 const TOTAL = 10;
@@ -133,7 +133,7 @@ export default {
 
   // CPU: 85% の確率で、1.5〜2.5秒 ＋ 読み1文字 0.45〜0.7秒 で打ち終わる（制限時間の9割まで）。打てないときは何もしない
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.solved[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -143,8 +143,9 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    if (!plan.ok || since(qKey(s)) < plan.at) return null;
-    return { t: 'type', q: s.q, text: s.qs[s.q][1][0], ms: Math.round(plan.at) };
+    const at = cpuAt(qKey(s), took, plan.at);
+    if (!plan.ok || since(qKey(s)) < at || at >= limitOf(s)) return null;
+    return { t: 'type', q: s.q, text: s.qs[s.q][1][0], ms: Math.round(at) };
   },
 
   // 2026-10-26 本人の依頼で組み直した:

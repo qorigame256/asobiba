@@ -27,7 +27,8 @@
 //     相手のチームが全員やられたら勝ち（やられた味方も勝ち）。両チームが同じ回に全員やられたら引き分け。
 //   どちらもありのときだけ rules に team・cover が入り、チーム戦では種（seed）も持つ（始まりのチーム分けの見せ方の鍵）。なしでは今までと全く同じ局面。
 
-import { timeBar, teamIntro } from './party.js';
+import { timeBar, teamIntro, endTeamIntro } from './party.js';
+import { tapUp } from './util.js';
 
 const COST = { charge: 0, guard: 0, beam: 1, big: 3, cover: 0 };
 const POWER = { beam: 1, big: 2 };
@@ -114,6 +115,7 @@ function settle(s, s0) {
 
 /* ---------- 画面 ---------- */
 
+let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンも、これで描く
 let sel = { key: null, a: null }; // 撃つ相手を選んでいる途中の技（通信で描き直されても消えないように外に持つ）
 
 export default {
@@ -192,7 +194,7 @@ export default {
     const n = activeList(s).length;
     const done = s.picks.filter((x) => x !== null).length;
     if (me >= 0 && active(s, me) && s.picks[me] !== null) return `${s.round}回目。ほかの人を待っています…（${done}/${n}人）`;
-    return `${s.round}回目。技を選んでください（${done}/${n}人が選んだ）`;
+    return `${s.round}回目。${me < 0 ? 'みんなが技を選んでいます' : '技を選んでください'}（${done}/${n}人が選んだ）`;
   },
 
   apply(s0, m) {
@@ -258,7 +260,8 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
-    const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
+    last = { s, o };
+    const draw = () => this.render(root, last.s, { ...last.o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const key = `${s.n}:${s.round}`;
     if (sel.key !== key) sel = { key, a: null };
     const res = this.result(s);
@@ -382,8 +385,10 @@ export default {
     root.append(grid);
     if (beaming) this.beams(grid, L, bt, lead);
     if (wonLive && o.fresh) grid.dataset.endHold = String(Math.max(0, Math.round(GLOW_AT + 600 - bb))); // 起き上がって光るまで、判子を待たせる
+    else if (res && beaming && o.fresh && L.ev.length) grid.dataset.endHold = String(Math.max(0, Math.round(BEAM_END - bb))); // 最後のビームが飛び終わるまで
     // チーム戦の始まりに、名前の札が赤と白へ分かれる（玉入れ・綱引きと同じ。party.js の teamIntro）
     if (s.rules.team && !L) teamIntro(root, `tamebeam:${s.seed}:${s.n}`, o, s.n, (p) => teamOf(s, p), 2);
+    else if (s.rules.team) endTeamIntro(); // 全員が急いで選び終えたら、名前の札をビームに重ねない
 
     // 選ぶ時間の帯（各自の画面に出てからの時間。締め切りはホストの時計）
     if (s.rules.time && !res) root.append(timeBar(`tb:${s.seed}:${s.round}`, s.rules.time * 1000, { secs: true }));
@@ -392,7 +397,7 @@ export default {
     if (!active(s, me)) {
       const p = document.createElement('p');
       p.className = 'cc-log';
-      p.textContent = 'やられました。ほかの人が終わるまで見ていてください';
+      p.textContent = o.watching ? `${nameP(me)}はやられました` : 'やられました。ほかの人が終わるまで見ていてください';
       root.append(p);
       return;
     }
@@ -400,7 +405,7 @@ export default {
       const mine = s.picks[me];
       const p = document.createElement('p');
       p.className = 'cc-log';
-      p.textContent = mine ? `${ICON[mine.a]} ${LABEL[mine.a]}${mine.to !== undefined ? ` → ${nameP(mine.to)}` : ''} に決めました。ほかの人を待っています…` : '';
+      p.textContent = mine ? `${o.watching ? `${nameP(me)}は ` : ''}${ICON[mine.a]} ${LABEL[mine.a]}${mine.to !== undefined ? ` → ${nameP(mine.to)}` : ''} に決めました。ほかの人を待っています…` : '';
       root.append(p);
       return;
     }
@@ -430,7 +435,7 @@ export default {
         sm.textContent = sub;
         b.append(sm);
       }
-      b.onclick = onclick;
+      tapUp(b, onclick);
       row.append(b);
     };
     if (sel.a) {

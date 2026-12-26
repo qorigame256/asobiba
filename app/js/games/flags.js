@@ -25,8 +25,8 @@
 //   残りが1人になったら、次へ進むときに終わる（その人の勝ち）。15問のあとに何人か残っていたら、残った人の中で点の多い人の勝ち。
 //   点の付け方は今までどおり（残った人どうしの差に使う）。脱落した問題の番号を s.out に覚える（なしのときは s.out を作らない）。
 
-import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine } from './party.js';
+import { mulberry32, noHold } from './util.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
 import { speak, preloadVoice } from '../sound.js';
 
 const TOTAL = 15;
@@ -56,7 +56,7 @@ const YELLOW_CSS = `
 const CONTRARY_CSS = `
 .fl-card.ama { border-color: #6b3fa0; box-shadow: 0 0 0 3px rgba(107, 63, 160, .3); }
 .fl-ama { display: inline-block; margin: 4px 0 2px; padding: 3px 14px; border-radius: 999px; background: #6b3fa0; color: #fff; font-weight: 800; font-size: 1.1rem; animation: flAma .45s ease-out; }
-.fl-stage.ama { background: #6b3fa0; }
+.fl-stage.ama { background: #6b3fa0; color: #fff; }
 .fl-plain { font-size: .8rem; }
 @keyframes flAma { from { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .fl-ama { animation: none; } }
@@ -333,7 +333,7 @@ export default {
   // CPU: 8割は正しい形、2割は間違った形（黄色い旗がありなら3本の形から選ぶ）。速さは 0.8〜2.2 秒（制限時間に収まる分だけ）
   // あまのじゃくで逆にするお題は7割だけ正しい形にし、間違えるときは半分ほど「お題どおりの形」にひっかかる
   cpuDelay(s) { return s.phase === 'open' ? 150 : 400; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open') return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -357,7 +357,7 @@ export default {
     }
     if (plan.done) return null;
     const t = since(qKey(s));
-    if (t < plan.at) return null;
+    if (t < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     if (samePose(plan.pose, startPose(s))) return null; // 動かさないのが答え
     return { t: 'pose', q: s.q, r: plan.pose.r, w: plan.pose.w, ...(hasYellow(s) ? { y: plan.pose.y } : {}), ms: Math.round(t), n: 1 };
@@ -463,6 +463,8 @@ export default {
           local.n += 1;
           o.onMove({ t: 'pose', q: s.q, r: local.pose.r, w: local.pose.w, ...(yellow ? { y: local.pose.y } : {}), ms: local.ms, n: local.n });
         };
+        b.onclick = (e) => { if (e.detail === 0) b.onpointerdown(e); }; // キーボードで押したとき
+        noHold(b);
       }
       flags.append(b);
     }

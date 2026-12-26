@@ -20,7 +20,7 @@
 //   順番に当てるでは最後の人の上限の回の予想のあと、同時に早当てでは上限の回の結果が出たあと。引き分けの局面は winners が空の配列。
 //   上限があるときだけ局面に tries を持つ（なしでは今までと全く同じ局面）。
 
-import { mulberry32, shuffle, keyForGame } from './util.js';
+import { mulberry32, shuffle, keyForGame, tapUp } from './util.js';
 import { replaySteps, restartReplay, seen } from './party.js';
 
 const ALL_DIGITS = '0123456789'.split('');
@@ -96,6 +96,7 @@ const answerFor = (s, p) => (own(s) ? s.secrets[targetOf(s, p)] : s.answer);
 
 /* ---------- 画面 ---------- */
 
+let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンも、これで描く
 let entry = { key: null, text: '' }; // 入力中の数字（通信で描き直されても消えないように外に持つ）
 // 推理のメモ（2026-11-11 本人の選択。room.md「UI・UX の4回目」）: 0〜9 の数字に自分の画面だけの印を付ける（送らない・保存しない）。押すたびに 無し → ×（無い）→ ○（ある）→ ？ → 無し。
 // テンキーの数字にも同じ印を小さく出す（× の数字は薄くするだけで、押せなくはしない）
@@ -199,7 +200,7 @@ export default {
     }
     const done = s.pending.filter((g) => g !== null).length;
     if (me >= 0 && s.pending[me] !== null) return `${s.round}回目: ほかの人の予想を待っています…（${done}/${s.n}人）`;
-    return `${s.round}回目の予想を出してください（${done}/${s.n}人が出した）`;
+    return `${s.round}回目${me < 0 ? ': みんなが予想を考えています' : 'の予想を出してください'}（${done}/${s.n}人が出した）`;
   },
 
   apply(s0, m) {
@@ -261,7 +262,8 @@ export default {
 
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
-    const draw = () => this.render(root, s, o);
+    last = { s, o };
+    const draw = () => this.render(root, last.s, last.o);
     keyHandler = null; // 打てる場面でだけ、下で付け直す
     const can = o.canMove;
     // 答えを決める間と当て始めてからで、入力中の数字を分ける
@@ -367,7 +369,7 @@ export default {
         const wait = document.createElement('p');
         wait.className = 'cc-log';
         if (s.setting) wait.textContent = 'ほかの人が答えを決めるのを待っています…';
-        else wait.textContent = s.mode === 'turn' ? `${o.names[s.turn]}が予想しています…` : `「${s.pending[me]}」を出しました。ほかの人を待っています…`;
+        else wait.textContent = s.mode === 'turn' ? `${o.names[s.turn]}が予想しています…` : `${o.watching ? `${o.names[me]}は ` : ''}「${s.pending[me]}」を出しました。ほかの人を待っています…`;
         root.append(wait);
       }
       return;
@@ -401,7 +403,7 @@ export default {
       b.className = 'hb-key' + (!s.setting && memo.d[d] ? ' m-' + memo.d[d] : ''); // 推理のメモの印（2026-11-11）
       b.textContent = d;
       b.disabled = (!s.dup && entry.text.includes(d)) || entry.text.length >= s.digits;
-      b.onclick = () => type(d);
+      tapUp(b, () => type(d));
       pad.append(b);
     }
     const del = document.createElement('button');
@@ -409,7 +411,7 @@ export default {
     del.className = 'hb-key del';
     del.textContent = '消す';
     del.disabled = !entry.text;
-    del.onclick = back;
+    tapUp(del, back);
     pad.append(del);
     root.append(pad);
 
@@ -420,13 +422,13 @@ export default {
     ok.className = 'btn primary';
     ok.textContent = s.setting ? 'この数を答えにする' : 'この数で予想する';
     ok.disabled = entry.text.length !== s.digits;
-    ok.onclick = send;
+    tapUp(ok, send);
     actions.append(ok);
     root.append(actions);
 
     // PC ではキーボードでも打てる
     keyHandler = (e) => {
-      if (!root.isConnected || !root.classList.contains('hb') || !keyForGame(e, root)) return;
+      if (!pad.isConnected || !keyForGame(e, root)) return;
       if (/^\d$/.test(e.key)) type(e.key);
       else if (e.key === 'Backspace') back();
       else if (e.key === 'Enter') send();

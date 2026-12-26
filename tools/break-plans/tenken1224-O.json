@@ -1,0 +1,313 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "cwd": "copy",
+ "timeoutSec": 180,
+ "copy": [
+  "app/js",
+  "tools/probes/node-dom.mjs",
+  "tools/probes/tenken1224-o-logic.mjs"
+ ],
+ "env": {
+  "SHOW": "1"
+ },
+ "test": [
+  "node",
+  "tools/probes/tenken1224-o-logic.mjs"
+ ],
+ "failPattern": "^NG  (.*?)(?: … .*)?$",
+ "ranPattern": "^(OK|NG)  ",
+ "breaks": [
+  {
+   "name": "海戦の見出しを「あなたの海」に戻す",
+   "file": "app/js/games/kaisen.js",
+   "old": "(o.watching ? `${seatName(me, o)}の海` : 'あなたの海')",
+   "new": "'あなたの海'",
+   "expect": [
+    "海戦ゲーム {}: 観戦で選んだ人の海と船の数は名前で出る"
+   ]
+  },
+  {
+   "name": "海戦のメモを観戦でも出す",
+   "file": "app/js/games/kaisen.js",
+   "old": "if (!over && !o.watching) {",
+   "new": "if (!over) {",
+   "expect": [
+    "海戦ゲーム {}: 観戦に押せる物が無い"
+   ]
+  },
+  {
+   "name": "main が1か所 watching を渡さない",
+   "file": "app/js/main.js",
+   "old": "fresh: false, ...watchView(game), view: boardView(game), names: boardNames() });\n  const before",
+   "new": "fresh: false, me: watchSeat(game), view: boardView(game), names: boardNames() });\n  const before",
+   "expect": [
+    "main.js: 盤を描く所は全部 watchView で me と watching を渡す"
+   ]
+  },
+  {
+   "name": "watching をいつも false",
+   "file": "app/js/main.js",
+   "old": "return { me, watching: myPlayer() === SPECTATOR && me !== SPECTATOR };",
+   "new": "return { me, watching: false };",
+   "expect": [
+    "main.js: 観戦の人が人を選んだときだけ watching"
+   ]
+  },
+  {
+   "name": "的の早押しの観戦を席として扱う",
+   "file": "app/js/games/targets.js",
+   "old": "  render(root, s, o) {\n    const me = o.me >= 0 && !o.watching ? o.me : null;",
+   "new": "  render(root, s, o) {\n    const me = o.me >= 0 ? o.me : null;",
+   "expect": [
+    "的の早押し: 観戦で人を選んでも画面を止めない"
+   ]
+  },
+  {
+   "name": "麻雀の道具を観戦にも出す",
+   "file": "app/js/games/mahjong.js",
+   "old": "const looking = watching || !!o.watching;",
+   "new": "const looking = watching;",
+   "expect": [
+    "麻雀: 観戦に、鳴きなし・待ち・テンパイまで・安全な牌を出さない"
+   ]
+  },
+  {
+   "name": "階段の名前を外す",
+   "file": "app/js/games/kaidan.js",
+   "old": "note(`${o.watching ? `${o.names[me]}は ` : ''}",
+   "new": "note(`",
+   "expect": [
+    "じゃんけん階段: 観戦では、だれのことか名前が付く"
+   ]
+  },
+  {
+   "name": "ためてビームの名前を外す",
+   "file": "app/js/games/tamebeam.js",
+   "old": "mine ? `${o.watching ? `${nameP(me)}は ` : ''}",
+   "new": "mine ? `",
+   "expect": [
+    "ためてビーム: 観戦では、だれのことか名前が付く"
+   ]
+  },
+  {
+   "name": "やられましたの名前を外す",
+   "file": "app/js/games/tamebeam.js",
+   "old": "o.watching ? `${nameP(me)}はやられました` : ",
+   "new": "",
+   "expect": [
+    "ためてビーム: 倒された人を選んだ観戦は「◯◯はやられました」"
+   ]
+  },
+  {
+   "name": "せりあいの名前を外す",
+   "file": "app/js/games/seri.js",
+   "old": "${o.watching ? `${o.names[me]}は ` : ''}",
+   "new": "",
+   "expect": [
+    "せりあい: 観戦では、だれのことか名前が付く"
+   ]
+  },
+  {
+   "name": "ヒット＆ブローの名前を外す",
+   "file": "app/js/games/hitblow.js",
+   "old": "${o.watching ? `${o.names[me]}は ` : ''}",
+   "new": "",
+   "expect": [
+    "ヒット＆ブロー: 観戦では、だれのことか名前が付く"
+   ]
+  },
+  {
+   "name": "以心伝心の名前を外す",
+   "file": "app/js/games/ishin.js",
+   "old": "`${o.watching ? `${o.names[me]}は ` : ''}「",
+   "new": "`「",
+   "expect": [
+    "以心伝心: 観戦では、だれのことか名前が付く"
+   ]
+  },
+  {
+   "name": "お絵描き当ての名前を外す",
+   "file": "app/js/games/oekaki.js",
+   "old": "${o.watching ? `${o.names[me]}は` : ''}正解！",
+   "new": "正解！",
+   "expect": [
+    "お絵描き当て: 当てた人を選んだ観戦は「◯◯は正解！」"
+   ]
+  },
+  {
+   "name": "「左をで」に戻す",
+   "file": "app/js/games/acchi.js",
+   "old": "`${DIR_NAME[v]}に`",
+   "new": "`${DIR_NAME[v]}をで`",
+   "expect": [
+    "あっち向いてホイ: 向きを選んだ文は「左に決めました」"
+   ]
+  },
+  {
+   "name": "状態の欄を戻す",
+   "file": "app/js/games/hanabi.js",
+   "old": "${me < 0 ? 'みんなが花火の形を選んでいます' : '花火の形を選んでください'}",
+   "new": "花火の形を選んでください",
+   "expect": [
+    "打ち上げ花火: 観戦の状態の欄に「…ください」と出ない"
+   ]
+  },
+  {
+   "name": "ワードウルフの判定を観戦に聞く",
+   "file": "app/js/games/wordwolf.js",
+   "old": "return me < 0 || isWolf(s, me) ?",
+   "new": "return isWolf(s, me) ?",
+   "expect": [
+    "ワードウルフ: 観戦の状態の欄に判定を聞かない"
+   ]
+  },
+  {
+   "name": "ダウトの観戦の文を外す",
+   "file": "app/js/games/doubt.js",
+   "old": "    if (me < 0) return 'ダウトを待っています…';\n",
+   "new": "",
+   "expect": [
+    "ダウト: 観戦の状態の欄"
+   ]
+  },
+  {
+   "name": "ナンプレの札が古い o のまま",
+   "file": "app/js/games/nanpure.js",
+   "old": "ui.s = s; ui.o = o;",
+   "new": "ui.s = s;",
+   "expect": [
+    "ナンプレ早解き（遊ぶ人）: 対局中に隠した人の名前が残らない",
+    "ナンプレ早解き: 「応答なし」と代打の印が付いて、戻ると消える"
+   ]
+  },
+  {
+   "name": "名前の差し替えをしない",
+   "file": "app/js/games/party.js",
+   "old": "if (el.textContent !== t) el.textContent = t; });\n}\n\nfunction tag",
+   "new": "});\n}\n\nfunction tag",
+   "expect": [
+    "チキンレース（遊ぶ人）: 対局中に隠した人の名前が残らない",
+    "だるまさんがころんだ（遊ぶ人）: 対局中に隠した人の名前が残らない",
+    "15パズル早解き（遊ぶ人）: 対局中に隠した人の名前が残らない"
+   ]
+  },
+  {
+   "name": "代打の印が消えない",
+   "file": "app/js/games/party.js",
+   "old": "  old?.remove();\n",
+   "new": "",
+   "expect": [
+    "株トレーダー: 「応答なし」と代打の印が付いて、戻ると消える"
+   ]
+  },
+  {
+   "name": "王様ゲームの印を付けない",
+   "file": "app/js/games/ousama.js",
+   "old": "    setAway(f, o, p);\n",
+   "new": "",
+   "expect": [
+    "王様ゲーム: 「応答なし」と代打の印が付いて、戻ると消える"
+   ]
+  },
+  {
+   "name": "砂山崩しの印を出さない",
+   "file": "app/js/games/sunayama.js",
+   "old": "s.pts || res ? ''",
+   "new": "true ? ''",
+   "expect": [
+    "砂山崩し: 「応答なし」と代打の印が付いて、戻ると消える"
+   ]
+  },
+  {
+   "name": "ヨットの代打の印を外す",
+   "file": "app/js/games/yacht.js",
+   "old": "o.sub?.[p] ? '<small>CPU</small>' : ''",
+   "new": "''",
+   "expect": [
+    "ヨット: 「応答なし」と代打の印が付いて、戻ると消える"
+   ]
+  },
+  {
+   "name": "紙相撲が名前を写して持つ",
+   "file": "app/js/games/sumo.js",
+   "old": "      opts.names = list;\n",
+   "new": "",
+   "expect": [
+    "紙相撲: 対局中に隠すと、名札と状態の欄がすぐ替わる"
+   ]
+  },
+  {
+   "name": "エアホッケーが状態の欄を書き直さない",
+   "file": "app/js/games/hockey.js",
+   "old": "      opts.names = list;\n      showStatus();\n",
+   "new": "      opts.names = list;\n",
+   "expect": [
+    "エアホッケー: 対局中に隠すと、名札と状態の欄がすぐ替わる"
+   ]
+  },
+  {
+   "name": "生の対局へ名前を渡さない",
+   "file": "app/js/main.js",
+   "old": "  } else if (S.mode === 'online') S.liveHandle?.rename?.(S.order.map(nameOf));",
+   "new": "  }",
+   "expect": [
+    "main.js: 作り直さない生の対局へ、いまの名前を渡す"
+   ]
+  },
+  {
+   "name": "答えている間も空にする",
+   "file": "app/js/main.js",
+   "old": "boardStale && game.multi && !opts.canMove;",
+   "new": "boardStale && game.multi;",
+   "expect": [
+    "隠したあと: 見ているだけなら盤を空にして描き直し、答えている間は空にしない"
+   ]
+  },
+  {
+   "name": "入り直しをつながない",
+   "file": "app/js/main.js",
+   "old": "linkPast(dev, msg.from); S.devs",
+   "new": "S.devs",
+   "expect": [
+    "隠した人が部屋を出て、名前を変えて入り直しても隠れたまま"
+   ]
+  },
+  {
+   "name": "ゲストの一覧から前の id を外す",
+   "file": "app/js/main.js",
+   "old": "S.hidden.flatMap((id) => [id, now(id)])",
+   "new": "S.hidden.map(now)",
+   "expect": [
+    "隠した人が入り直したあとも、CPU が代わりに打つ前の席の名前は隠れたまま"
+   ]
+  },
+  {
+   "name": "見る画面を席に残っている間も替える",
+   "file": "app/js/main.js",
+   "old": "S.watchId = seat(S.watchId);",
+   "new": "S.watchId = now(S.watchId);",
+   "expect": [
+    "入り直した人の前の席を見ていた観戦の人は、席に残っている間そのまま見る"
+   ]
+  },
+  {
+   "name": "隠すのをやめても前の id が残る",
+   "file": "app/js/main.js",
+   "old": "S.hidden.filter((x) => !ids.includes(x))",
+   "new": "S.hidden.filter((x) => x !== id)",
+   "expect": [
+    "入り直したあとに「隠すのをやめる」と、次の知らせが来ても戻らない"
+   ]
+  },
+  {
+   "name": "名前を2つずつ切る",
+   "file": "app/js/main.js",
+   "old": "cs.pop(); t = cs.join('') + '…';",
+   "new": "cs.pop(); t = t.slice(0, -2) + '…';",
+   "expect": [
+    "まとめの画像: 名前を切っても絵文字が割れない"
+   ]
+  }
+ ]
+}

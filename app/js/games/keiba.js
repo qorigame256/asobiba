@@ -34,7 +34,7 @@
 // 手: { p, t: 'bet', r: 何レース目, b: [6頭それぞれに賭ける点] } / { p: -1, t: 'close' | 'run' | 'done' | 'next' }
 
 import { mulberry32, shuffle } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 import { drawRace, drawHorse, racePlan, raceMs, goalMs, clockOf, orderAt, CAPS, CAP_INK, GATE_MS } from './keiba-draw.js';
 
@@ -320,13 +320,13 @@ export default {
   },
 
   cpuDelay() { return 300; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     if (s.phase === 'tip') {
       const tk = `keiba:tip:${s.seed}:${s.round}`;
       let t = cpuPlan.get(tk + ':' + p);
       if (!t) { t = { at: 1500 + Math.random() * 4000, h: cpuTip(s, p) }; cpuPlan.set(tk + ':' + p, t); }
-      return since(tk) >= t.at ? { t: 'tip', r: s.round, h: t.h } : null;
+      return since(tk) >= cpuAt(tk, took, t.at, TIP_MS) ? { t: 'tip', r: s.round, h: t.h } : null;
     }
     const key = `keiba:${s.seed}:${s.round}`;
     let plan = cpuPlan.get(key + ':' + p);
@@ -335,7 +335,7 @@ export default {
       cpuPlan.set(key + ':' + p, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(key) >= plan.at ? { t: 'bet', r: s.round, b: plan.b } : null;
+    return since(key) >= cpuAt(key, took, plan.at, BET_MS) ? { t: 'bet', r: s.round, b: plan.b } : null;
   },
 
   render(root, s, o) {
@@ -352,7 +352,7 @@ export default {
     };
     const chips = scoreChips(o, s.pts, { won: res ? res.winners : [], extra, steady: true });
     [...chips.children].forEach((c, p) => c.style.setProperty('--seat', colors[p])); // 賭けの札・▼ と同じ色の線
-    // 賭ける・おすすめの間は、自分の側が同じなら名前の札だけ替えて欄を残す（CPU を待つ間に何度も作り直すと、押して離す間にボタンが入れ替わって
+    // 賭ける・おすすめの間は、自分の側が同じなら名前の札だけ替えて欄を残す（ほかの人の手が届くたびに作り直すと、押して離す間にボタンが入れ替わって
     // 「＋」が効かなかった。2026-12-23 の点検。「これで決まり」は戻せないので、押した瞬間に効かせる形にはしない）
     const mount = s.phase !== 'tip' && s.phase !== 'bet' ? null
       : JSON.stringify([s.seed, s.round, s.phase, o.me, me, !!o.canMove, me === null ? null : [s.bets[me], s.tips?.[me] ?? null], o.names]);

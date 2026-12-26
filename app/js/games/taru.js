@@ -198,6 +198,7 @@ export default {
     // 回せる立体のたる（下の「立体のたる」の節）。穴の番号・手・当たりの決め方は前と同じで、並べ方だけ変えた
     const stage = document.createElement('div');
     stage.className = 'tr-stage';
+    if (res && out && o.fresh) stage.dataset.endHold = '700'; // 判子は海賊が飛び出してから（style.css の trJump。main.js の render）
     stage.innerHTML = `<svg class="tr-body" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <defs><linearGradient id="tr-wood" x1="0" x2="1"><stop offset="0" stop-color="#5a3816"/><stop offset=".22" stop-color="#9c6a33"/><stop offset=".5" stop-color="#cf9a57"/><stop offset=".78" stop-color="#9c6a33"/><stop offset="1" stop-color="#5a3816"/></linearGradient></defs>
       <path d="${bodyPath()}" fill="url(#tr-wood)"/>
@@ -279,23 +280,27 @@ export default {
       try { stage.setPointerCapture(e.pointerId); } catch { /* 取り込めなくても動く */ }
     };
     stage.onpointermove = (e) => {
-      if (!drag || drag.id !== e.pointerId) return;
+      if (!drag || drag.id !== e.pointerId || !stage.isConnected) return;
       const dx = e.clientX - drag.x;
       if (Math.abs(dx) > DRAG_MIN) drag.moved = true;
       if (!drag.moved) return;
+      view.dragging = true;
       view.rot = drag.rot + (dx / stage.clientWidth) * Math.PI * 1.2;
       place();
     };
     const end = (e) => {
       const d = drag;
-      drag = null;
       if (!d || d.id !== e.pointerId) return;
+      drag = null;
+      if (!stage.isConnected) return;
+      view.dragging = false;
       if (d.moved) { turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); return; } // 列の正面で止める
       if (d.hole >= 0 && !holeEls[d.hole].disabled) choose(d.hole);
     };
     stage.onpointerup = end;
-    stage.onpointercancel = (e) => { drag = null; if (e.pointerId !== undefined) turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); };
+    stage.onpointercancel = (e) => { if (drag?.id !== e.pointerId) return; drag = null; if (!stage.isConnected) return; view.dragging = false; turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); };
     place();
+    if (view.dragging) { view.dragging = false; turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); } // なでている間に描き直されたら、列の正面で止める（指を離した合図は前の絵にしか届かない）
     root.append(stage);
     const spin = document.createElement('div');
     spin.className = 'tr-spin';

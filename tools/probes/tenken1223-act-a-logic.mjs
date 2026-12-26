@@ -130,10 +130,10 @@ assert.equal(cutName(undefined, 6), '', '名前: 無ければ空');
   bombCatch(v, { boom: [0, 0], sent: [1, 0], inc: [7, 0] }, 0);
   assert.deepEqual([v.lost, v.sends, v.consumed], [1, 1, 2], '2色爆弾: ふつうに届いた爆弾と、まだ入っていない自分の爆発は消さない');
   const w = { me: 0, consumed: 0, nextSpawn: 11, catchUntil: 0, bombs: [{ born: 9, turn: 10 }] };
-  skipStop(w, { inc: [5, 0] }, 20, 10, 0);
-  assert.deepEqual([w.nextSpawn, w.bombs[0].born, w.consumed], [20, 19, 0], '2色爆弾: 10秒止まったら、盤の爆弾の時間は止まり、届いた爆弾は残る');
+  skipStop(w, { inc: [5, 0] }, 20, 4, 0);
+  assert.deepEqual([w.nextSpawn, w.bombs[0].born, w.consumed], [20, 13, 0], '2色爆弾: 4秒止まったら、盤の爆弾の時間は止まり、届いた爆弾は残る');
   skipStop(w, { inc: [5, 0] }, 70, 50, 0);
-  assert.equal(w.consumed, 5, '2色爆弾: 40秒より長く止まったら、届いた爆弾は CPU が片付けたと見る');
+  assert.equal(w.consumed, 5, '2色爆弾: 5秒より長く止まったら、届いた爆弾は CPU が片付けたと見る');
 
   const go = (sd) => bombs.apply(bombs.init(3, sd), { p: -1, t: 'go' });
   // 見ていた人の席に入ってもすぐ脱落しない
@@ -199,7 +199,6 @@ assert.equal(cutName(undefined, 6), '', '名前: 無ければ空');
   tick(1100); texts = []; tick(16);
   assert.ok(!texts.includes('フライング！ 1秒待って'), 'ビーチ: 1秒たったらフライングの字が消える');
   tick(tm.wait);
-  const fl = layout(s).flags[0];
   s = beach.apply(s, { p: 0, t: 'grab', r: 1, f: 0, ms: 1500 });
   beach.render(root, s, o()); count = 0;
   tick(1000);
@@ -207,7 +206,6 @@ assert.equal(cutName(undefined, 6), '', '名前: 無ければ空');
   assert.equal(last[0], 0);
   beach.render(root, s, { ...o(), sub: [true] }); count = 0; tick(1000);
   assert.equal(count, 0, 'ビーチ: CPU が代わりに打っている席は送らない');
-  assert.ok(fl);
 }
 
 /* ---------- スイカ割り: 観戦で見ている人の声 ---------- */

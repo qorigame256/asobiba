@@ -269,6 +269,7 @@ function step() {
   const { s, o } = ui.cur;
   const now = performance.now();
   const dt = Math.min(0.05, (now - ui.last) / 1000);
+  if (now - ui.last > 3000) ui.waitTo = now + 2000; // 戻った直後は、CPU が代わりに入れた分の局面が届くのを待つ（先に送ると、その1個が CPU の分に飲まれる）
   ui.last = now;
   const n = Math.max(1, Math.ceil(dt / (1 / 240)));
   const rx = rimNow(s);
@@ -293,7 +294,7 @@ function step() {
   if (ui.me !== null && s.phase === 'play' && o.canMove && ui.count > s.cnt[ui.me]) {
     const over = since(goKey(s)) / 1000 >= durOf(s);
     // 送ったのに局面に入っていない（ホストの一覧とすれ違って消えた）ときも、RETRY_MS おきに送り直す。次の玉が入るまで待つと、最後の玉が点にならない（2色爆弾の resend と同じ。外さないこと）
-    if (ui.count > ui.sent ? over || now - ui.lastSend > SEND_MS : now - ui.lastSend > RETRY_MS) {
+    if (ui.count > ui.sent ? over || (now >= ui.waitTo && now - ui.lastSend > SEND_MS) : now - ui.lastSend > RETRY_MS) {
       ui.lastSend = now;
       ui.sent = ui.count;
       ui.sentB = ui.bonus;
@@ -424,7 +425,7 @@ export default {
     const team = o.me >= 0 ? teamOf(o.me) : null; // 見せるカゴは、見ている人のチーム
     const chips = scoreChips(o, pointsOf(s), {
       gain: false, // 玉が入るたびに出るとうるさい
-      extra: (p) => `<span style="color:${teamOf(p) ? '#777' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span>`,
+      extra: (p) => `<span style="color:${teamOf(p) ? 'var(--muted)' : 'var(--red-ink, #c0392b)'}">${TEAM[teamOf(p)]}</span>`,
     });
     const key = `${s.seed}:${me}:${team}`;
     if (ui?.key === key && root.contains(ui.canvas)) {
@@ -462,7 +463,7 @@ export default {
       key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300,
       team: team ?? 0, seat: team !== null, balls: [], pops: [], count: me === null ? 0 : s.cnt[me], bonus: me === null ? 0 : s.bon[me],
       sent: me === null ? 0 : s.cnt[me], sentB: me === null ? 0 : s.bon[me], // 送った数（局面から引き継ぐ。catchUp）
-      lastSend: 0, lastThrow: 0, last: performance.now(), handX: 0.5,
+      lastSend: 0, lastThrow: 0, last: performance.now(), waitTo: 0, handX: 0.5,
       calm: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     };
     resize();

@@ -252,7 +252,8 @@ export default {
     if (!s.over) return null;
     const places = s.ranking.map((p) => placeOf(s, p));
     const top = s.ranking.filter((p, i) => places[i] === 1);
-    return top.length > 1 ? { winners: top, ranking: s.ranking, places } : { winner: top[0], ranking: s.ranking, places };
+    const place = Array.from({ length: s.n }, (_, p) => placeOf(s, p)); // 席ごとの順位（同じ順位の人の判子と音が、並びの順で分かれないように）
+    return top.length > 1 ? { winners: top, ranking: s.ranking, places, place } : { winner: top[0], ranking: s.ranking, places, place };
   },
   startSound: 'shuffle',
   sound(a, b, m) {

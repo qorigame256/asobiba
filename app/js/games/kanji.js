@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'try', q: 問題番号, text: 答え, ms, n: その問題で何回目の答えか } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { since, kana, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, speedLine, pickedBy } from './party.js';
+import { since, kana, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, pickedBy, cpuAt } from './party.js';
 import { KANJI } from './kanji-data.js';
 
 const ROUNDS = [[10, '10問'], [15, '15問'], [20, '20問']]; // 問題の数（詳細設定）
@@ -51,7 +51,9 @@ const limitOf = (s) => Number(s.rules.time) * 1000;
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 10);
 const qKey = (s, q = s.q) => `kanji:${s.seed}:${q}`;
 const poolOf = (level) => (level === 'mix' ? NANDOKU.flatMap((l) => KANJI[l]) : KANJI[level] ?? KANJI.easy);
-export const isRight = (yomis, text) => yomis.includes(kana(text));
+// 「づ・ぢ」と「ず・じ」はそろえて比べる（跪く＝ひざまずく・ひざまづく。現代仮名遣いはどちらの書き方も認めている）
+const zu = (t) => kana(t).replace(/づ/g, 'ず').replace(/ぢ/g, 'じ');
+export const isRight = (yomis, text) => yomis.some((y) => zu(y) === zu(text));
 
 // 答え方「4つから選ぶ」の4つの読み。正しい読みは最初の読み。ほかの3つは、その漢字と同じ難しさのほかの問題の最初の読みから、
 // 答えと同じ読み・同じ読みどうしを除いて、文字数の近いものを選ぶ。並べ方とまちがいの選び方は種と何問目かだけで決まる
@@ -257,7 +259,7 @@ export default {
   // CPU: 難しさに応じた確率で、4秒〜制限時間の7割のあいだに正解する。正解しないときは何も答えない
   // （4つから選ぶときは、正解しない分は同じ時刻に4つから適当に選ぶ。たまたま当たることもある）
   cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えないように。なぞなぞ早押しと同じ）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
@@ -268,7 +270,7 @@ export default {
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    if (plan.done || t < plan.at) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at, limitOf(s))) return null;
     plan.done = true;
     const ms = Math.round(t);
     if (s.opts) {
@@ -307,6 +309,7 @@ export default {
         ui.after = true;
       }
       this.note(s, me);
+      if (s.phase === 'open') ui.cut?.();
       return;
     }
 
@@ -389,12 +392,13 @@ export default {
       ui.form = form;
       ui.input = input;
       wrap.append(form, passButton(s, o));
-      setTimeout(() => {
+      ui.cut = () => setTimeout(() => { // 途中で短い帯に替わったら掛け直す
         if (!form.isConnected) return;
         input.disabled = true;
         form.querySelector('button').disabled = true;
         note.textContent = '時間切れ！';
-      }, Math.max(0, limit - since(key)));
+      }, untilOver(key, limit, AFTER_MS));
+      ui.cut();
     }
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
@@ -469,11 +473,12 @@ export default {
     });
     grid.append(...btns);
     if (canPick) {
-      setTimeout(() => {
+      ui.cut = () => setTimeout(() => { // 途中で短い帯に替わったら掛け直す
         if (!grid.isConnected) return;
         for (const x of btns) x.disabled = true;
         note.textContent = '時間切れ！';
-      }, Math.max(0, limit - since(key)));
+      }, untilOver(key, limit, AFTER_MS));
+      ui.cut();
     }
     return grid;
   },

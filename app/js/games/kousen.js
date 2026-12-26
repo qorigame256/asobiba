@@ -123,7 +123,18 @@ export function gainOf(k, mir, pt) {
   return got;
 }
 
+const STEP = 55; // 光が1マス進む時間（ms）
+const FIRE_MS = 300; // 光る前の「ため」（render の FIRE）
 let ui = { orient: 1 }; // orient: 置く鏡の向き（1 ／・2 ＼。端末ごとに覚える）
+
+const COUNT_GAP = 260; // 数え上げで人が替わる間
+// 決着の数え上げの時刻（ms）: 始まり・1マスの間・終わり。render の数え上げと、状態の欄の数を待たせる長さ（info）の両方で使う
+const countPlan = (s) => {
+  const sum = s.sc[0] + s.sc[1];
+  const step = Math.min(60, 1500 / Math.max(1, sum));
+  const from = FIRE_MS + (Math.max(s.beams[0].length, s.beams[1].length) + 1) * STEP + 450;
+  return { from, step, end: from + step * sum + COUNT_GAP * 2 };
+};
 
 export default {
   id: 'kousen',
@@ -141,6 +152,11 @@ export default {
     return boardCpu(this, s, rules, cpuLegal, score, {
       depth: { weak: 1, normal: 2, strong: 3 }, mistake: { weak: 0.4, normal: 0.12, strong: 0 },
     });
+  },
+
+  // 光った手のあとは、光が走って色が付き、「先」の印が滑り終わるまで待つ（400＋650＋少し。続けて同じ人の番なので、CPU がすぐ打つと光が途中で消えた。2026-12-25）
+  cpuDelay(s) {
+    return s.ply % 2 === 0 && s.lit > 0 ? FIRE_MS + (Math.max(s.beams[0].length, s.beams[1].length) + 1) * STEP + 1100 : undefined;
   },
 
   // 形勢: 色のマスの差と次に光る分を2手先まで読む
@@ -194,8 +210,10 @@ export default {
 
   info(s) {
     const over = !!s.won || s.gave !== undefined;
+    // 決着の光では、盤の下で数え終わるまで前の数のまま待つ（main.js の rollNums の data-roll-wait）
+    const wait = s.won && s.gave === undefined ? ` data-roll-wait="${Math.round(countPlan(s).end)}"` : '';
     // data-roll: 色のマスの数が変わったら数字が回り「+3」などが浮かぶ（main.js の rollNums）
-    let html = '<small>色のマス</small> ' + [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ksn${p}" data-v="${s.sc[p]}">${s.sc[p]}</span></b>`).join(' ');
+    let html = '<small>色のマス</small> ' + [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ksn${p}" data-v="${s.sc[p]}"${wait}>${s.sc[p]}</span></b>`).join(' ');
     if (!over) {
       const left = MOVES - (s.ply >> 1); // 残りの光る回の数（今の回を入れて）
       html += `<br><small>${s.ply % 2 === 0 ? 'あと2手で光る' : '次の手で光る'}（光るのは あと${left}回）</small>`;
@@ -211,9 +229,8 @@ export default {
     // 光ったばかりの回（届いた手が光る手）なら、光が出口から進んでいき、通ったマスが順に色づく。
     // 同じ回を2度動かさない見張りは main.js の fresh に任せる（手数で覚えると、待ったで戻して打ち直した手と「さっきの手」で光らなかった。2026-12-01 の Codex の点検）
     const anim = o.fresh && !quiet && s.ply % 2 === 0 && s.lit > 0 && s.last;
-    const STEP = 55; // 光が1マス進む時間（ms）
     // 光る前の「ため」（2026-12-02 の UI・UX の18回目）: 光る手では、両方の出口が強く光ってから FIRE ms 後に光が出る
-    const FIRE = anim ? 300 : 0;
+    const FIRE = anim ? FIRE_MS : 0;
     const fresh = new Map(); // 今の回に色が付いたマス → 光が着くまでの ms
     const cross = []; // 同じ回に2本とも通って色が付かなかったマス（18回目）: [マス, 遅く着いた光が来る ms]
     if (anim) {
@@ -238,13 +255,13 @@ export default {
     const cntAt = new Map(); // マス → 光る ms
     let cntEnd = 0;
     if (counting) {
-      const step = Math.min(60, 1500 / Math.max(1, s.sc[0] + s.sc[1]));
-      let t = FIRE + (longest + 1) * STEP + 450;
+      const plan = countPlan(s);
+      let t = plan.from;
       for (let p = 0; p < 2; p++) {
-        for (let i = 0; i < k * k; i++) if (s.pt[i] === p) { cntAt.set(i, t); t += step; }
-        t += 260;
+        for (let i = 0; i < k * k; i++) if (s.pt[i] === p) { cntAt.set(i, t); t += plan.step; }
+        t += COUNT_GAP;
       }
-      cntEnd = t;
+      cntEnd = plan.end;
     }
     // 「先」の印（18回目）: この回に先に打つ人の出口の横に付ける。光る手では前の回の先の人の出口に出し、光り終わったら次の回の先の人の出口へ滑らせる
     const firstNow = turnAt(s.ply - (s.ply & 1));

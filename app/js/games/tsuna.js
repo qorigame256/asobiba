@@ -24,7 +24,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready →(3秒)→ go → play →(30秒＋待ち)→ end（途中で端まで来たらそこで end）
 // 手: { p: -1, t: 'go' | 'end' } / { p, t: 'tap', n: その人がこれまでに押した合計 }（n が前より大きいときだけ受け付ける）
 
-import { keyForGame } from './util.js';
+import { keyForGame, noHold } from './util.js';
 import { since, scoreChips, teamIntro } from './party.js';
 
 const READY_MS = 3000;
@@ -86,7 +86,7 @@ function hit() {
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (ev) => {
     if (ev.repeat || ev.key !== ' ') return;
-    if (!ui?.btn.isConnected || ui.cur.s.phase !== 'play') return;
+    if (!ui?.btn.isConnected || ui.me === null || ui.cur.s.phase !== 'play') return;
     if (!keyForGame(ev, ui.btn)) return;
     ev.preventDefault();
     hit();
@@ -263,7 +263,7 @@ export default {
     if (s.phase === 'ready') teamIntro(root, 'tsuna:' + s.seed, o, s.taps.length, tm, K); // 始まる前に名前の札がチームへ分かれる（2026-11-24。party.js の teamIntro）
     const chips = scoreChips(o, s.taps, {
       gain: false, // 押した回数は点でない（押すたびに出るとうるさい）
-      extra: (p) => `<span style="color:${['var(--red-ink, #c0392b)', '#777', '#2f6fb3'][tm(p)]}">${TEAM[tm(p)]}</span>`,
+      extra: (p) => `<span style="color:${['var(--red-ink, #c0392b)', 'var(--muted)', 'var(--blue-ink, #2f6fb3)'][tm(p)]}">${TEAM[tm(p)]}</span>`,
     });
     for (const v of chips.querySelectorAll('.pt-score small')) v.textContent = '回';
     const key = `${s.seed}:${me}`;
@@ -271,6 +271,10 @@ export default {
       chips.scrollLeft = ui.chips.scrollLeft;
       ui.chips.replaceWith(chips);
       ui.chips = chips;
+      if (me !== null) { // 待合室にいた間の CPU の手があとから届いたら、その分を足す（足さないと、局面の数を超えるまで自分の連打が効かない）
+        const had = Math.max(ui.cur.s.taps[me], ui.sent);
+        if (s.taps[me] > had) ui.count += s.taps[me] - had;
+      }
       ui.cur = { s, o };
       if (s.phase !== 'ready') since(goKey(s));
       if (s.phase === 'end') draw();
@@ -316,6 +320,7 @@ export default {
     btn.textContent = me === null ? '観戦中' : `${TEAM[tm(me)]}チーム　連打！`;
     btn.onpointerdown = (e) => { e.preventDefault(); hit(); };
     btn.onclick = (e) => { if (e.detail === 0) hit(); }; // キーボードで押したとき（指・マウスは pointerdown で数えた）
+    noHold(btn);
     const note = document.createElement('p');
     note.className = 'ac-note';
     note.textContent = K === 3

@@ -178,8 +178,8 @@ export function cpuThink(s, p, tw, ghost = null) {
 let ui = null;
 
 const planKey = (s, p) => `${s.seed}:${s.r}:${p}`;
-// ホストの端末で CPU の道を持っている席か（道は cpu() が作るので、ホストにしか無い）
-const simulated = (s, o, p) => !!o.cpu?.[p] && cpuPlans.has(planKey(s, p));
+// ホストの端末で CPU の道を持っている席か（合図が途切れた人の代わりも）（道は cpu() が作るので、ホストにしか無い）
+const simulated = (s, o, p) => !!(o.cpu?.[p] || o.sub?.[p]) && cpuPlans.has(planKey(s, p));
 
 function posOf(p) {
   if (p === ui.me && ui.self) return ui.self;
@@ -214,7 +214,7 @@ function press(e) {
   const { s, o } = ui.cur;
   if (!ui.self || s.phase !== 'run' || !o.canMove || ui.me === null || !s.alive[ui.me]) return;
   const b = toBoard(ui.canvas, e);
-  ui.ptr = { x: b.x, y: b.y, down: true, id: e.pointerId }; // id: あとから触れた指に持ち替え、その指だけを見る（ボウリングなどと同じ）
+  if (!ui.ptr?.down || ui.ptr.id === e.pointerId || e.isPrimary) ui.ptr = { x: b.x, y: b.y, down: true, id: e.pointerId }; // 押している間の2本目の指には替えない（isPrimary は、ほかに触れている指が無いとき）
   const now = performance.now();
   const tm = timing(s);
   if (since(keyOf(s)) < tm.intro) return; // 前の回の結果を見せている間
@@ -245,6 +245,7 @@ function step() {
   }
   const tw = ui.whistleAt === null ? -1 : now - ui.whistleAt;
   // CPU（ホストの画面だけ）: 道を今の局面に合わせる
+  for (const p of runnersOf(s)) if (!o.cpu?.[p] && !o.sub?.[p]) cpuPlans.delete(planKey(s, p)); // 本人が戻った席の道は捨てる（また抜けたとき、前の道で旗に着いたことにしない）
   const cpus = runnersOf(s).filter((p) => simulated(s, o, p));
   for (const p of cpus) cpuThink(s, p, ui.whistleAt === null ? t - tm.intro - tm.wait : tw, ui.ghosts.get(p));
   const me = ui.self;
@@ -681,8 +682,8 @@ export default {
     const { s, o } = ui.cur;
     if (d.r !== s.r) return;
     for (const e of d.a) {
-      // 送った人の分と、ホストが送る CPU の分だけ受け取る（自分の端末で道を持っている CPU は捨てる）
-      if (!Array.isArray(e) || !okSeat(e[0], s.n) || e[0] === ui.me || (e[0] !== from && !o.cpu?.[e[0]]) || simulated(s, o, e[0])) continue;
+      // 送った人の分と、ホストが送る CPU（合図が途切れた人の代わりも）の分だけ受け取る（自分の端末で道を持っている CPU は捨てる）
+      if (!Array.isArray(e) || !okSeat(e[0], s.n) || e[0] === ui.me || (e[0] !== from && !o.cpu?.[e[0]] && !o.away?.[e[0]]) || simulated(s, o, e[0])) continue;
       const [x, y] = [Number(e[1]), Number(e[2])];
       if (![x, y].every(Number.isFinite)) continue;
       const g = ui.ghosts.get(e[0]) ?? {};

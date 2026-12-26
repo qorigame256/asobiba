@@ -37,7 +37,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, seq, ms } / { p, t: 'pass', q } / { p, t: 'key', q, seq, ms }（近道の鍵）
 
 import { mulberry32, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, replaySteps } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, replaySteps, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const READY_MS = 3000;
@@ -319,7 +319,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const key = qKey(s) + ':' + p;
@@ -332,12 +332,12 @@ export default {
     }
     const t = since(qKey(s));
     // 近道の鍵: まだだれも持っていなければ、目安の時刻の半分で拾う
-    if (plan.key && !plan.keyDone && plan.ok && s.holder === null && t >= plan.at * 0.5) {
+    if (plan.key && !plan.keyDone && plan.ok && s.holder === null && t >= cpuAt(qKey(s), took, plan.at * 0.5, limitOf(s))) {
       plan.keyDone = true;
       return { t: 'key', q: s.q, seq: bfs(s.qs[s.q], s.size, 0).way[s.kd[s.q].key], ms: Math.round(t) };
     }
     const door = doorFor(s, p);
-    if (plan.done || t < plan.at * (door ? 0.8 : 1)) return null;
+    if (plan.done || t < cpuAt(qKey(s), took, plan.at * (door ? 0.8 : 1), limitOf(s))) return null;
     plan.done = true;
     if (!plan.ok) return { t: 'pass', q: s.q };
     // 鍵を持った CPU の道は、鍵を拾いに行った寄り道から数える（歩数の順位で、人だけ寄り道を数えていた。2026-12-15 の Codex の点検）
@@ -391,10 +391,9 @@ export default {
     card.innerHTML = '';
     if (s.phase === 'open') {
       since(key);
-      if (s.solved.some((v) => v !== null)) {
-        card.insertAdjacentHTML('beforeend', '<div class="kj-sub">だれかがゴール！ もうすぐ締め切り</div>');
-        card.append(afterBar(key, limit, AFTER_MS));
-      } else card.append(timeBar(key, limit, { secs: true }));
+      const someone = s.solved.some((v) => v !== null);
+      card.insertAdjacentHTML('beforeend', `<div class="kj-sub"${someone ? '' : ' style="visibility:hidden"'}>だれかがゴール！ もうすぐ締め切り</div>`); // 行の場所はいつも空けておく（出たときに下の盤がずれて、押す所が外れないように）
+      card.append(someone ? afterBar(key, limit, AFTER_MS) : timeBar(key, limit, { secs: true }));
     }
     const goal = n * n - 1;
     // いちばん速かった人の通った道（答えを見せる間に早送りで伸ばす。2026-11-26 の UI・UX の13回目）。同じなら席の番号の小さい人

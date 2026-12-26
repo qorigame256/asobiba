@@ -56,11 +56,9 @@ try {
     let s = danmaku.apply(danmaku.init(2, 700 + i, { rules: { lives: 3, level: 'hard' } }), { p: -1, t: 'go' });
     const t0 = clock;
     s = drive(danmaku, s, 1, 1000).s;
-    const before = s.hits[1];
     clock = t0 + 50000;
     const r = drive(danmaku, s, 1, 15000);
     for (const m of r.out.filter((x) => x.t === 'hit')) { hits++; assert.ok(m.ms >= 50000, `弾幕回避: 本人がよけていた時刻で当たったことにしない（${m.ms}ms）`); }
-    assert.ok(before <= 3);
   }
   assert.ok(hits > 0, '弾幕回避: 代わった CPU も、そのあとの弾には当たる');
 

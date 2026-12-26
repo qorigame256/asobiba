@@ -304,8 +304,10 @@ export function apply(s, m) {
   const ply = s.ply + 1;
   const n = { ...s, board: b, hands: h, turn: next, ply, alive, out, keys, last, result: null };
   finish(n);
-  if (!n.result && keys.filter((k) => k === key).length >= 4) n.result = { winner: null, cells: [], reason: '同じ局面が4回（千日手）' };
-  else if (!n.result && ply >= MAX_PLY) n.result = { winner: null, cells: [], reason: `${MAX_PLY}手に達した` };
+  // 引き分け: 残っている人は1位どうし、脱落した人はあとまで残った順（判子と成績表の点のため）
+  const place = out.length ? { place: alive.map((a, q) => (a ? 1 : alive.length - out.indexOf(q))) } : null;
+  if (!n.result && keys.filter((k) => k === key).length >= 4) n.result = { winner: null, cells: [], reason: '同じ局面が4回（千日手）', ...place };
+  else if (!n.result && ply >= MAX_PLY) n.result = { winner: null, cells: [], reason: `${MAX_PLY}手に達した`, ...place };
   return n;
 }
 
@@ -343,9 +345,9 @@ const svgEl = (tag, attrs = {}) => {
 let ui = { key: null, from: null, drop: null, promo: null };
 
 export function render(root, s, o) {
-  const draw = () => render(root, s, o);
+  const draw = o.redraw; // shogi.js の render（「王手！」の字も続きから出す）
   const bottom = Number.isInteger(o.view) && o.view >= 0 && o.view <= 3 ? o.view : o.me >= 0 && o.me <= 3 ? o.me : 0; // 盤の向きを変えた（⇅）ときは o.view の人が下
-  const key = `${s.ply}:${o.me}`;
+  const key = `${o.gk}:${s.ply}:${o.me}`;
   if (ui.key !== key) ui = { key, from: null, drop: null, promo: null };
   const can = o.canMove && !s.result;
   const legal = can ? legalMoves(s.board, s.hands, s.turn, !!s.auto) : [];

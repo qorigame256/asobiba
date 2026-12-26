@@ -448,7 +448,7 @@ async function seriOpen(ctx) {
     ok(`1 ${who(i)}: 小さい数字から順に開く`, n >= 3 && at.every((x, k) => Number.isFinite(x.t) && (!k || x.v === at[k - 1].v || x.t > at[k - 1].t + 150)), at);
     ok(`2 ${who(i)}: ふわっと開いて、描き直しで閉じ直さない`, at.every((x) => x.up && x.mid >= 4), at);
     const G = await take(p, 'got'), g = G.find((f) => f[1][0].op > 0.05)?.[0] - t0;
-    ok(`3 ${who(i)}: 勝ちが出るのは、全部開いたあと`, !G.length || g > at.at(-1).t + 200, { g, z: at.at(-1).t });
+    ok(`3 ${who(i)}: 勝ちが出るのは、全部開いたあと`, G.length > 0 && g > at.at(-1).t + 200, { g, z: at.at(-1).t });
     out[who(i)] = { at, g: Math.round(g) };
   }
   return out;

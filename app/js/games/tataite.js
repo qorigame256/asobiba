@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'reveal' | 'close' } / { p, t: 'hand', r, h: 'g' | 'c' | 'p' } / { p, t: 'act', r, a: 'hit' | 'cover', ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, cpuAt } from './party.js';
 
 const ROUNDS = [[5, '5回'], [10, '10回'], [15, '15回']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 10);
@@ -212,14 +212,14 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'act' ? 80 : s.phase === 'pick' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (!inPair(s, p)) return null;
     if (s.phase === 'pick') {
       if (s.hands[p] !== null) return null;
       const key = pickKey(s) + ':' + p;
       let plan = cpuPlan.get(key);
       if (!plan) { plan = { at: 500 + Math.random() * 1500, h: HANDS[Math.floor(Math.random() * 3)] }; cpuPlan.set(key, plan); }
-      return since(pickKey(s)) >= plan.at ? { t: 'hand', r: s.r, h: plan.h } : null;
+      return since(pickKey(s)) >= cpuAt(pickKey(s), took, plan.at, PICK_MS) ? { t: 'hand', r: s.r, h: plan.h } : null;
     }
     if (s.phase === 'act') {
       if (s.acts[p] !== null) return null;
@@ -235,8 +235,8 @@ export default {
         cpuPlan.set(key, plan);
       }
       if (cpuPlan.size > 400) cpuPlan.delete(cpuPlan.keys().next().value);
-      const t = since(actKey(s)) - waitOf(s); // 手が見えてからの時間
-      return t >= plan.at && t < ACT_MS ? { t: 'act', r: s.r, a: plan.a, ms: Math.round(t) } : null;
+      const open = waitOf(s), t = since(actKey(s)) - open; // 手が見えてからの時間
+      return t >= cpuAt(actKey(s), took, open + plan.at, open + ACT_MS, open) - open && t < ACT_MS ? { t: 'act', r: s.r, a: plan.a, ms: Math.round(t) } : null;
     }
     return null;
   },
@@ -297,7 +297,7 @@ export default {
             b.classList.add('mine');
             o.onMove({ t: 'hand', r: s.r, h });
           };
-          b.onpointerdown = (e) => { if (e.button === 0) pick(e); }; // 押した瞬間に選ぶ（click だと、CPU を待つ間の作り直しで消えた。2026-12-23 の点検）
+          b.onpointerdown = (e) => { if (e.button === 0) pick(e); }; // 押した瞬間に選ぶ（click だと、押している間の作り直しで消えた。2026-12-23 の点検）
           b.onclick = (e) => { if (e.detail === 0) pick(e); }; // キーボードで押したとき
           return b;
         });

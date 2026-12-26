@@ -21,7 +21,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'draw', q: 何回目, pts: [x0, y0, x1, y1, …]（0〜PAD の整数。4〜MAX_PTS 点） }
 
 import { mulberry32, shuffle } from './util.js';
-import { since, leaders, winnersText, scoreChips, SEAT_COLORS } from './party.js';
+import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt } from './party.js';
 
 export const PAD = 200; // 描く場の大きさ（手の座標の範囲）
 const MAX_PTS = 240;
@@ -302,7 +302,7 @@ export default {
 
   // CPU: 描く時間のおよそ 25〜67%（12秒で 3〜8秒）で描き終える
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.draws[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -311,7 +311,7 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(qKey(s)) >= plan.at ? { t: 'draw', q: s.q, pts: plan.pts } : null;
+    return since(qKey(s)) >= cpuAt(qKey(s), took, plan.at, limitOf(s.rules)) ? { t: 'draw', q: s.q, pts: plan.pts } : null;
   },
 
   render(root, s, o) {

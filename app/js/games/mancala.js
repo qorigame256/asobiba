@@ -152,6 +152,12 @@ const game = {
     return boardJudge(game, s, legal, (t, who) => t.pits[storeOf(t, who)] - t.pits[storeOf(t, 1 - who)], 4, 6);
   },
 
+  // 石をまき終わるまで待つ（sowFx と同じ式）。300 は、最後の穴の金色の縁と、とった所を見せる分（2026-12-25）
+  cpuDelay(s) {
+    const n = s.last?.sown?.length ?? 0;
+    return n ? Math.max(600, n * Math.min(SOW_MS, SOW_MAX / n) + 300) : undefined;
+  },
+
   // CPU: 何手か先まで読む（ゴールの石の差で点を付ける）。よわいは浅く、ときどき適当に打つ
   cpu(s, p, rules) {
     const depth = { weak: 1, normal: 3, strong: 6 };
@@ -202,7 +208,7 @@ const game = {
     const np = nOf(s);
     // 2回押して決める（2026-10-26 本人の依頼）: 1回目で選び、石の行き先（最後の石が入る穴）ととれる相手の穴を見せる。同じ穴をもう一度押すと打つ。
     // 選びはこの端末だけ（局面が変わったら消す）。石の数を隠す遊び方では、行き先を見せると数が分かるので、選んだ穴だけ光らせる（Claude の判断）
-    const sKey = `${s.count}:${s.turn}:${s.pits.join()}`;
+    const sKey = `${o.gk}:${s.count}:${s.turn}:${s.pits.join()}`;
     if (pick.key !== sKey) pick = { key: sKey, k: null };
     const pv = pick.k !== null && o.canMove && !res ? this.apply(s, pick.k) : null;
     const pvSown = new Set(pv && !s.hide ? pv.last.sown : []);
@@ -362,8 +368,9 @@ function sowFx(root, s, fresh) {
   const gen = ++sowGen;
   if (typeof document !== 'undefined') document.querySelectorAll('.mc-fly').forEach((x) => x.remove()); // 前の描き方で飛ばした石（描き直した盤では行き先がずれるので残さない）
   const L = s.last;
+  const key = `${s.count}:${L?.p}:${L?.from}:${s.pits.join()}`;
+  if (!fresh && sowing.key !== key) sowing = { key: null, t0: 0 }; // 1手前に戻った盤（「↺ さっきの手」・待った）を描いたら忘れる（同じ手をもう一度まけるように）
   if (!L?.sown?.length || s.over || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-  const key = `${s.count}:${L.p}:${L.from}:${s.pits.join()}`;
   if (fresh && sowing.key !== key) sowing = { key, t0: Date.now() };
   if (sowing.key !== key) return;
   const step = Math.min(SOW_MS, SOW_MAX / L.sown.length);

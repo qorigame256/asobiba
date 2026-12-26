@@ -23,7 +23,7 @@
 // 手: { p: -1, t: 'serve' | 'drop', n } / { p, t: 'hit', n: 何本目の羽根か, ms: 羽根が出てから押すまで } / { p, t: 'miss', n }
 //   n が今の羽根と同じで、p がいま受ける人のときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { since, scoreChips, SEAT_COLORS } from './party.js';
+import { since, scoreChips, SEAT_COLORS, cpuFrom } from './party.js';
 import { glyphs } from './util.js';
 
 export const INK_MAX = 5;
@@ -157,7 +157,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'fly' ? 80 : 500; }, // CPU は決めておいた時刻（plan.ms）を手に入れるので、見る間が粗くてもずれは変わらない
-  cpu(s, p) {
+  cpu(s, p, rules, took, own) {
     if (s.phase !== 'fly' || s.to !== p) return null;
     const key = fKey(s, s.k) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -169,12 +169,14 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(fKey(s, s.k)) >= plan.ms ? { t: 'hit', n: s.k, ms: plan.ms } : null;
+    const from = own ? 0 : Math.round(cpuFrom(fKey(s, s.k), took)); // 始めから CPU の席（own）は、ホストの読み込み直しでは落とさない
+    if (from > s.d + windowOf(s.d, s.win)) return { t: 'miss', n: s.k }; // もう落ちたあとに代わった
+    const ms = Math.max(plan.ms, from);
+    return since(fKey(s, s.k)) >= ms ? { t: 'hit', n: s.k, ms } : null;
   },
 
   render(root, s, o) {
-    // CPU が動けない間、ホストの端末は CPU の予約のたびに描き直しを呼ぶ（main.js の scheduleCpu）。局面も見る人も変わっていなければ、
-    // 絵（canvas）を作り直さずにそのまま残す（作り直すと0.03秒ごとに canvas ができ直して重い）
+    // 局面も見る人も変わっていない描き直し（人の出入り・接続の表示など）では、絵（canvas）を作り直さずにそのまま残す
     const same = `${s.seed}:${s.step}:${o.me}:${o.canMove}:${o.watching}:${o.names.join('|')}:${JSON.stringify(o.away)}:${JSON.stringify(o.sub ?? null)}`;
     if (ui.root === root && ui.same === same && ui.wrap && root.contains(ui.wrap)) return;
     ui.off?.();

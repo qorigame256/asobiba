@@ -34,6 +34,7 @@
 
 import { play } from '../sound.js';
 import { mulberry32, keyForGame } from './util.js';
+import { since, sinceAtLeast } from './party.js';
 import { fitCanvas } from './action.js';
 
 export const TICK = 20;
@@ -242,16 +243,12 @@ export function advTarget(s) {
 // 走った長さの順（同じなら席の順）
 export const rankOf = (s) => s.c.map((_, p) => p).sort((a, b) => s.c[b].d - s.c[a].d || a - b);
 
-// この端末の時計。レースの始まりの局面を初めて見たときから数え、届いた局面より遅れていたら追いつかせる（消しゴム落としと同じ）
-export const clockSrc = { now: () => performance.now() };
-const clock = { id: null, base: 0 };
+// この端末の時計。レースの始まりの局面を初めて見たときから数え（途中から開いた画面はホストの時計の続きから）、届いた局面より遅れていたら追いつかせる
 export function nowTick(s) {
   if (s.phase !== 'play') return s.t;
-  const now = clockSrc.now();
-  const id = `${s.seed}:${s.n}`;
-  if (clock.id !== id) { clock.id = id; clock.base = now - s.t * TICK; }
-  const t = Math.floor((now - clock.base) / TICK);
-  if (t < s.t) { clock.base = now - s.t * TICK; return s.t; }
+  const id = `slotcar:${s.seed}:${s.n}`;
+  const t = Math.floor(since(id) / TICK);
+  if (t < s.t) { sinceAtLeast(id, s.t * TICK); return s.t; }
   return t;
 }
 
@@ -897,7 +894,7 @@ function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.canvas.isConnected || ui.me === null || !keyForGame(e, ui.canvas)) return;
+    if (e.code !== 'Space' || !ui?.canvas.isConnected || ui.me === null || ui.cur.s.phase === 'end' || !keyForGame(e, ui.canvas)) return;
     e.preventDefault();
     ui.space = true;
   });
@@ -1048,13 +1045,13 @@ const game = {
     const own = ui;
     // 盤のどこを押しても走る（下の字の所も）
     root.addEventListener('pointerdown', (e) => {
-      if (ui !== own || own.me === null) return;
+      if (ui !== own || own.me === null || !own.canvas.isConnected) return; // 別のゲームへ替わったあとは止めない（盤の入れ物は使い回すので、ウミガメの質問の欄が押せなかった）
       if (e.target.closest?.('button, a, select, input')) return;
       e.preventDefault();
       own.hold.add(e.pointerId);
       noteHold(); // 描き替えの間に押して離しても消えないよう、押したその場で1回足す（2026-12-15 の Codex の点検）
     });
-    root.addEventListener('contextmenu', (e) => { if (ui === own) e.preventDefault(); });
+    root.addEventListener('contextmenu', (e) => { if (ui === own && own.canvas.isConnected) e.preventDefault(); });
     if (s.phase === 'end') frame(performance.now());
     else loop();
   },

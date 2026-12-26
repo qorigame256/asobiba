@@ -577,6 +577,11 @@ export default {
   noGhost(s) { return !!s.tog && s.pend.filter((x) => x === null).length === 1; },
 
   cpu(s, p, rules) { return tasuuCpu(s, rules); },
+  // 一斉に置くで石が開いたあとと、陣地が決まったあと（人ごとの列に並べ替わり、点の札が飛ぶ）は、見せ終わるまで待つ（2026-12-25）
+  cpuDelay(s) {
+    if (s.tog) return s.rev && s.pend.every((x) => x === null) ? (s.rev.picks.some((z) => doneAt(s, z)) ? 2500 : 1400) : undefined;
+    return Number.isInteger(s.last) && doneAt(s, s.last) ? (s.mv ? 2250 : 1700) : undefined;
+  },
   judge(s) {
     // 決着した局面（参りましたも）は結果のとおり（util.js の boardJudge と同じ。前は参りましたのあとも、参る前の形勢のままだった。2026-11-27 の Codex の点検）
     const r = this.result(s);
@@ -720,7 +725,11 @@ export default {
       }
       box.append(slots);
       // 一斉に置く回は石が落ちてから。動かした石で埋まった陣地は、石が飛んで着いてから
-      if (justDone) regroupLater(box, slots, stoneEls, z, s.n, w, pt, hit ? 1250 : sfx && sfx.t === i ? Math.max(450, FLY_LAND + 250 - (Date.now() - sfx.t0)) : 450);
+      if (justDone) {
+        const wait = hit ? 1250 : sfx && sfx.t === i ? Math.max(450, FLY_LAND + 250 - (Date.now() - sfx.t0)) : 450;
+        regroupLater(box, slots, stoneEls, z, s.n, w, pt, wait);
+        if (res && res.gave === undefined) row.dataset.endHold = String(Math.round(wait + 560 + 650)); // 最後の数比べ: 判子は点の札が着いてから（main.js の render）
+      }
       }
       // 一斉に置く: 重なってはじかれた石は、陣地の上に浮かんでから寄ってぶつかり、弾け飛ぶ（せーので落ちる。同じ14回目）
       if (hit && !quiet) {

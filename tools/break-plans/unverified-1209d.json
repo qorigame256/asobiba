@@ -26,7 +26,7 @@
   "stopEarly": true,
   "timeoutSec": 900,
   "breaks": [
-    { "name": "ナンプレで、作り直さない描き直しのときに見ている人の盤を描き直さない（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "{ ui.s = s; ui.refresh(); ui.paintBoard?.(watch.p); return; }", "new": "{ ui.s = s; ui.refresh(); return; }", "expect": ["np-watch"] },
+    { "name": "ナンプレで、作り直さない描き直しのときに見ている人の盤を描き直さない（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "{ ui.s = s; ui.o = o; ui.refresh(); ui.paintBoard?.(watch.p); return; }", "new": "{ ui.s = s; ui.o = o; ui.refresh(); return; }", "expect": ["np-watch"] },
     { "name": "ナンプレで、見ている人が解いたかを盤を作ったときの局面で見る（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "if (cur.s.solved[vp] !== null)", "new": "if (s.solved[vp] !== null)", "expect": ["np-watch"] },
     { "name": "ナンプレで、全部埋まったまま直すたびにすぐ送る（11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "sendProgress(filled === blanks && !wasFull);", "new": "sendProgress(filled === blanks);", "expect": ["np-watch"] },
     { "name": "ナンプレで、正しい数字を入れてもヒントの時計を戻さない（0.5秒ごとの数え直しだけ。11-24 の直しを外す）", "file": "app/js/games/nanpure.js", "old": "if (v && v !== was && v === q.answer[loc.sel])", "new": "if (false)", "expect": ["np-clue"] },

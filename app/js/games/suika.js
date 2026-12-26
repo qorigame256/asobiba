@@ -329,7 +329,9 @@ export default {
     if (walker?.key !== key) walker = { key, x: 0, y: 0, h: lay.h0, swung: null, sentAt: 0, lastSend: 0 };
     if (trace?.key !== key) trace = { key, pts: [], vs: [], got: new Set(), last: 0 };
     ui.seen = new Map(); // 席 → 出した声の数。一覧の何番目かで数えない（ほぼ同時の声は、ホストの一覧に合わせて順が入れ替わり、自分の声が2回・相手の声が0回になった。2026-12-22）
-    if (s.phase !== 'walk') for (const [p] of s.voices) ui.seen.set(p, (ui.seen.get(p) ?? 0) + 1); // 歩く間は、すでに届いている声も出す
+    const late = s.phase === 'walk' && since(wKey(s)) > 1500; // 途中から開いた・見る画面を替えた
+    if (s.phase !== 'walk' || late) for (const [p] of s.voices) ui.seen.set(p, (ui.seen.get(p) ?? 0) + 1); // 歩き始めてすぐだけは、すでに届いている声も出す
+    if (late && !trace.pts.length) trace.late = true; // 前の声を見ていないので、○✕ の数は出さない
 
     if (s.phase === 'walk') {
       const head = document.createElement('div');
@@ -381,6 +383,7 @@ export default {
         bt.className = 'btn swr-btn voice v' + v;
         bt.textContent = label;
         bt.addEventListener('pointerdown', (e) => { e.preventDefault(); say(v); });
+        bt.onclick = (e) => { if (e.detail === 0) say(v); }; // キーボードで押したとき
         pad.append(bt);
       });
     }
@@ -522,7 +525,7 @@ export function voiceOk(v, pos, lay) {
 // この端末で見た、今の番の声の ○✕ の数
 function voiceTally(s) {
   const key = tKey(s);
-  if (trace?.key !== key) return { ok: 0, ng: 0 };
+  if (trace?.key !== key || trace.late) return { ok: 0, ng: 0 };
   const lay = layoutOf(s.seed, s.r);
   let ok = 0, ng = 0;
   for (const v of trace.vs) if (v) { if (voiceOk(v.v, v, lay)) ok += 1; else ng += 1; }

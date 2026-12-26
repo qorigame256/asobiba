@@ -15,10 +15,10 @@
  "env": {
   "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
   "JOBS": "2",
-  "CHECK_ONLY": "names-1,names-2",
+  "CHECK_ONLY": "names-1,names-2,names-3,names-4,names-5,names-6",
   "CHECK_TIMES": "{root}/tools/out/check-times.json",
   "CHECK_RECORD": "0",
-  "WN_GAMES": "umigame,wordwolf"
+  "WN_GAMES": "umigame,wordwolf,kaisen,mahjong,tamebeam,targets"
  },
  "test": [
   "node",
@@ -36,7 +36,7 @@
    "old": "const setting = isSetter && !o.watching;",
    "new": "const setting = isSetter;",
    "expect": [
-    "names-1"
+    "names-2"
    ]
   },
   {
@@ -45,7 +45,7 @@
    "old": "(p === me && !o.watching ? 'あなた'",
    "new": "(p === me ? 'あなた'",
    "expect": [
-    "names-1"
+    "names-2"
    ]
   },
   {
@@ -54,7 +54,7 @@
    "old": "if (me !== null && !o.watching) row(button('話し合い",
    "new": "if (me !== null) row(button('話し合い",
    "expect": [
-    "names-2"
+    "names-4"
    ]
   },
   {
@@ -63,7 +63,7 @@
    "old": "        if (me === s.accused && !o.watching) {",
    "new": "        if (me === s.accused) {",
    "expect": [
-    "names-2"
+    "names-4"
    ]
   },
   {
@@ -71,6 +71,60 @@
    "file": "app/js/games/wordwolf.js",
    "old": "if (me !== null && !o.watching && !isWolf(s, me)) {",
    "new": "if (me !== null && !isWolf(s, me)) {",
+   "expect": [
+    "names-4"
+   ]
+  },
+  {
+   "name": "海戦ゲーム: 観戦でも あなたの海",
+   "file": "app/js/games/kaisen.js",
+   "old": "(o.watching ? `${seatName(me, o)}の海` : 'あなたの海')",
+   "new": "'あなたの海'",
+   "expect": [
+    "names-5"
+   ]
+  },
+  {
+   "name": "麻雀: 観戦にも 鳴きなし を出す",
+   "file": "app/js/games/mahjong.js",
+   "old": "if (!looking) root.append(noCallEl(draw));",
+   "new": "if (!watching) root.append(noCallEl(draw));",
+   "expect": [
+    "names-3"
+   ]
+  },
+  {
+   "name": "ためてビーム: 観戦で名前の無い文",
+   "file": "app/js/games/tamebeam.js",
+   "old": "o.watching ? `${nameP(me)}はやられました` : ",
+   "new": "",
+   "expect": [
+    "names-6"
+   ]
+  },
+  {
+   "name": "的の早押し: 観戦でもページを止める",
+   "file": "app/js/games/targets.js",
+   "old": "  render(root, s, o) {\n    const me = o.me >= 0 && !o.watching ? o.me : null;",
+   "new": "  render(root, s, o) {\n    const me = o.me >= 0 ? o.me : null;",
+   "expect": [
+    "names-1"
+   ]
+  },
+  {
+   "name": "的の早押し: 決着しない",
+   "file": "app/js/games/targets.js",
+   "old": "  result(s) {\n",
+   "new": "  result(s) {\n    return null;\n",
+   "expect": [
+    "names-1"
+   ]
+  },
+  {
+   "name": "ウミガメ: 描くと例外が出る（途中の場面だけ）",
+   "file": "app/js/games/umigame.js",
+   "old": "const setting = isSetter && !o.watching;",
+   "new": "if (s.phase === 'reply') throw new Error('壊した'); const setting = isSetter && !o.watching;",
    "expect": [
     "names-2"
    ]

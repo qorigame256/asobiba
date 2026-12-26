@@ -22,7 +22,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ場所（左から 0〜）, ms: まざり終わってから押すまで }
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, SEAT_COLORS, cpuFrom } from './party.js';
 import { pointsOf } from './make10.js';
 
 // 回ごとの難しさ: cups = コップの数、swaps = 入れ替えの回数、dur = 1回の入れ替えの長さ（ms）
@@ -244,7 +244,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.rs[s.q];
     const key = qKey(s) + ':' + p;
@@ -256,7 +256,9 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    return since(qKey(s)) >= plan.at ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(plan.at - animMs(x)) } : null;
+    const late = Math.max(0, cpuFrom(qKey(s), took) - animMs(x)); // まざり終わったあとに代わった分
+    const at = plan.at + (late && late + 1500);
+    return since(qKey(s)) >= at && at < animMs(x) + LIMIT ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(at - animMs(x)) } : null;
   },
 
   render(root, s, o) {

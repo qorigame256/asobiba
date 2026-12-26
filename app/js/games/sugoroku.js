@@ -218,7 +218,7 @@ export default {
       const now = done ? s : chipsBefore(s, L);
       for (let p = 0; p < s.n; p++) {
         const chip = document.createElement('div');
-        chip.className = 'cc-opp' + ((done ? s.phase !== 'end' && s.turn : L.p) === p ? ' turn' : '') + (done && res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
+        chip.className = 'cc-opp' + ((s.phase === 'end' ? !done && L.p : s.turn) === p ? ' turn' : '') + (done && res?.winner === p ? ' won' : '') + (p === me ? ' me' : '');
         const name = document.createElement('div');
         name.className = 'cc-opp-name';
         name.innerHTML = `<span class="sgr-dot" style="background:${SEAT_COLORS[p]}">${p + 1}</span>`;
@@ -271,8 +271,11 @@ export default {
     let said = null;
     let skip = null;
     if (L) {
-      if (L.swapWith !== undefined) log.textContent = `🔄 ${nameP(L.p)}と${nameP(L.swapWith)}が入れ替わった`;
-      else {
+      if (L.swapWith !== undefined) {
+        const t = document.createElement('span'); // 直に入れると、縦に並べる入れ物の中で CPU の顔ごとに行が分かれる
+        t.textContent = `🔄 ${nameP(L.p)}と${nameP(L.swapWith)}が入れ替わった`;
+        log.append(t);
+      } else {
         die = document.createElement('span');
         die.className = 'sgr-die' + (o.fresh && !moving ? ' pop' : '');
         die.textContent = DICE[L.d];

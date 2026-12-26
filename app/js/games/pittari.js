@@ -9,7 +9,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'stop', q: 何回目, ms }（1回に1人1度だけ。2回目は反則）
 
 import { mulberry32 } from './util.js';
-import { since, leaders, winnersText, scoreChips } from './party.js';
+import { since, leaders, winnersText, scoreChips, cpuFrom } from './party.js';
 
 const ROUNDS = [[5, '5回'], [10, '10回']]; // 回数（詳細設定）
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 5);
@@ -121,7 +121,7 @@ export default {
 
   // CPU: 目標から 0.2〜1秒ずれたところで押す（早いか遅いかは半々）。押す時刻はあらかじめ決めて、その値を送る
   cpuDelay(s) { return s.phase === 'open' ? 100 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.stops[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -131,8 +131,10 @@ export default {
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 200) cpuPlan.delete(cpuPlan.keys().next().value);
     }
-    if (since(qKey(s)) < plan.at) return null;
-    return { t: 'stop', q: s.q, ms: Math.round(plan.at) };
+    const from = cpuFrom(qKey(s), took);
+    const at = from > plan.at ? from + 300 : plan.at; // 予定を過ぎてから代わったら、代わった所で止める
+    if (since(qKey(s)) < at || at >= limitOf(s)) return null;
+    return { t: 'stop', q: s.q, ms: Math.round(at) };
   },
 
   render(root, s, o) {
@@ -203,13 +205,15 @@ export default {
           const btn = document.createElement('button');
           btn.className = 'btn primary pz-stop';
           btn.textContent = 'ストップ';
-          btn.onpointerdown = (e) => {
+          const stop = (e) => {
             e.preventDefault();
             const ms = Math.round(since(key));
             if (btn.disabled || ms > limitOf(s)) return;
             btn.disabled = true;
             o.onMove({ t: 'stop', q: s.q, ms });
           };
+          btn.onpointerdown = stop;
+          btn.onclick = (e) => { if (e.detail === 0) stop(e); }; // キーボードで押したとき
           wrap.append(btn);
           setTimeout(() => {
             if (!btn.isConnected) return;

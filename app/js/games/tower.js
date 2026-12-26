@@ -81,7 +81,7 @@ function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
   keysBound = true;
   document.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' || !ui?.drop || !ui.wrap.isConnected || document.activeElement?.tagName === 'BUTTON' || !keyForGame(e, ui.wrap)) return;
+    if (e.code !== 'Space' || !ui?.drop || !ui.wrap.isConnected || !keyForGame(e, ui.wrap)) return;
     e.preventDefault();
     if (!e.repeat) ui.drop();
   });
@@ -237,7 +237,7 @@ export default {
         : `${height()}段 ・ 下のブロックに重なる所で落とそう`;
       if (btn) btn.disabled = !playing();
     };
-    ui.drop = () => {
+    ui.drop = me === null ? null : () => { // 無ければスペースを使わない
       if (!playing()) return;
       const t = since(tk);
       if (t < loc.at) return; // 次のブロックがまだ出ていない

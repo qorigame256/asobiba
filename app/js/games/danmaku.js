@@ -263,7 +263,14 @@ const TAKE_SEC = 1.5; // CPU に見られていない間がこれより空いた
 // CPU が動かしている席のよける動き。本人が戻った席に残っている覚えは使わない
 const uiOf = (s) => (ui?.cur.s.seed === s.seed ? ui : null); // 前の対局の画面の覚えは見ない
 const simOf = (s, p) => { const o = uiOf(s)?.cur.o; return !o || o.cpu?.[p] || o.sub?.[p] ? sims.get(`${s.seed}:${p}`) : undefined; };
-const craftOf = (s, p) => simOf(s, p) ?? uiOf(s)?.ghosts.get(p); // その席の機体の位置（CPU の動きか、届いた位置）
+const craftOf = (s, p) => simOf(s, p) ?? (uiOf(s)?.me === p ? { x: ui.x, y: ui.y } : uiOf(s)?.ghosts.get(p)); // その席の機体の位置（CPU の動きか、この端末の本人か、届いた位置）
+const STOP_MS = 3000; // 描き替えがこれより長く止まった対局は、自己ベストに数えない（止まっている間は当たりを決めないため。2色爆弾の STOP_SEC と同じ見方）
+const AWAY_MS = 5000; // これより長く止まっていたら、その間は CPU が代わりに動いている（main.js の LOOK_CPU_MS）
+let stalled = null; // 描き替えが止まったことのある対局 { seed, at }。at = 初めに止まった時刻（対局の時計の ms）
+// 初めに止まった時刻（止まっていなければ Infinity）。戻った最初の描き替えより先に決着が届くことがあるので、いま止まっているかも見る。
+// 脱落したあとのよそ見で自己ベストが消えないよう、使う側（record.of）は脱落した時刻と比べる
+const stopAt = (s) => Math.max(0, since(goKey(s)) - (performance.now() - ui.frameAt));
+const stallOf = (s) => (stalled?.seed === s.seed ? stalled.at : !!uiOf(s) && performance.now() - ui.frameAt > STOP_MS ? stopAt(s) : Infinity);
 const turrets = new Map(); // CPU の砲台の次に撃つ秒（ホストの端末だけ）。`${seed}:${p}` → 秒
 
 // CPU（と部屋を出た人の席）の砲台: 4〜7秒に1回、残っている人のだれかの真上あたりへ撃つ
@@ -277,7 +284,7 @@ function cpuShot(s, p, now) {
   }
   if (now < Math.max(ready, turrets.get(key)) || now >= durOf(s)) return null;
   turrets.set(key, now + 4 + Math.random() * 3);
-  // ねらう人の位置: CPU はよける動き（sims）、人はこの端末に届いた位置（ui.ghosts）。分からなければ盤のどこか
+  // ねらう人の位置: CPU はよける動き（sims）、人はこの端末に届いた位置（ui.ghosts）、この端末の本人は ui.x。分からなければ盤のどこか
   const pos = aliveSeats(s).map((q) => craftOf(s, q)).filter((g) => g && Number.isFinite(g.x));
   const tx = pos.length ? pos[Math.floor(Math.random() * pos.length)].x + (Math.random() - 0.5) * 0.16 : 0.1 + Math.random() * 0.8;
   return { t: 'shot', x: +clamp(tx, 0, 1).toFixed(3), ms: Math.round(now * 1000), k: mine.length };
@@ -644,8 +651,10 @@ function step() {
   if (s.phase !== 'play' || ui.me === null || !o.canMove) return;
   const sec = since(goKey(s)) / 1000;
   if (sec > durOf(s)) return;
-  const dt = Math.min(0.05, (performance.now() - (ui.last ?? performance.now())) / 1000);
+  const stop = performance.now() - (ui.last ?? performance.now());
+  const dt = Math.min(0.05, stop / 1000);
   ui.last = performance.now();
+  if (stop >= AWAY_MS) ui.safeUntil = Math.max(ui.safeUntil, sec + SAFE_SEC); // CPU から返してもらった直後は、自機が弾の上にいることがある（代打の最後の当たりとも重ならない）
   // キーボード（矢印キー）
   const kx = (ui.keys.has('ArrowRight') ? 1 : 0) - (ui.keys.has('ArrowLeft') ? 1 : 0);
   const ky = (ui.keys.has('ArrowDown') ? 1 : 0) - (ui.keys.has('ArrowUp') ? 1 : 0);
@@ -703,6 +712,8 @@ function syncLate(t) {
 function loop(token) {
   if (ui !== token || !ui.canvas.isConnected) return;
   if (ui.wrap.clientWidth !== ui.boxW) resize(); // 画面の幅が変わった（向きを変えたときなど、知らせを取りこぼしても合わせ直す）
+  if (ui.cur.s.phase === 'play' && performance.now() - ui.frameAt > STOP_MS && stalled?.seed !== ui.cur.s.seed) stalled = { seed: ui.cur.s.seed, at: stopAt(ui.cur.s) };
+  ui.frameAt = performance.now();
   step();
   fireAim();
   sendPositions();
@@ -726,12 +737,13 @@ export default {
   ready: true,
   multi: true,
   realtime: true,
+  lookCpu: true,
   minPlayers: 2,
   // 自己ベスト（ランキング）: 生き残った時間（ms）。最後の1人がほかの全員より長くもって終わったときは、その「last」の手の時刻
   // （局面の scoreOf は時間いっぱいとして数えるので使わない）。局面の形を変えないよう、手の一覧から読む
   record: {
     label: '生き残った時間',
-    of: (s, p, moves = []) => s.dead[p] ?? moves.findLast((m) => m?.t === 'last' && m.p === p)?.ms ?? durOf(s) * 1000,
+    of: (s, p, moves = []) => (ui?.me === p && stallOf(s) < (s.dead[p] ?? Infinity) ? null : s.dead[p] ?? moves.findLast((m) => m?.t === 'last' && m.p === p)?.ms ?? durOf(s) * 1000),
     fmt: (v) => `${(Math.floor(v / 100) / 10).toFixed(1)}秒`,
     keys: ['time', 'lives', 'level', 'dark', 'slow', 'turret'], gc: ['level', 'time'], late: ['turret'], // turret は 2026-12-03 に足した（なしのときは前の鍵のまま。records.js の recordKey）
   },
@@ -759,6 +771,7 @@ export default {
   turn() { return null; },
   // 砲台 ありでは、脱落した人も撃つために動ける
   canAct(s, p) { return s.phase === 'play' && (s.dead[p] === null || turretOn(s)); },
+  outOf(s, p) { return s.dead[p] !== null; }, // 脱落した席（砲台）。よそ見で CPU が撃っても、部屋の最高記録からは外さない（main.js の lookTook）
   sound(a, b, m, me) {
     if (m.p === -1) return 'question';
     if (m.t === 'hit') return m.p === me ? 'wrong' : 'pop';
@@ -853,7 +866,7 @@ export default {
     if (s.dead[p] !== null) return turretOn(s) ? cpuShot(s, p, now) : null;
     let c = sims.get(key);
     // 前に代わったときの覚えの続きから計算すると、間に本人がよけていた時刻で当たったことになる（2026-12-23 の点検）。いまの所から作り直す
-    const from = uiOf(s)?.ghosts.get(p) ?? c;
+    const from = (uiOf(s)?.me === p ? { x: ui.x, y: ui.y } : uiOf(s)?.ghosts.get(p)) ?? c;
     if (c && now - c.seen >= TAKE_SEC) c = null;
     if (!c) {
       uiOf(s)?.ghosts.delete(p); // 引き継いだら、本人から届いた位置は古い
@@ -965,11 +978,11 @@ export default {
     // （2026-11-16 本人の依頼「遊びが始まる前に画面の縦位置を中央に移動させてから開始する」。前は一番上へ戻していた）
     if (s.phase !== 'end') window.scrollTo(0, 0);
     since(`danmaku:${s.seed}:ready`);
-    // 途中から開いた画面で、時計が進んだ所から始まるとき（party.js の lendClocks）も、少しの間は当たらない
-    const lateSafe = lateSeed === s.seed && s.phase === 'play' && since(goKey(s)) > LATE_GAP ? since(goKey(s)) / 1000 + SAFE_SEC : 0;
+    // 始まってから盤を作った画面（読み込み直し・待合室から戻った・空いた席に入った）は、弾の上に出ることがあるので少しの間は当たらない
+    const lateSafe = s.phase === 'play' && since(goKey(s)) > LATE_GAP ? since(goKey(s)) / 1000 + SAFE_SEC : 0;
     ui = {
       key, canvas, ctx: canvas.getContext('2d'), chips, wrap, me, cur: { s, o }, scale: 300,
-      x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: lateSafe, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null,
+      x: START.x, y: START.y, hit: me !== null && s.hits[me] >= livesOf(s), hits: me !== null ? s.hits[me] : 0, safeUntil: lateSafe, boomAt: 0, sentLast: false, lastSend: 0, selfPos: null, last: null, frameAt: performance.now(),
       ghosts: new Map(), keys: new Set(), view: tracker(bulletsOf(s)), bt: 0, mine: tracker(bulletsOf(s)),
       shotAt: null, slowBtn, slowAt: null, slowNote: null, slowSeen: slowOn(s) ? s.slow.map((v) => v !== null) : [],
       late: lateSeed === s.seed, aim: null, gunAt: new Map(), gunDraw: new Map(), downSeen: [], downFx: [], boomPos: null,
@@ -1004,13 +1017,15 @@ export default {
     canvas.addEventListener('pointercancel', up);
     const token = ui;
     const kd = (e) => {
-      if (ui !== token || !canvas.isConnected) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); return; } // 盤が画面から消えたら外す（2026-12-23 の点検。前は遊び終わっても矢印とスペースを止めていた）
+      if (ui !== token || !canvas.isConnected) { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', off); return; } // 盤が画面から消えたら外す（2026-12-23 の点検。前は遊び終わっても矢印とスペースを止めていた）
       if (ui.me === null || ui.cur.s.phase === 'end' || ui.cur.s.dead[ui.me] !== null || !keyForGame(e, canvas)) return;
       if (e.key.startsWith('Arrow')) { ui.keys.add(e.key); e.preventDefault(); } else if (e.key === ' ' && ui.slowBtn) { e.preventDefault(); useSlow(); }
     };
     const ku = (e) => { if (ui === token) ui.keys.delete(e.key); };
     window.addEventListener('keydown', kd);
+    const off = () => { if (ui === token) ui.keys.clear(); }; // 押したまま別の窓へ行くと、離した知らせが届かない
     window.addEventListener('keyup', ku);
+    window.addEventListener('blur', off);
     loop(ui);
   },
 };

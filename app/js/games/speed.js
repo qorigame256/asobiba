@@ -109,8 +109,8 @@ export default {
     const ranking = seats(s).sort((a, b) => s.place[a] - s.place[b]);
     const firsts = ranking.filter((p) => s.place[p] === 1);
     const res = { winner: firsts.length === 1 ? firsts[0] : null, draw: firsts.length === ranking.length, ranking, place: s.place.slice() };
-    // 3人で同じ順位がいるときの音（sound.js の endSound）: 1位は勝ち、ほかは負け。同着が無ければ 1位 勝ち・2位 引き分け・3位 負け
-    if (ranking.length > 2 && !res.draw && new Set(s.place).size < ranking.length) res.winners = firsts;
+    // 1位が並んだときだけ winners を付ける（sound.js の endSound は winners があると、ほかの全員を負けにする）
+    if (firsts.length > 1 && !res.draw) res.winners = firsts;
     return res;
   },
   startSound: 'shuffle',
@@ -129,7 +129,7 @@ export default {
     return `${pn(res.winner)}の勝ち！`;
   },
   phaseText(s, me) {
-    if (stuck(s)) return `${s.piles.length > 2 ? 'だれ' : 'どちら'}も出せません。「スピード！」を押してください`;
+    if (stuck(s)) return `${s.piles.length > 2 ? 'だれ' : 'どちら'}も出せません。${me < 0 ? '「スピード！」を待っています…' : '「スピード！」を押してください'}`;
     if (me >= 0 && s.place[me] !== null) return `あなたは${s.place[me]}位で上がりました。ほかの人の勝負を見守ろう`;
     return '早い者勝ち！ 出せる札をどんどん出そう';
   },
@@ -190,9 +190,10 @@ export default {
     root.innerHTML = '';
     root.className = 'board sp';
 
+    const drawn = this.result(s)?.draw; // 引き分け（全員1位）では勝ちの色を付けない
     const side = (p, mine) => {
       const box = document.createElement('div');
-      box.className = 'sp-side' + (mine ? ' mine' : '') + (n > 2 ? ' sp3' : '') + (n > 3 ? ' sp4' : '') + (s.place[p] === 1 ? ' won' : '');
+      box.className = 'sp-side' + (mine ? ' mine' : '') + (n > 2 ? ' sp3' : '') + (n > 3 ? ' sp4' : '') + (s.place[p] === 1 && !drawn ? ' won' : '');
       const head = document.createElement('div');
       head.className = 'sp-head';
       const left = cardsLeft(s, p);

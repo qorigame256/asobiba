@@ -30,7 +30,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, SEAT_COLORS } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, SEAT_COLORS, cpuAt } from './party.js';
 import { NEARPIN } from './nearpin-data.js';
 
 export const ROUNDS = 10;
@@ -212,7 +212,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open' || s.ans[p] !== null) return null;
     if (s.seq) {
       // 順番に答える: 番が来てから 1.5〜4秒
@@ -225,7 +225,7 @@ export default {
         if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
       }
       const t = since(tKey(s));
-      return t >= plan.at && t < SEQ_LIMIT ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
+      return t >= cpuAt(tKey(s), took, plan.at, SEQ_LIMIT) && t < SEQ_LIMIT ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
     }
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -235,7 +235,7 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const t = since(qKey(s));
-    return t >= plan.at && t < LIMIT ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
+    return t >= cpuAt(qKey(s), took, plan.at, LIMIT) && t < LIMIT ? { t: 'ans', q: s.q, v: plan.v, ms: Math.round(t) } : null;
   },
 
   render(root, s, o) {

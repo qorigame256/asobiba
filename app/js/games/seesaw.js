@@ -89,7 +89,7 @@ export default {
     // 何回戦: 落とした回数がいちばん少ない人の勝ち
     const min = Math.min(...s.falls);
     const winners = all.filter((p) => s.falls[p] === min);
-    if (winners.length === s.n) return { winners, draw: true, falls: s.falls };
+    if (winners.length === s.n) return { winner: null, draw: true, falls: s.falls };
     const place = all.map((p) => 1 + all.filter((x) => s.falls[x] < s.falls[p]).length);
     return { winners, falls: s.falls, place };
   },
@@ -240,6 +240,7 @@ export default {
     // 上は傾いて上がった端に一番大きい重りがのっても入る高さ（18度で端が約58上がる＋重り32。重さ5があれば44）だけ取る
     const top = s.rules.heavy ? 40 : 52;
     const svg = mk('svg', { viewBox: `0 ${top} 400 ${192 - top}`, class: 'ss-svg' + (fallen ? ' fall' : '') });
+    if (res && fallen && o.fresh) svg.dataset.endHold = '1100'; // 判子は重りが落ち終わってから（style.css の ss-off。main.js の render）
     svg.append(mk('polygon', { points: '200,152 178,186 222,186', class: 'ss-pivot' }));
     svg.append(mk('rect', { x: 10, y: 185, width: 380, height: 4, rx: 2, class: 'ss-ground' }));
     const plank = mk('g', { class: 'ss-plank' });
