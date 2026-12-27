@@ -65,6 +65,7 @@ function nextAlive(s, p) {
 /* ---------- 画面 ---------- */
 
 let chosen = null; // 選んだ自分の手 { step, from } / 分ける形を選び中 { step, split: true }
+let chosenOf = null; // どの対局の chosen か（種）。手の数だけで見分けると、始め直した対局の同じ手番に前の選びかけが残る
 
 export default {
   id: 'sensou',
@@ -84,7 +85,7 @@ export default {
   init(n, seed, { rules = {} } = {}) {
     return {
       n, rules: { split: true, ...rules, over: rules.over === 'dead' ? 'dead' : 'wrap' }, hands: Array.from({ length: n }, () => [1, 1]),
-      turn: 0, out: [], count: 0, winner: null, draw: false, step: 0, last: null,
+      seed, turn: 0, out: [], count: 0, winner: null, draw: false, step: 0, last: null,
     };
   },
 
@@ -173,7 +174,8 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
-    if (!can || chosen?.step !== s.step) chosen = null;
+    if (!can || chosen?.step !== s.step || chosenOf !== s.seed) chosen = null;
+    chosenOf = s.seed;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の手のタッチが初めから流れた。2026-11-27 の Codex の点検）
     const res = this.result(s);
 

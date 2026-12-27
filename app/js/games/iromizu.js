@@ -331,9 +331,11 @@ export default {
         const total = mixOf(loc.ops).reduce((a, v) => a + v, 0);
         // 30秒を過ぎたら押しても送らない（ホストの締め切りは通信の遅れを見込んで0.8秒あとなので、その間に色を変えられた。2026-11-10 の Codex の点検）
         const L = loc;
+        // 受け付けるかは、ボタンの作り直しでなく操作の一覧で見る（2本の指を重ねて続けて押すと、2本目が触れたのは描き直す前のボタンなので、1つの描き直しにつき1回に絞ると捨てられた）。
+        // 局面が弾く操作は一覧に入れない（一覧に残ると、そのあとの操作も通らなくなる）
         const send = (x) => {
-          if (loc !== L || pad.dataset.sent || !inTime(key)) return;
-          pad.dataset.sent = '1'; // 1つの描き直しにつき1回（送ると描き直されて新しいボタンになる）
+          const n = mixOf(L.ops).reduce((a, v) => a + v, 0);
+          if (loc !== L || !inTime(key) || L.ops.at(-1) === 'ok' || (typeof x === 'number' ? n >= MAX_DROPS : n === 0)) return;
           if (typeof x === 'number') drops.set(mk, { color: PAINTS[x][1], at: performance.now() });
           L.ops = [...L.ops, x];
           sendOwn(L);

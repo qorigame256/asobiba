@@ -193,8 +193,9 @@ export default {
   phaseText(s, me, pn) {
     const n = activeList(s).length;
     const done = s.picks.filter((x) => x !== null).length;
-    if (me >= 0 && active(s, me) && s.picks[me] !== null) return `${s.round}回目。ほかの人を待っています…（${done}/${n}人）`;
-    return `${s.round}回目。${me < 0 ? 'みんなが技を選んでいます' : '技を選んでください'}（${done}/${n}人が選んだ）`;
+    const on = me >= 0 && active(s, me); // 観戦の人とやられた人は選ばない
+    if (on && s.picks[me] !== null) return `${s.round}回目。ほかの人を待っています…（${done}/${n}人）`;
+    return `${s.round}回目。${on ? '技を選んでください' : 'みんなが技を選んでいます'}（${done}/${n}人が選んだ）`;
   },
 
   apply(s0, m) {

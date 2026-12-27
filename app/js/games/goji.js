@@ -12,7 +12,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, i: 押した字の位置（0から）, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { GOJI } from './goji-data.js';
 
@@ -177,7 +177,8 @@ export default {
     const x = PARSED[s.qs[s.q]];
     const key = qKey(s);
     const shown = s.phase !== 'open';
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
     const mine = me !== null ? s.said[me] : null;
     const line = document.createElement('div');
     line.className = 'gj-line';
@@ -231,13 +232,7 @@ export default {
     else if (s.phase === 'open') note.textContent = 'まちがった字を押してください（押せるのは1回だけ）';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
-    if (can) {
-      setTimeout(() => {
-        if (!line.isConnected || line.dataset.sent) return;
-        btns.forEach((y) => { y.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, LIMIT, AFTER_MS));
-    }
+    if (todo) timeUp(line, note, untilOver(key, LIMIT, AFTER_MS));
   },
 
   review(s, me, o) {

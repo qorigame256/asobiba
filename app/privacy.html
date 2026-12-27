@@ -12,6 +12,16 @@
   【要決定：氏名】は App Store の審査に出す直前に本名へ替える（本人の決定）。
 -->
 <script src="js/skin-early.js"></script>
+<script>
+// アプリ版だけ: 前の画面で読み込み中だった帯広告が、この画面に貼られたら隠す（ads.js の hideLate と同じ役目。ウェブ版では何もしない）
+(function () {
+  var ad = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob;
+  if (!ad) return;
+  var hide = function () { ad.hideBanner({}).catch(function () {}); };
+  ad.addListener('bannerAdSizeChanged', function (s) { if (s && s.height > 0) hide(); });
+  hide();
+})();
+</script>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/doc.css">
 </head>

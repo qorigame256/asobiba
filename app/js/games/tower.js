@@ -156,14 +156,15 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'play' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'play' || s.over[p]) return null;
     const pk = key(s) + ':' + p;
     let plan = cpuPlan.get(pk);
     const t = since(key(s) + ':play');
     // ホストが開き直すと覚えが消えるので、局面の高さから続ける（真ん中に積んできたことにする。10段勝負の幅は局面から取る。CPU の覚えは、間に本人が積んでいると古い）
-    if (!plan || plan.k < s.h[p] || (plan.k > s.h[p] && plan.last?.k !== s.h[p])) {
-      plan = { k: s.h[p], x: 0, w: s.ten ? (s.w[p] / 1000) * BASE : plan?.w ?? BASE, at: t + 800 + Math.random() * 800, last: null };
+    // 代わるたびにも今から数え直す（took。前に代わったときの予定が過ぎていて、代わった瞬間に積んだ）
+    if (!plan || plan.took !== took || plan.k < s.h[p] || (plan.k > s.h[p] && plan.last?.k !== s.h[p])) {
+      plan = { took, k: s.h[p], x: 0, w: s.ten ? (s.w[p] / 1000) * BASE : plan?.w ?? BASE, at: t + 800 + Math.random() * 800, last: null };
       cpuPlan.set(pk, plan);
       if (cpuPlan.size > 100) cpuPlan.delete(cpuPlan.keys().next().value);
     }

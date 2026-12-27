@@ -429,6 +429,7 @@ export default {
       go.disabled = !sel;
       go.textContent = !sel ? '進む先を選んでね' : selTr.crash ? 'はみ出すけど進む' : selTr.fin !== null ? 'ゴールへ！' : 'ここへ進む';
       tapUp(go, () => {
+        const sel = this._sel?.get(selKey); // 離したときの選び（押している間に、もう一方の指で選び直していることがある）
         if (!sel || go.dataset.sent) return;
         go.dataset.sent = '1';
         this._sel.delete(selKey);

@@ -35,7 +35,7 @@
 // 手: { p: -1, t: 'start' | 'end' } / { p, t: 'scoop', n, v, c（みんなで1つのときは f, ms も） } / { p, t: 'break', n } / { p, t: 'out' }
 
 import { mulberry32 } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuFrom } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -209,11 +209,12 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'play' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'play' || s.out[p]) return null;
     const pk = key(s) + ':' + p;
     let plan = cpuPlan.get(pk);
-    if (!plan) { plan = { next: 2500 + Math.random() * 2000 }; cpuPlan.set(pk, plan); if (cpuPlan.size > 100) cpuPlan.delete(cpuPlan.keys().next().value); }
+    // 途中から代わったら、代わるたびに今から数える（始めから数えると予定が過ぎていて、代わった瞬間にすくった）
+    if (!plan || plan.took !== took) { plan = { took, next: cpuFrom(key(s) + ':play', took) + 2500 + Math.random() * 2000 }; cpuPlan.set(pk, plan); if (cpuPlan.size > 100) cpuPlan.delete(cpuPlan.keys().next().value); }
     const t = since(key(s) + ':play');
     if (t < plan.next || t >= limitOf(s)) return null;
     plan.next = t + 2500 + Math.random() * 2000;

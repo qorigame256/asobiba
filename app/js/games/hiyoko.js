@@ -20,7 +20,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 打った数, ms }
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[3, '3問'], [5, '5問'], [10, '10問']];
@@ -354,10 +354,10 @@ export default {
       t.textContent = fast ? `いちばん速かったのは ${fast}` : 'だれも正解できませんでした';
       card.append(t);
     }
-    const can0 = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < limit;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
     const pad = document.createElement('div');
     pad.className = 'az-pad nk-pad';
-    const canNow = () => can0 && !pad.dataset.sent && since(key) < limit;
+    const canNow = () => todo && !pad.dataset.sent && untilOver(key, limit, AFTER_MS) > 0;
     const show = () => {
       if (!shown) {
         const v = mine !== null ? String(mine) : typed.get(tk) || '';
@@ -396,7 +396,7 @@ export default {
         b.onclick = (e) => { e.preventDefault(); if (e.detail === 0) press(k); };
         pad.append(b);
       }
-      if (can0) {
+      if (todo) {
         keyHandler = (e) => {
           if (!pad.isConnected || !keyForGame(e, wrap)) return;
           if (e.key >= '0' && e.key <= '9') press(e.key);
@@ -423,13 +423,7 @@ export default {
     else note.textContent = hutOn(s.rules) ? '小屋の中のひよこも数えて「答える」（1回だけ）' : '数を打って「答える」（答えられるのは1回だけ）';
     wrap.append(note);
     if (shown) wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
-    if (canNow()) {
-      setTimeout(() => {
-        if (!pad.isConnected || pad.dataset.sent) return;
-        pad.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, limit, AFTER_MS));
-    }
+    if (todo) timeUp(pad, note, untilOver(key, limit, AFTER_MS));
   },
 
   review(s, me, o) {

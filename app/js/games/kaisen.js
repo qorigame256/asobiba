@@ -494,11 +494,11 @@ let plc = { key: null, ships: [], sel: 0, vert: false }; // 並べている途�
 // 推理のメモ（2026-11-11 本人の選択。room.md「UI・UX の4回目」）: 2人のとき、相手の海のまだ撃っていないマスに「ここには無い」の × を付けられる（自分の画面だけ。送らない・保存しない）。
 // 「✎ メモ」を押している間は、マスを押すと撃たずに × を付け外しする（相手の番の間も付けられる）。key は自分の席（対局が替わったら、船を並べる間に消す）
 let ksMemo = { key: null, cells: new Set(), on: false };
-let sonarMode = null; // ソナーで調べる所を選んでいる途中なら「手の数:自分の番号」（描き直しで消えないよう外に持つ）
+let sonarMode = null; // ソナーで調べる所を選んでいる途中なら「対局の鍵:手の数:自分の番号」（描き直しで消えないよう外に持つ）
 const SHELL_GAP = 140; // 一斉射撃の弾を1発ずつずらす ms
 let fxKey = null; // 着弾の動きを付けた手（同じ手で描き直したとき、推理のメモの付け外しなど、もう一度落とさない）
-let salvoSel = { key: null, cells: [] }; // サルボで選んでいる途中のマス（この端末だけ。手の一覧に入れない。key は「手の数:自分の番号」）
-let shiftMode = { key: null, k: null }; // 船を動かす: 動かす船を選んでいる途中なら key に「手の数:自分の番号」、k に選んだ船の番号
+let salvoSel = { key: null, cells: [] }; // サルボで選んでいる途中のマス（この端末だけ。手の一覧に入れない。key は「対局の鍵:手の数:自分の番号」）
+let shiftMode = { key: null, k: null }; // 船を動かす: 動かす船を選んでいる途中なら key に「対局の鍵:手の数:自分の番号」、k に選んだ船の番号
 
 const game = {
   id: 'kaisen',
@@ -724,14 +724,15 @@ const game = {
     }
     const canSonar = o.canMove && s.sonarOn && !s.sonar[me];
     const canShift = o.canMove && !!s.shift && s.shift[me] > 0 && shiftMoves(s, me).length > 0;
-    const shifting = canShift && shiftMode.key === `${s.count}:${me}`;
+    const now = `${o.gk}:${s.count}:${me}`; // 選んでいる途中の鍵。対局の鍵（o.gk）も入れないと、始め直した対局の同じ手番に残った
+    const shifting = canShift && shiftMode.key === now;
     if (!shifting && shiftMode.key) shiftMode = { key: null, k: null };
     if (shifting && sonarMode) sonarMode = null;
-    const aiming = !shifting && canSonar && sonarMode === `${s.count}:${me}`;
+    const aiming = !shifting && canSonar && sonarMode === now;
     // サルボ: 押すと選ぶ・もう一度押すと外す。決まった数を選ぶと「撃つ」が押せる
     const salvo = o.canMove && s.salvo;
     const want = salvo ? salvoCount(s, me) : 0;
-    if (salvo && salvoSel.key !== `${s.count}:${me}`) salvoSel = { key: `${s.count}:${me}`, cells: [] };
+    if (salvo && salvoSel.key !== now) salvoSel = { key: now, cells: [] };
     const picked = salvo ? salvoSel.cells : [];
     const draw = () => game.render(root, s, o);
     const foe = `${seatName(1 - me, o)}の海`;
@@ -787,7 +788,7 @@ const game = {
         root.append(sea(s, me, { title: k === null ? 'あなたの海 — 動かす船を選ぶ（まだ当たっていない船だけ）' : 'あなたの海 — 動かす向きを上の矢印で選ぶ', showShips: true, pick: { movable, sel: k, onPick: (j) => { shiftMode = { ...shiftMode, k: j }; draw(); } } }));
         return;
       }
-      if (canShift) btn(`🚢 船を動かす（のこり${s.shift[me]}回）`, 'secondary', () => { shiftMode = { key: `${s.count}:${me}`, k: null }; sonarMode = null; draw(); });
+      if (canShift) btn(`🚢 船を動かす（のこり${s.shift[me]}回）`, 'secondary', () => { shiftMode = { key: now, k: null }; sonarMode = null; draw(); });
       if (salvo && !aiming) {
         btn(`🎯 撃つ（${picked.length}/${want}）`, 'primary', () => {
           if (picked.length !== want) return;
@@ -797,7 +798,7 @@ const game = {
         }, picked.length !== want);
         if (picked.length) btn('選び直す', 'ghost', () => { picked.length = 0; draw(); });
       }
-      if (canSonar) btn(aiming ? 'ソナーをやめて撃つ' : '📡 ソナーを使う（1回だけ）', aiming ? 'ghost' : 'secondary', () => { sonarMode = aiming ? null : `${s.count}:${me}`; draw(); });
+      if (canSonar) btn(aiming ? 'ソナーをやめて撃つ' : '📡 ソナーを使う（1回だけ）', aiming ? 'ghost' : 'secondary', () => { sonarMode = aiming ? null : now; draw(); });
       root.append(acts);
     }
     root.append(sea(s, me, { title: mySea(me, o), showShips: true, small: true }));

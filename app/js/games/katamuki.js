@@ -347,7 +347,7 @@ export default {
     const th = threesOf(s.n, s.k, s.board);
     const empty = s.board.filter((v) => v === null).length;
     // 3つの並びの数（盤が埋まったときの決め方）。人ごとの区切りの所でだけ折り返す（.ktm-th）
-    // data-roll: 3つ並びの数が変わったら数字が回り「+1」「−1」が浮かぶ（main.js の rollNums。2026-12-01 の UI・UX の16回目）
+    // data-roll: 3つ並びの数が変わったら数字が回り「+1」「−1」が浮かぶ（main.js の rollNums。2026-12-01 の UI・UX の16回目。決着の数え上げの間は render が待たせる）
     let html = '<small>3つ並び</small> ' + Array.from({ length: s.n }, (_, p) => `<b class="pl ktm-th p${col(p)}">${this.players[col(p)]} <span data-roll="ktm${p}" data-v="${th[p]}">${th[p]}</span></b>`).join(' ');
     if (s.won?.full) html += '<br>盤が埋まったので、3つの並びの数で決めた';
     else if (s.won?.long) html += `<br>${maxPly(s.k)}手になったので、3つの並びの数で決めた`;
@@ -503,7 +503,11 @@ export default {
         }, t);
         t += step;
       });
-      if (counting) grid.dataset.endHold = String(Math.round(t + 200));
+      if (counting) {
+        grid.dataset.endHold = String(Math.round(t + 200));
+        // 状態の欄の「3つ並び」の数も、数え終わるまで前の数のまま待たせる（main.js の rollNums の data-roll-wait。灯りの陣取りと同じ）
+        for (const e of document.querySelectorAll('#status [data-roll^="ktm"]')) e.dataset.rollWait = String(Math.round(t));
+      }
     } else {
       // 数え上げの段を出さないときも見えない入れ物を置く（2回押しの薄い石を作る main.js の ghostOne が、3つ並びで決まる最後の1手の先の盤と子の数で並びを比べるため。
       // 前はその1手だけ、薄い石が出ずに輪だけになっていた。2026-12-01 の2回目の Codex の点検のあと本人が推奨を承認）

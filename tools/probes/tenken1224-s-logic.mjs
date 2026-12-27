@@ -57,7 +57,7 @@ function hostPage(saved) {
   });
   w.lendSaved(saved);
   w.S = saved ?? { mode: 'online', code: 'ABCDE', isHost: true, gameId: 'iro', round: 1, order: ['h', 'a'], moves: [] };
-  w.S.refKey = null;
+  Object.assign(w.S, { refKey: null, enterAt: T.t }); // enterPlay と同じ
   w.render();
   return w;
 }
@@ -157,7 +157,7 @@ const reload = (w, away) => { w.saveRoom(); const data = JSON.parse(w.sessionSto
 
 /* ---------- 時計を渡す相手 ---------- */
 {
-  const page = (S, over = {}) => { const w = box(['askState', 'onConn', 'acceptMember', 'backFromLobby', 'showBoard', 'BACK_WAIT_MS'], { GAMES: { iro: GAME }, sent: [], drawn: 0, send: (m) => w.sent.push(m), sendState: () => w.sent.push({ type: 'state' }), render: () => { if (!w.S.lobbyView) w.drawn++; }, clocksOut: () => [['k', 5]], alive: () => true, cleanName: (x) => x, isHidden: () => false, notInYet: () => false, S, ...over }); return w; };
+  const page = (S, over = {}) => { const w = box(['askState', 'onConn', 'acceptMember', 'backFromLobby', 'showBoard', 'BACK_WAIT_MS', 'BACK_CONN_MS'], { GAMES: { iro: GAME }, sent: [], drawn: 0, send: (m) => w.sent.push(m), sendState: () => w.sent.push({ type: 'state' }), render: () => { if (!w.S.lobbyView) w.drawn++; }, clocksOut: () => [['k', 5]], alive: () => true, cleanName: (x) => x, isHidden: () => false, notInYet: () => false, S, ...over }); return w; };
   const g = page({ isHost: false, myId: 'g', members: ['h', 'g'], order: ['h', 'g'], moves: [], gameId: 'iro', round: 1, conn: 'connecting', everReady: true, clkAsk: false });
   const hello = () => JSON.parse(JSON.stringify(g.sent.find((m) => m.type === 'hello')));
   g.onConn('ready');
@@ -190,7 +190,7 @@ const reload = (w, away) => { w.saveRoom(); const data = JSON.parse(w.sessionSto
   const body = pick(/^document\.addEventListener\('visibilitychange', \(\) => \{\n  if \(document\.visibilityState === 'hidden'\)[\s\S]*?^\}\);$/m, '裏に回ったときの受け口');
   const S = { mode: 'online', isHost: false, clkAsk: false, net: { close() {} } };
   let asked = null;
-  new Function('document', 'S', 'Date', 'saveRoom', 'openNet', 'notInYet', 'takenByOther', 'readJson', `const HIDDEN_RECONNECT_MS = 3000, LAST_AT_KEY = ''; let hiddenAt = null; ${body}`)(document, S, { now: () => T.t }, () => { saves++; }, () => { asked = S.clkAsk; }, () => false, () => false, () => null);
+  new Function('document', 'S', 'Date', 'saveRoom', 'openNet', 'notInYet', 'takenByOther', 'readJson', 'noteSeen', `const HIDDEN_RECONNECT_MS = 3000, LAST_AT_KEY = ''; let hiddenAt = null; ${body}`)(document, S, { now: () => T.t }, () => { saves++; }, () => { asked = S.clkAsk; }, () => false, () => false, () => null, () => {});
   on();
   assert.equal(saves, 1, '裏へ回ったとき: 時計と締め切りを覚える');
   go(8000);

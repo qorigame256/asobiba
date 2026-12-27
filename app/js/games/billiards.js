@@ -176,10 +176,14 @@ const guideOf = (s) => (GUIDES.some(([v]) => v === s.rules?.guide) ? s.rules.gui
 const clone = (s) => ({ ...s, balls: s.balls.map((b) => b.slice()), got: s.got.slice() });
 const meOf = (o) => (o.me >= 0 && !o.watching ? o.me : null);
 const now = () => performance.now();
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------- 画面 ---------- */
 
 let ui = null;
+const animMs = (a) => (a.frames.length * 1000) / 30; // 打球を見せる長さ
+// ほかの人（CPU を含む）の打球が転がっている間か。その間は、打った結果（落とした数・勝ちの色・一言）を出さない。自分の打球は、見せ終えてから手を送るので当たらない
+const rolling = () => !!ui.anim && !ui.anim.send;
 
 function draw() {
   const { s, o } = ui.cur;
@@ -252,11 +256,14 @@ function draw() {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff';
   ctx.font = `bold ${Math.max(12, k * 0.04)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
-  if (!s.winner && s.winner !== 0) {
-    const who = s.turn === ui.me ? 'あなた' : o.names[s.turn];
-    ctx.fillText(`${who}の番 ・ ねらうのは ${lowestOf(s)}番`, k / 2, T * k - 8 > 10 ? T * k * 0.7 : 14);
+  const last = s.winner !== null && rolling() ? s.last : null; // 決着の1打が転がっている間は、打つ前の字のまま
+  if (s.winner === null || last) {
+    const p = last ? last.p : s.turn;
+    const who = p === ui.me ? 'あなた' : o.names[p];
+    ctx.fillText(`${who}の番 ・ ねらうのは ${lowestOf(last ? { balls: last.from } : s)}番`, k / 2, T * k - 8 > 10 ? T * k * 0.7 : 14);
   }
-  if (now() - ui.msgAt < 2200 && ui.msg) {
+  const age = now() - ui.msgAt;
+  if (ui.msg && age >= 0 && age < 2200) { // msgAt は転がり終わる時刻なので、それまでは出さない
     ctx.font = `bold ${k * 0.06}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = k * 0.01;
     ctx.strokeText(ui.msg, k / 2, k * 0.95); ctx.fillText(ui.msg, k / 2, k * 0.95);
@@ -314,11 +321,12 @@ function drawBall(ctx, k, b) {
 function loop(token) {
   if (ui !== token || !ui.canvas.isConnected) return;
   if (ui.wrap.clientWidth !== ui.boxW) resize();
-  if (ui.anim && now() - ui.anim.at > (ui.anim.frames.length * 1000) / 30) {
+  if (ui.anim && now() - ui.anim.at > animMs(ui.anim)) {
     const a = ui.anim;
     ui.anim = null;
     if (a.pot.length) play('drop');
     if (a.send) ui.cur.o.onMove(a.send);
+    else drawHead(true); // 待たせていた分を出す（決着のあとは main.js が盤を描き直さないので、ここで）
   }
   draw();
   requestAnimationFrame(() => loop(token));
@@ -338,6 +346,23 @@ function shotMsg(s) {
   if (x.win !== undefined) return `${topOf(s)}番が落ちた！`;
   if (x.foul) return x.foul;
   return x.pot.length ? `${x.pot.join('・')}番が落ちた！続けて打てる` : '';
+}
+
+// 名前の札と、その下の一言
+function drawHead(fresh) {
+  const { s, o } = ui.cur;
+  const x = s.last, wait = rolling(), over = s.winner !== null;
+  const got = wait ? s.got.map((v, p) => (p === x.p ? v - x.pot.length : v)) : s.got;
+  const chips = scoreChips({ ...o, fresh }, got, { turn: !over ? s.turn : wait ? x.p : null, won: over && !wait ? [s.winner] : [] });
+  chips.querySelectorAll('.pt-score small').forEach((e) => { e.textContent = '個'; });
+  const info = document.createElement('p');
+  info.className = 'cc-log bl-info';
+  const lastTxt = wait ? '' : shotMsg(s);
+  info.textContent = over ? '' : (lastTxt ? lastTxt + '　' : '') + (ui.mine ? (s.hand ? 'あなたの番（手玉を好きな所に置ける）' : 'あなたの番') : '');
+  chips.scrollLeft = ui.chips.scrollLeft;
+  ui.chips.replaceWith(chips);
+  ui.info.replaceWith(info);
+  Object.assign(ui, { chips, info });
 }
 
 // 打つ（自分の画面）: 動きを計算して見せ、見せ終わったら手を送る
@@ -503,13 +528,7 @@ export default {
 
   render(root, s, o) {
     const me = meOf(o);
-    const chips = scoreChips(o, s.got, { turn: s.winner === null ? s.turn : null, won: s.winner !== null ? [s.winner] : [] });
-    chips.querySelectorAll('.pt-score small').forEach((x) => { x.textContent = '個'; });
-    const info = document.createElement('p');
-    info.className = 'cc-log bl-info';
-    const lastTxt = shotMsg(s);
     const myTurn = me !== null && s.winner === null && s.turn === me && o.canMove;
-    info.textContent = s.winner !== null ? '' : (lastTxt ? lastTxt + '　' : '') + (myTurn ? (s.hand ? 'あなたの番（手玉を好きな所に置ける）' : 'あなたの番') : '');
     const key = `${s.seed}:${me}`;
     const fresh = !(ui?.key === key && root.contains(ui.canvas));
     if (fresh) {
@@ -520,36 +539,36 @@ export default {
       const canvas = document.createElement('canvas');
       canvas.className = 'ac-canvas';
       wrap.append(canvas);
+      const chips = document.createElement('div'), info = document.createElement('p'); // 中身は下の drawHead が入れる
       root.append(chips, info, wrap);
       ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, aim: null, place: null, msg: '', msgAt: -1e9, shown: s.shots };
-      resize();
-      hook(canvas);
-      loop(ui);
-    } else {
-      chips.scrollLeft = ui.chips.scrollLeft;
-      ui.chips.replaceWith(chips);
-      ui.chips = chips;
-      ui.info.replaceWith(info);
-      ui.info = info;
-      ui.cur = { s, o };
-    }
+    } else ui.cur = { s, o };
+    ui.mine = myTurn;
     // ほかの人（CPU を含む）が打った手: 同じ打ち方で動きを再生してから、送られた位置に合わせる
     if (s.shots > ui.shown) {
       ui.shown = s.shots;
       const x = s.last;
-      if (x && x.n === s.shots - 1 && !fresh) {
+      const over = s.winner !== null;
+      ui.anim = null;
+      if (x && x.n === s.shots - 1 && !fresh && !(over && calm())) { // 動きを減らす設定では main.js が判子を待たせないので、決着の1打は止まった所から出す
         const start = x.from.filter(([id]) => id !== 0).map(([id, bx, by]) => ({ id, x: bx / U, y: by / U })).concat([{ id: 0, x: x.cx / U, y: x.cy / U }]);
         const res = simulate(start, x.vx / U, x.vy / U, { record: true });
         ui.anim = { frames: res.frames.concat([ballsOf(s).map((b) => [b.id, b.x, b.y])]), at: now(), pot: x.pot, send: null };
+        if (over && o.fresh) ui.wrap.dataset.endHold = String(Math.round(animMs(ui.anim) + 200)); // 判子と勝ち負けの音・文は、玉が止まってから（main.js の render）
         play('smack');
       }
+    }
+    drawHead(o.fresh);
+    if (fresh) {
+      resize();
+      hook(ui.canvas);
+      loop(ui);
     }
     if (s.last && (ui.lastMsgN ?? -1) < s.last.n) {
       ui.lastMsgN = s.last.n;
       ui.msg = shotMsg(s);
-      ui.msgAt = now() + (ui.anim ? (ui.anim.frames.length * 1000) / 30 : 0);
+      ui.msgAt = now() + (ui.anim ? animMs(ui.anim) : 0);
     }
-    ui.mine = myTurn;
     ui.canPlace = myTurn && s.hand;
     if (!ui.canPlace) ui.place = null;
     else if (!ui.place) {

@@ -353,7 +353,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? (s.share ? 300 : 200) : 500; },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own = took === undefined) {
     if (!this.canAct(s, p)) return null;
     if (s.share) {
       const rnd = mulberry32((s.seed * 43 + s.q * 17 + s.tn * 101 + p * 1031 + 3331) >>> 0);
@@ -369,6 +369,9 @@ export default {
     if (doneOf(s, p)) return null;
     const plan = cpuPlan(s, s.q, p);
     const t = since(qKey(s));
+    // 人の代わりの席は、本人がはかった回数より少ない回数で答えない（少ないほど上の順位になる）。届いた回数は外から来る値なので、答えに入れられる数までに切る
+    const v = own ? null : others.get(p);
+    const w = v?.key === qKey(s) ? Math.max(plan.w, Math.min(v.w, capOf(s), 99)) : plan.w;
     if (s.miss[p] !== null) {
       let { b2, at2 } = plan;
       const miss = s.miss[p];
@@ -384,11 +387,11 @@ export default {
       }
       if (at2 >= limitOf(s)) return null;
       at2 = Math.round(cpuAt(qKey(s), took, at2, limitOf(s)));
-      return t >= at2 ? { t: 'ans', q: s.q, b: b2, w: plan.w, ms: Math.max(at2, Math.round(t)), k: 2 } : null;
+      return t >= at2 ? { t: 'ans', q: s.q, b: b2, w, ms: Math.max(at2, Math.round(t)), k: 2 } : null;
     }
     if (plan.b === null || plan.at >= limitOf(s)) return null;
     const at = Math.round(cpuAt(qKey(s), took, plan.at, limitOf(s)));
-    return t >= at ? { t: 'ans', q: s.q, b: plan.b, w: plan.w, ms: Math.max(at, Math.round(t)), k: 1 } : null;
+    return t >= at ? { t: 'ans', q: s.q, b: plan.b, w, ms: Math.max(at, Math.round(t)), k: 1 } : null;
   },
 
   // ほかの人のはかった回数（見た目だけ）
@@ -548,6 +551,7 @@ export default {
       loc.w += 1;
       const r = weigh(fake, L, R, s.light[s.q]);
       o.stream?.({ key, w: loc.w });
+      others.set(me, { key, w: loc.w }); // 部屋を作った人が待合室を見に行ったとき、その席を代わった CPU が見る（cpu）
       ui.paintChips();
       loc.tilt = r;
       paint();

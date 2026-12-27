@@ -1,0 +1,335 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "copy": [
+  "app",
+  "tools/probes/tenken1224-i-dom.mjs",
+  "tools/probes/review1226-f5-logic.mjs"
+ ],
+ "cwd": "copy",
+ "reuse": true,
+ "test": [
+  "node",
+  "tools/probes/review1226-f5-logic.mjs"
+ ],
+ "failPattern": "^NG  (.+?)(?: … .*)?$",
+ "ranPattern": "^(OK|NG)  ",
+ "stopEarly": true,
+ "timeoutSec": 180,
+ "breaks": [
+  {
+   "name": "指スマ: 「抜けました」を数え終わりまで隠さない",
+   "file": "app/js/games/yubisuma.js",
+   "old": "if (fell && me === L.parent) tells.push(",
+   "new": "if (false) tells.push(",
+   "expect": [
+    "指スマ: 「抜けました」は数え終わってから（抜けた本人）",
+    "指スマ: 「抜けました」は数え終わってから（その席を見ている観戦の人）"
+   ]
+  },
+  {
+   "name": "指スマ: 状態の欄の人数を先に減らす",
+   "file": "app/js/games/yubisuma.js",
+   "old": "const say = fell && counting ? document",
+   "new": "const say = false ? document",
+   "expect": [
+    "指スマ: 状態の欄の人数も数え終わるまで抜ける前のまま（抜けた本人）"
+   ]
+  },
+  {
+   "name": "指スマ: 当たりの音を開いた瞬間に鳴らす",
+   "file": "app/js/games/yubisuma.js",
+   "old": "if (b.round === a.round || ring === ckeyOf(b.last)) return 'pop';",
+   "new": "if (b.round === a.round) return 'pop';",
+   "expect": [
+    "指スマ: 当たりの音は数え終わってから1回（抜けた本人）"
+   ]
+  },
+  {
+   "name": "指スマ: 次の回が先に開いても、音を数え終わりまで待つ",
+   "file": "app/js/games/yubisuma.js",
+   "old": "ring === null || ring === ckey ? ckey : 'now'",
+   "new": "ckey",
+   "expect": [
+    "指スマ: 数え終わる前に次の回が開いたら、開いたときに1回鳴らす"
+   ]
+  },
+  {
+   "name": "指スマ: 0本の回の音を二重に鳴らす",
+   "file": "app/js/games/yubisuma.js",
+   "old": "let drawn = !anim;",
+   "new": "let drawn = true;",
+   "expect": [
+    "指スマ: 0本で当てた回の音は1回だけ"
+   ]
+  },
+  {
+   "name": "指スマ: 自分が抜けた回のあとも CPU が1秒で選ぶ",
+   "file": "app/js/games/yubisuma.js",
+   "old": "s.last?.out && s.last.total ? 450",
+   "new": "false ? 450",
+   "expect": [
+    "指スマ: 自分が抜けた回は、数え終わって「当たり！」と音が出てから次の回（CPU 2体）",
+    "指スマ: 自分が抜けた回は、数え終わって「当たり！」と音が出てから次の回（CPU 3体）"
+   ]
+  },
+  {
+   "name": "指スマ: CPU だけの回の音も数え終わりまで待たせる",
+   "file": "app/js/games/yubisuma.js",
+   "old": "const rush = !!L && !L.out &&",
+   "new": "const rush = false &&",
+   "expect": [
+    "指スマ: CPU だけの回は1秒で進み、音は開いたときに1回ずつ（CPU 2体）",
+    "指スマ: CPU だけの回は1秒で進み、音は開いたときに1回ずつ（CPU 3体）"
+   ]
+  },
+  {
+   "name": "指スマ: 数え終わりに出す人数を、差し替えたあとの欄から読む",
+   "file": "app/js/games/yubisuma.js",
+   "old": "say.innerHTML = text(done ? s : { ...s, hands: L.hands }); shown = done; });",
+   "new": "say.innerHTML = done ? now : text({ ...s, hands: L.hands }); shown = done; }); const now = say.innerHTML;",
+   "expect": [
+    "指スマ: 数え上げの間に本数を選んでも、数え終わったら今の人数に戻る（300ms）",
+    "指スマ: 数え上げの間に本数を選んでも、数え終わったら今の人数に戻る（1480ms）"
+   ]
+  },
+  {
+   "name": "指スマ: 描き直した欄に今の文が出ていると決めつける",
+   "file": "app/js/games/yubisuma.js",
+   "old": "let shown = null; // いま出ている文",
+   "new": "let shown = true; // いま出ている文",
+   "expect": [
+    "指スマ: 数え上げの間に本数を選んでも、数え終わったら今の人数に戻る（1480ms）"
+   ]
+  },
+  {
+   "name": "指スマ: 音を鳴らしてよい間を、動きと同じ0.6秒に戻す",
+   "file": "app/js/games/yubisuma.js",
+   "old": "< 450 + ms + 2000) play(",
+   "new": "< 450 + ms + 600) play(",
+   "expect": [
+    "指スマ: 裏のタブ（タイマーが1秒ごと）でも、当たりの音が1回鳴る"
+   ]
+  },
+  {
+   "name": "指スマ: 数え終わりから長くたっても音を鳴らす",
+   "file": "app/js/games/yubisuma.js",
+   "old": "< 450 + ms + 2000) play(",
+   "new": "< Infinity) play(",
+   "expect": [
+    "指スマ: 待合室から遅れて戻った人に、過ぎた当たりの音を鳴らさない"
+   ]
+  },
+  {
+   "name": "指スマ: 抜けた人にも「選んでください」",
+   "file": "app/js/games/yubisuma.js",
+   "old": "const on = me >= 0 && active(s, me);",
+   "new": "const on = me >= 0;",
+   "expect": [
+    "状態の欄: 抜けた人に「選んでください」と出さない（指スマ）"
+   ]
+  },
+  {
+   "name": "ためてビーム: やられた人にも「選んでください」",
+   "file": "app/js/games/tamebeam.js",
+   "old": "const on = me >= 0 && active(s, me);",
+   "new": "const on = me >= 0;",
+   "expect": [
+    "状態の欄: 抜けた人に「選んでください」と出さない（ためてビーム）"
+   ]
+  },
+  {
+   "name": "スピード: 上がった人にも「押してください」",
+   "file": "app/js/games/speed.js",
+   "old": "me < 0 || s.place[me] !== null ? '「スピード！」を待っています…'",
+   "new": "me < 0 ? '「スピード！」を待っています…'",
+   "expect": [
+    "状態の欄: 抜けた人に「選んでください」と出さない（スピード）"
+   ]
+  },
+  {
+   "name": "記憶リレー: 脱落した人にも「覚えて」「押して」",
+   "file": "app/js/games/kioku.js",
+   "old": "const on = me >= 0 && s.lives[me] > 0;",
+   "new": "const on = me >= 0;",
+   "expect": [
+    "状態の欄: 抜けた人に「選んでください」と出さない（記憶リレー（光る間））",
+    "状態の欄: 抜けた人に「選んでください」と出さない（記憶リレー（押す間））"
+   ]
+  },
+  {
+   "name": "打ち上げ花火: もう選んだ人にも「選んでください」",
+   "file": "app/js/games/hanabi.js",
+   "old": "this.canAct(s, me) ? '花火の形を選んでください'",
+   "new": "me >= 0 ? '花火の形を選んでください'",
+   "expect": [
+    "状態の欄: 抜けた人に「選んでください」と出さない（打ち上げ花火（もう選んだ人））"
+   ]
+  },
+  {
+   "name": "人狼: 追放された人にも「話し合って」",
+   "file": "app/js/games/jinro.js",
+   "old": "me >= 0 && s.alive[me] ? '文字で話し合って",
+   "new": "me >= 0 ? '文字で話し合って",
+   "expect": [
+    "状態の欄: 抜けた人に「選んでください」と出さない（人狼の昼）"
+   ]
+  },
+  {
+   "name": "せりあい: 見出しを直の字に戻す",
+   "file": "app/js/games/seri.js",
+   "old": "head.append(say);",
+   "new": "head.append(say.textContent);",
+   "expect": [
+    "見出し: 文が1つの部品に入っている（せりあい・観戦で選んだ、まだの人）",
+    "見出し: 文が1つの部品に入っている（せりあい・観戦で選んだ、出した人）"
+   ]
+  },
+  {
+   "name": "ヒット＆ブロー: 「答え」の見出しを直の字に戻す",
+   "file": "app/js/games/hitblow.js",
+   "old": "head.append(say, g);",
+   "new": "head.append(say.textContent, g);",
+   "expect": [
+    "見出し: 文が1つの部品に入っている（ヒット＆ブロー・自分の答え）"
+   ]
+  },
+  {
+   "name": "ヒット＆ブロー: 「予想」の見出しを直の字に戻す",
+   "file": "app/js/games/hitblow.js",
+   "old": "head.append(say);",
+   "new": "head.append(say.textContent);",
+   "expect": [
+    "見出し: 文が1つの部品に入っている（ヒット＆ブロー・観戦で選んだ人の予想）"
+   ]
+  },
+  {
+   "name": "いろあわせ: 手札の見出しを直の字に戻す",
+   "file": "app/js/games/colors.js",
+   "old": "head.append(say);",
+   "new": "head.append(say.textContent);",
+   "expect": [
+    "見出し: 文が1つの部品に入っている（いろあわせ・自分の手札）"
+   ]
+  },
+  {
+   "name": "灯りの陣取り: 数え上げの間に数を待たせない",
+   "file": "app/js/games/akari.js",
+   "old": "e.dataset.rollWait = String(Math.round(cntEnd));",
+   "new": "e.dataset.rollWait = '0';",
+   "expect": [
+    "灯りの陣取り: 決着の手では、盤で数え終わるまで状態の欄の数を待たせる"
+   ]
+  },
+  {
+   "name": "灯りの陣取り: 決着した局面ではいつも待たせる",
+   "file": "app/js/games/akari.js",
+   "old": "data-v=\"${x}\">${x}</span>",
+   "new": "data-v=\"${x}\"${over ? ' data-roll-wait=\"2500\"' : ''}>${x}</span>",
+   "expect": [
+    "灯りの陣取り: 待合室にいる間に決着したら、戻った人には今の数をすぐ出す"
+   ]
+  },
+  {
+   "name": "光線の鏡: 数え上げの間に数を待たせない",
+   "file": "app/js/games/kousen.js",
+   "old": "e.dataset.rollWait = String(Math.round(cntEnd));",
+   "new": "e.dataset.rollWait = '0';",
+   "expect": [
+    "光線の鏡: 決着の手では、盤で数え終わるまで状態の欄の数を待たせる"
+   ]
+  },
+  {
+   "name": "光線の鏡: 決着した局面ではいつも待たせる",
+   "file": "app/js/games/kousen.js",
+   "old": "data-v=\"${s.sc[p]}\">${s.sc[p]}</span>",
+   "new": "data-v=\"${s.sc[p]}\"${s.won ? ' data-roll-wait=\"2500\"' : ''}>${s.sc[p]}</span>",
+   "expect": [
+    "光線の鏡: 待合室にいる間に決着したら、戻った人には今の数をすぐ出す"
+   ]
+  },
+  {
+   "name": "傾ける盤: 数え上げの間に数を待たせない",
+   "file": "app/js/games/katamuki.js",
+   "old": "e.dataset.rollWait = String(Math.round(t));",
+   "new": "e.dataset.rollWait = '0';",
+   "expect": [
+    "傾ける盤: 決着の手では、盤で数え終わるまで状態の欄の数を待たせる"
+   ]
+  },
+  {
+   "name": "満ち潮の島: 潮が上がった局面ではいつも待たせる",
+   "file": "app/js/games/shio.js",
+   "old": "data-v=\"${s.pts[p]}\">${s.pts[p]}</span>",
+   "new": "data-v=\"${s.pts[p]}\"${s.gain ? ' data-roll-wait=\"2500\"' : ''}>${s.pts[p]}</span>",
+   "expect": [
+    "満ち潮の島: 待合室にいる間に決着したら、戻った人には今の数をすぐ出す"
+   ]
+  },
+  {
+   "name": "海戦ゲーム: 選びかけの鍵から対局を外す",
+   "file": "app/js/games/kaisen.js",
+   "old": "const now = `${o.gk}:${s.count}:${me}`;",
+   "new": "const now = `${s.count}:${me}`;",
+   "expect": [
+    "海戦ゲーム: 選びかけは同じ対局の描き直しで残り、次の対局には残らない（ソナー）",
+    "海戦ゲーム: 選びかけは同じ対局の描き直しで残り、次の対局には残らない（サルボ）",
+    "海戦ゲーム: 選びかけは同じ対局の描き直しで残り、次の対局には残らない（船を動かす）"
+   ]
+  },
+  {
+   "name": "石取り: 選びかけを次の対局へ残す",
+   "file": "app/js/games/nim.js",
+   "old": " || pickedOf !== s.seed) picked = null;",
+   "new": ") picked = null;",
+   "expect": [
+    "石取りゲーム: 選びかけは同じ対局の描き直しで残り、次の対局には残らない"
+   ]
+  },
+  {
+   "name": "戦争: 選びかけを次の対局へ残す",
+   "file": "app/js/games/sensou.js",
+   "old": " || chosenOf !== s.seed) chosen = null;",
+   "new": ") chosen = null;",
+   "expect": [
+    "戦争: 選びかけは同じ対局の描き直しで残り、次の対局には残らない"
+   ]
+  },
+  {
+   "name": "ポーカー: 選びかけを次の対局へ残す",
+   "file": "app/js/games/poker.js",
+   "old": "const key = `${s.seed}:${s.handNo}:${me}`;",
+   "new": "const key = `${s.handNo}:${me}`;",
+   "expect": [
+    "ポーカー: 選びかけは同じ対局の描き直しで残り、次の対局には残らない"
+   ]
+  },
+  {
+   "name": "大富豪: 局面から種を外す",
+   "file": "app/js/games/daifugo.js",
+   "old": "n, seed, rules: { ...rules }, hands,",
+   "new": "n, rules: { ...rules }, hands,",
+   "expect": [
+    "大富豪: 選びかけは同じ対局の描き直しで残り、次の対局には残らない"
+   ]
+  },
+  {
+   "name": "麻雀: 選びかけを次の対局へ残す",
+   "file": "app/js/games/mahjong.js",
+   "old": "const key = `${s.seed}:${s.seq}:${o.me}`;",
+   "new": "const key = `${s.seq}:${o.me}`;",
+   "expect": [
+    "麻雀: 選びかけは同じ対局の描き直しで残り、次の対局には残らない"
+   ]
+  },
+  {
+   "name": "いろあわせ: 選びかけを次の対局へ残す",
+   "file": "app/js/games/colors.js",
+   "old": " || pickSeed !== s.seed) picking = null;",
+   "new": ") picking = null;",
+   "expect": [
+    "いろあわせ: 選びかけは同じ対局の描き直しで残り、次の対局には残らない"
+   ]
+  }
+ ]
+}

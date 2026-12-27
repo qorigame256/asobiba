@@ -35,8 +35,8 @@
     {
       "name": "コップ: 代わった分を足さない",
       "file": "app/js/games/cup.js",
-      "old": "plan.at + (late && late + 1500)",
-      "new": "plan.at",
+      "old": "(late && !own ? late + 1500 : 0)",
+      "new": "0",
       "expect": [
         "コップのどれ？: 代わった CPU が、代わる前の時刻で答えない"
       ]

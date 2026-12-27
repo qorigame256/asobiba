@@ -1,0 +1,317 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/css/style.css",
+    "app/index.html",
+    "tools/probes/review1226-f2-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1226-f2-logic.mjs"
+  ],
+  "failPattern": "^NG  (.+?)(?:  .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 180,
+  "stopEarly": true,
+  "breaks": [
+    { "name": "決着が消えても知らせを捨てない",
+      "file": "app/js/main.js",
+      "old": "  if (!res || (S.endFx && S.endFx.key !== timerKey())) dropEnd();\n",
+      "new": "  if (S.endFx && S.endFx.key !== timerKey()) dropEnd();\n",
+      "expect": [
+        "判子: 消えた決着の判子は、すぐ片付ける",
+        "判子: 決着が消えて、同じ決着になる（判子を待たない盤）"
+      ]
+    },
+    { "name": "待つ間に替わった決着を見直さない",
+      "file": "app/js/main.js",
+      "old": "  clearEnd(S.endFx);\n",
+      "new": "  clearEnd(S.endFx);\n  const was = game.result(replay(S)); game = { ...game, result: () => was };\n",
+      "expect": [
+        "判子: 決着がそのまま別の決着に替わる（判子を待つ間）"
+      ]
+    },
+    { "name": "新しい予約に替わっても前の予約を止めない",
+      "file": "app/js/main.js",
+      "old": "const still = () => S?.endFx === e && timerKey()",
+      "new": "const still = () => S && timerKey()",
+      "expect": [
+        "判子: 決着が消えて、別の決着になる（判子を待つ間）"
+      ]
+    },
+    { "name": "結果の文を待たせる時刻を持ち越す",
+      "file": "app/js/main.js",
+      "old": "  endText = null;\n  sceneMemo.key",
+      "new": "  sceneMemo.key",
+      "expect": [
+        "判子: 消えた決着の待ちを、次の決着に持ち越さない"
+      ]
+    },
+    { "name": "出したあとで替わった決着を出し直さない",
+      "file": "app/js/main.js",
+      "old": "S.endFx.out && !endTold(game, res)",
+      "new": "false",
+      "expect": [
+        "判子: 決着がそのまま別の決着に替わる（判子を待たない盤）"
+      ]
+    },
+    { "name": "手の数が増えない決着を知らせない",
+      "file": "app/js/main.js",
+      "old": ": S.openAt === timerKey())) tellEnd(game);",
+      "new": ": false)) tellEnd(game);",
+      "expect": [
+        "判子: 手の数が増えずに決着しても出る（判子を待たない盤）",
+        "判子: 手の数が増えずに決着しても出る（判子を待つ間）"
+      ]
+    },
+    { "name": "前の対局の判子の覚えを、次の対局と比べる",
+      "file": "app/js/main.js",
+      "old": "  if (!res || (S.endFx && S.endFx.key !== timerKey())) dropEnd();\n",
+      "new": "  if (!res) dropEnd();\n",
+      "expect": [
+        "判子: 見ていない対局の決着は、前の対局の判子のあとでも出さない"
+      ]
+    },
+    { "name": "いまの席で比べる",
+      "file": "app/js/main.js",
+      "old": "S.endFx.out === endSig(game, res, S.endFx.me)",
+      "new": "S.endFx.out === endSig(game, res, myPlayer())",
+      "expect": [
+        "判子: 観戦の人が、決着のあとで席に入っても2回出さない"
+      ]
+    },
+    { "name": "待合室を見ている間の決着を知らせる",
+      "file": "app/js/main.js",
+      "old": "    S.openAt = null;\n    renderAwayLobby",
+      "new": "    renderAwayLobby",
+      "expect": [
+        "判子: 待合室を見ている間に決着していたら、戻っても出さない"
+      ]
+    },
+    { "name": "手が足されただけの決着を2回出す",
+      "file": "app/js/main.js",
+      "old": " || endTold(game, res)) return;",
+      "new": ") return;",
+      "expect": [
+        "判子: 決着はそのままで手が足されただけなら、2回出さない（判子を待たない盤）"
+      ]
+    },
+    { "name": "替わった決着の名場面を作り直さない",
+      "file": "app/js/main.js",
+      "old": "S.endRes !== resNow) sceneMemo.key = trailMemo.key = null;",
+      "new": "S.endRes !== resNow) ;",
+      "expect": [
+        "判子: 替わった決着の盤と名場面が出る（判子を待つ間）"
+      ]
+    },
+    { "name": "ゲストの見えた決着をすぐ記録する",
+      "file": "app/js/main.js",
+      "old": "  if (!now && !S.isHost && (game.realtime || game.anytime",
+      "new": "  if (false && (game.realtime || game.anytime",
+      "expect": [
+        "記録: ゲストの画面では、ホストが数えた決着だけを残す"
+      ]
+    },
+    { "name": "部屋を作った人がいなくても待つ",
+      "file": "app/js/main.js",
+      "old": " && !S.hostLeft && alive(S.members[0]) && S.streak?.counted",
+      "new": " && S.streak?.counted",
+      "expect": [
+        "記録: 部屋を作った人がいなければ、待たずに残す"
+      ]
+    },
+    { "name": "決着のあとでも待ったで戻す",
+      "file": "app/js/main.js",
+      "old": "if (now && GAMES[S.gameId].result(now)) { S.undoAsk = null; return; }",
+      "new": "if (false) { S.undoAsk = null; return; }",
+      "expect": [
+        "待った: 決着したあとに届いた頼みでは戻さない"
+      ]
+    },
+    { "name": "遅れて届いた連勝の煙をすぐ出す",
+      "file": "app/js/main.js",
+      "old": "flameFx = { key, t: Date.now() + endLeft(),",
+      "new": "flameFx = { key, t: Date.now(),",
+      "expect": [
+        "連勝の煙: ゲストの画面でも、帯が見えるようになってから出る"
+      ]
+    },
+    { "name": "解いたあとの締め切りを待たない",
+      "file": "app/js/main.js",
+      "old": "const ms = Math.max(back, Math.min(r.ms, again ? S.refAt.at - Date.now() : Infinity));",
+      "new": "const ms = Math.min(r.ms, again ? Math.max(RELOAD_WAIT_MS, S.refAt.at - Date.now()) : Infinity);",
+      "expect": [
+        "締め切り: 裏から戻ったとき、もう解いてある問題でも友だちの答えを待つ",
+        "締め切り: 読み込み直したとき、もう解いてある問題でも友だちの答えを待つ"
+      ]
+    },
+    { "name": "裏から戻った時刻を覚えない",
+      "file": "app/js/main.js",
+      "old": "S.refAt.at = 0; S.backAt = Date.now(); render()",
+      "new": "S.refAt.at = 0; render()",
+      "expect": [
+        "締め切り: 裏から戻ったあと、1人目の答えで鍵が替わっても2人目を待つ"
+      ]
+    },
+    { "name": "待合室を見ていたことを覚えない",
+      "file": "app/js/main.js",
+      "old": "'refAt', 'lookTook', 'lobbyView'];",
+      "new": "'refAt', 'lookTook'];",
+      "expect": [
+        "待合室で読み込み直す: 待合室を見ていたことを覚える"
+      ]
+    },
+    { "name": "よそ見の印を覚えに入れない",
+      "file": "app/js/main.js",
+      "old": "'refAt', 'lookTook', 'lobbyView'];",
+      "new": "'refAt', 'lobbyView'];",
+      "expect": [
+        "よそ見の印: 部屋を作った人が読み込み直しても、CPU が代わった人の記録を入れない"
+      ]
+    },
+    { "name": "将棋の3〜4人の盤をマスで比べない",
+      "file": "app/js/main.js",
+      "old": "'[data-pit], .sg3-cell'",
+      "new": "'[data-pit]'",
+      "expect": [
+        "さっきの手: 3人の将棋で、変わったマスだけに縁が付く",
+        "さっきの手: 4人の将棋で、変わったマスだけに縁が付く"
+      ]
+    },
+    { "name": "一筆書きの紙の幅の決まりを戻す",
+      "file": "app/css/style.css",
+      "old": "  .swr-pad, .swr-res { margin-top: 4px; }\n",
+      "new": "  .ft-draw { width: min(100%, 440px); }\n  .swr-pad, .swr-res { margin-top: 4px; }\n",
+      "expect": [
+        "一筆書きの紙: 使われない幅の決まりを残さない"
+      ]
+    },
+    { "name": "つながる前に押したら、すぐ盤を描く",
+      "file": "app/js/main.js",
+      "old": "  if (!GAMES[S.gameId]?.multi) { showBoard(was); return; }",
+      "new": "  if (!GAMES[S.gameId]?.multi || !on) { showBoard(); return; }",
+      "expect": [
+        "待合室から戻る: 読み込み直したすぐあと（問題が替わっていた）に押しても、ホストの時計で盤を描く",
+        "待合室から戻る: 読み込み直したすぐあと（同じ問題のまま）に押しても、ホストの時計で盤を描く",
+        "待合室から戻る: 通信が切れている間に押しても、ホストの時計で盤を描く"
+      ]
+    },
+    { "name": "時計をもらえずに戻るとき、頼む印を消す",
+      "file": "app/js/main.js",
+      "old": "S.clkAsk === 'back') showBoard(was); }",
+      "new": "S.clkAsk === 'back') showBoard(); }",
+      "expect": [
+        "待合室から戻る: 長くつながらなければ4.5秒で戻り、つながったら次の問題の時計をもらう"
+      ]
+    },
+    { "name": "通信だけ切れた人にも頼む印を付ける",
+      "file": "app/js/main.js",
+      "old": "S.clkAsk === 'back') showBoard(was); }",
+      "new": "S.clkAsk === 'back') showBoard(true); }",
+      "expect": [
+        "待合室から戻る: 通信だけ切れていた人は、盤へ戻ったあとで時計をもらわない"
+      ]
+    },
+    { "name": "つながるのを待つ分を足さない",
+      "file": "app/js/main.js",
+      "old": " ? BACK_WAIT_MS : BACK_CONN_MS);",
+      "new": " ? BACK_WAIT_MS : BACK_WAIT_MS);",
+      "expect": [
+        "待合室から戻る: 長くつながらなければ4.5秒で戻り、つながったら次の問題の時計をもらう"
+      ]
+    },
+    { "name": "前に押したときの時間切れを止めない",
+      "file": "app/js/main.js",
+      "old": "  clearTimeout(backTimer);\n",
+      "new": "",
+      "expect": [
+        "待合室から戻る: 前に押したときの時間切れで、返事の前に盤を描かない"
+      ]
+    },
+    { "name": "次の対局が始まっても、戻る途中のままにする",
+      "file": "app/js/main.js",
+      "old": "  if (S.clkAsk === true || !S.lobbyView) S.clkAsk = false;",
+      "new": "  if (S.clkAsk === true) S.clkAsk = false;",
+      "expect": [
+        "待合室から戻る: 待つ間に次の対局が始まったら、あとで待合室へ行っても引き戻さない"
+      ]
+    },
+    { "name": "待合室では記録を待ち続けない",
+      "file": "app/js/main.js",
+      "old": "    if (S.noteWait === resultKey()) noteAchievements(game, game.result(st), st);",
+      "new": "    ",
+      "expect": [
+        "記録: 決着のすぐあとに待合室へ移っても残す"
+      ]
+    },
+    { "name": "待合室へ移ったら、見えていた決着ですぐ残す",
+      "file": "app/js/main.js",
+      "old": "noteAchievements(game, game.result(st), st); // 決着を見て",
+      "new": "noteAchievements(game, game.result(st), st, true); // 決着を見て",
+      "expect": [
+        "記録: 待合室へ移ったあとで替わった決着は、ホストの数えたほうで残す"
+      ]
+    },
+    { "name": "次の対局へ移る前に残さない",
+      "file": "app/js/main.js",
+      "old": "  if (S.round !== msg.round || S.gameId !== msg.gameId) noteSeen();",
+      "new": "  ",
+      "expect": [
+        "記録: 待合室にいる間に次の対局が始まっても残す",
+        "記録: 知らせが届かないまま次の対局が始まっても残す"
+      ]
+    },
+    { "name": "待合室にいた人の決着も残す",
+      "file": "app/js/main.js",
+      "old": "  if (!S?.noteWait || S.noteWait !== resultKey()) return;\n",
+      "new": "  if (!S?.order) return;\n",
+      "expect": [
+        "記録: 待合室にいて決着を見ていない人は、今までどおり数えない"
+      ]
+    },
+    { "name": "閉じる前に残さない",
+      "file": "app/js/main.js",
+      "old": "() => { noteSeen(); if (!notInYet()) saveRoom(); }",
+      "new": "() => { if (!notInYet()) saveRoom(); }",
+      "expect": [
+        "記録: 決着のすぐあとに画面を閉じても残す。知らせが届いても2回数えない"
+      ]
+    },
+    { "name": "裏へ回る前に残さない",
+      "file": "app/js/main.js",
+      "old": "    noteSeen();\n    if (S?.mode === 'online' && !notInYet()) saveRoom(); // 裏で",
+      "new": "    if (S?.mode === 'online' && !notInYet()) saveRoom(); // 裏で",
+      "expect": [
+        "記録: 決着のすぐあとに裏へ回っても残す"
+      ]
+    },
+    { "name": "部屋を出る前に残さない",
+      "file": "app/js/main.js",
+      "old": "  noteSeen();\n  ffwStop(false);\n",
+      "new": "  ffwStop(false);\n",
+      "expect": [
+        "記録: 決着のすぐあとに部屋を出ても残す"
+      ]
+    },
+    { "name": "退出させられる前に残さない",
+      "file": "app/js/main.js",
+      "old": "function onKicked(ban = true) {\n  noteSeen();\n",
+      "new": "function onKicked(ban = true) {\n",
+      "expect": [
+        "記録: 決着のすぐあとに退出させられても残す"
+      ]
+    },
+    { "name": "帯を自分で頼み直さない",
+      "file": "app/js/ads.js",
+      "old": "  againTimer = setTimeout(syncBanner, BANNER_WAIT_MS + 100);\n",
+      "new": "",
+      "expect": [
+        "帯広告: 失敗のあと30秒以内にホームへ戻っても、間をあけて頼み直す"
+      ]
+    }
+  ]
+}

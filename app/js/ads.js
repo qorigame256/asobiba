@@ -51,6 +51,7 @@ let bannerOn = false; // 帯広告を出している（隠しているときは 
 let bannerMade = false; // showBanner で作った（2回目からは resumeBanner で戻す）
 let bannerLoading = false; // 作った帯を読み込んでいる間（まだ貼られていないので resumeBanner は断られる）
 let bannerAgainAt = 0; // 失敗のあと、帯をまた頼んでよい時刻（performance.now）
+let againTimer = 0;
 let bannerW = 0; // 帯を作ったときの画面の幅
 let loaded = false; // 全画面広告を用意できている
 let loading = false;
@@ -164,6 +165,9 @@ function bannerLost() {
   bannerOn = false; // true のままだと、対局へ1回入るまで頼み直せない
   setInset(0);
   bannerAgainAt = performance.now() + BANNER_WAIT_MS;
+  // ホームでは画面を開いたときにしか setBanner が呼ばれないので、間があいたら自分で頼み直す（早く鳴って上の時刻の条件で断られないよう、少し足す）
+  clearTimeout(againTimer);
+  againTimer = setTimeout(syncBanner, BANNER_WAIT_MS + 100);
 }
 // 帯の幅は作ったときの画面の幅で決まるので、向きや窓の幅が変わったら作り直す（隠している間なら、次に出すときに作る）
 const pageW = () => document.documentElement.clientWidth;

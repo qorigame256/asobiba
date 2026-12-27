@@ -1,0 +1,87 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/unverified-1226-u4.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "1",
+  "CHECK_TIMES": "{copy}/no-times.json",
+  "CHECK_RECORD": "0",
+  "CHECK_ONLY": ""
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/unverified-1226-u4.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "イライラ棒: 届いた玉の縦と横が入れ替わる",
+   "file": "app/js/games/iraira.js",
+   "old": "others.set(from, { key: d.key, x: d.x, y: d.y });",
+   "new": "others.set(from, { key: d.key, x: d.y, y: d.x });",
+   "expect": [
+    "iraira-ball"
+   ]
+  },
+  {
+   "name": "氷割り: 席1の画面で、たたいた氷が残って見える",
+   "file": "app/js/games/koori.js",
+   "old": "const gone = !s.ice[i];",
+   "new": "const gone = !s.ice[i] && !(o.me === 1 && s.last?.c.includes(i));",
+   "expect": [
+    "koori-click"
+   ]
+  },
+  {
+   "name": "大富豪: 渡した札が相手に入らない",
+   "file": "app/js/games/daifugo.js",
+   "old": "s.hands[g.to] = sortHand([...s.hands[g.to], ...m.cards]);",
+   "new": "s.hands[g.to] = sortHand([...s.hands[g.to]]);",
+   "expect": [
+    "fugo-give"
+   ]
+  },
+  {
+   "name": "タイピング: 変換の途中は送らない",
+   "file": "app/js/games/typing.js",
+   "old": "input.oninput = () => {",
+   "new": "input.oninput = (ev) => { if (ev.isComposing) return;",
+   "expect": [
+    "type-ime"
+   ]
+  },
+  {
+   "name": "価値観ならべ: 観戦の人を席0の人として描く",
+   "file": "app/js/games/kachikan.js",
+   "old": "const me = o.me >= 0 && !o.watching ? o.me : null;",
+   "new": "const me = Math.max(0, o.me);",
+   "expect": [
+    "kachi-watch"
+   ]
+  },
+  {
+   "name": "紙相撲: 小窓が開いていてもキーを使う",
+   "file": "app/js/games/util.js",
+   "old": "if (document.querySelector('.invite-pop:not(.closing)')) return false;",
+   "new": "",
+   "expect": [
+    "sumo-key"
+   ]
+  }
+ ]
+}

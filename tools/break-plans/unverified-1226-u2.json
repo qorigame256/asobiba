@@ -1,0 +1,132 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u2.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u2.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "席に人が入ったあとも、取り消された CPU の予約が打つ",
+      "file": "app/js/main.js",
+      "old": "      if (S.cpuKeys[p] !== key || S.cpuToks?.[p] !== tok || (!game.realtime && S.moves.length !== len)) return;",
+      "new": "      if (!game.realtime && S.moves.length !== len) return; const z = replay(S), y = z && !game.result(z) && canAct(z, p) ? game.cpu(z, p, rulesOf(S.gameId, S.rules)) : null; if (y && pushMove({ ...y, p }) !== 0) return;",
+      "expect": [
+        "sit-babanuki"
+      ]
+    },
+    {
+      "name": "15パズル: 観戦から席に入っても、盤を作り直さない",
+      "file": "app/js/games/slide.js",
+      "old": "const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${!!o.canMove}`;",
+      "new": "const mount = `${s.seed}:${s.q}:${s.phase}`;",
+      "expect": [
+        "sit-slide"
+      ]
+    },
+    {
+      "name": "ナンプレ: 観戦から席に入っても、盤を作り直さない",
+      "file": "app/js/games/nanpure.js",
+      "old": "const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}:${!!o.watching}:${o.canMove && me !== null && !doneOf(s, me) ? '' : o.names.join('\\u0001')}`;",
+      "new": "const mount = `${s.seed}:${s.phase}`;",
+      "expect": [
+        "sit-nanpure"
+      ]
+    },
+    {
+      "name": "お絵描き当て: この回を降りた席でも一言を出さない",
+      "file": "app/js/games/oekaki.js",
+      "old": "!o.watching && s.out?.includes(me) && s.phase === 'draw'",
+      "new": "!o.watching && s.out?.includes(me) && s.phase === 'none'",
+      "expect": [
+        "oekaki-sit"
+      ]
+    },
+    {
+      "name": "決着の帯の間に待合室へ移っても、判子と音を出す",
+      "file": "app/js/main.js",
+      "old": "timerKey() === key && !(S.lobbyView && !S.isHost) && !reviewing();",
+      "new": "timerKey() === key && !reviewing();",
+      "expect": [
+        "yacht-away"
+      ]
+    },
+    {
+      "name": "せりあい: 待合室へ移ったあとも、札を開き終わる時刻に盤を描く",
+      "file": "app/js/games/seri.js",
+      "old": "if (root.isConnected && root.classList.contains('sr')) this.render(",
+      "new": "if (root.isConnected) this.render(",
+      "expect": [
+        "away-four"
+      ]
+    },
+    {
+      "name": "大喜利: 待合室へ移ったあとも、発表が終わる時刻に盤を描く",
+      "file": "app/js/games/oogiri.js",
+      "old": "if (root.isConnected && ui?.mount === mount && root.contains(ui.wrap)) this.render(root, s, o); }, left + 30)",
+      "new": "if (root.isConnected) this.render(root, s, o); }, left + 30)",
+      "expect": [
+        "away-four"
+      ]
+    },
+    {
+      "name": "神経衰弱: 待合室へ移ったあとも、はずれの札を裏に戻す時刻に盤を描く",
+      "file": "app/js/games/memory.js",
+      "old": "if (root.isConnected && root.classList.contains('mm') && missShown.key === key) this.render(",
+      "new": "if (root.isConnected && missShown.key === key) this.render(",
+      "expect": [
+        "away-four"
+      ]
+    },
+    {
+      "name": "ババ抜き: 待合室へ移ったあとも、つまんだ札の知らせで盤を描く",
+      "file": "app/js/games/babanuki.js",
+      "old": "if (view.root.isConnected && view.root.classList.contains('bb')) this.render(",
+      "new": "if (view.root.isConnected) this.render(",
+      "expect": [
+        "away-four"
+      ]
+    },
+    {
+      "name": "チーム戦でも、待合室の人数を偶数にそろえない",
+      "file": "app/js/main.js",
+      "old": "const r = teams ? (humans.length + cpus) % teams : 0;",
+      "new": "const r = 0;",
+      "expect": [
+        "beam-even"
+      ]
+    },
+    {
+      "name": "待合室で組を入れ替えても、ほかの人へ送らない",
+      "file": "app/js/main.js",
+      "old": "  groups.forEach((g, t) => g.forEach((id) => { S.teams[id] = t; }));\n  saveRoom();\n  sendState();",
+      "new": "  groups.forEach((g, t) => g.forEach((id) => { S.teams[id] = t; }));\n  saveRoom();",
+      "expect": [
+        "team-swap"
+      ]
+    }
+  ]
+}

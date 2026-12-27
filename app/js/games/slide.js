@@ -28,6 +28,7 @@
 //   - CPU は、人がだれかそろえるまでは最初にそろえない（だれかがそろえてから 1.5〜8秒あとより前にはそろえない）。CPU は最初にそろえないので、
 //     だれかがそろえていれば、それは人。人が全員あきらめた・そろえられないまま終わるときは、CPU もあきらめる（部分点は手で送る）。
 //     どの席が CPU かは、ホストの端末で cpu() がこの2秒の間に呼ばれた席で見分ける（cpuSeats。代打から人が戻った席は呼ばれなくなるので人に戻る）。
+//     人の代わりの席は、代わって10秒たつまでは人と数える（待合室を少し見ただけの最後の1人が、代わった CPU にすぐあきらめられて、戻っても続けられなかった。2026-12-26 の見直し）。
 // 2026-11-26 の UI・UX の13回目（本人が全部採用。puzzle-games.md）: 答えを見せる間（4秒）に、いちばん速かった人の動かし方を早送りで見せる。
 //   動かし方はそろえた手の seq を局面の seqs に覚える（席ごと。次の問題で空に戻す）。0.3秒おいて1手0.09秒、全体を0.9〜2.8秒に収める（party.js の replaySteps）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（10を作れと同じ）
@@ -206,6 +207,7 @@ const cpuPlan = new Map();
 const cpuSeats = new Map(); // 種 → (cpu() が呼ばれた席 → 最後に呼ばれた時刻)（ホストの端末でだけ使う。どの席が CPU か）
 // しばらく cpu() が呼ばれていない席は人と見る（代打の CPU から人が戻った席。CPU の席は 0.3秒ごとに呼ばれる。2026-11-24 の Codex の点検）
 const CPU_SEEN_MS = 2000;
+const SUB_MS = 10000; // 人の代わりの席を CPU と数えるまで
 let keysBound = false;
 function bindKeys() {
   if (keysBound || typeof document === 'undefined') return;
@@ -343,13 +345,13 @@ export default {
   // CPU: 軽めは6割・しっかりは4割の問題を、制限時間の2〜7割のころにそろえる（混ぜた動きを逆にたどる）。ただし人がだれかそろえるまではそろえない（2026-11-22）。
   // そろえない問題は同じころにあきらめる。部分点のため、制限時間の15〜40%のころに合っている枚数（最初の枚数から残りの3〜8割ぶん進めた数）を送る
   cpuDelay(s) { return s.phase === 'open' ? 300 : 500; },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own = took === undefined) {
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     let seen = cpuSeats.get(s.seed);
     if (!seen) { seen = new Map(); cpuSeats.set(s.seed, seen); if (cpuSeats.size > 20) cpuSeats.delete(cpuSeats.keys().next().value); }
     const nowT = performance.now();
-    seen.set(p, nowT);
+    if (own || nowT - took >= SUB_MS) seen.set(p, nowT);
     const key = qKey(s) + ':' + p;
     const lim = limitOf(s);
     let plan = cpuPlan.get(key);
@@ -367,7 +369,7 @@ export default {
     const q = s.qs[s.q];
     const tiles = q.board.length - zerosOf(q.board);
     const start = countOk(q.board);
-    const c = Math.min(tiles - 1, start + Math.round((tiles - start) * plan.frac));
+    const c = Math.max(s.parts[p] ?? 0, Math.min(tiles - 1, start + Math.round((tiles - start) * plan.frac))); // 本人が前に送った枚数より減らさない
     const times = s.solved.filter((v) => v !== null);
     const first = times.length ? Math.min(...times) : null;
     if (plan.ok && first !== null && t >= Math.max(at, first + plan.lag) && t < lim) {

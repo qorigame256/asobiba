@@ -214,7 +214,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own) {
     if (s.share) {
       // 取り合い: 次の数が見えてから 1つあたりの間の 0.8〜1.8倍で押す
       if (s.phase !== 'open') return null;
@@ -233,7 +233,8 @@ export default {
     }
     if (afterOver(qKey(s), AFTER_MS)) return null; // だれかが解いたあとの短い帯が0になったら答えない（締め切りの猶予の間に答えていた。2026-11-26 の Codex の点検）
     if (s.phase !== 'open' || doneOf(s, p)) return null;
-    const end = Math.round(cpuAt(qKey(s), took, cpuTimes(s, s.q, p).at(-1), limitOf(s)));
+    // 始めから CPU の席（own）の札の数は元の予定のまま進むので、ホストが読み込み直しても終わる時刻を遅らせない（「25/25」のまま「クリア！」にならなかった）
+    const last = cpuTimes(s, s.q, p).at(-1), end = Math.round(own ? last : cpuAt(qKey(s), took, last, limitOf(s)));
     if (end >= limitOf(s)) return null;
     const t = since(qKey(s));
     return t >= end ? { t: 'done', q: s.q, ms: Math.max(end, Math.round(t)) } : null;

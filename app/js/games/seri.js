@@ -236,8 +236,10 @@ export default {
     if (me === null) return;
     const head = document.createElement('div');
     head.className = 'cc-hand-head';
-    head.textContent = o.canMove ? '出す数字の札を選ぶ（同じ数字を出した人とは打ち消し合います）'
+    const say = document.createElement('span'); // 文は1つの部品にまとめる（見出しは横並びなので、CPU の顔の絵が文と分かれて1段目に残った）
+    say.textContent = o.canMove ? '出す数字の札を選ぶ（同じ数字を出した人とは打ち消し合います）'
       : `${o.watching ? `${o.names[me]}は ` : ''}${s.bids[me] === null ? '札を選んでいます…' : `${s.bids[me]} を出しました。ほかの人を待っています…`}`; // 観戦の人がこの席の画面を見ているとき、まだ出していないことがある
+    head.append(say);
     root.append(head);
     const row = document.createElement('div');
     row.className = 'sr-hand';

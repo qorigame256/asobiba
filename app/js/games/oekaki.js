@@ -266,7 +266,7 @@ const game = {
       return `<b>${who}</b>がお題を選んでいます…（${s.turn + 1}/${s.n}回目）`;
     }
     if (s.turn === me) return `<b>あなた</b>が描く番です（${s.turn + 1}/${s.n}回目）`;
-    return `<b>${who}</b>が描いています${me < 0 ? '' : '。何の絵か当ててください'}（${s.turn + 1}/${s.n}回目）`;
+    return `<b>${who}</b>が描いています${me < 0 || s.correct.includes(me) || s.out?.includes(me) ? '' : '。何の絵か当ててください'}（${s.turn + 1}/${s.n}回目）`;
   },
 
   apply(s0, m) {

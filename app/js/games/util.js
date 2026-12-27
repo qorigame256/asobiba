@@ -220,9 +220,24 @@ export const noHold = (b) => b.addEventListener('keydown', (e) => { if (e.repeat
 //   外れたボタンと window の両方で離した合図を待つ（作り直しで外れた物にだけ届く端末と、window に届く端末があるため）。指が送る動きになれば pointercancel が来て何もしない。
 //   指は15pxまでのずれを押したと見る（ブラウザの click と同じくらい）。マウスは、押したときのボタンの中で離せばよい。
 //   離すまでに別のゲーム・待合室へ替わっていたら効かせない（盤の class の2つ目で見る）。fn は、自分の描き直しをするなら最後に届いた局面で描くこと（外れたボタンの局面は古い）
+//   滑っているページを指で止めただけのときも効かせない。滑っているかは時刻では見分けられない（画面が詰まると scroll が途切れる）ので、指でページを送ったあとの最初の指だけは、
+//   ブラウザの click に任せる（滑りを止めた指には click が来ない）。ページが1秒動いていなければ、いつもどおり離したときに効かせる（click は、押している間に作り直されると消える）
+let panned = false; // 指でページを送った（次の指が触れるまで）
+let movedAt = -Infinity; // ページが最後に動いた時刻
+let touch = {}; // いま触れた指。byClick = ブラウザの click に任せる
+if (typeof window !== 'undefined' && window.addEventListener) {
+  const on = (k, f) => window.addEventListener(k, f, { capture: true, passive: true });
+  on('pointerdown', (e) => { touch = { byClick: panned && e.pointerType === 'touch' && Date.now() - movedAt < 1000 }; panned = false; });
+  on('touchstart', (e) => { if (e.touches.length > 1) touch.byClick = false; }); // 送った指を置いたままの別の指は、いつもどおり（滑っていない）
+  on('pointercancel', (e) => { if (e.pointerType === 'touch') panned = true; });
+  on('scroll', () => { movedAt = Date.now(); });
+}
 export function tapUp(b, fn) {
+  let byClick = false;
   b.onpointerdown = (e) => {
+    byClick = false;
     if (e.button !== 0 || b.disabled) return;
+    const finger = touch;
     const id = e.pointerId, x = e.clientX, y = e.clientY;
     const r = b.getBoundingClientRect();
     const board = b.closest('.board');
@@ -232,6 +247,7 @@ export function tapUp(b, fn) {
     const up = (ev) => {
       if (ev.pointerId !== id) return;
       off();
+      if (finger.byClick) { byClick = true; return; }
       const cx = ev.clientX, cy = ev.clientY;
       const near = e.pointerType === 'mouse' ? cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom : Math.hypot(cx - x, cy - y) < 15;
       if (!near || b.disabled || (board && (!board.isConnected || board.classList.item(1) !== name))) return;
@@ -240,7 +256,7 @@ export function tapUp(b, fn) {
     };
     for (const t of [b, window]) { t.addEventListener('pointerup', up); t.addEventListener('pointercancel', cancel); }
   };
-  b.onclick = (e) => { if (e.detail === 0) fn(e); }; // キーボードで押したとき
+  b.onclick = (e) => { if (e.detail === 0 || byClick) { byClick = false; fn(e); } }; // キーボードで押したときと、click に任せた指
 }
 // 離した所で盤が作り直されると、このあと来る click が同じ所に出た別のボタンに当たるので、1回だけ捨てる
 function swallowClick(b) {

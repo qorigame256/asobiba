@@ -121,7 +121,7 @@ export default {
 
   // CPU: 目標から 0.2〜1秒ずれたところで押す（早いか遅いかは半々）。押す時刻はあらかじめ決めて、その値を送る
   cpuDelay(s) { return s.phase === 'open' ? 100 : 500; },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own) {
     if (s.phase !== 'open' || s.stops[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -133,8 +133,9 @@ export default {
     }
     const from = cpuFrom(qKey(s), took);
     const at = from > plan.at ? from + 300 : plan.at; // 予定を過ぎてから代わったら、代わった所で止める
-    if (since(qKey(s)) < at || at >= limitOf(s)) return null;
-    return { t: 'stop', q: s.q, ms: Math.round(at) };
+    const ms = own ? plan.at : at; // 始めから CPU の席（own）は、ホストの読み込み直しで目標から遠くしない（予定の所で止めたことにする）
+    if (since(qKey(s)) < at || ms >= limitOf(s)) return null;
+    return { t: 'stop', q: s.q, ms: Math.round(ms) };
   },
 
   render(root, s, o) {

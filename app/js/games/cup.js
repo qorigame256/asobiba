@@ -244,7 +244,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 200 : 500; },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own) {
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const x = s.rs[s.q];
     const key = qKey(s) + ':' + p;
@@ -257,8 +257,9 @@ export default {
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);
     }
     const late = Math.max(0, cpuFrom(qKey(s), took) - animMs(x)); // まざり終わったあとに代わった分
-    const at = plan.at + (late && late + 1500);
-    return since(qKey(s)) >= at && at < animMs(x) + LIMIT ? { t: 'ans', q: s.q, c: plan.c, ms: Math.round(at - animMs(x)) } : null;
+    // 代わりの席は、代わった所から数え直した速さで答える。始めから CPU の席（own）は、ホストの読み込み直しでは予定の速さのまま（離れていた分を足すと、CPU だけが答えられずに脱落した）
+    const ms = Math.round(plan.at - animMs(x) + (late && !own ? late + 1500 : 0));
+    return since(qKey(s)) >= animMs(x) + ms + (own ? late : 0) && ms < LIMIT ? { t: 'ans', q: s.q, c: plan.c, ms } : null;
   },
 
   render(root, s, o) {
@@ -386,6 +387,7 @@ export default {
     // 動き: 各自の画面で回が始まった時刻から計る（描き直しても続きから動く）
     if (s.phase === 'shown') { place(0); return; }
     const t0 = since(key);
+    setTimeout(enable, Math.max(0, total + LIMIT - t0 + 30)); // 選べる時間が終わったら押せない形と「時間切れ…」に（まざり終わったあとに描き直されたときも）
     if (t0 >= total) { enable(); return; }
     place(t0);
     const tick = () => {
@@ -398,7 +400,6 @@ export default {
     requestAnimationFrame(tick);
     // 画面が隠れていて requestAnimationFrame がほとんど動かないときも、まざり終わったら選べるように
     setTimeout(enable, total - t0 + 30);
-    setTimeout(() => { if (stage.isConnected && note) note.textContent = noteText(); }, total - t0 + LIMIT + 30);
   },
 
   review(s, me) {

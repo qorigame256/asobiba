@@ -1,0 +1,95 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u6.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "",
+    "U6_IDS": "daifugo,reversi",
+    "U6_YOKO": "numtouch",
+    "U6_QUICK": "1",
+    "U6_OUT": "{copy}/u6-out",
+    "U6_JUMP": "1",
+    "U6_LIMIT": "6000",
+    "U6_STARTDARK": "1"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u6.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "大きい字: 折り返さない大きな字にする",
+      "file": "app/css/style.css",
+      "old": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .home-tools, .home-find, .game-list, .home-foot) { zoom: 1.15; }",
+      "new": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .home-tools, .home-find, .game-list, .home-foot) { zoom: 1.9; white-space: nowrap; }",
+      "expect": [
+        "tour-1"
+      ]
+    },
+    {
+      "name": "暗い色の組: 夜の薄い字を地に近い色にする",
+      "file": "app/css/style.css",
+      "old": "--bg: #1d2230; --panel: #283044; --ink: #eef1f7; --muted: #a6aec0;",
+      "new": "--bg: #1d2230; --panel: #283044; --ink: #eef1f7; --muted: #353c4e;",
+      "expect": [
+        "tour-1"
+      ]
+    },
+    {
+      "name": "横向き: 盤を高さに合わせない",
+      "file": "app/css/style.css",
+      "old": ":is(.nt-grid, .kt-grid, .tg-board, .ft-board, .fw-board) { grid-column: 1; grid-row: 2 / -1; margin: 0; width: min(55vw, calc(100dvh - 12px - var(--ad-h, 0px))); }",
+      "new": ":is(.nt-grid, .kt-grid, .tg-board, .ft-board, .fw-board) { grid-column: 1; grid-row: 2 / -1; margin: 0; width: 70vw; }",
+      "expect": [
+        "yoko-hayatoki"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 顔の幅を広げて2段にする",
+      "file": "app/css/style.css",
+      "old": "width: min(80px, calc((100% - 12px) / 4)); /* 幅360のスマホでも4人が1段に並ぶように */",
+      "new": "width: min(118px, 40%);",
+      "expect": [
+        "ousama-faces"
+      ]
+    },
+    {
+      "name": "札: 自己ベストの札を出さない",
+      "file": "app/js/main.js",
+      "old": "if (isNew) { markNew('rank'); lateGet({ kind: 'best',",
+      "new": "if (isNew) { markNew('rank'); if (S === 0) lateGet({ kind: 'best',",
+      "expect": [
+        "gets"
+      ]
+    },
+    {
+      "name": "自己ベスト: 低い点でも書き換える",
+      "file": "app/js/records.js",
+      "old": "if (!a.best[k] || best.value > a.best[k].v) {",
+      "new": "if (!a.best[k] || best.value !== a.best[k].v) {",
+      "expect": [
+        "best-tamaire",
+        "best-kioku"
+      ]
+    }
+  ]
+}

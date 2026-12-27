@@ -267,8 +267,12 @@ const craftOf = (s, p) => simOf(s, p) ?? (uiOf(s)?.me === p ? { x: ui.x, y: ui.y
 const STOP_MS = 3000; // 描き替えがこれより長く止まった対局は、自己ベストに数えない（止まっている間は当たりを決めないため。2色爆弾の STOP_SEC と同じ見方）
 const AWAY_MS = 5000; // これより長く止まっていたら、その間は CPU が代わりに動いている（main.js の LOOK_CPU_MS）
 let stalled = null; // 描き替えが止まったことのある対局 { seed, at }。at = 初めに止まった時刻（対局の時計の ms）
+let drawn = null; // この画面が、遊んでいる間を一度でも描いた対局の種
+const wasOpen = (s) => since(goKey(s)) < performance.now(); // 始まったとき、この画面はもう開いていたか（始まったあとに開いた = 読み込み直した人は、前の画面で遊んでいたので、今までどおり数える）
+// 席 p の本人が、遊んでいる間を一度も見ないまま決着した（「よーい」か待合室で画面ごと止まり、終わってから戻った）。もった時間は全部 CPU の分なので、自己ベストに数えない
+const unseen = (s, p) => typeof document !== 'undefined' && drawn !== s.seed && (!uiOf(s) || ui.me === p) && wasOpen(s);
 // 初めに止まった時刻（止まっていなければ Infinity）。戻った最初の描き替えより先に決着が届くことがあるので、いま止まっているかも見る。
-// 脱落したあとのよそ見で自己ベストが消えないよう、使う側（record.of）は脱落した時刻と比べる
+// 脱落したあとのよそ見で自己ベストが消えないよう、使う側（record.of）は脱落した時刻と比べる（残った人は終わりの時刻。「そこまで！」のあとのよそ見で消えないように）
 const stopAt = (s) => Math.max(0, since(goKey(s)) - (performance.now() - ui.frameAt));
 const stallOf = (s) => (stalled?.seed === s.seed ? stalled.at : !!uiOf(s) && performance.now() - ui.frameAt > STOP_MS ? stopAt(s) : Infinity);
 const turrets = new Map(); // CPU の砲台の次に撃つ秒（ホストの端末だけ）。`${seed}:${p}` → 秒
@@ -652,9 +656,10 @@ function step() {
   const sec = since(goKey(s)) / 1000;
   if (sec > durOf(s)) return;
   const stop = performance.now() - (ui.last ?? performance.now());
+  const late = ui.last === null && sec * 1000 > LATE_GAP; // 始まったときに見ていなかった（別のタブ・別のアプリ）
   const dt = Math.min(0.05, stop / 1000);
   ui.last = performance.now();
-  if (stop >= AWAY_MS) ui.safeUntil = Math.max(ui.safeUntil, sec + SAFE_SEC); // CPU から返してもらった直後は、自機が弾の上にいることがある（代打の最後の当たりとも重ならない）
+  if (stop >= AWAY_MS || late) ui.safeUntil = Math.max(ui.safeUntil, sec + SAFE_SEC); // CPU から返してもらった直後は、自機が弾の上にいることがある（代打の最後の当たりとも重ならない）
   // キーボード（矢印キー）
   const kx = (ui.keys.has('ArrowRight') ? 1 : 0) - (ui.keys.has('ArrowLeft') ? 1 : 0);
   const ky = (ui.keys.has('ArrowDown') ? 1 : 0) - (ui.keys.has('ArrowUp') ? 1 : 0);
@@ -743,7 +748,7 @@ export default {
   // （局面の scoreOf は時間いっぱいとして数えるので使わない）。局面の形を変えないよう、手の一覧から読む
   record: {
     label: '生き残った時間',
-    of: (s, p, moves = []) => (ui?.me === p && stallOf(s) < (s.dead[p] ?? Infinity) ? null : s.dead[p] ?? moves.findLast((m) => m?.t === 'last' && m.p === p)?.ms ?? durOf(s) * 1000),
+    of: (s, p, moves = []) => (unseen(s, p) || (ui?.me === p && stallOf(s) < Math.min(s.dead[p] ?? Infinity, durOf(s) * 1000)) ? null : s.dead[p] ?? moves.findLast((m) => m?.t === 'last' && m.p === p)?.ms ?? durOf(s) * 1000),
     fmt: (v) => `${(Math.floor(v / 100) / 10).toFixed(1)}秒`,
     keys: ['time', 'lives', 'level', 'dark', 'slow', 'turret'], gc: ['level', 'time'], late: ['turret'], // turret は 2026-12-03 に足した（なしのときは前の鍵のまま。records.js の recordKey）
   },
@@ -915,8 +920,8 @@ export default {
   },
 
   render(root, s, o) {
-    if (s.phase === 'play' && !seen(`danmaku:${s.seed}:ready`)) lateSeed = s.seed; // 始まってから初めて描いた画面
-    leftFlash(root, 'danmaku:' + s.seed, aliveSeats(s).length); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
+    if (s.phase === 'play' && (!seen(`danmaku:${s.seed}:ready`) || (!seen(goKey(s)) && !root.contains(ui?.canvas ?? null)))) lateSeed = s.seed; // 始まってから初めて描いた画面（「よーい」だけ見て待合室へ行った人も）
+    leftFlash(root, 'danmaku:' + s.seed, aliveSeats(s).length, true); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
     if (turretOn(s) && s.phase !== 'ready') syncShots(s, since(goKey(s)) / 1000); // 砲台の弾を、手を受け取ったいまの時刻に出す
     const me = o.me >= 0 && !o.watching ? o.me : null; // 観戦で見ている人は、ほかの機体と同じに届いた位置で描く（2026-12-23 の点検）
     const sc = s.dead.map((v) => (v === null ? '' : (v / 1000).toFixed(1)));
@@ -929,6 +934,12 @@ export default {
     });
     chips.querySelectorAll('.pt-score').forEach((e) => e.remove());
     const key = `${s.seed}:${me}`;
+    if (s.phase === 'play' && drawn !== s.seed) {
+      drawn = s.seed;
+      // 時計は、始まりの合図が届いたいまから数える（描き替えから数え始めると、裏にいる間に始まったとき、戻った時が0になる）。
+      // 画面ごと止まっていて途中から数える時計（party.js の lendClocks）をもらったときは、止まっていた分を自己ベストに数えない
+      if (since(goKey(s)) > STOP_MS && wasOpen(s)) stalled = { seed: s.seed, at: 0 };
+    }
     if (ui?.key === key && root.contains(ui.canvas)) {
       chips.scrollLeft = ui.chips.scrollLeft;
       ui.chips.replaceWith(chips);
@@ -945,6 +956,8 @@ export default {
       }
       return;
     }
+    // 待合室から戻った: 離れていた間は CPU が動かしている。盤を作り直すと frameAt が新しくなるので、先に止まった時刻を覚える
+    if (s.phase === 'play' && ui?.key === key && performance.now() - ui.frameAt > STOP_MS && stalled?.seed !== s.seed) stalled = { seed: s.seed, at: stopAt(s) };
     root.innerHTML = '';
     root.className = 'board ac';
     const wrap = document.createElement('div');

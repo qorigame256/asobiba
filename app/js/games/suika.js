@@ -39,7 +39,7 @@
 //     { p, t: 'swing', r, x, y, h: 振ったときの位置（cm）と向き（度）, px, py: 打った所（cm） }
 
 import { mulberry32, keyForGame } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS, cpuFrom } from './party.js';
 import { play, speak, preloadVoice } from '../sound.js';
 
 const ROUND_CHOICES = [[1, '1回ずつ'], [2, '2回ずつ']];
@@ -246,7 +246,7 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'walk' ? 200 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'walk') return null;
     const b = breakerOf(s);
     const t = since(wKey(s)) / 1000;
@@ -259,10 +259,11 @@ export default {
       return { t: 'swing', r: s.r, x, y, h, ...strikeAt(x, y, h) };
     }
     if (s.vc[p] >= MAX_VOICES || s.hit) return null;
-    const key = `${tKey(s)}:${p}:${s.vc[p]}`;
+    const seat = `${tKey(s)}:${p}${cpuFrom(wKey(s), took) ? ':' + took : ''}`; // 途中から代わるたびに予定を作り直す（前に代わったときの予定が過ぎていて、代わった瞬間に声をかけた）
+    const key = `${seat}:${s.vc[p]}`;
     let plan = cpuPlan.get(key);
     if (!plan) {
-      const prev = Math.max(cpuPlan.get(`${tKey(s)}:${p}:${s.vc[p] - 1}`)?.at ?? 0, t - 0.5); // 途中で代わったときは今から数える（たまった分をまとめて言わない）
+      const prev = Math.max(cpuPlan.get(`${seat}:${s.vc[p] - 1}`)?.at ?? 0, t - 0.5); // 途中で代わったときは今から数える（たまった分をまとめて言わない）
       plan = { at: prev + 2 + Math.random() * 1.5, wrong: Math.random() < CPU_WRONG ? VOICE_KEYS[Math.floor(Math.random() * 5)] : null, lie: p === liarOf(s) && Math.random() < LIAR_LIE, pick: Math.random() };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);

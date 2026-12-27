@@ -35,8 +35,8 @@
     {
       "name": "裏から戻っても守らない",
       "file": "app/js/games/danmaku.js",
-      "old": "if (stop >= AWAY_MS) ui.safeUntil",
-      "new": "if (stop >= 1e9) ui.safeUntil",
+      "old": "if (stop >= AWAY_MS || late) ui.safeUntil",
+      "new": "if (late) ui.safeUntil",
       "expect": [
         "弾幕回避: 裏から戻って2秒は当たらない"
       ]
@@ -307,7 +307,7 @@
     {
       "name": "旗揚げのキー",
       "file": "app/js/games/flags.js",
-      "old": "if (e.detail === 0) b.onpointerdown(e);",
+      "old": "if (e.detail === 0) b.onpointerdown?.(e);",
       "new": "",
       "expect": [
         "旗揚げ: キーで押すと手が出る"

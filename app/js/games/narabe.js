@@ -193,7 +193,9 @@ export default {
     const shown = s.phase !== 'open';
     card.insertAdjacentHTML('beforeend', `<div class="nb-kind">お題: <b>${esc(kind)}</b>（${lenOf(word)}字）</div>`);
     if (loc?.key !== key) loc = { key, picked: [] };
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
+    const canNow = () => todo && untilOver(key, LIMIT, AFTER_MS) > 0;
     const solvedMe = me !== null && s.solved[me] !== null;
     // 並べた札の列
     const row = document.createElement('div');
@@ -243,12 +245,12 @@ export default {
       for (let k = 0; k < x.tiles.length; k++) {
         const b = document.createElement('button');
         b.type = 'button';
-        const fixed = k === 0 && can && hintOn(); // ヒントで入った1字目は戻せない
+        const fixed = k === 0 && todo && hintOn(); // ヒントで入った1字目は戻せない
         b.className = 'nb-tile' + (k < chars.length ? ' on' : ' empty') + (shown || solvedMe ? ' ans' : '') + (fixed ? ' hint' : '');
         b.textContent = chars[k] ?? '';
-        b.disabled = !can || fixed || k >= loc.picked.length;
-        b.onpointerdown = (e) => { if (!can || fixed || k >= loc.picked.length) return; e.preventDefault(); loc.picked.splice(k, 1); draw(); };
-        b.onclick = (e) => { if (e.detail === 0 && can && !fixed && k < loc.picked.length) { loc.picked.splice(k, 1); draw(); } };
+        b.disabled = !canNow() || fixed || k >= loc.picked.length;
+        b.onpointerdown = (e) => { if (!canNow() || fixed || k >= loc.picked.length) return; e.preventDefault(); loc.picked.splice(k, 1); draw(); };
+        b.onclick = (e) => { if (e.detail === 0 && canNow() && !fixed && k < loc.picked.length) { loc.picked.splice(k, 1); draw(); } };
         row.append(b);
       }
       x.tiles.forEach((c, i) => {
@@ -257,9 +259,9 @@ export default {
         const used = shown || solvedMe || loc.picked.includes(i);
         b.className = 'nb-tile' + (used ? ' used' : '');
         b.textContent = c;
-        b.disabled = !can || used;
+        b.disabled = !canNow() || used;
         const hit = (e) => {
-          if (!can || loc.picked.includes(i) || afterOver(key, AFTER_MS)) return;
+          if (!canNow() || loc.picked.includes(i)) return;
           e.preventDefault();
           loc.picked.push(i);
           if (check()) return;
@@ -273,6 +275,7 @@ export default {
       if (me === null) note.textContent = '観戦中';
       else if (s.phase === 'open' && s.solved[me] !== null) note.textContent = `⭕ 正解！（${secText(s.solved[me])}）`;
       else if (s.phase === 'open' && s.passed[me]) note.textContent = 'パスしました。次の問題を待とう';
+      else if (todo && !canNow()) note.textContent = '時間切れ！';
       else if (s.phase === 'open' && full) note.textContent = '❌ ちがうみたい… 上の札を押すと下に戻せます';
       else if (s.phase === 'open' && can && hintOn()) note.textContent = `💡 1字目は「${[...word][0]}」。続きを押して並べよう`;
       else if (s.phase === 'open') note.textContent = '下の字を、言葉になる順に押そう';
@@ -302,11 +305,7 @@ export default {
           if (!check()) draw();
         }, HINT_MS - since(key) + 20);
       }
-      setTimeout(() => {
-        if (!pool.isConnected) return;
-        pool.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, LIMIT, AFTER_MS));
+      setTimeout(() => { if (pool.isConnected) draw(); }, untilOver(key, LIMIT, AFTER_MS) + 20); // 時間切れの形に
     }
     wrap.append(note);
   },

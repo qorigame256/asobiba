@@ -350,9 +350,9 @@ export default {
     if (s.phase !== 'wait') return 500;
     return Math.max(30, planOf(s, p, took).at - since(keyOf(s)));
   },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own) {
     if (s.phase !== 'wait') return null;
-    const plan = planOf(s, p, took);
+    const plan = planOf(s, p, own ? undefined : took); // 始めから CPU の席（own）は、ホストの読み込み直しで遅くしない（見切りと同じ）
     if (since(keyOf(s)) < plan.at - 5) return null;
     if (plan.react > LIMIT) return null; // 押し直しが間に合わない・遅くに代わった
     if (!s.chair) return { t: 'sit', r: s.r, ms: plan.react };

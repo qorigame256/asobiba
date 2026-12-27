@@ -16,7 +16,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ札の番号（0〜3）, ms }
 
 import { mulberry32, shuffle } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -422,7 +422,8 @@ export default {
       t.textContent = fast ? `いちばん速かったのは ${fast}` : 'だれも正解できませんでした';
       card.append(t);
     }
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < limit;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < limit;
     const pad = document.createElement('div');
     pad.className = 'kg-pad';
     x.choices.forEach((polys, c) => {
@@ -454,6 +455,7 @@ export default {
     else if (s.phase === 'open') note.textContent = '点線が折り目。開くと折り目で写した形になります';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+    if (todo) timeUp(pad, note, limit - since(key));
   },
 
   review(s, me, o) {

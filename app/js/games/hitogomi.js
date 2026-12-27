@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 押した人の番号, ms }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[3, '3問'], [5, '5問'], [10, '10問']];
@@ -368,13 +368,13 @@ export default {
       }
       walk = { ws: walkers(s.seed, s.q, x), key, freeze };
     }
-    let sent = false;
-    const canNow = () => !shown && me !== null && o.canMove && !doneOf(s, me) && !sent && since(key) < limit;
+    const todo = !shown && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const canNow = () => todo && !fig.dataset.sent && since(key) < limit;
     const fig = crowdSvg(x, shown ? null : (i) => {
       if (!canNow()) return;
       const ms = Math.round(since(key));
       if (ms >= limit || afterOver(key, AFTER_MS)) return;
-      sent = true;
+      fig.dataset.sent = '1';
       fig.querySelector(`.hg-p[data-i="${i}"]`)?.classList.add('picked');
       fig.classList.add('locked');
       o.onMove({ t: 'ans', q: s.q, c: i, ms });
@@ -405,13 +405,7 @@ export default {
     else note.textContent = 'お題に合う人を押そう（答えられるのは1回だけ）';
     wrap.append(note);
     if (shown) wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
-    if (canNow()) {
-      setTimeout(() => {
-        if (!fig.isConnected || sent) return;
-        fig.classList.add('locked');
-        note.textContent = '時間切れ！';
-      }, untilOver(key, limit, AFTER_MS));
-    }
+    if (todo) timeUp(fig, note, untilOver(key, limit, AFTER_MS), () => fig.classList.add('locked'));
   },
 
   review(s, me, o) {

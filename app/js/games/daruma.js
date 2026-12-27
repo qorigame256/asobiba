@@ -228,6 +228,7 @@ export default {
     const oniP = s.phase === 'run' ? oniOf(s) : -1; // 人の鬼の回の鬼（自動のときは -1）
     const oniName = (p) => (p === me ? 'あなた' : o.names[p]);
     const laneName = (p) => oniName(p) + (p === oniP ? ' 👹' : '');
+    const oniText = (p) => `👹 鬼: ${oniName(p)}`;
     const extra = (p) => (p === oniP ? '<span class="pt-ok">👹鬼</span>' : s.phase === 'run' && s.sub[p] ? '<span class="pt-ok">✓</span>' : '');
     const chips = scoreChips(me === null ? { ...o, me: -1 } : o, s.pos.map(() => 0), { won: this.result(s)?.winners ?? [], extra, steady: true });
     chips.querySelectorAll('.pt-score').forEach((x, p) => { x.innerHTML = `${Math.floor((Math.min(L, s.pos[p]) / L) * 100)}<small>%</small>`; });
@@ -236,6 +237,7 @@ export default {
       ui.chips = chips;
       ui.s = s;
       renameEls(ui.names, laneName);
+      if (ui.who) renameEls([[oniP, ui.who]], oniText);
       return;
     }
     root.innerHTML = '';
@@ -257,7 +259,8 @@ export default {
     if (oniP >= 0) { // 人の鬼の回: だれが鬼か
       const who = document.createElement('div');
       who.className = 'dr-who';
-      who.textContent = `👹 鬼: ${oniName(oniP)}`;
+      who.textContent = oniText(oniP);
+      ui.who = who;
       oni.prepend(who);
       oni.classList.add('human');
     }

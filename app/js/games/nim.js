@@ -120,6 +120,7 @@ export function hiddenView(s, me = null) {
 const clone = (s) => ({ ...s, piles: s.piles.slice(), start: s.start.slice(), ...(s.got ? { got: s.got.slice() } : {}) });
 
 let picked = null; // { step, pile, k } 取る石を選んでいるところ
+let pickedOf = null; // どの対局の picked か（種）。手の数だけで見分けると、始め直した対局の同じ手番に前の選びかけが残る
 // 山を分けるときの動き（2026-12-02 の UI・UX の18回目）: 描いたあと（requestAnimationFrame）に山と石の位置を山の入れ物から測って覚えておき、
 // 山を分けた手が届いたら、覚えた前の位置から新しい位置へ滑らせる（FLIP）。分けた石は持ち上がって右の新しい山へ、右にあった山は場所をあける。
 // 測るのは描き直しが済んでから（render の途中で大きさを読まない。CLAUDE.md の「壊しやすい所」）。山を分けられる対局だけ覚える
@@ -195,7 +196,7 @@ export default {
     const piles = rules.heaps !== 3 ? [int(rng, 15, 30)]
       : r.hide === true ? HIDE_SIZES.map(([lo, hi]) => int(rng, lo, hi)) : [3, 5, 7];
     const max = [3, 4, 5].includes(rules.max) ? rules.max : int(rng, 3, 5);
-    const s = { n, rules: r, piles, start: piles.slice(), max, turn: 0, ender: null, step: 0, last: null };
+    const s = { n, seed, rules: r, piles, start: piles.slice(), max, turn: 0, ender: null, step: 0, last: null };
     if (counting(s)) s.got = Array(n).fill(0);
     return s;
   },
@@ -309,7 +310,8 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
-    if (!can || picked?.step !== s.step) picked = null;
+    if (!can || picked?.step !== s.step || pickedOf !== s.seed) picked = null;
+    pickedOf = s.seed;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
 
     root.innerHTML = '';

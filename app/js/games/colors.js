@@ -182,6 +182,7 @@ function pickColor(hand, skip) {
 
 /* ---------- 画面 ---------- */
 
+let pickSeed = null; // 下の called と picking がどの対局のものか（種）。手の数だけで見分けると、始め直した対局の同じ手番に残る
 let called = false; // 最後の1枚の宣言（詳細設定）を、この番で押したか（この端末だけ。出す手に call として付ける）
 let picking = null; // ワイルドの色（7で交換なら相手、まとめ出しならいっしょに出す札）を選んでいる途中 { step, i, seven, multi: [位置…], more }（通信で描き直されても閉じないよう外に持つ）
 
@@ -687,8 +688,9 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const myTurn = o.canMove;
-    if (!myTurn || picking?.step !== s.step) picking = null;
-    if (!myTurn) called = false;
+    if (!myTurn || picking?.step !== s.step || pickSeed !== s.seed) picking = null;
+    if (!myTurn || pickSeed !== s.seed) called = false;
+    pickSeed = s.seed;
     // 出す手。宣言（詳細設定）を押してあれば call を付ける
     const play = (m) => { const mm = called && s.rules?.call ? { ...m, call: true } : m; called = false; o.onMove(mm); }; // 出したら宣言は消す（スキップで続けて番が来ても持ち越さない）
 
@@ -779,8 +781,10 @@ export default {
 
     const head = document.createElement('div');
     head.className = 'cc-hand-head';
-    head.textContent = isOut(s, me) ? `${nameP(me)}は手札が${capOf(s)}枚を超えたので脱落しました` : `${nameP(me)}の手札（${s.hands[me].length}枚）${s.rules?.cap ? `／上限 ${capOf(s)}枚` : ''}`;
-    if (M) head.textContent += `／${nameP(me)}の点 ${M.pts[me]}点`;
+    const say = document.createElement('span'); // 文は1つの部品にまとめる（見出しは横並びなので、CPU の顔の絵が文と分かれて1段目に残った）
+    say.textContent = isOut(s, me) ? `${nameP(me)}は手札が${capOf(s)}枚を超えたので脱落しました` : `${nameP(me)}の手札（${s.hands[me].length}枚）${s.rules?.cap ? `／上限 ${capOf(s)}枚` : ''}`;
+    if (M) say.textContent += `／${nameP(me)}の点 ${M.pts[me]}点`;
+    head.append(say);
     if (myTurn) {
       const hint = document.createElement('small');
       hint.textContent = s.drawn !== null

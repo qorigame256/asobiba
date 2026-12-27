@@ -1512,7 +1512,7 @@ console.log('daifugo games', dgames);
         for (let g = 0; g < 2; g++) {
           let st = D.init(n, k * 7919 + g, { rules, prev });
           // 流れた札（last.swept。場が流れる動き。2026-11-16。画面だけが使う）も外して比べる
-          const put = (x) => { const r = { ...x.rules }; delete r.match; const L = x.last?.swept ? { ...x.last } : x.last; if (L?.swept) delete L.swept; h.update(JSON.stringify({ ...x, rules: r, last: L })); };
+          const put = (x) => { const r = { ...x.rules }; delete r.match; const L = x.last?.swept ? { ...x.last } : x.last; if (L?.swept) delete L.swept; h.update(JSON.stringify({ ...x, seed: undefined, rules: r, last: L })); }; // seed（選びかけを次の対局へ残さないため。2026-12-26 に足した）も除く
           put(st);
           while (!D.result(st)) {
             const p = st.phase === 'exchange' ? st.gives[0].from : D.turn(st);
@@ -2828,7 +2828,7 @@ for (let k = 0; k < 300; k++) {
     if (k % 2) rules.heaps = 1;
     let st = NIM.init(2 + (k % 5), k * 11 + 3, { rules });
     const rnd = mulberry32(k + 7);
-    const strip = (x) => JSON.stringify({ ...x, rules: { ...x.rules, heaps: undefined } });
+    const strip = (x) => JSON.stringify({ ...x, seed: undefined, rules: { ...x.rules, heaps: undefined } }); // seed（選びかけを次の対局へ残さないため。2026-12-26 に足した）も除く
     h.update(strip(st));
     while (!NIM.result(st)) {
       const cap = st.rules.hide ? st.max : Math.min(st.max, st.piles[0]);
@@ -3885,7 +3885,7 @@ assert.equal(UM.apply(UM.init(2, 3, {}), { p: 1, t: 'reveal' }), null, '出題�
   assert.equal(cpuReply(P1, '鍵があって社長は怒りましたか？', true), 'part', '両方あれば部分的にはい');
   assert.equal(cpuReply(P1, '鍵があって社長は怒りましたか？', false), 'yes', '部分的にはいが無ければ はい');
   assert.equal(cpuJudge(P1, '彼女だけが鍵を持っていて、みんな会議室に入れなかった'), true, '手がかりの組が全部あれば正解');
-  assert.equal(cpuJudge(P1, '鍵を持っていた'), false, '組が足りなければちがう');
+  assert.equal(cpuJudge(P1, '鍵が関係していた'), false, '組が足りなければちがう');
   // CPU の出題者で最後まで: 返事と判定が反則にならない
   cs = UM.apply(cs, { p: cs.turn, t: 'ask', text: '会議室に入れなかったのですか？' });
   assert.ok(UM.canAct(cs, 2));
@@ -16495,6 +16495,8 @@ const apart = async (names) => {
 };
 await heavy('2026-12-24 の網羅点検の直し（押す所）', 13, () => apart(['tenken1224-i-logic']));
 await heavy('2026-12-24 の網羅点検の直し（時計・動き・判子・観戦 など）', 15, () => apart(['s', 't', 'h', 'w', 'q', 'm', 'n', 'b', 'o'].map((k) => `tenken1224-${k}-logic`)));
+await heavy('2026-12-26 の見直しの直し（部屋と判子）', 15, () => apart(['review1226-f2-logic']));
+await heavy('2026-12-26 の見直しの直し（ゲームごと）', 15, () => apart(['review1226-f3-logic', 'review1226-f4-logic', 'review1226-f5-logic', 'review1226-f6-logic', 'review1226-x-logic']));
 await heavy('「見る画面」の欄の入れ忘れ', 9, () => apart(['watch-seat']));
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）

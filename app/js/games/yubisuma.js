@@ -9,8 +9,9 @@
 // 数え上げ（2026-11-26 の UI・UX の13回目）: 一斉に開いた直後、上がった親指を画面の並び順に1本ずつ光らせて数え（親の数を超えた分は赤い番号）、
 //   数え終わったら当たり・はずれを出し、当たりなら親の片手（右端の1つ）が下りる。時刻で進めるので、途中で描き直しても続きから動く。
 
-import { tapUp } from './util.js';
+import { esc, tapUp } from './util.js';
 import { replaySteps, restartReplay, seen, since } from './party.js';
+import { play } from '../sound.js';
 
 const clone = (s) => ({ ...s, hands: s.hands.slice(), picks: s.picks.slice(), out: s.out.slice() });
 const active = (s, p) => s.hands[p] > 0;
@@ -34,6 +35,9 @@ function ended(s) {
 
 let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンも、これで描く
 let sel = { key: null, up: null, call: null }; // 選び中の内容（通信で描き直されても消えないように外に持つ）
+let ring = null; // 当たり・はずれの音を、数え終わったら鳴らす回（ckey）。'now' = 数え終わる前に次の回が開いた（その間は、開いたときに鳴らす）
+const ckeyOf = (L) => `ys:${L.round}:${L.call}:${L.ups.join()}:${L.hands.join()}`;
+const countMs = (n) => Math.min(3200, Math.max(700, n * 340)); // 親指 n 本を数え上げる時間（始まるまでに 450）
 
 export default {
   id: 'yubisuma',
@@ -56,7 +60,10 @@ export default {
   turn() { return null; },
   canAct(s, p) { return !ended(s) && active(s, p) && s.picks[p] === null; },
   // 効果音（sound.js の名前）。a = 前の局面、b = 今の局面、m = 打たれた手、me = 自分の番号
-  sound(a, b) { return b.round > a.round ? (b.last.hit ? 'correct' : 'question') : 'pop'; }, // 全員がそろって開いたら、親が当てたか
+  sound(a, b) {
+    if (b.round === a.round || ring === ckeyOf(b.last)) return 'pop'; // 数え上げを見せている画面では、数え終わってから鳴らす（render。先に鳴ると当たったと分かる）
+    return b.last.hit ? 'correct' : 'question'; // 全員がそろって開いたら、親が当てたか
+  },
   result(s) {
     if (!ended(s)) return null;
     const rest = activeList(s);
@@ -65,7 +72,8 @@ export default {
     if (s.rules.end === 'first') res.place = s.hands.map((_, p) => (active(s, p) ? 2 : 1)); // 抜けていない人は全員同じ2位（席の順で順位を付けない）
     return res;
   },
-  cpuDelay() { return 1000; },
+  // 親が抜けた回のあとは、数え終わって手が下りるまで待つ（残りが CPU だけだと1秒で次の回が開き、抜けた本人の「当たり！」と音が出なかった。2026-12-26）
+  cpuDelay(s) { return s.last?.out && s.last.total ? 450 + countMs(s.last.total) + 600 : 1000; },
 
   resultText(res, me, pn) {
     const who = (p) => (p === me ? 'あなた' : pn(p));
@@ -77,8 +85,9 @@ export default {
     const n = activeList(s).length;
     const done = s.picks.filter((x) => x !== null).length;
     const parent = s.parent === me ? 'あなた' : pn(s.parent);
-    if (me >= 0 && active(s, me) && s.picks[me] !== null) return `親は${parent}。ほかの人を待っています…（${done}/${n}人）`;
-    return `親は<b>${parent}</b>。${me < 0 ? 'みんなが親指の本数を選んでいます' : '親指の本数を選んでください'}（${done}/${n}人が選んだ）`;
+    const on = me >= 0 && active(s, me); // 観戦の人と抜けた人は選ばない
+    if (on && s.picks[me] !== null) return `親は${parent}。ほかの人を待っています…（${done}/${n}人）`;
+    return `親は<b>${parent}</b>。${on ? '親指の本数を選んでください' : 'みんなが親指の本数を選んでいます'}（${done}/${n}人が選んだ）`;
   },
 
   apply(s0, m) {
@@ -134,8 +143,11 @@ export default {
     root.className = 'board ys';
 
     // 前の回の結果。一斉に開いた直後は親指を1本ずつ数え上げてから当たり・はずれを出す（先頭のコメント）
-    const ckey = L ? `ys:${L.round}:${L.call}:${L.ups.join()}:${L.hands.join()}` : '';
+    const ckey = L ? ckeyOf(L) : '';
     if (L && anim) restartReplay(ckey); // 開いた瞬間の画面は今から動かす（party.js の restartReplay）
+    // 残りが CPU だけの回は、数え終わる前に次の回が開くので待たない（親が抜けた回だけは CPU が待つ。cpuDelay）
+    const rush = !!L && !L.out && activeList(s).every((p) => o.cpu?.[p]);
+    if (L && anim) ring = res || rush ? null : ring === null || ring === ckey ? ckey : 'now';
     const counting = !!L && (anim || seen('replay:' + ckey));
     let banner = null;
     let finalText = '';
@@ -207,11 +219,30 @@ export default {
       grid.append(box);
     }
     root.append(grid);
+    const fell = !res && !!L?.out; // 前の回で親が抜けた
+    // 抜けた人の文。数え上げより前に作って tells に入れる（あとから足すと、数える指が無い回と、数え終わったあとの描き直しで隠れたままになる）
+    let gone = null;
+    if (me !== null && !res && !active(s, me)) {
+      gone = document.createElement('p');
+      gone.className = 'cc-log';
+      gone.textContent = o.watching ? `${nameP(me)}は抜けました` : '抜けました！ ほかの人が終わるまで見ていてください';
+      if (fell && me === L.parent) tells.push((done) => { gone.style.visibility = done ? '' : 'hidden'; });
+      root.append(gone);
+    }
+    // 状態の欄の文（main.js が phaseText で書いたもの）も、数え終わるまで抜ける前の人数で出す
+    const say = fell && counting ? document.querySelector('#status > .status-main') : null;
+    if (say) {
+      const seat = o.watching || me === null ? -1 : me;
+      const text = (x) => this.phaseText(x, seat, (p) => `<b>${esc(p === seat ? 'あなた' : o.names[p])}</b>`);
+      let shown = null; // いま出ている文（true = 今の人数、null = 分からない。本数を選んだだけの描き直しでは、欄は前に書いた文のまま）
+      tells.push((done) => { if (done !== shown) say.innerHTML = text(done ? s : { ...s, hands: L.hands }); shown = done; });
+    }
     if (counting) {
       const parent = nameP(L.parent);
       const n = upEls.length;
-      const ms = Math.min(3200, Math.max(700, n * 340));
+      const ms = countMs(n);
       if (anim && res) grid.dataset.endHold = String((n ? 450 + ms : 0) + 600); // 判子と勝ち負けの音・文は、手が下りてから（main.js の render）
+      let drawn = !anim; // 開いた手を描いた瞬間に数え終わる回（0本・動きを減らす設定）は、main.js が sound の音を鳴らす
       replaySteps(ckey, grid, n, ms, (k) => {
         upEls.forEach((t, i) => {
           t.classList.toggle('lit', i < k);
@@ -223,6 +254,11 @@ export default {
         for (const f of tells) f(done);
         // 数え終わってすぐの間だけ動かす（あとで描き直したときに、もう一度ぽんと出たり手が下りたりしないように）
         const just = done && since('replay:' + ckey) < 450 + ms + 600;
+        if (done && ring) {
+          // 裏のタブはタイマーが1秒ごとで、数え終わりに気づくのが遅れる。動き（just）より長く、2秒まで鳴らす
+          if (drawn && ring === ckey && since('replay:' + ckey) < 450 + ms + 2000) play(L.hit ? 'correct' : 'question');
+          ring = null;
+        }
         banner.className = 'ys-last' + (just ? ' pop' : '') + (done && L.hit ? ' hit' : '');
         banner.textContent = done ? finalText : `${L.round}回目: 親の${parent}が「${L.call}」！ 数えると… ${k}本`;
         const back = `${-Math.max(0, Math.round(since('replay:' + ckey) - (n ? 450 + ms : 0)))}ms`; // 描き直しても続きから動かす
@@ -231,19 +267,13 @@ export default {
         downEl?.classList.toggle('ysm-down', done);
         downEl?.classList.toggle('still', done && !just);
       }, 450);
+      drawn = true;
     } else {
       for (const f of tells) f(true);
       downEl?.classList.add('ysm-down', 'still');
     }
 
-    if (me === null || res) return;
-    if (!active(s, me)) {
-      const p = document.createElement('p');
-      p.className = 'cc-log';
-      p.textContent = o.watching ? `${nameP(me)}は抜けました` : '抜けました！ ほかの人が終わるまで見ていてください';
-      root.append(p);
-      return;
-    }
+    if (me === null || res || gone) return;
     if (!can) {
       const mine = s.picks[me];
       // 観戦の人が「👀 見る画面」で、まだ選んでいない人の画面を選んだとき（o.watching。その人の席が me に入り、canMove は無い）は、選んだ内容が無いので何も足さない

@@ -1,14 +1,14 @@
 {
   "root": "../..",
   "mode": "copy",
-  "copy": ["app/js", "tools/probes/tenken1223-talk-logic.mjs"],
+  "copy": ["app/js", "tools/probes/tenken1223-talk-logic.mjs", "tools/probes/umigame-corpus.mjs", "tools/probes/fake-dom.mjs"],
   "cwd": "copy",
   "build": ["node", "--input-type=module", "-e", "await import('./app/js/games/index.js')"],
   "test": ["node", "tools/probes/tenken1223-talk-logic.mjs"],
   "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
   "timeoutSec": 120,
   "breaks": [
-    { "name": "ウミガメ: 核心だけの解答を見ない（#98）", "file": "app/js/games/umigame.js", "old": "return has(t, k.core) || k.need", "new": "return k.need", "expect": ["ウミガメ: 核心が合っていれば正解・関係ない解答は不正解"] },
+    { "name": "ウミガメ: 核心だけの解答を見ない（#98）", "file": "app/js/games/umigame.js", "old": "return told(t, k.core) || k.need", "new": "return k.need", "expect": ["ウミガメ: 核心が合っていれば正解・関係ない解答は不正解"] },
     { "name": "ウミガメ: ng の言葉を見ない（#98）", "file": "app/js/games/umigame.js", "old": "if (has(t, k.ng)) return false;", "new": "if (has(t, [])) return false;", "expect": ["ウミガメ: 核心が合っていれば正解・関係ない解答は不正解"] },
     { "name": "ウミガメ: 遅刻に拍手の「しま」を戻す（#97）", "file": "app/js/games/umigame-data.js", "old": "'入室', '閉', /", "new": "'入室', '閉', 'しま', /", "expect": ["ウミガメ: 関係ない質問に「はい」と答えない"] },
     { "name": "ウミガメ: 割れた皿の「けが」を「だけが」にも当てる（#97）", "file": "app/js/games/umigame-data.js", "old": "'割れ', /(^|[がはもにでん人客大])けが(?!を(した|しまし|して))/", "new": "'割れ', 'けが'", "expect": ["ウミガメ: 関係ない質問に「はい」と答えない"] },

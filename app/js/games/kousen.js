@@ -128,7 +128,7 @@ const FIRE_MS = 300; // 光る前の「ため」（render の FIRE）
 let ui = { orient: 1 }; // orient: 置く鏡の向き（1 ／・2 ＼。端末ごとに覚える）
 
 const COUNT_GAP = 260; // 数え上げで人が替わる間
-// 決着の数え上げの時刻（ms）: 始まり・1マスの間・終わり。render の数え上げと、状態の欄の数を待たせる長さ（info）の両方で使う
+// 決着の数え上げの時刻（ms）: 始まり・1マスの間・終わり
 const countPlan = (s) => {
   const sum = s.sc[0] + s.sc[1];
   const step = Math.min(60, 1500 / Math.max(1, sum));
@@ -210,10 +210,8 @@ export default {
 
   info(s) {
     const over = !!s.won || s.gave !== undefined;
-    // 決着の光では、盤の下で数え終わるまで前の数のまま待つ（main.js の rollNums の data-roll-wait）
-    const wait = s.won && s.gave === undefined ? ` data-roll-wait="${Math.round(countPlan(s).end)}"` : '';
-    // data-roll: 色のマスの数が変わったら数字が回り「+3」などが浮かぶ（main.js の rollNums）
-    let html = '<small>色のマス</small> ' + [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ksn${p}" data-v="${s.sc[p]}"${wait}>${s.sc[p]}</span></b>`).join(' ');
+    // data-roll: 色のマスの数が変わったら数字が回り「+3」などが浮かぶ（main.js の rollNums。決着の数え上げの間は render が待たせる）
+    let html = '<small>色のマス</small> ' + [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ksn${p}" data-v="${s.sc[p]}">${s.sc[p]}</span></b>`).join(' ');
     if (!over) {
       const left = MOVES - (s.ply >> 1); // 残りの光る回の数（今の回を入れて）
       html += `<br><small>${s.ply % 2 === 0 ? 'あと2手で光る' : '次の手で光る'}（光るのは あと${left}回）</small>`;
@@ -398,7 +396,11 @@ export default {
       root.append(d);
     }
     // 最後の光の回は、光と色づきが終わるまで判子を待たせる（main.js の data-end-hold）
-    if (counting) grid.dataset.endHold = String(Math.round(cntEnd + 200));
+    if (counting) {
+      grid.dataset.endHold = String(Math.round(cntEnd + 200));
+      // 状態の欄の数も、数え上げを見せるときだけ、数え終わるまで前の数のまま待たせる（灯りの陣取りと同じ）
+      for (const e of document.querySelectorAll('#status [data-roll^="ksn"]')) e.dataset.rollWait = String(Math.round(cntEnd));
+    }
   },
 
   // 光の線（SVG）。盤の中を k×k の目で測る（マスの間は無いものとする）。出口の外から入り、出ていく所まで

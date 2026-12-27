@@ -51,7 +51,9 @@ export const H = 1.45; // 1.42 から: 「⏸ 退避」の見出しを上の枠�
 const SHELTER = { x0: 0.02, x1: 0.98, y0: 1.28, y1: 1.42, cap: 5 }; // 退避スペース（盤の下）
 const STOP_SEC = 3; // 描き替えがこれより長く止まったら、止まっていたと見る（裏に回った画面でもふつうは1秒おき）
 const AWAY_SEC = 5; // これより長く止まっていたら、その間はホストの CPU が代わりに打っている（main.js の LOOK_CPU_MS と同じ長さ）
-const CATCH_MS = 5000; // 戻ってから、止まっていた間の局面が届くのを待つ長さ
+const HOST_SEC = 40; // 部屋を作った人の画面ごと止まったときは CPU も動いていないので、これより短ければ、その間に届いた爆弾も出す
+const CATCH_MS = 5000; // 戻ってから、止まっていた間の局面が届くのを待つ長さ（スマホは、つなぎ直しに3秒より長くかかることがある）
+const LIVE_MS = 2500; // 戻ってこれを過ぎたら、1手だけ進んだ局面は、いない間の分でなく、いま打たれた手と見る（消すと、戻ったあとに送られた爆弾が降らない）
 const RETRY_MS = 500; // 局面に入っていない自分の爆発・送りを送り直す間
 const R = 0.035; // 爆弾の半径
 const COLOR = ['#e74c3c', '#3b7ddd'];
@@ -171,19 +173,40 @@ function resend() {
   if (sendWaits) { ui.retryAt = now; o.onMove({ t: 'send', n: j + 1, ...ui.sendList[j] }); }
 }
 
+// 裏にいる間、画面ごと止まっていたか（iPhone など）。1秒おきの予約が動いていたら（PC の別のタブ）、局面はもう届いていて、部屋を作った人なら CPU も動いている
+let beatAt = -Infinity; // 裏にいる間に予約が最後に動いた時刻
+let slept = false;
+let beatId = 0;
+function beat() {
+  const t = performance.now();
+  if (t - beatAt > STOP_SEC * 1000) slept = true;
+  beatAt = t;
+  if (document.visibilityState === 'hidden') beatId = setTimeout(beat, 1000);
+}
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden') return;
+  slept = false;
+  beatAt = performance.now();
+  clearTimeout(beatId);
+  beatId = setTimeout(beat, 1000);
+});
+let hostSeed = null; // この端末が部屋を作った人のものなら、いまの対局の種（進行役の referee は、その端末だけで呼ばれる）
+
 // 別のアプリへ行くなどで描き替えが stop 秒止まっていた: 止まっていた間の爆弾は出さず、盤の爆弾の時間も止めておく
 // （前は戻った瞬間に全部出て爆発し、その場で脱落した。2026-12-23 の点検）
 export function skipStop(u, s, sec, stop, now) {
   if (stop > STOP_SEC) {
+    const froze = slept || now - beatAt > STOP_SEC * 1000;
     for (const b of u.bombs) { b.born += stop; b.turn += stop; }
-    if (stop >= AWAY_SEC) { // その間に届いた爆弾は CPU が片付けている。局面がまだ届いていなければ、届いたときに（catchUp）
+    if (stop >= (froze && hostSeed === s.seed ? HOST_SEC : AWAY_SEC)) { // その間に届いた爆弾は CPU が片付けている。画面ごと止まっていて局面がまだ届いていなければ、届いたときに（catchUp）
       if (s.inc[u.me] > u.consumed) u.consumed = s.inc[u.me];
-      else u.catchUntil = now + CATCH_MS;
+      else if (froze) { u.catchUntil = now + CATCH_MS; u.catchFrom = othersOf(s, u.me); }
     }
   }
   if (sec - u.nextSpawn > STOP_SEC) u.nextSpawn = sec;
 }
 
+const othersOf = (s, p) => s.step - s.boom[p] - s.sent[p]; // 席 p のほかの手の数（自分の爆発・送りは、つなぎ直す前でも局面に入る）
 // CPU が代わりに打っていた分（局面の数が端末の中の数より多い）を合わせる。合わせないと、戻ったあとの爆発と送りがその数だけ局面に入らない（2026-12-23 の点検）
 export function catchUp(u, s, now) {
   const p = u.me;
@@ -191,7 +214,10 @@ export function catchUp(u, s, now) {
   const proxied = s.boom[p] > u.lost || s.sent[p] > u.sends;
   u.lost = Math.max(u.lost, s.boom[p]);
   u.sends = Math.max(u.sends, s.sent[p]);
-  if (proxied || (now < u.catchUntil && s.inc[p] > u.consumed)) { u.consumed = s.inc[p]; u.catchUntil = 0; }
+  // 止まっていた間の局面は、まとめて1回で届く。届いたら待つのをやめる（そのあとに送られた爆弾は降らせる）
+  const came = now < u.catchUntil ? othersOf(s, p) - u.catchFrom : 0;
+  if (proxied || came > (now < u.catchUntil - CATCH_MS + LIVE_MS ? 0 : 1)) u.consumed = s.inc[p];
+  if (proxied || came > 0) u.catchUntil = 0;
 }
 
 function step() {
@@ -561,6 +587,7 @@ export default {
   },
 
   referee(s) {
+    hostSeed = s.seed;
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'go' } };
     return null;
   },
@@ -626,7 +653,7 @@ export default {
   },
 
   render(root, s, o) {
-    leftFlash(root, 'bombs:' + s.seed, aliveOf(s).length); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
+    leftFlash(root, 'bombs:' + s.seed, aliveOf(s).length, true); // だれかが脱落したら「のこり◯人」（2026-11-24。party.js の leftFlash）
     // 観戦の人が「見る画面」で選んだ人の席は、自分の席として扱わない（扱うと、その席に入った瞬間にたまった爆弾で脱落した。2026-12-23 の点検）
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const chips = scoreChips(o, s.boom.map(() => 0), {
@@ -672,7 +699,7 @@ export default {
       bombs: [], shelter: Array(SHELTER.cap).fill(null), held: null, fx: [], counts: [0, 0, 0, 0], flash: null, last: performance.now(), retryAt: 0, sendList: [],
       // 開き直したときは、それまでの爆発・送り・届いた分を引き継ぐ（同じ番号の手を送らないように）
       lost: me === null ? 0 : s.boom[me], sends: me === null ? 0 : s.sent[me], consumed: me === null ? 0 : s.inc[me],
-      nextSpawn: sec, nextInc: 0, catchUntil: 0, aim: null, spacer, moved: false, live: false,
+      nextSpawn: sec, nextInc: 0, catchUntil: 0, catchFrom: 0, aim: null, spacer, moved: false, live: false,
     };
     aimChips(chips, s, me);
     ui.live = wrap.classList.toggle('ac-live', s.phase === 'play' && me !== null && s.out[me] === null);

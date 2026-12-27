@@ -20,7 +20,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ数, ms }
 
 import { mulberry32, shuffle, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, pickedBy, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, pickedBy, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[10, '10問'], [15, '15問'], [20, '20問']];
@@ -294,8 +294,9 @@ export default {
       card.append(t);
     }
     if (document.activeElement?.classList?.contains('kj-choice')) document.activeElement.blur(); // 前の問題で押した札に残った focus を外す（難読漢字と同じ）
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
-    if (s.rules.type) { this.typePad(wrap, s, o, me, x, key, last, can); return; }
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
+    if (s.rules.type) { this.typePad(wrap, s, o, me, x, key, last, todo); return; }
     const grid = document.createElement('div');
     grid.className = 'kj-choices sq-choices';
     const mine = me !== null ? s.said[me] : null;
@@ -331,23 +332,17 @@ export default {
     else if (s.phase === 'open') note.textContent = '答えられるのは1回だけ';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
-    if (can) {
-      setTimeout(() => {
-        if (!grid.isConnected || grid.dataset.sent) return;
-        btns.forEach((y) => { y.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, LIMIT, AFTER_MS));
-    }
+    if (todo) timeUp(grid, note, untilOver(key, LIMIT, AFTER_MS));
   },
 
   // 答え方「数を打つ」: 数字のボタンで打って「答える」。打ちかけは？の所に出す（ニアピンクイズの数字のボタンと同じ作り）
-  typePad(wrap, s, o, me, x, key, cell, can0) {
+  typePad(wrap, s, o, me, x, key, cell, todo) {
     const shown = s.phase !== 'open';
     const tk = key + ':' + me;
     const mine = me !== null ? s.said[me] : null;
     const pad = document.createElement('div');
     pad.className = 'az-pad sq-pad';
-    const canNow = () => can0 && !pad.dataset.sent && since(key) < LIMIT;
+    const canNow = () => todo && !pad.dataset.sent && untilOver(key, LIMIT, AFTER_MS) > 0;
     const show = () => {
       if (!shown) {
         const v = mine !== null ? String(mine) : typed.get(tk) || '';
@@ -386,7 +381,7 @@ export default {
         b.onclick = (e) => { e.preventDefault(); if (e.detail === 0) press(k); };
         pad.append(b);
       }
-      if (can0) {
+      if (todo) {
         keyHandler = (e) => {
           if (!pad.isConnected || !keyForGame(e, wrap)) return;
           if (e.key >= '0' && e.key <= '9') press(e.key);
@@ -413,13 +408,7 @@ export default {
     else note.textContent = '数を打って「答える」（答えられるのは1回だけ）';
     wrap.append(note);
     if (shown) wrap.append(speedLine(o, s.solved, key));
-    if (canNow()) {
-      setTimeout(() => {
-        if (!pad.isConnected || pad.dataset.sent) return;
-        pad.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, LIMIT, AFTER_MS));
-    }
+    if (todo) timeUp(pad, note, untilOver(key, LIMIT, AFTER_MS));
   },
 
   review(s, me, o) {

@@ -12,7 +12,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: ますの番号（左上から 0〜35）, ms }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -238,7 +238,8 @@ export default {
       t.textContent = `着くのは ${x.b[x.end]}${fast ? `・いちばん速かったのは ${fast}` : '・だれも正解できませんでした'}`;
       card.append(t);
     }
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
     const mine = me !== null ? s.said[me] : null;
     const map = document.createElement('div');
     map.className = 'mch-map' + (can ? ' can' : '');
@@ -277,13 +278,7 @@ export default {
     else if (s.phase === 'open') note.textContent = '答えられるのは1回だけ';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
-    if (can) {
-      setTimeout(() => {
-        if (!map.isConnected || map.dataset.sent) return;
-        cells.forEach((y) => { y.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, LIMIT, AFTER_MS));
-    }
+    if (todo) timeUp(map, note, untilOver(key, LIMIT, AFTER_MS));
   },
 
   review(s, me, o) {

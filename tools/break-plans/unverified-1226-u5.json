@@ -1,0 +1,135 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/uiux27-view.mjs",
+    "tools/probes/unverified-1226-u5.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "",
+    "U5_SCENE": "db-deal,fs-reveal,pk-show,ht-force,yj-slide",
+    "U5_QUICK": "1"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u5.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "消しゴム: 押しても飛ばさない",
+      "file": "app/js/games/keshigomu.js",
+      "old": "{ own.rep.skip = true; return; }",
+      "new": "{ return; }",
+      "expect": [
+        "ksg-slow"
+      ]
+    },
+    {
+      "name": "消しゴム: 動きを減らす設定でも流す",
+      "file": "app/js/games/keshigomu.js",
+      "old": "if (reduced() || !s.place) return null;",
+      "new": "if (!s.place) return null;",
+      "expect": [
+        "ksg-slow"
+      ]
+    },
+    {
+      "name": "アプリ版: お知らせが広告の帯の分を足さない",
+      "file": "app/css/style.css",
+      "old": "bottom: calc(max(24px, var(--dock-h, 0px) + 8px) + var(--ad-h, 0px) + env(safe-area-inset-bottom)); /*",
+      "new": "bottom: calc(max(24px, var(--dock-h, 0px) + 8px) + env(safe-area-inset-bottom)); /*",
+      "expect": [
+        "ad-toast"
+      ]
+    },
+    {
+      "name": "ダウト: 引き取る札が飛ばない",
+      "file": "app/js/games/doubt.js",
+      "old": "if (who.length) joinFx = { kind: 'deal'",
+      "new": "if (who.length > 9) joinFx = { kind: 'deal'",
+      "expect": [
+        "join-fly"
+      ]
+    },
+    {
+      "name": "テーブルサッカー: 向きを返した画面（ゲスト）では流さない",
+      "file": "app/js/games/tsoccer.js",
+      "old": "if (frames.length < 4) return;\n  const span",
+      "new": "if (frames.length < 4 || ui.flip) return;\n  const span",
+      "expect": [
+        "ts-rep"
+      ]
+    },
+    {
+      "name": "テーブルサッカー: 動きを減らす設定でも流す",
+      "file": "app/js/games/tsoccer.js",
+      "old": "  if (lessMotion()) return;\n  const last",
+      "new": "  const last",
+      "expect": [
+        "ts-rep"
+      ]
+    },
+    {
+      "name": "ひたいカード: 自分の札が表で出て行く",
+      "file": "app/js/games/hitai.js",
+      "old": "const c = fx.q === me || !fx.old ? backEl() : cardEl(fx.old);",
+      "new": "const c = !fx.old ? backEl() : cardEl(fx.old);",
+      "expect": [
+        "ht-force"
+      ]
+    },
+    {
+      "name": "動きを減らす設定: ダウトの相乗りの札が飛ぶ",
+      "file": "app/js/games/doubt.js",
+      "old": "if (!o.fresh || quiet || !s.join",
+      "new": "if (!o.fresh || !s.join",
+      "expect": [
+        "calm-view"
+      ]
+    },
+    {
+      "name": "動きを減らす設定: すべる矢印の「◯マス」が浮かんで動く",
+      "file": "app/css/style.css",
+      "old": ".yj-pawn.yj-stop { animation: none; } .yj-slidn { display: none; }",
+      "new": ".yj-pawn.yj-stopx { animation: none; }",
+      "expect": [
+        "calm-view"
+      ]
+    },
+    {
+      "name": "動きを減らす設定: 招待するの輪が出る",
+      "file": "app/css/style.css",
+      "old": ".seat.fx, .seat-left b.fx, .dock .dock-inv, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }",
+      "new": ".seat.fx, .seat-left b.fx, .dock .btn.ready-ring:not(.nudged), .room-bar .lobby-roomname { animation: none; }",
+      "expect": [
+        "calm-lobby"
+      ]
+    },
+    {
+      "name": "動きを減らす設定: もう一回の帯が減る",
+      "file": "app/js/main.js",
+      "old": "if (!lessMotion() && !held) { const label",
+      "new": "if (!held) { const label",
+      "expect": [
+        "calm-again"
+      ]
+    }
+  ]
+}

@@ -116,7 +116,7 @@ const online = (x) => ({ mode: 'online', code: 'ABCDE', isHost: true, myId: 'h',
 function clocked(S) {
   const w = { S, sent: [], toasts: [], rounds: [], now: 1000, timers: [] };
   const games = {
-    tictactoe: { record: null, result: () => ({}) }, fuse: { noUndo: (r) => r.fuse === true, result: () => null }, kaisen: { noUndo: true, result: () => null },
+    tictactoe: { record: null, result: () => ({}) }, plain: { result: () => null }, fuse: { noUndo: (r) => r.fuse === true, result: () => null }, kaisen: { noUndo: true, result: () => null },
     tama: { record: { of: (st, p) => 5 - p }, result: () => ({}) },
   };
   const names = ['checkAgain', 'setHostReview', 'onReviewMsg', 'onUndo', 'doUndo', 'nameOf', 'realName', 'countResult'];
@@ -126,7 +126,7 @@ function clocked(S) {
     const GAMES = w.games, MARKS = ['', '🐱'], MAX_MEMBERS = 10, isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
     const send = (m) => w.sent.push(m), sendState = () => {}, sendMoves = () => {}, saveRoom = () => {}, render = () => {}, toast = (t) => w.toasts.push(t);
     const newRound = (g, o) => { w.rounds.push(o ?? {}); S.round += 1; };
-    const replay = () => ({}), rulesOf = (g, r) => r[g] ?? {}, mask = (t) => t, cpuName = () => '🤖ガジェ丸', cpuControlled = isCpu, lookTook = new Set();
+    const replay = () => ({}), rulesOf = (g, r) => r[g] ?? {}, mask = (t) => t, cpuName = () => '🤖ガジェ丸', cpuControlled = isCpu;
     const winnersOf = () => w.won, seatPoints = (r, n) => Array(n).fill(0), streakKey = () => 'k', recordKey = (g) => 'tama|', roundOrder = () => S.order ?? [];
     let S = w.S;
     ${['HIDDEN_NAME', 'HISTORY_MAX', 'historyNames', 'AGAIN_MS', 'againNeed', 'againIds', 'againVer', 'againHeld', 'resultKey', 'reviewKey', 'reviewing', 'undoApprovers', 'undoOff', 'undoKey'].map(line).join('\n')}
@@ -193,7 +193,8 @@ function clocked(S) {
   assert.equal(ask('fuse', { fuse: true }), 2, '待った: 伏せ駒ありでは戻さない');
   assert.equal(ask('fuse', { fuse: false }), 0, '待った: 伏せ駒なしなら戻す');
   assert.equal(ask('kaisen', {}), 2, '待った: いつも出さないゲーム');
-  assert.equal(ask('tictactoe', {}), 0, '待った: ふつうのゲームは戻す');
+  assert.equal(ask('plain', {}), 0, '待った: ふつうのゲームは戻す');
+  assert.equal(ask('tictactoe', {}), 2, '待った: もう決着していたら戻さない（連勝・成績に数えてある）');
 }
 
 // 隠した人: ほかの人へ送る履歴と最高記録には元の名前を入れ、見る人の画面で伏せる（#111）

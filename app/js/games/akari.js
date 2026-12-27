@@ -240,7 +240,7 @@ function flyLamp(fromCell, lamp, p) {
 }
 
 const COUNT_GAP = 260; // 数え上げで人が替わる間
-// 決着の数え上げの時刻（ms）: 始まり（開いた隠し灯りの「ポン」を見てから）・1マスの間・終わり。render の数え上げと、状態の欄の数を待たせる長さ（info）の両方で使う
+// 決着の数え上げの時刻（ms）: 始まり（開いた隠し灯りの「ポン」を見てから）・1マスの間・終わり
 const countPlan = (sc) => {
   const sum = sc.reduce((a, b) => a + b, 0);
   const from = 500, step = Math.min(60, 1500 / Math.max(1, sum));
@@ -353,9 +353,8 @@ export default {
     const v = over ? s : viewOf(s, -1); // 広さは、だれの隠し灯りも入れずに数える（決着したら全部）
     const sc = scoresOf(v);
     const left = (p) => s.per - s.order.filter((c) => s.lamps[c] === p).length;
-    const wait = over ? ` data-roll-wait="${Math.round(countPlan(sc).end)}"` : ''; // 決着では、盤の下で数え終わるまで前の数のまま待つ（main.js の rollNums）
-    // data-roll: 置いて広さが変わったら数字が回り「+4」「−1」が浮かぶ（main.js の rollNums）。data-left: はね返った灯りが飛んでいく先（render）
-    let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}"${wait}>${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
+    // data-roll: 置いて広さが変わったら数字が回り「+4」「−1」が浮かぶ（main.js の rollNums。決着の数え上げの間は render が待たせる）。data-left: はね返った灯りが飛んでいく先（render）
+    let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}">${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
     // 引っ越し（詳細設定 move）: 直前の手が引っ越しならそう出し、まだ使っていない人を並べる
     if (s.mv && !over) {
       // 使えるのは、まだ使っていず、手持ちの灯りが残り、移せる灯り（隠し灯りでない）を置いてある人（render の canMv と同じ。前は手持ちが無い人も「使える」と出た。
@@ -436,7 +435,12 @@ export default {
       pvBase.lamps[from] = null;
       pvField = field(pvBase);
     }
-    if (counting) grid.dataset.endHold = String(Math.round(cntEnd + 200));
+    if (counting) {
+      grid.dataset.endHold = String(Math.round(cntEnd + 200));
+      // 状態の欄の数は、盤の下で数え終わるまで前の数のまま待たせる（main.js の rollNums の data-roll-wait）。
+      // 数え上げを見せるときだけ付ける（決着で必ず付けると、待合室にいる間に決着した人が戻ったあとも、数秒だけ前の数が残った）
+      for (const e of document.querySelectorAll('#status [data-roll^="ak"]')) e.dataset.rollWait = String(Math.round(cntEnd));
+    }
     grid.style.setProperty('--pt', `var(--p${col(s.turn)})`); // のせたマスの見せ方に使う、番の人の色
     const cells = [];
     const clearPv = () => { for (const e of cells) e.classList.remove('pv', 'pv-lose'); };

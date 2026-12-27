@@ -463,7 +463,7 @@ export default {
           local.n += 1;
           o.onMove({ t: 'pose', q: s.q, r: local.pose.r, w: local.pose.w, ...(yellow ? { y: local.pose.y } : {}), ms: local.ms, n: local.n });
         };
-        b.onclick = (e) => { if (e.detail === 0) b.onpointerdown(e); }; // キーボードで押したとき
+        b.onclick = (e) => { if (e.detail === 0) b.onpointerdown?.(e); }; // キーボードで押したとき（時間切れのあとは onpointerdown が無い）
         noHold(b);
       }
       flags.append(b);

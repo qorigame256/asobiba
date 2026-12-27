@@ -789,7 +789,7 @@ export default {
       calm: !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
     };
     if (prev) {
-      for (const k of ['self', 'safeUntil', 'lastThrow', 'thrown', 'tag', 'balls', 'outBalls', 'ids', 'ghosts', 'blink', 'raiseAt']) ui[k] = prev[k];
+      for (const k of ['self', 'safeUntil', 'lastThrow', 'thrown', 'tag', 'balls', 'outBalls', 'ids', 'ghosts', 'blink', 'raiseAt', 'last']) ui[k] = prev[k]; // last: 1秒より長く離れていたら、いない間に届いた雪玉を step が捨てる
       if (prev.hits.length >= ui.hits.length) ui.hits = prev.hits;
       ui.out = ui.out || ui.hits.length >= capOf(s, me);
     }

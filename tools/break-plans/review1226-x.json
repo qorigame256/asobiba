@@ -1,0 +1,29 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "copy": [
+  "app",
+  "tools/probes/node-dom.mjs",
+  "tools/probes/review1226-x-logic.mjs"
+ ],
+ "cwd": "copy",
+ "reuse": true,
+ "test": [
+  "node",
+  "tools/probes/review1226-x-logic.mjs"
+ ],
+ "failPattern": "^NG  (.+?)(?: … .*)?$",
+ "ranPattern": "^(OK|NG)  ",
+ "env": {
+  "SHOW": "1"
+ },
+ "timeoutSec": 90,
+ "breaks": [
+  {"name":"お絵描き当て: もう当てた人にも聞く","file":"app/js/games/oekaki.js","old":"me < 0 || s.correct.includes(me) || s.out?.includes(me)","new":"me < 0 || s.out?.includes(me)"},
+  {"name":"お絵描き当て: 降りた席の人にも聞く","file":"app/js/games/oekaki.js","old":"me < 0 || s.correct.includes(me) || s.out?.includes(me)","new":"me < 0 || s.correct.includes(me)"},
+  {"name":"のこり◯人: 暗い盤の印を付けない","file":"app/js/games/party.js","old":"'left-flash' + (dark ? ' on-dark' : '')","new":"'left-flash'"},
+  {"name":"のこり◯人: 2色爆弾を明るい盤として呼ぶ","file":"app/js/games/bombs.js","old":"aliveOf(s).length, true);","new":"aliveOf(s).length);"},
+  {"name":"動きを減らす設定: pop が弾む","file":"app/css/style.css","old":"@media (prefers-reduced-motion: reduce) { @keyframes pop { from { opacity: .3; } } }","new":""},
+  {"name":"お知らせ: 段の中身だけを見張る","file":"app/js/main.js","old":".observe(el('dock'), { box: 'border-box' })","new":".observe(el('dock'))"}
+ ]
+}

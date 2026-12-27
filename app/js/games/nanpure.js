@@ -262,7 +262,8 @@ export default {
       return c;
     };
     const mine = me !== null ? Math.min(progOf(s, me), cnt - 1) : 0; // この端末が解いている問題
-    const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}:${!!o.watching}:${o.canMove ? '' : o.names.join('\u0001')}`; // 動かせるかが変わったら作り直す（観戦から席に入ったとき）
+    // 動かせるかが変わったら作り直す（観戦から席に入ったとき）。自分がまだ解いている間は、名前が替わっても作り直さない（打ちかけがあるため）
+    const mount = `${s.seed}:${s.phase}:${me}:${me !== null && doneOf(s, me)}:${mine}:${!!o.canMove}:${!!o.watching}:${o.canMove && me !== null && !doneOf(s, me) ? '' : o.names.join('\u0001')}`;
     // 見ているほかの人の盤も描き直す（その人の完成の手が届いたら、送りっぱなしの盤が欠けていても答えの盤にする。2026-11-24 の Codex の点検）
     if (ui?.mount === mount && root.contains(ui.wrap)) { ui.s = s; ui.o = o; ui.refresh(); ui.paintBoard?.(watch.p); return; }
 

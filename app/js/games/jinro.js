@@ -180,7 +180,7 @@ export default {
     return me >= 0 && res.winners.includes(me) ? `${t}（あなたのチーム）` : t;
   },
   phaseText(s, me) {
-    if (s.phase === 'day') return `${s.day}日目の昼。文字で話し合って、人狼を探しましょう`;
+    if (s.phase === 'day') return `${s.day}日目の昼。${me >= 0 && s.alive[me] ? '文字で話し合って、人狼を探しましょう' : 'みんなが文字で話し合っています'}`;
     if (s.phase === 'vote') return me >= 0 && s.alive[me] && !(me in s.votes) ? '追放する人に投票してください' : 'みんなの投票を待っています…';
     if (s.phase === 'night') return `${s.day}日目の夜。役のある人が行動しています…`;
     return '';

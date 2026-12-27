@@ -22,7 +22,7 @@
 //   f = 入れる・e = 捨てる・p = 移す（p01 は 0 番から 1 番へ）。数字は入れ物の番号（左から 0）
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, replaySteps, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, replaySteps, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const LEVELS = [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']];
@@ -266,7 +266,8 @@ export default {
     }
     const st = me !== null ? local.get(lk) : null;
     const mineDone = me !== null && doneOf(s, me);
-    const can = s.phase === 'open' && me !== null && o.canMove && !mineDone && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !mineDone; // まだ作っていない
+    const can = todo && since(key) < LIMIT;
     const goal = document.createElement('div');
     goal.className = 'wq-goal';
     goal.innerHTML = `<b>${x.goal}L</b> を作ろう`;
@@ -388,13 +389,7 @@ export default {
     else if (s.phase === 'open' && st && st.a.includes(x.goal)) note.textContent = '⭕ できた！ 送っています…';
     else if (s.phase === 'open') note.textContent = '入れる・捨てる・移すで、どれかの入れ物にちょうどの量を作ろう';
     wrap.append(note);
-    if (can) {
-      setTimeout(() => {
-        if (!row.isConnected) return;
-        row.querySelectorAll('button').forEach((y) => { y.disabled = true; });
-        if (!(st && st.a.includes(x.goal))) note.textContent = '時間切れ！';
-      }, Math.max(0, LIMIT - since(key)));
-    }
+    if (todo && !st.a.includes(x.goal)) timeUp(row, note, LIMIT - since(key));
   },
 
   review(s, me, o) {

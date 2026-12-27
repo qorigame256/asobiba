@@ -22,7 +22,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 箱の番号（左から 0・1・(2)）, ms }
 
 import { mulberry32, shuffle, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -253,7 +253,8 @@ export default {
       t.textContent = `正解は「${sideName(x, x.side)}」（${x.counts.join(' 対 ')}）${fast ? `・いちばん速かったのは ${fast}` : '・だれも正解できませんでした'}`;
       card.append(t);
     }
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
     const flash = flashOf(s.rules);
     const showDots = s.phase !== 'open' || since(key) < flash;
     const pad = document.createElement('div');
@@ -304,6 +305,7 @@ export default {
     else if (s.phase === 'open') note.textContent = x.counts.length === 3 ? 'PC は ← ↓ → キーでも押せます' : 'PC は ← → キーでも押せます';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+    if (todo) timeUp(pad, note, LIMIT - since(key));
   },
 
   review(s, me, o) {

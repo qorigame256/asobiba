@@ -441,7 +441,7 @@ export default {
     // 前の順位は 0〜人数-1 がそろっているときだけ使う（人数が減って歯抜けになると、カード交換で例外・番が -1 になった。2026-12-23 の点検）
     const ok = Array.isArray(prev) && prev.length === n && prev.every((r) => Number.isInteger(r) && r >= 0 && r < n) && new Set(prev).size === n;
     const s = {
-      n, rules: { ...rules }, hands, field: null, by: null, passed: Array(n).fill(false), out: [], fouls: [],
+      n, seed, rules: { ...rules }, hands, field: null, by: null, passed: Array(n).fill(false), out: [], fouls: [],
       rev: false, back: false, lock: null, turn: 0, phase: 'play', gives: [], swaps: [],
       prevRank: ok ? prev.slice() : null, ranking: null, step: 0, last: null,
     };
@@ -747,7 +747,7 @@ export default {
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const prevTitles = s.prevRank ? titles(s.n) : null;
     const endTitles = titles(s.n);
-    const key = `${s.step}:${me}`;
+    const key = `${s.seed}:${s.step}:${me}`; // 種を入れないと、始め直した対局の同じ手番に、前に選んだ札が残る
     if (sel.key !== key) sel = { key, cards: [] };
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
 

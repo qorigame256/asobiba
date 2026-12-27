@@ -337,8 +337,8 @@
     {
       "name": "灯り: 待たせる長さが違う",
       "file": "app/js/games/akari.js",
-      "old": "countPlan(sc).end)}",
-      "new": "countPlan(sc).from)}",
+      "old": "e.dataset.rollWait = String(Math.round(cntEnd));",
+      "new": "e.dataset.rollWait = '500';",
       "expect": [
         "灯りの陣取り: 数え終わるまで状態の欄の数を待たせる"
       ]
@@ -346,8 +346,8 @@
     {
       "name": "光線の鏡: 待たせない",
       "file": "app/js/games/kousen.js",
-      "old": "s.won && s.gave === undefined ? ` data",
-      "new": "false ? ` data",
+      "old": "e.dataset.rollWait = String(Math.round(cntEnd));",
+      "new": "e.dataset.rollWait = '0';",
       "expect": [
         "光線の鏡: 数え終わるまで状態の欄の数を待たせる"
       ]

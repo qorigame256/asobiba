@@ -441,6 +441,7 @@ export default {
       const someone = s.solved.some((v) => v !== null);
       if (me !== null && s.solved[me] !== null) note.textContent = `正解！（${secText(s.solved[me])}）ほかの人を待っています`;
       else if (me !== null && s.passed[me]) note.textContent = 'パスしました。ほかの人を待っています';
+      else if (me !== null && !doneOf(s, me) && since(qKey(s)) >= limitOf(s)) note.textContent = '時間切れ！'; // 時間切れのあとに、ほかの人の答えが届いたとき
       else if (me !== null && s.tries[me] && s.said[me]) note.textContent = `${s.opts ? '× ' : ''}「${s.said[me]}」はちがいます${s.opts ? '（この問題はもう答えられません）' : ''}${someone ? '（ほかの人が正解しました）' : ''}`;
       else if (me === null) note.textContent = '観戦中';
       else if (someone) note.textContent = 'ほかの人が正解しました。時間内に正解すれば点がもらえます';

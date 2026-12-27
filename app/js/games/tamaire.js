@@ -398,10 +398,10 @@ export default {
   // CPU: 0.5〜0.9秒に1回投げ、3割ほど（カゴが動くときは2割）入る（入ったときだけ手になる）
   // ラスト10秒は2点のときは、ホストの端末の時計で2点かを決めて b に入れる（入る見込みは変えない）
   cpuDelay(s) { return s.phase === 'play' ? 120 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     const sec = since(goKey(s)) / 1000;
     if (s.phase !== 'play' || sec >= durOf(s)) return null;
-    const key = `${s.seed}:${p}`;
+    const key = `${s.seed}:${p}:${took ?? ''}`; // 代わるたびに今から数える（前に代わったときの予定が過ぎていて、代わった瞬間に投げた）
     const now = performance.now();
     if (!cpuNext.has(key)) cpuNext.set(key, now + 500 + Math.random() * 400);
     if (now < cpuNext.get(key)) return null;

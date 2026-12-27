@@ -26,7 +26,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 0〜6（ド〜シ）・7〜11（ド♯〜ラ♯。黒い鍵盤もありのとき）か、和音のときは2つの違う音の配列, ms }
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { play, isMuted, wantSounds } from '../sound.js';
 
@@ -323,7 +323,8 @@ export default {
       card.append(sub);
     }
     if (document.activeElement?.classList?.contains('ot-key')) document.activeElement.blur();
-    const canNow = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && t < limitOf(s);
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const canNow = todo && t < limitOf(s);
     const open = canNow && t >= askOf(s);
     const keys = document.createElement('div');
     const black = blackOn(s.rules);
@@ -377,13 +378,7 @@ export default {
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key));
     if (canNow && !open) setTimeout(() => { if (keys.isConnected && !keys.dataset.sent) btns.forEach((y) => { y.disabled = false; }); }, askOf(s) - t);
-    if (canNow) {
-      setTimeout(() => {
-        if (!keys.isConnected || keys.dataset.sent) return;
-        btns.forEach((y) => { y.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, untilOver(key, limitOf(s), AFTER_MS));
-    }
+    if (todo) timeUp(keys, note, untilOver(key, limitOf(s), AFTER_MS));
   },
 
   review(s, me, o) {

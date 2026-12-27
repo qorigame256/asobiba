@@ -325,6 +325,19 @@ export const afterMs = (key, limit, after, grace) => Math.round(Math.min(after +
 export const afterOver = (key, after) => seen(key + ':after') && since(key + ':after') >= after;
 // 答えを受け付けなくなる（制限時間か短い帯が0になる）までの残り。早押しの「時間切れ！」を出す時計に使う（前は制限時間だけを見て、短い帯が0になってもボタンが押せる見た目のままだった）
 export const untilOver = (key, limit, after) => Math.max(0, Math.min(limit - since(key), seen(key + ':after') ? after - since(key + ':after') : Infinity));
+// 「時間切れ！」の形にする（押す所 box の中のボタンを押せなくし、案内 note を替える）。まだ答えていない人の画面で、盤を作るたびに呼ぶ（答えた人・観戦・答えを見せる場面では呼ばない）。
+// left = 受け付けなくなるまでの残り（短い帯のあるゲームは untilOver）。残りがあれば時計を掛け、もう0なら（時間切れのあとに、ほかの人の答えが届いて作り直された など）その場で同じ形にする。
+// 時計だけだと、作り直されたときに案内が「4つから1つ選んでください」などへ戻る（2026-12-26 の見直し）。送ったあと（data-sent の印）と、外れた画面では何もしない。also = ボタンのほかに塗る所
+export function timeUp(box, note, left, also = null) {
+  const cut = () => {
+    if (box.dataset.sent || box.querySelector('[data-sent]')) return;
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    also?.();
+    note.textContent = '時間切れ！';
+  };
+  if (left <= 0) cut();
+  else setTimeout(() => { if (box.isConnected) cut(); }, left);
+}
 
 export const secText = (ms) => (ms / 1000).toFixed(2) + '秒';
 
@@ -690,7 +703,8 @@ export function holdToSee(card) {
 // 盤は描き直しで中身が消えるので、字は body に置いて盤のまん中の位置に重ねる。
 const leftSeen = new Map(); // 対局の鍵 → 前に見た数（いまの対局の分だけ持つ）
 let leftEl = null; // いま出ている「のこり◯人」の字
-export function leftFlash(host, key, alive) {
+// dark は、盤の地が暗いゲーム（2色爆弾・弾幕回避）が渡す: 白い字にする（暗い字は暗い地でほぼ読めなかった。2026-12-26）
+export function leftFlash(host, key, alive, dark = false) {
   const prev = leftSeen.get(key);
   leftSeen.clear();
   leftSeen.set(key, alive);
@@ -702,7 +716,7 @@ export function leftFlash(host, key, alive) {
   if (!r.width) return;
   const d = document.createElement('div');
   leftEl = d;
-  d.className = 'left-flash';
+  d.className = 'left-flash' + (dark ? ' on-dark' : '');
   d.textContent = 'のこり ' + alive + '人';
   d.style.left = (r.left + r.width / 2) + 'px';
   d.style.top = Math.max(60, Math.min(window.innerHeight - 60, r.top + r.height / 2)) + 'px';

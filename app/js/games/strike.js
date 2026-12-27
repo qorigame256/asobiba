@@ -30,7 +30,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → play → close → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', b: 何球目（0から）, x, y: 引いた量（盤の横幅を 1000 とした整数。画面の向き。下へ引くと y が +）, ms: 投げた時刻（みんなで1つのときだけ） }
 
-import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS, cpuFrom } from './party.js';
 import { play } from '../sound.js';
 import { initialOf } from './beach.js';
 
@@ -224,14 +224,15 @@ export default {
   },
 
   cpuDelay(s) { return s.phase === 'play' ? 250 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'play' || doneOf(s, p)) return null;
     const b = s.used[p];
-    const key = `${gKey(s)}:${p}:${b}`;
+    const seat = `${gKey(s)}:${p}${cpuFrom(gKey(s), took) ? ':' + took : ''}`; // 途中から代わるたびに予定を作り直す（前に代わったときの予定が過ぎていて、代わった瞬間に投げた）
+    const key = `${seat}:${b}`;
     let plan = cpuPlan.get(key);
     if (!plan) {
       // 前の球の予定から数える。途中で抜けた人の代わりに打ち始めたときは今から（前は開始から数え、たまった分を一気に投げた。2026-12-22 の点検）
-      const prev = Math.max(cpuPlan.get(`${gKey(s)}:${p}:${b - 1}`)?.at ?? -600, since(gKey(s)) - 600);
+      const prev = Math.max(cpuPlan.get(`${seat}:${b - 1}`)?.at ?? -600, since(gKey(s)) - 600);
       plan = { at: prev + 2200 + Math.random() * 1800, ...cpuThrow(shared(s) ? boardOut(s) : s.out[p]) };
       cpuPlan.set(key, plan);
       if (cpuPlan.size > 300) cpuPlan.delete(cpuPlan.keys().next().value);

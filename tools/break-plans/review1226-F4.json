@@ -1,0 +1,325 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/index.html",
+    "tools/probes/review1226-f4-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1226-f4-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 200,
+  "reuse": true,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "ビリヤード: 判子を待たせない",
+      "file": "app/js/games/billiards.js",
+      "old": "if (over && o.fresh) ui.wrap.dataset.endHold",
+      "new": "if (over && o.fresh) ui.wrap.dataset.endHoldOff",
+      "expect": [
+        "ビリヤード: 判子を待たせる長さは、玉が止まるまでと同じくらい",
+        "ビリヤード: 友だちの決着の1打で、判子と文は玉が止まってから出る（本物の main.js）"
+      ]
+    },
+    {
+      "name": "ビリヤード: 札と点を待たせない",
+      "file": "app/js/games/billiards.js",
+      "old": "const rolling = () => !!ui.anim && !ui.anim.send;",
+      "new": "const rolling = () => false;",
+      "expect": [
+        "ビリヤード: 決着の玉が転がっている間は、勝ちの色も点も一言も出ない（途中の描き直しでも）"
+      ]
+    },
+    {
+      "name": "ビリヤード: まん中の一言がすぐ出る",
+      "file": "app/js/games/billiards.js",
+      "old": "if (ui.msg && age >= 0 && age < 2200) {",
+      "new": "if (ui.msg && age < 2200) {",
+      "expect": [
+        "ビリヤード: 決着の玉が転がっている間は、勝ちの色も点も一言も出ない（途中の描き直しでも）"
+      ]
+    },
+    {
+      "name": "ビリヤード: 止まっても札を描き直さない",
+      "file": "app/js/games/billiards.js",
+      "old": "    else drawHead(true); //",
+      "new": "    else void 0; //",
+      "expect": [
+        "ビリヤード: 玉が止まったら、描き直しが来なくても勝ちの色と点と一言が出る"
+      ]
+    },
+    {
+      "name": "ビリヤード: 動きひかえめでも転がす",
+      "file": "app/js/games/billiards.js",
+      "old": " && !(over && calm())) {",
+      "new": ") {",
+      "expect": [
+        "ビリヤード: 動きひかえめでは、決着の1打は止まった所から出す"
+      ]
+    },
+    {
+      "name": "弾幕回避: 始まりの時計を描き替えに任せる",
+      "file": "app/js/games/danmaku.js",
+      "old": "      if (since(goKey(s)) > STOP_MS && wasOpen(s)) stalled = { seed: s.seed, at: 0 };\n",
+      "new": "",
+      "expect": [
+        "弾幕回避: 別のタブにいる間に始まっても、時計は始まった時から進む",
+        "弾幕回避: 画面ごと止まっていて途中から始めた人は自己ベストに数えない",
+        "弾幕回避: 待合室で止まっている間に始まり、途中で戻った人も自己ベストに数えない（読み込み直した人は今までどおり）"
+      ]
+    },
+    {
+      "name": "弾幕回避: 読み込み直した人まで数えない",
+      "file": "app/js/games/danmaku.js",
+      "old": "const wasOpen = (s) => since(goKey(s)) < performance.now();",
+      "new": "const wasOpen = (s) => since(goKey(s)) >= 0;",
+      "expect": [
+        "弾幕回避: 待合室で止まっている間に始まり、途中で戻った人も自己ベストに数えない（読み込み直した人は今までどおり）",
+        "弾幕回避: 始まったあとに開いた画面（読み込み直した人）は、終わってから戻っても今までどおり数える"
+      ]
+    },
+    {
+      "name": "弾幕回避: 終わってから戻った人を数える",
+      "file": "app/js/games/danmaku.js",
+      "old": "(unseen(s, p) || (ui?.me",
+      "new": "(false || (ui?.me",
+      "expect": [
+        "弾幕回避: 始まる前に画面ごと止まり、終わってから戻った人は自己ベストに数えない"
+      ]
+    },
+    {
+      "name": "弾幕回避: 描いた対局を覚えない",
+      "file": "app/js/games/danmaku.js",
+      "old": "      drawn = s.seed;\n",
+      "new": "",
+      "expect": [
+        "弾幕回避: 始めから見ていた人は、ほかの席の分も今までどおり数える"
+      ]
+    },
+    {
+      "name": "弾幕回避: 待合室にいた人の時計を合わせない",
+      "file": "app/js/games/danmaku.js",
+      "old": "(!seen(`danmaku:${s.seed}:ready`) || (!seen(goKey(s)) && !root.contains(ui?.canvas ?? null)))",
+      "new": "!seen(`danmaku:${s.seed}:ready`)",
+      "expect": [
+        "弾幕回避: 「よーい」の間に待合室へ行った人も、戻ると時計が始まった時に合う"
+      ]
+    },
+    {
+      "name": "弾幕回避: 始まりを見ていなかった人を守らない",
+      "file": "app/js/games/danmaku.js",
+      "old": "if (stop >= AWAY_MS || late) ui.safeUntil",
+      "new": "if (stop >= AWAY_MS) ui.safeUntil",
+      "expect": [
+        "弾幕回避: 始まりを見ていなかった人は、戻って2秒は当たらない（PC・スマホ）"
+      ]
+    },
+    {
+      "name": "弾幕回避: 終わりの時刻と比べない",
+      "file": "app/js/games/danmaku.js",
+      "old": "stallOf(s) < Math.min(s.dead[p] ?? Infinity, durOf(s) * 1000)) ? null",
+      "new": "stallOf(s) < (s.dead[p] ?? Infinity)) ? null",
+      "expect": [
+        "弾幕回避: 「そこまで！」のあとのよそ見では自己ベストが消えない"
+      ]
+    },
+    {
+      "name": "弾幕回避: 待合室にいた間を覚えない",
+      "file": "app/js/games/danmaku.js",
+      "old": "    if (s.phase === 'play' && ui?.key === key && performance.now() - ui.frameAt > STOP_MS && stalled?.seed !== s.seed) stalled = { seed: s.seed, at: stopAt(s) };\n",
+      "new": "",
+      "expect": [
+        "弾幕回避: 待合室を見ていた間に CPU がもった分は自己ベストに数えない"
+      ]
+    },
+    {
+      "name": "2色爆弾: 別のタブから戻っても待つ",
+      "file": "app/js/games/bombs.js",
+      "old": "else if (froze) { u.catchUntil",
+      "new": "else { u.catchUntil",
+      "expect": [
+        "2色爆弾: PC の別のタブで6秒よそ見して戻ったあとに送られた爆弾が降る"
+      ]
+    },
+    {
+      "name": "2色爆弾: 1手だけでも、いない間の分と見る",
+      "file": "app/js/games/bombs.js",
+      "old": "const LIVE_MS = 2500;",
+      "new": "const LIVE_MS = 5000;",
+      "expect": [
+        "2色爆弾: スマホで6秒よそ見して戻ったあとに送られた爆弾が降る"
+      ]
+    },
+    {
+      "name": "2色爆弾: 届くのを2.5秒しか待たない",
+      "file": "app/js/games/bombs.js",
+      "old": "const CATCH_MS = 5000;",
+      "new": "const CATCH_MS = 2500;",
+      "expect": [
+        "2色爆弾: スマホのつなぎ直しが遅くても、いない間に CPU が片付けた爆弾は降らない"
+      ]
+    },
+    {
+      "name": "2色爆弾: 自分の爆発も、局面が届いたと見る",
+      "file": "app/js/games/bombs.js",
+      "old": "s.step - s.boom[p] - s.sent[p]; // 席 p",
+      "new": "s.step; // 席 p",
+      "expect": [
+        "2色爆弾: つなぎ直す前に自分の爆弾が爆発しても、いない間の爆弾は降らない"
+      ]
+    },
+    {
+      "name": "2色爆弾: 局面が届いたあとも待ち続ける",
+      "file": "app/js/games/bombs.js",
+      "old": "if (proxied || came > 0) u.catchUntil = 0;",
+      "new": "if (proxied) u.catchUntil = 0;",
+      "expect": [
+        "2色爆弾: スマホでも、いない間の局面が届いたあとに送られた爆弾はすぐ降る"
+      ]
+    },
+    {
+      "name": "2色爆弾: 部屋を作った人も5秒で片付いたと見る",
+      "file": "app/js/games/bombs.js",
+      "old": "if (stop >= (froze && hostSeed === s.seed ? HOST_SEC : AWAY_SEC)) {",
+      "new": "if (stop >= AWAY_SEC) {",
+      "expect": [
+        "2色爆弾: 部屋を作った人のスマホが止まっていた間に送られた爆弾は、戻ってから降る",
+        "2色爆弾: 部屋を作った人のスマホが止まっていた間の爆弾は、描き直しが先でも降る"
+      ]
+    },
+    {
+      "name": "2色爆弾: 別のタブの部屋を作った人も40秒まで",
+      "file": "app/js/games/bombs.js",
+      "old": "(froze && hostSeed === s.seed ? HOST_SEC : AWAY_SEC)",
+      "new": "(hostSeed === s.seed ? HOST_SEC : AWAY_SEC)",
+      "expect": [
+        "2色爆弾: 部屋を作った人でも、別のタブ（CPU が片付けている）なら降らない"
+      ]
+    },
+    {
+      "name": "2色爆弾: スマホで届くのを待たない",
+      "file": "app/js/games/bombs.js",
+      "old": "else if (froze) { u.catchUntil",
+      "new": "else if (!froze) { u.catchUntil",
+      "expect": [
+        "2色爆弾: スマホで止まっていた間に CPU が片付けた爆弾は、あとから届いても降らない",
+        "2色爆弾: スマホのつなぎ直しが遅くても、いない間に CPU が片付けた爆弾は降らない"
+      ]
+    },
+    {
+      "name": "雪合戦: 離れていた時間を引き継がない",
+      "file": "app/js/games/yuki.js",
+      "old": "'blink', 'raiseAt', 'last']) ui[k] = prev[k];",
+      "new": "'blink', 'raiseAt']) ui[k] = prev[k];",
+      "expect": [
+        "雪合戦: 待合室を5秒見ている間に投げられた雪玉が、戻った瞬間に当たらない"
+      ]
+    },
+    {
+      "name": "だるまさんがころんだ: 鬼の名前を替えない",
+      "file": "app/js/games/daruma.js",
+      "old": "      if (ui.who) renameEls([[oniP, ui.who]], oniText);\n",
+      "new": "",
+      "expect": [
+        "だるまさんがころんだ: 対局中に名前が替わると「鬼: ○○」も替わる"
+      ]
+    },
+    {
+      "name": "ストラックアウト: 予定を使い回す",
+      "file": "app/js/games/strike.js",
+      "old": "`${gKey(s)}:${p}${cpuFrom(gKey(s), took) ? ':' + took : ''}`;",
+      "new": "`${gKey(s)}:${p}`;",
+      "expect": [
+        "ストラックアウト: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "積み上げタワー: 予定を使い回す",
+      "file": "app/js/games/tower.js",
+      "old": "if (!plan || plan.took !== took || plan.k < s.h[p]",
+      "new": "if (!plan || plan.k < s.h[p]",
+      "expect": [
+        "積み上げタワー: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "スイカ割り: 声の予定を使い回す",
+      "file": "app/js/games/suika.js",
+      "old": "`${tKey(s)}:${p}${cpuFrom(wKey(s), took) ? ':' + took : ''}`;",
+      "new": "`${tKey(s)}:${p}`;",
+      "expect": [
+        "スイカ割り（声）: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "金魚すくい: 予定を使い回す",
+      "file": "app/js/games/kingyo.js",
+      "old": "if (!plan || plan.took !== took) {",
+      "new": "if (!plan) {",
+      "expect": [
+        "金魚すくい: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "金魚すくい: 始めから数える",
+      "file": "app/js/games/kingyo.js",
+      "old": "next: cpuFrom(key(s) + ':play', took) + 2500",
+      "new": "next: 2500",
+      "expect": [
+        "金魚すくい: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "株: 予定を使い回す",
+      "file": "app/js/games/kabu.js",
+      "old": "if (!plan || plan.took !== took) {",
+      "new": "if (!plan) {",
+      "expect": [
+        "株: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "株: 始めから数える",
+      "file": "app/js/games/kabu.js",
+      "old": "const from = took === undefined ? 0 : ",
+      "new": "const from = true ? 0 : ",
+      "expect": [
+        "株: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "玉入れ: 予定を使い回す",
+      "file": "app/js/games/tamaire.js",
+      "old": "const key = `${s.seed}:${p}:${took ?? ''}`;",
+      "new": "const key = `${s.seed}:${p}`;",
+      "expect": [
+        "玉入れ: CPU がまた代わっても、代わった瞬間に打たない"
+      ]
+    },
+    {
+      "name": "海賊のたる: 描き直しで止まる",
+      "file": "app/js/games/taru.js",
+      "old": "else if (view.to !== null) turnTo(view.to);",
+      "new": "else view.to = null;",
+      "expect": [
+        "海賊のたる: 回している途中に描き直されても、列の正面まで回りきる"
+      ]
+    },
+    {
+      "name": "海賊のたる: 途中の向きで見る",
+      "file": "app/js/games/taru.js",
+      "old": "Math.cos(a + (view.to ?? view.rot))",
+      "new": "Math.cos(a + view.rot)",
+      "expect": [
+        "海賊のたる: 回している途中に刺された穴も、回り終わったとき手前に見える"
+      ]
+    }
+  ]
+}

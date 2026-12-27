@@ -44,7 +44,7 @@ const DRAG_MIN = 6; // これ（画面の点）より動いたら、押したの
 const TOP_Y = 10; // 胴の上の端（100 を胴の高さとした割合）
 const BOT_Y = 94;
 const ROW_Y = [32, 52, 72];
-const view = { rot: 0, anim: 0 };
+const view = { rot: 0, anim: 0, to: null }; // to: 回している途中の行き先
 // 高さ y での胴の半分の幅（まんなかがふくらむ）
 const halfW = (y) => 33 + 9 * (1 - ((y - 52) / 42) ** 2);
 const holeAt = (h) => ({ a: (h % COLS) * COL_STEP, y: ROW_Y[Math.floor(h / COLS) % ROWS] });
@@ -262,20 +262,22 @@ export default {
       const from = view.rot;
       const t0 = performance.now();
       const id = ++view.anim;
+      view.to = to;
       const step = (now) => {
         if (id !== view.anim || !stage.isConnected) return;
         const k = Math.min(1, (now - t0) / ms);
         view.rot = from + (to - from) * (1 - (1 - k) ** 3);
         place();
-        if (k < 1) requestAnimationFrame(step);
+        if (k < 1) requestAnimationFrame(step); else view.to = null;
       };
       requestAnimationFrame(step);
-      setTimeout(() => { if (id === view.anim && stage.isConnected) { view.rot = to; place(); } }, ms + 60); // 画面が隠れていて描き替えが止まっても最後の形にする
+      setTimeout(() => { if (id === view.anim && stage.isConnected) { view.rot = to; view.to = null; place(); } }, ms + 60); // 画面が隠れていて描き替えが止まっても最後の形にする
     };
     let drag = null;
     stage.onpointerdown = (e) => {
       if (e.isPrimary === false) return;
       view.anim++;
+      view.to = null; // 触ったら止まる
       drag = { id: e.pointerId, x: e.clientX, rot: view.rot, moved: false, hole: holeEls.indexOf(e.target.closest?.('.tr-hole')) };
       try { stage.setPointerCapture(e.pointerId); } catch { /* 取り込めなくても動く */ }
     };
@@ -301,6 +303,7 @@ export default {
     stage.onpointercancel = (e) => { if (drag?.id !== e.pointerId) return; drag = null; if (!stage.isConnected) return; view.dragging = false; turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); };
     place();
     if (view.dragging) { view.dragging = false; turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); } // なでている間に描き直されたら、列の正面で止める（指を離した合図は前の絵にしか届かない）
+    else if (view.to !== null) turnTo(view.to); // 回している途中に描き直されたら、続きから回す
     root.append(stage);
     const spin = document.createElement('div');
     spin.className = 'tr-spin';
@@ -318,7 +321,7 @@ export default {
     if (o.fresh && s.last) {
       const h = out ? s.hit : s.last.holes.at(-1);
       const a = holeAt(h).a;
-      if (Math.cos(a + view.rot) < (out ? 0.99 : 0.7)) { // 当たりの穴はいつも真正面へ
+      if (Math.cos(a + (view.to ?? view.rot)) < (out ? 0.99 : 0.7)) { // 当たりの穴はいつも真正面へ。回している途中なら行き先で見る（途中では見えていても、回り終わると裏へ行くことがある）
         let to = -a;
         while (to - view.rot > Math.PI) to -= Math.PI * 2;
         while (view.rot - to > Math.PI) to += Math.PI * 2;

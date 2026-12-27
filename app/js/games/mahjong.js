@@ -1274,7 +1274,7 @@ function render(root, s, o) {
     keepH.h = Math.max(keepH.h, Math.ceil(bottom + parseFloat(getComputedStyle(root).paddingBottom || 0)));
     root.style.minHeight = keepH.h + 'px';
   });
-  const key = `${s.seq}:${o.me}`;
+  const key = `${s.seed}:${s.seq}:${o.me}`; // 種を入れないと、始め直した対局の同じ手番に、1回押した牌やリーチが残る
   if (ui.key !== key) ui = { key, sel: null, riichi: false };
   const draw = () => render(root, s, o);
 

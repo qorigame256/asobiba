@@ -465,11 +465,12 @@ function ownInfo(s, me, nameOf) {
   box.className = 'hb-hist';
   const head = document.createElement('div');
   head.className = 'cc-hand-head';
-  head.textContent = `${nameOf(me)}の答え（${guesser}が当てます）`;
+  const say = document.createElement('span'); // 文は1つの部品にまとめる（見出しは横並びなので、途中の CPU の顔の絵で文が分かれて空いた）
+  say.textContent = `${nameOf(me)}の答え（${guesser}が当てます）`;
   const g = document.createElement('span');
   g.className = 'hb-g';
   g.textContent = ` ${s.secrets[me]}`;
-  head.append(g);
+  head.append(say, g);
   box.append(head);
   if (!s.setting) {
     const p = document.createElement('p');
@@ -522,7 +523,9 @@ function table(s, p, title, small = false) {
   box.className = 'hb-hist' + (small ? ' small' : '');
   const head = document.createElement('div');
   head.className = 'cc-hand-head';
-  head.textContent = title;
+  const say = document.createElement('span'); // 1つの部品にまとめる（ownInfo と同じ。「○○の予想（○○の数）」）
+  say.textContent = title;
+  head.append(say);
   box.append(head);
   if (!s.hist[p].length) {
     const none = document.createElement('p');

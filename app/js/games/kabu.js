@@ -244,18 +244,20 @@ const KABU = {
   },
 
   cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
-  cpu(s, p) {
+  cpu(s, p, rules, took) {
     if (s.phase !== 'open') return null;
     const k = tickNow(s);
     if (k >= s.nt) return null;
     const key = `${s.seed}:${s.nt}:${p}`;
-    const next = cpuNext.get(key) ?? 2 + Math.floor(Math.random() * 4);
-    if (!cpuNext.has(key)) {
-      cpuNext.set(key, next);
+    let plan = cpuNext.get(key);
+    if (!plan || plan.took !== took) { // 途中から代わったら、代わるたびに今の目盛りから数える（始めから数えると予定が過ぎていて、代わった瞬間に売り買いした）
+      const from = took === undefined ? 0 : Math.max(0, Math.floor((elapsed(s) - (performance.now() - took)) / TICK_MS));
+      plan = { took, next: from + 2 + Math.floor(Math.random() * 4) };
+      cpuNext.set(key, plan);
       if (cpuNext.size > 200) cpuNext.delete(cpuNext.keys().next().value);
     }
-    if (k < next || k < s.lastK[p]) return null;
-    cpuNext.set(key, k + 2 + Math.floor(Math.random() * 5));
+    if (k < plan.next || k < s.lastK[p]) return null;
+    plan.next = k + 2 + Math.floor(Math.random() * 5);
     // 決算の知らせが出ている会社の株を持っていれば、3回に1回はそれを売る（決算を怖がる。向きは CPU にも分からない形にする）
     const near = (s.ev ?? []).find((e) => k >= e.k - LEAD && k < e.k && s.hold[p][e.c] > 0);
     const c = near && Math.random() < 0.34 ? near.c : Math.floor(Math.random() * COMPANIES.length);

@@ -1,0 +1,96 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u1.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u1.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "戻った答え: 離れていた間に過ぎた締め切りを、戻った瞬間に効かせる",
+      "file": "app/js/main.js",
+      "old": "if (!S.refAt.again && Date.now() - S.refAt.at > LATE_TIMER_MS) { S.refAt.at = 0; S.backAt = Date.now(); render(); return; }",
+      "new": "",
+      "expect": [
+        "host-answer"
+      ]
+    },
+    {
+      "name": "戻った番: 合図の途切れを、最後に届いた時刻で見る",
+      "file": "app/js/main.js",
+      "old": "S.members.includes(id) && (S.quiet?.[id] ?? 0) >= QUIET_TICKS;",
+      "new": "S.members.includes(id) && !alive(id);",
+      "expect": [
+        "host-turn"
+      ]
+    },
+    {
+      "name": "代打カード: 合図の途切れた人の番を CPU が打たない",
+      "file": "app/js/main.js",
+      "old": "const cpuPlays = (id) => cpuControlled(id) || gone(id) || lookGone(id);",
+      "new": "const cpuPlays = (id) => cpuControlled(id) || lookGone(id);",
+      "expect": [
+        "sub-card"
+      ]
+    },
+    {
+      "name": "代打クイズ: 合図が届いても数え直さない（戻った人の席を返さない）",
+      "file": "app/js/main.js",
+      "old": "if (S.quiet) S.quiet[msg.from] = 0;",
+      "new": "",
+      "expect": [
+        "sub-quiz"
+      ]
+    },
+    {
+      "name": "届いていない: つながっていない間も字を出さない",
+      "file": "app/js/main.js",
+      "old": "if (!waiting || S.conn === 'ready') { chip?.remove(); return; }",
+      "new": "if (!waiting || S.conn) { chip?.remove(); return; }",
+      "expect": [
+        "not-sent"
+      ]
+    },
+    {
+      "name": "15パズル: だれかが解いたあとの締め切りに猶予を足さない",
+      "file": "app/js/games/slide.js",
+      "old": "ms: afterMs(qKey(s), limitOf(s), AFTER_MS, GRACE_MS), move",
+      "new": "ms: afterMs(qKey(s), limitOf(s), AFTER_MS, 0), move",
+      "expect": [
+        "slide-grace"
+      ]
+    },
+    {
+      "name": "弾幕: 途中から開いた盤の、当たらない2秒を付けない",
+      "file": "app/js/games/danmaku.js",
+      "old": "since(goKey(s)) > LATE_GAP ? since(goKey(s)) / 1000 + SAFE_SEC : 0;",
+      "new": "since(goKey(s)) > LATE_GAP ? 0 : 0;",
+      "expect": [
+        "dm-reload"
+      ]
+    }
+  ]
+}

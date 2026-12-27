@@ -1,0 +1,34 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/tenken1223-talk-logic.mjs",
+    "tools/probes/umigame-corpus.mjs",
+    "tools/probes/fake-dom.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--input-type=module",
+    "-e",
+    "await import('./app/js/games/index.js')"
+  ],
+  "test": [
+    "node",
+    "tools/probes/tenken1223-talk-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 120,
+  "breaks": [
+    {"name":"ウミガメ: ひらがなだけの書き方をそろえない","file":"app/js/games/umigame.js","old":"SPELL.reduce((t, [re, to]) => t.replace(re, to), kana(text))","new":"kana(text)"},
+    {"name":"ウミガメ: 打ち消された言葉も当たりに数える","file":"app/js/games/umigame.js","old":"if (!DENY.test(text.slice(m.index + m[0].length))) return true;","new":"return true;"},
+    {"name":"ウミガメ: 真相と逆の言い切り（nay）の質問を見ない","file":"app/js/games/umigame.js","old":"if (nay) return","new":"if (false) return"},
+    {"name":"ウミガメ: 核心を打ち消した解答（not）を見ない","file":"app/js/games/umigame.js","old":"  if (has(t, k.not)) return false;\n","new":""},
+    {"name":"ウミガメ: 正解表に合っている文を KNOWN に足す","file":"tools/probes/umigame-corpus.mjs","old":"export const KNOWN = [\n","new":"export const KNOWN = [\n  ['遅刻に拍手', '会議室の鍵を彼女だけが持っていたから', ''],\n","expect":["ウミガメ: 合うようになった文は KNOWN から消す"]},
+    {"name":"ウミガメ: 前の局の予約が、次の局の時計を止める","file":"app/js/games/umigame.js","old":"else clearInterval(t); }, 1000)","new":"else { clearInterval(ui.clockTick); clearInterval(ui.tick); } }, 1000)","expect":["ウミガメ: 同じ画面の2局目からも、考えた時間と残り時間が進む"]},
+    {"name":"お絵描き当て: 「お星さま」を外す","file":"app/js/games/oekaki-data.js","old":", 'お星さま', 'お星様', 'おほしさま'","new":"","expect":["お絵描き当て: 「お星さま」は「星」の正解"]},
+    {"name":"以心伝心: 「なら」のかな書きを外す","file":"app/js/games/ishin-data.js","old":", 'なら']","new":"]"},
+    {"name":"以心伝心: 「おひさま」を月の組に入れる","file":"app/js/games/ishin-data.js","old":"'お月様', 'おつきさま'], ['ちきゅう'","new":"'お月様', 'おつきさま', 'おひさま'], ['ちきゅう'"}
+  ]
+}

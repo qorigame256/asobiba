@@ -265,9 +265,7 @@ export default {
     const cnt = countOf(s);
     const R = roundsOf(s.n);
     const over = s.tide >= R;
-    // data-roll-wait: 潮が上がった手では、render の「+1」が点へ飛んで着くころまで点の数字を回さずに待つ（main.js の rollNums。riseTimes）
-    const wait = s.gain ? ` data-roll-wait="${riseTimes(s).land}"` : '';
-    let html = cnt.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="sio${p}" data-v="${s.pts[p]}"${wait}>${s.pts[p]}</span>点</b><small>（石${x.k}）</small>`).join('　');
+    let html = cnt.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="sio${p}" data-v="${s.pts[p]}">${s.pts[p]}</span>点</b><small>（石${x.k}）</small>`).join('　');
     // 潮の目盛り（2026-11-30 の UI・UX の15回目）: 「潮 3　あと4回上がる（高さ 8 以上なら最後まで残る）」の一行を、R 個の目盛りの帯にした。
     // 上がった目盛りは青、いま上がったばかりの1つは .now（render が水の満ちる動きを付ける）。右の端に「◯〜 残る」（この高さ以上のマスは最後まで沈まない）
     if (s.gave !== undefined) { /* 参りましたで終わった */ } else if (over) html += '<br>潮が満ちきった';
@@ -356,6 +354,8 @@ export default {
     const gainFrom = []; // 「+1」を飛ばす石
     if (rise) {
       grid.classList.add('rise');
+      // 点の数字は「+1」が着くころまで回さずに待たせる（main.js の rollNums の data-roll-wait）。「+1」を飛ばすときだけ付ける（灯りの陣取りと同じ）
+      s.pts.forEach((_, q) => { const e = document.querySelector(`#status [data-roll="sio${q}"]`); if (e) e.dataset.rollWait = String(T.land); });
       if (this.result(s)) grid.dataset.endHold = String(T.end); // 最後の潮: 判子と勝ち負けの音は「+1」が着いてから
     }
     for (let c = 0; c < CELLS; c++) {

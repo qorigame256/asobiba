@@ -25,7 +25,7 @@
 import { esc, askSure } from './util.js';
 import { since, kana } from './party.js';
 import { shown } from '../filter.js';
-import { PUZZLES, CPU_KEYS } from './umigame-data.js';
+import { PUZZLES, CPU_KEYS, SPELL } from './umigame-data.js';
 
 // 詳細設定「質問の数」（2026-10-06 本人の決定。最初は「決めない」＝今までどおり）: 20回・30回にすると、全員で合わせてその回数まで質問できる
 //   （数えるのは出題者が答えた質問だけ。解答・パスは数えない）。使い切ったら、回答者が1人1回ずつ順に最後の解答（パスも可）をして、
@@ -44,18 +44,22 @@ export const REPLY = { yes: 'はい', no: 'いいえ', na: '関係ありませ�
 
 // CPU の出題者が使える問題（手がかりのあるもの）の番号
 const CPU_PICKS = PUZZLES.map((x, i) => (CPU_KEYS[x.title] ? i : -1)).filter((i) => i >= 0);
+// ひらがなだけの書き方も手がかりの書き方（漢字）にそろえる。「危ない」「少ない」の「ない」は打ち消しと見ないように外す
+const norm = (text) => SPELL.reduce((t, [re, to]) => t.replace(re, to), kana(text)).replace(/(危|少|すく|もったい)な(?=い|かっ|くて)/g, '$1');
 const hit = (text, w) => (w instanceof RegExp ? w.test(text) : text.includes(kana(w)));
 const has = (text, words) => (words ?? []).some((w) => hit(text, w));
 // 打ち消しで終わる質問（「〜ない？」「〜ませんか？」「〜ないのですか？」）。kana() で記号と空白を消したあとの文に当てる
 const NEG = /(ない|ません|ませんでした|なかった)(です)?(か|の|のか|のですか|んですか|のですね|ですね|ですよね|よね|ね)?$/;
 // 前の字を動詞・形容詞の終わりに限る（「もの」「おばあちゃん」に続く「ではない？」は本当の打ち消し）
 const GUESS = /[るただいうくぐすつぬぶむな](の|ん)(では|じゃ)(ない|なかった|ありません)(です)?(か|かな|の)?$/; // 「〜のではないですか？」は打ち消しではなく「〜ですか？」と同じ
-// 質問への CPU の答え。sure か yes の言葉があれば「はい」、ng（よくある別の推理）か no の言葉があれば「いいえ」、両方あれば「部分的にはい」。
+// 質問への CPU の答え。真相と逆の言い切り（nay）があれば「いいえ」。sure か yes の言葉があれば「はい」、ng（よくある別の推理）か no の言葉があれば「いいえ」、両方あれば「部分的にはい」。
 // 打ち消しで終わる質問は、はい・いいえを入れ替える。ただし手がかりの言葉のほうが打ち消しまで含む（「入れな（い）」「覚えていな（い）」など）ときは、そのまま
 export function cpuReply(puzzle, text, partial) {
   const k = CPU_KEYS[puzzle.title];
   if (!k) return 'na';
-  const t = kana(text).replace(/(危|あぶ|少|すく|もったい)な(?=い|かっ)/g, '$1'); // 「危ない」「少ない」の「ない」は打ち消しではない
+  const t = norm(text).replace(/かもしれ(な(い|かった)|ません(でした)?)/g, 'かも'); // 「〜かもしれない？」も打ち消しではない
+  const nay = (k.nay ?? []).map((w) => (w instanceof RegExp ? w.exec(t) : t.includes(w) && { 0: w, index: t.indexOf(w) })).find(Boolean);
+  if (nay) return /^[^。]{0,3}(わけ|こと|もの)?(では|じゃ)(な|あり)/.test(t.slice(nay.index + nay[0].length)) ? 'yes' : 'no';
   const sure = has(t, k.sure);
   const bad = !sure && has(t, k.ng);
   const yes = sure || has(t, k.yes);
@@ -70,18 +74,32 @@ export function cpuReply(puzzle, text, partial) {
   return y === own ? 'yes' : 'no';
 }
 // 文末の「〜かな」「〜なんじゃない？」「〜だと思う」「〜とか」は落としてから正誤を見る（「本物じゃない」のような本当の打ち消しは残す）
-const TAIL = /((なの|なん|の|ん)?(じゃない|じゃね)(か|の|かな)?|(なの|なん|の)?(かな|かも(しれない|しれません|ね)?)|(なん|ん)だ(と思(う|います)|よ|ね)?|(だ)?と思(う|います)|とか|でしょう?か?|だろう|です(か|ね|よね)?)$/;
+const TAIL = /((なの|なん)?(じゃない|じゃね|じゃん|ではない|では)(か|の|かな)?|(なの|なん|の)?(かな[あぁー]?|かも(しれない|しれません|ね)?)|なんだ(と思(う|います)|よ|ね|よね)?|(だ)?と思(う|います)|(な)?気がする|だよ?ね?|とか|(なの|なん)?でしょう?か?|だろう?|(なの|なん)?です(か|ね|よね?)?|(という|って)(こと|意味)|なの|っぽい|の?はず|(に|で)(間)?違いない)$/;
+// 「〜たんじゃない」の「ん・の」は、動詞・形容詞の終わりに続くときだけ落とす（「おばあちゃん」「レストラン」の「ん」は残す）
+const TAIL_N = /([るたいうくぐすつぬぶむ])(の|ん)(じゃない|じゃね|じゃん|ではない|では|だ|です)(か|の|かな|よ|ね|よね|と思う|と思います)?$/;
 const REAL = /((本物|本当|現実|実際).{0,8}|お金|同じ(人|男))(じゃない|じゃね)(か|の|かな)?$/;
-const trimTail = (t) => (REAL.test(t) ? t : t.replace(TAIL, ''));
-// 解答の正誤。核心を言い切っていれば（sure）、別の推理の言葉（ng）が混ざっていても正解。
+const PLAY = /(げーむ|おもちゃ|遊び|すごろく|ものぽりー)の(中の)?お金(じゃない|じゃね)(か|の|かな)?$/; // 「ゲームのお金じゃない？」は打ち消しではなく推理
+const trimTail = (t) => {
+  for (let i = 0; i < 3 && (!REAL.test(t) || PLAY.test(t)); i++) { const u = TAIL_N.test(t) ? t.replace(TAIL_N, '$1') : t.replace(TAIL, ''); if (u === t || !u) break; t = u; }
+  return t;
+};
+// 解答では、当たった言葉のすぐあとに打ち消しが続く所（「訓練ではなく」「祖母じゃなかった」）は数えない
+const DENY = /^(用|向け)?(の[^がをにもとで]{1,3}|とか|など|(た|だった)?(な?わけ|の)|なん(か|て)?)?(では|じゃ)(な(い|か|く)|ありません)|^(なん(か|て)|は|も|が)?(な(い|かっ|くて)|ありません)/;
+const told = (text, words) => (words ?? []).some((w) => {
+  const re = new RegExp(w instanceof RegExp ? w.source : kana(w), 'g');
+  for (let m = re.exec(text); m; m = re.exec(text)) { if (!DENY.test(text.slice(m.index + m[0].length))) return true; re.lastIndex = m.index + 1; }
+  return false;
+});
+// 解答の正誤。核心を打ち消していれば（not）不正解。核心を言い切っていれば（sure）、別の推理の言葉（ng）が混ざっていても正解。
 // そうでなければ、ng があれば不正解、核心の言葉（core）があるか手がかりの言葉の組（need）が全部入っていれば正解
 export function cpuJudge(puzzle, text) {
   const k = CPU_KEYS[puzzle.title];
   if (!k) return false;
-  const full = kana(text), t = trimTail(full);
-  if (has(t, k.sure) || has(full, k.sure)) return true; // 「けがをしたかも」のように、落とす文末まで見て決まる形もある
+  const full = norm(text), t = trimTail(full);
+  if (has(t, k.not)) return false;
+  if (told(t, k.sure) || told(full, k.sure)) return true; // 「けがをしたかも」のように、落とす文末まで見て決まる形もある
   if (has(t, k.ng)) return false;
-  return has(t, k.core) || k.need.every((x) => has(t, x));
+  return told(t, k.core) || k.need.every((x) => told(t, x));
 }
 
 const okText = (t, max) => typeof t === 'string' && t.trim().length > 0 && t.length <= max;
@@ -116,6 +134,8 @@ function finalStep(s) {
 
 // 文字を打っている途中に描き直しが来ても、入力欄は作り直さない（作り直すとスマホのキーボードが閉じる）
 let ui = null; // { mount, wrap, top, act, actKey }
+// 1秒ごとに書き換え、画面から外れたら自分だけを止める（ui.clockTick などを見て止めると、前の局の予約が次の局の予約を止めてしまう）
+const everySec = (alive, draw) => { const t = setInterval(() => { if (alive()) draw(); else clearInterval(t); }, 1000); return t; };
 let draft = { ask: '', q: '', a: '' }; // 打ちかけの文字
 let pickIdx = 0;
 
@@ -413,10 +433,7 @@ export default {
     }
     clearInterval(ui.tick);
     clearInterval(ui.clockTick);
-    ui.clockTick = setInterval(() => {
-      if (!root.contains(top)) { clearInterval(ui.clockTick); return; }
-      for (const el of top.querySelectorAll('.um-clock')) el.textContent = clockText(Number(el.dataset.p));
-    }, 1000);
+    ui.clockTick = everySec(() => root.contains(top), () => { for (const el of top.querySelectorAll('.um-clock')) el.textContent = clockText(Number(el.dataset.p)); });
     if ((s.limit || s.time) && s.phase !== 'pick') {
       const left = document.createElement('p');
       left.className = 'um-left';
@@ -432,7 +449,7 @@ export default {
       };
       left.textContent = text();
       // 残り時間は1秒ごとに書き換える（描き直しが来なくても）
-      if (s.time && !s.timeUp && s.final === null && s.phase !== 'end') ui.tick = setInterval(() => { if (root.contains(left)) left.textContent = text(); else clearInterval(ui.tick); }, 1000);
+      if (s.time && !s.timeUp && s.final === null && s.phase !== 'end') ui.tick = everySec(() => root.contains(left), () => { left.textContent = text(); });
       top.append(left);
     }
     if (s.pending) {

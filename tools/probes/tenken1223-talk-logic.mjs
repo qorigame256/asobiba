@@ -5,7 +5,8 @@ import OE, { drawQueue, encode, readingOf } from '../../app/js/games/oekaki.js';
 import { TOPICS } from '../../app/js/games/oekaki-data.js';
 import { TOPICS as ISHIN } from '../../app/js/games/ishin-data.js';
 import { groupKey } from '../../app/js/games/ishin.js';
-import { cpuReply, cpuJudge } from '../../app/js/games/umigame.js';
+import { CORPUS, KNOWN } from './umigame-corpus.mjs';
+import UM, { cpuReply, cpuJudge } from '../../app/js/games/umigame.js';
 import { PUZZLES, CPU_KEYS } from '../../app/js/games/umigame-data.js';
 import { kana } from '../../app/js/games/party.js';
 import { mulberry32 } from '../../app/js/games/util.js';
@@ -14,8 +15,8 @@ import { mulberry32 } from '../../app/js/games/util.js';
 // 問題ごとに [正解になる文, ならない文]。答えの本文（a）は、どの問題でも正解になる
 const GUESS = {
   遅刻に拍手: [
-    ['会議室の鍵を持っているのは彼女だけだった', '会議室の鍵を彼女だけが持っていたから', '鍵を持っているのが女性だけだった', '女性しか鍵を持っていなかった', 'カギがかかっていて彼女が開けた', '女性が会議室の鍵を持っていた', '鍵が閉まっていてみんな廊下で待っていた', '鍵を持ってきたから', '部屋の鍵がなくて入れなかった'],
-    ['女性が会議室の鍵をなくしてしまったから', '鍵屋さんが結婚しました', '鍵を持っていた', '女性の誕生日だったから', '女性が社長だったから', '昇進したから', '会議がつまらなかったから', '鍵をなくしてしかられた', '鍵は関係ない', '彼女は鍵を持っていなかった', '鍵を閉め忘れて遅れた', 'みんな彼女が好きだった', '寝坊をごまかしました', '結婚の発表をしました'],
+    ['会議室の鍵を持っているのは彼女だけだった', '会議室の鍵を彼女だけが持っていたから', '鍵を持っているのが女性だけだった', '女性しか鍵を持っていなかった', 'カギがかかっていて彼女が開けた', '女性が会議室の鍵を持っていた', '鍵が閉まっていてみんな廊下で待っていた', '鍵を持ってきたから', '鍵を持っていた', '部屋の鍵がなくて入れなかった'],
+    ['女性が会議室の鍵をなくしてしまったから', '鍵屋さんが結婚しました', '女性の誕生日だったから', '女性が社長だったから', '昇進したから', '会議がつまらなかったから', '鍵をなくしてしかられた', '鍵は関係ない', '彼女は鍵を持っていなかった', '鍵を閉め忘れて遅れた', 'みんな彼女が好きだった', '寝坊をごまかしました', '結婚の発表をしました'],
   ],
   割れた皿にありがとう: [
     ['皿にひびが入っていたから', 'ヒビ割れていたから', 'その皿は欠けていた', '傷のある皿で客がけがをするところだった', '割れかけの皿だった'],
@@ -174,10 +175,30 @@ for (const [title, ...as] of [
   ['出ない電話', '探していた家が見つかったと不動産屋から電話が鳴った', 'かくれんぼで携帯の音で居場所を見つけた', '電話の音がして泥棒が見つかった'], ['一晩で100万円', '家族とゲームに課金して使い切った', '子どもとゲームを買って使い切った'], ['掘っては埋める', '庭でなくした指輪を探している'],
 ]) for (const t of as) assert.equal(cpuJudge({ title }, t), false, `ウミガメ: ${title}「${t}」は不正解`);
 
+// 正解表（umigame-corpus.mjs）の全部の文。KNOWN に無い文が外れたら NG。KNOWN の文が合うようになったら、KNOWN から消す
+{
+  const SIGN = { yes: 'y', no: 'n', na: 'x', part: 'p' }, known = new Set(KNOWN.map(([title, t]) => title + t)), miss = [], still = [];
+  let n = 0;
+  for (const [title, sets] of Object.entries(CORPUS)) for (const [want, lines] of Object.entries(sets)) for (const t of lines.trim().split('\n')) {
+    n++;
+    let got, ok;
+    if (want === 't' || want === 'f') { got = cpuJudge({ title }, t) ? 't' : 'f'; ok = got === want; }
+    else { // 「部分的にはい」があるときと無いとき（無いときの p は、「関係ない」でなければよい）
+      const on = SIGN[cpuReply({ title }, t, true)], off = SIGN[cpuReply({ title }, t, false)];
+      got = on + off;
+      ok = want.includes(on) && (want.includes(off) || (want.includes('p') && off !== 'x'));
+    }
+    if (!ok) (known.has(title + t) ? still : miss).push(`${title}「${t}」 ${want} のはずが ${got}`);
+  }
+  assert.ok(n > 3500, `ウミガメ: 正解表の文を読めている（${n}文）`);
+  assert.deepEqual(miss, [], 'ウミガメ: 正解表と合わない文');
+  assert.equal(still.length, KNOWN.length, 'ウミガメ: 合うようになった文は KNOWN から消す');
+}
+
 /* ---------- お題の書き方（#103・#106） ---------- */
 const hits = (word) => TOPICS.filter((x) => x.some((y) => kana(y) === kana(word))).map((x) => x[0]);
 for (const [w, name] of [['滑り台', 'すべり台'], ['携帯', 'スマホ'], ['けいたいでんわ', 'スマホ'], ['信号機', '信号'], ['しんごうき', '信号'], ['向日葵', 'ひまわり'], ['蝋燭', 'ろうそく'], ['鋏', 'はさみ'], ['箒', 'ほうき'], ['梯子', 'はしご'], ['梟', 'ふくろう'], ['ドーナッツ', 'ドーナツ'], ['ヘリ', 'ヘリコプター'], ['お握り', 'おにぎり'], ['冠', '王冠'],
-  ['蝶々', 'ちょうちょ'], ['ちょうちょう', 'ちょうちょ'], ['おうち', '家'], ['お花', '花'], ['お魚', '魚'], ['舟', '船'], ['お日さま', '太陽'], ['お月さま', '月'], ['TV', 'テレビ'], ['たこ焼', 'たこ焼き'], ['目玉焼', '目玉焼き'], ['かんらん車', '観覧車'], ['でんでんむし', 'かたつむり'], ['ローソク', 'ろうそく']]) {
+  ['蝶々', 'ちょうちょ'], ['ちょうちょう', 'ちょうちょ'], ['おうち', '家'], ['お花', '花'], ['お魚', '魚'], ['舟', '船'], ['お日さま', '太陽'], ['お月さま', '月'], ['お星さま', '星'], ['お星様', '星'], ['おほしさま', '星'], ['おてがみ', '手紙'], ['おぼうし', '帽子'], ['TV', 'テレビ'], ['たこ焼', 'たこ焼き'], ['目玉焼', '目玉焼き'], ['かんらん車', '観覧車'], ['でんでんむし', 'かたつむり'], ['ローソク', 'ろうそく']]) {
   assert.deepEqual(hits(w), [name], `お絵描き当て: 「${w}」は「${name}」の正解`);
 }
 {
@@ -204,6 +225,17 @@ same('昔話といえば？', 'もも太郎', '桃太郎');
 same('朝起きて最初にすることといえば？', '歯を磨く', '歯磨き');
 same('海の生きものといえば？', 'お魚', '魚');
 same('カバンに入れるものといえば？', 'お財布', '財布');
+// かなだけで書いた答えと「お〜さま」（2026-12-26 の読み返し）
+for (const [topic, ...words] of [
+  ['丸いものといえば？', 'おつきさま', 'お月さま', '月'], ['丸いものといえば？', 'おひさま', 'お日様', '太陽'], ['夜に見えるものといえば？', 'おほしさま', 'お星さま', '星'], ['夜に見えるものといえば？', 'おつきさま', '月'],
+  ['宇宙にあるものといえば？', 'お星さま', 'おほしさま', 'ほし'], ['宇宙にあるものといえば？', 'お月さま', '月'], ['宇宙にあるものといえば？', 'お日さま', 'おひさま', '太陽'],
+  ['日本の有名な観光地といえば？', 'なら', '奈良', '奈良の大仏'], ['朝ごはんといえば？', 'はくまい', '白米', 'しろごはん', 'ごはん'], ['朝ごはんといえば？', 'しょくぱん', '食パン'], ['白いものといえば？', 'おこめ', 'こめ', '米'],
+  ['春といえば？', 'にゅうがくしき', '入学式'], ['秋といえば？', 'しょくよく', '食欲'], ['お風呂にあるものといえば？', 'ふろおけ', '風呂桶'], ['雨の日に使うものといえば？', 'あまがっぱ', '雨合羽'],
+  ['お正月にすることといえば？', 'おせちりょうり', 'お節'], ['お正月にすることといえば？', 'もちをたべる', '餅を食べる'], ['誕生日といえば？', 'たんじょうびかい', '誕生日会'], ['カバンに入れるものといえば？', 'けいたいでんわ', '携帯電話'],
+  ['カバンに入れるものといえば？', 'いえのかぎ', '家の鍵'], ['朝起きて最初にすることといえば？', 'けいたいをみる', '携帯を見る'], ['おばけが出そうな場所といえば？', 'ぼち', '墓地'],
+]) same(topic, ...words);
+// 一覧の言葉は、どれも自分の組に入る（書き方を足して、別の組の言葉を取っていない）
+for (const t of ISHIN) t[1].forEach((names, i) => names.forEach((x) => assert.equal(groupKey(t, x), '\n' + i, `以心伝心: ${t[0]}「${x}」は「${names[0]}」の組`)));
 { // 頭の「お」を外して比べても、「お」で始まる別の言葉はまざらない
   const t = ISHIN.find((x) => x[0] === '飲みものといえば？');
   assert.equal(groupKey(t, 'お'), 'お', '以心伝心: 「お」だけの答えはそのまま');
@@ -318,5 +350,26 @@ for (const lag of [50, 100, 150, 250, 600]) for (const seed of [1, 2, 3]) { duel
   assert.deepEqual([v.topics[0], v.dn], [host.topics[0], 0], 'お絵描き当て: 進行役が先に決めたお題に合わせる');
   v = q.add(v, { t: 'line', g: 0, c: 0, w: 1, d: encode([[1, 1], [50, 50]]) });
   assert.equal(got.at(-1).k, 0, 'お絵描き当て: そのあとの線は 0 番から付け直す');
+}
+/* ---------- ウミガメ: 2局目からの「考えた時間 ⏱」と残り時間（2026-12-26） ---------- */
+// 同じ画面で「もう一回」を続けても、前の局の1秒ごとの予約が次の局の予約を止めない（仮の画面と仮の時計で3局描く）
+{
+  const { installDom, installClock, advance, errors } = await import('./fake-dom.mjs');
+  const saved = Object.getOwnPropertyDescriptors(globalThis), now = [Date.now, performance.now], before = errors.length; // ここから戻すまで待たない（test-logic.mjs の中で、ほかの確かめと重ならないように）
+  installDom();
+  installClock();
+  const board = document.createElement('div'), no = [false, false, false], got = [];
+  document.body.append(board);
+  for (const seed of [11, 22, 33]) {
+    const s = UM.apply(UM.init(3, seed, { rules: { time: 300 } }), { t: 'pick', p: 0, idx: 0 });
+    UM.render(board, s, { canMove: false, onMove() {}, me: 0, names: ['あ', 'い', 'う'], rules: {}, sub: no, away: no, cpu: no, hidden: no, watching: false });
+    advance(3500);
+    got.push([...board.querySelectorAll('.um-clock')].map((x) => x.textContent).filter((x) => x.includes('0:03')).length + ' ' + board.querySelector('.um-left')?.textContent);
+  }
+  for (const k of Object.getOwnPropertyNames(globalThis)) if (!(k in saved)) delete globalThis[k];
+  for (const [k, d] of Object.entries(saved)) if (d.configurable) Object.defineProperty(globalThis, k, d);
+  [Date.now, performance.now] = now;
+  assert.deepEqual(errors.slice(before), [], 'ウミガメ: 仮の画面で描けている');
+  assert.deepEqual(got, Array(3).fill('1 残り時間 4:57'), 'ウミガメ: 同じ画面の2局目からも、考えた時間と残り時間が進む');
 }
 console.log('tenken1223-talk OK');

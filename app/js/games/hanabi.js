@@ -265,7 +265,7 @@ export default {
   },
   phaseText(s, me) {
     const r = roundsOf(s.rules) > 1 ? `${s.round + 1}回目 / ${roundsOf(s.rules)}・` : '';
-    if (s.phase === 'pick') return `${r}${me < 0 ? 'みんなが花火の形を選んでいます' : '花火の形を選んでください'}`;
+    if (s.phase === 'pick') return `${r}${this.canAct(s, me) ? '花火の形を選んでください' : 'みんなが花火の形を選んでいます'}`;
     if (s.phase === 'fly') return `${r}🎆 打ち上げ！`;
     if (s.phase === 'shown') return `${r}まもなく次の打ち上げ`;
     return '';

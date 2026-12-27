@@ -30,7 +30,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, SEAT_COLORS, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, secText, SEAT_COLORS, cpuAt } from './party.js';
 import { NEARPIN } from './nearpin-data.js';
 
 export const ROUNDS = 10;
@@ -297,7 +297,8 @@ export default {
     if (seq) { card.append(dupNote); wrap.append(this.order(s, me, o), this.seqLine(s, me, o)); }
     const pad = document.createElement('div');
     pad.className = 'az-pad';
-    const canNow = () => me !== null && o.canMove && mine === null && (!seq || cur === me) && since(tkey) < lim;
+    const todo = me !== null && o.canMove && mine === null && (!seq || cur === me); // まだ答えていない
+    const canNow = () => todo && since(tkey) < lim;
     const show = () => {
       const v = mine ? String(mine.v) : typed.get(tk) || '';
       const dup = !mine && v !== '' && said.includes(Number(v)); // 順番に答える: もう言われた数
@@ -360,13 +361,7 @@ export default {
     else if (seq) msg.textContent = '前の人の答えを見て、数字を打って「答える」（同じ数は言えません）';
     else msg.textContent = '数字を打って「答える」（答えられるのは1回だけ）';
     wrap.append(msg);
-    if (canNow()) {
-      setTimeout(() => {
-        if (!pad.isConnected || pad.dataset.sent) return;
-        pad.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-        msg.textContent = '時間切れ！';
-      }, Math.max(0, lim - since(tkey)));
-    }
+    if (todo) timeUp(pad, msg, lim - since(tkey));
   },
 
   // 順番に答える: 答える順の札（答えた人は答えの数、いまの番は「考え中」、時間切れは「―」）

@@ -128,7 +128,7 @@ function cpuAt({ fly = 0, intro = 0, moves = [], game = {}, ff = false, skip = 0
   T.q = [];
   const G = { multi: true, canAct: () => true, turn: () => 0, result: () => null, cpu: () => ({ t: 'x' }), apply: () => ({}), ...game };
   const w = box(['CPU_DELAY_MS', 'FF_DELAY_MS', 'flyLeft', 'scheduleCpu'], {
-    cpuSeq: 0, lookLeft: () => 0, lookGone: () => false, cpuOnlyLeft: () => ff, cpuPlays: () => true, rulesOf: () => ({}), replay: () => ({}), lookTook: new Set(), introUntil: t0 + intro,
+    cpuSeq: 0, lookLeft: () => 0, lookGone: () => false, cpuOnlyLeft: () => ff, cpuPlays: () => true, rulesOf: () => ({}), replay: () => ({}), introUntil: t0 + intro,
     flights: new Map(fly ? [['a', { t0, delay: fly - 470, dur: 470 }], ['b', { t0, delay: 0, dur: 280 }]] : []), pushMove: () => { at ??= T.t; }, render() {},
     S: { isHost: true, mode: 'online', order: ['cpu1'], cpuKeys: [], moves, gameId: 'x', round: 1 },
   });
@@ -152,8 +152,8 @@ ok('顔合わせ: 盤の遊びの1手目は顔合わせが消えてから', cpuA
   const page = () => { nodes.length = 0; };
   const find = (c) => nodes.filter((e) => e.className.split(' ').some((x) => c.includes(x)));
   const doc = { createElement: () => new El('span'), querySelectorAll: (s) => (s === '.turn-flame.grow' ? find(['grow']) : find(s.split(',').map((x) => x.trim().slice(1)))), querySelector: () => q.get('svg') ?? null };
-  const w = box(['timerKey', 'flameSeen', 'flameFx', 'FLARE_MS', 'addCrown', 'addFlame', 'crownLater', 'trailLater'], {
-    document: doc, SMOKE_MS: 800, FLARE_MS: 450, crownAt: { key: null, t: 0 }, streakKey: () => 'k', trailMemo: { key: 'x', rows: [], at: T.t },
+  const w = box(['timerKey', 'endLeft', 'flameSeen', 'flameFx', 'FLARE_MS', 'addCrown', 'addFlame', 'crownLater', 'trailLater'], {
+    document: doc, endText: null, resultKey: () => 'r', SMOKE_MS: 800, FLARE_MS: 450, crownAt: { key: null, t: 0 }, streakKey: () => 'k', trailMemo: { key: 'x', rows: [], at: T.t },
     S: { gameId: 'dots', round: 1, seed: 5, moves: [1, 2], streak: { key: 'k', wins: { a: 0, b: 2 } } },
   });
   const draw = () => { page(); w.addFlame(card(), 'a'); w.addFlame(card(), 'b'); w.addCrown(card()); w.flameSeen = { key: 'k', n: { a: 0, b: 2 } }; };

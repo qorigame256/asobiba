@@ -459,7 +459,7 @@ export default {
       go.className = 'btn primary on-go';
       go.disabled = sel === undefined;
       go.textContent = sel === undefined ? (s.phase === 'run' ? '動く先のマスを選んでね' : '1〜2マス先を選んでね') : sel === s.pos[me] && s.phase === 'run' ? 'ここにとどまる' : 'ここへ動く';
-      tapUp(go, () => { if (sel !== undefined) send(sel); });
+      tapUp(go, () => { const c = picked.get(key); if (c !== undefined) send(c); }); // 離したときの選び（押している間に、もう一方の指で選び直していることがある）
       wrap.append(go);
       note.textContent = s.phase === 'run' ? '光っているマスへ1つ動く（自分のマスを選ぶと、とどまる）。もう一度押すか「ここへ動く」で決まる'
         : `光っているマスへ動く。止まったマスに逃げる人がいれば捕まえる${s.oni2 !== undefined ? '（鬼2人は同時に動く）' : ''}`;

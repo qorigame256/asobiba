@@ -16,7 +16,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, fitInView, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, secText, speedLine, cpuAt } from './party.js';
 
 export const LEVELS = {
   easy: { label: 'やさしい', lo: 1, hi: 9, k: 5, gap: 1000, cpu: 0.85 },
@@ -220,7 +220,8 @@ export default {
     barBox.className = 'az-bar';
     card.append(barBox);
     const after = () => since(key) - F; // 出終わってからの時間
-    const canNow = () => me !== null && o.canMove && mine === null && after() >= 0 && after() < ANSWER;
+    const todo = me !== null && o.canMove && mine === null; // まだ答えていない
+    const canNow = () => todo && after() >= 0 && after() < ANSWER;
     // 打った答えは大きな数字の所に出す（スマホで数字のボタンまで画面に収まるように、別の欄を作らない）
     const show = () => {
       if (after() >= 0) {
@@ -296,6 +297,7 @@ export default {
     if (me === null) note.textContent = '観戦中';
     else if (mine) note.textContent = mine.v === right ? `⭕ 正解！（${secText(mine.ms)}）` : '❌ ざんねん。次の問題を待とう';
     wrap.append(note);
+    if (todo) timeUp(pad, note, ANSWER - after());
   },
 
   review(s, me, o) {

@@ -118,6 +118,9 @@ function groupEl(n, z, w, stones, bigK = null) {
 }
 // 数比べの動き: いまの石の置き場（slots）を、人ごとの列（groupEl）へ滑らせて並べ替え、取った人の列を光らせてから、点の札をその人の点の数字（状態の欄）へ飛ばす。
 // 測るのは描き直しが済んでから（setTimeout。CLAUDE.md の「描き直しの途中で測らない」）。途中で描き直されたら（要素が外れたら）やめる
+const TAG_MS = 560 + 650; // 並べ替え始めてから、点の札が着くまで
+// いま決まった陣地の並べ替えが始まるまで。一斉に置く回は石が落ちてから、動かした石で埋まったときは飛んで着いてから
+const regroupAt = (s) => (s.tog ? 1250 : s.mv ? FLY_LAND + 250 : 450);
 function regroupLater(box, slots, stones, z, n, w, pt, delay) {
   setTimeout(() => {
     if (!box.isConnected || !slots.isConnected) return;
@@ -612,7 +615,10 @@ export default {
 
   info(s) {
     const sc = scoresOf(s);
-    return sc.map((v, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="tsu${p}" data-v="${v}">${v}</span>点</b>`
+    // 陣地が決まった手では、点の札が飛んで着くころまで前の数のまま待つ（main.js の rollNums）。参りましたの手では札が飛ばない
+    const took = s.gave === undefined && (s.tog ? !!s.rev && s.pend.every((x) => x === null) && s.rev.picks.some((z) => doneAt(s, z)) : Number.isInteger(s.last) && doneAt(s, s.last));
+    const wait = took ? ` data-roll-wait="${regroupAt(s) + TAG_MS}"` : '';
+    return sc.map((v, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="tsu${p}" data-v="${v}"${wait}>${v}</span>点</b>`
       + (s.bonus[p] ? `<small class="tsu-bonus">おまけ${s.bonus[p]}</small>` : '')
       + (bigLeft(s, p) && !this.result(s) ? '<small class="tsu-bonus" title="大きな石がまだある">大きな石</small>' : '')
       + (shiftLeft(s, p) && !this.result(s) ? '<small class="tsu-bonus" title="石を動かす手がまだある">動かす</small>' : '')
@@ -726,9 +732,9 @@ export default {
       box.append(slots);
       // 一斉に置く回は石が落ちてから。動かした石で埋まった陣地は、石が飛んで着いてから
       if (justDone) {
-        const wait = hit ? 1250 : sfx && sfx.t === i ? Math.max(450, FLY_LAND + 250 - (Date.now() - sfx.t0)) : 450;
+        const wait = sfx && sfx.t === i ? Math.max(450, FLY_LAND + 250 - (Date.now() - sfx.t0)) : regroupAt(s);
         regroupLater(box, slots, stoneEls, z, s.n, w, pt, wait);
-        if (res && res.gave === undefined) row.dataset.endHold = String(Math.round(wait + 560 + 650)); // 最後の数比べ: 判子は点の札が着いてから（main.js の render）
+        if (res && res.gave === undefined) row.dataset.endHold = String(Math.round(wait + TAG_MS)); // 最後の数比べ: 判子は点の札が着いてから（main.js の render）
       }
       }
       // 一斉に置く: 重なってはじかれた石は、陣地の上に浮かんでから寄ってぶつかり、弾け飛ぶ（せーので落ちる。同じ14回目）

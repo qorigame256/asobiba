@@ -110,10 +110,11 @@ export default {
     if (w.length === 1) return w[0] === me ? 'あなたの勝ち！🎉' : `${pn(w[0])}の勝ち！`;
     return `${w.map(pn).join('・')}が同点で1位！${w.includes(me) ? '🎉' : ''}`;
   },
-  phaseText(s) {
+  phaseText(s, me) {
     if (s.phase === 'ready') return 'まもなく始まります…';
-    if (s.phase === 'show') return `${s.round + 1}回目（${lenOf(s)}個）: 光る順番を覚えて！${revOf(s) ? '（🔁 逆から押す回）' : ''}`;
-    if (s.phase === 'input') return `${s.round + 1}回目（${lenOf(s)}個）: ${revOf(s) ? '🔁 逆の順番で押して！' : '同じ順番で押して！'}`;
+    const on = me >= 0 && s.lives[me] > 0; // 観戦の人と脱落した人は押さない
+    if (s.phase === 'show') return `${s.round + 1}回目（${lenOf(s)}個）: ${on ? '光る順番を覚えて！' : 'みんなが光る順番を覚えています'}${revOf(s) ? '（🔁 逆から押す回）' : ''}`;
+    if (s.phase === 'input') return `${s.round + 1}回目（${lenOf(s)}個）: ${on ? (revOf(s) ? '🔁 逆の順番で押して！' : '同じ順番で押して！') : `みんなが${revOf(s) ? '🔁 逆の' : '同じ'}順番で押しています`}`;
     return `${s.round + 1}回目の結果`;
   },
 

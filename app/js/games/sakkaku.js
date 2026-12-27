@@ -15,7 +15,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 0（左・上・たて）| 1（右・下・よこ）| 2（同じ）, ms }
 
 import { mulberry32, shuffle, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, pickedBy, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -291,7 +291,8 @@ export default {
       card.append(f);
     }
     if (document.activeElement?.classList?.contains('kj-choice')) document.activeElement.blur(); // 前の問題で押した札に残った focus を外す（難読漢字と同じ）
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
     const mine = me !== null ? s.said[me] : null;
     const grid = document.createElement('div');
     grid.className = 'sak-choices';
@@ -327,13 +328,7 @@ export default {
     else if (s.phase === 'open') note.textContent = '答えられるのは1回だけ';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
-    if (can) {
-      setTimeout(() => {
-        if (!grid.isConnected || grid.dataset.sent) return;
-        btns.forEach((y) => { y.disabled = true; });
-        note.textContent = '時間切れ！';
-      }, Math.max(0, LIMIT - since(key)));
-    }
+    if (todo) timeUp(grid, note, LIMIT - since(key));
   },
 
   review(s, me, o) {

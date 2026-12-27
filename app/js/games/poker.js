@@ -573,7 +573,7 @@ export default {
     const h = s.h;
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
-    const key = `${s.handNo}:${me}`;
+    const key = `${s.seed}:${s.handNo}:${me}`; // 種を入れないと、始め直した対局の同じ回に、前に選んだ札の場所が残る
     if (pick.key !== key) pick = { key, idx: [] };
     const draw = () => this.render(root, s, o);
     const shown = h.phase === 'end' && h.result.kind === 'show';

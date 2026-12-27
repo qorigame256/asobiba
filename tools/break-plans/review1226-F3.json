@@ -1,0 +1,526 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/review1226-f3-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1226-f3-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 60,
+  "reuse": true,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "時間切れ: もう0のとき、その場で塗らない",
+      "file": "app/js/games/party.js",
+      "old": "  if (left <= 0) cut();\n",
+      "new": "  if (left <= 0) return;\n",
+      "expect": [
+        "漢字たし算: 時間切れのあとに描き直されても同じ形",
+        "水はかり: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "時間切れ: 時計を掛けない",
+      "file": "app/js/games/party.js",
+      "old": "  else setTimeout(() => { if (box.isConnected) cut(); }, left);\n",
+      "new": "",
+      "expect": [
+        "○×クイズ: 時間切れで押せない形と案内になる",
+        "漢字たし算: 時間切れで押せない形と案内になる"
+      ]
+    },
+    {
+      "name": "時間切れ: ボタンを押せなくしない",
+      "file": "app/js/games/party.js",
+      "old": "    box.querySelectorAll('button').forEach((b) => { b.disabled = true; });\n    also?.();\n",
+      "new": "    also?.();\n",
+      "expect": [
+        "多いのはどっち: 時間切れで押せない形と案内になる"
+      ]
+    },
+    {
+      "name": "時間切れ: 送ったあとの印（ボタン）を見ない",
+      "file": "app/js/games/party.js",
+      "old": "if (box.dataset.sent || box.querySelector('[data-sent]')) return;",
+      "new": "if (box.dataset.sent) return;",
+      "expect": [
+        "答えを送ったあとは、盤が作り直される前でも「時間切れ！」に変えない"
+      ]
+    },
+    {
+      "name": "時間切れ: 送ったあとの印（入れ物）を見ない",
+      "file": "app/js/games/party.js",
+      "old": "if (box.dataset.sent || box.querySelector('[data-sent]')) return;",
+      "new": "if (box.querySelector('[data-sent]')) return;",
+      "expect": [
+        "答えを送ったあとは、盤が作り直される前でも「時間切れ！」に変えない"
+      ]
+    },
+    {
+      "name": "○×クイズ: 時計を外す",
+      "file": "app/js/games/oxquiz.js",
+      "old": "    if (todo) timeUp(pad, note, LIMIT - since(key));\n",
+      "new": "",
+      "expect": [
+        "○×クイズ: 時間切れで押せない形と案内になる",
+        "○×クイズ: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "多いのはどっち: 時計を外す",
+      "file": "app/js/games/ooi.js",
+      "old": "    if (todo) timeUp(pad, note, LIMIT - since(key));\n",
+      "new": "",
+      "expect": [
+        "多いのはどっち: 時間切れで押せない形と案内になる",
+        "多いのはどっち: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "色ちがい早押し: 時計を外す",
+      "file": "app/js/games/iroji.js",
+      "old": "    if (todo) timeUp(pad, note, LIMIT - since(key));\n",
+      "new": "",
+      "expect": [
+        "色ちがい早押し: 時間切れで押せない形と案内になる",
+        "色ちがい早押し: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "後出しじゃんけん早押し: 時計を外す",
+      "file": "app/js/games/atodashi.js",
+      "old": "    if (todo) timeUp(pad, note, LIMIT - since(key));\n",
+      "new": "",
+      "expect": [
+        "後出しじゃんけん早押し: 時間切れで押せない形と案内になる",
+        "後出しじゃんけん早押し: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "切り紙あて: 時計を外す",
+      "file": "app/js/games/kirigami.js",
+      "old": "    if (todo) timeUp(pad, note, limit - since(key));\n",
+      "new": "",
+      "expect": [
+        "切り紙あて: 時間切れで押せない形と案内になる",
+        "切り紙あて: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "展開図あて: 時計を外す",
+      "file": "app/js/games/tenkai.js",
+      "old": "    if (todo) timeUp(pad, note, limit - since(key));\n",
+      "new": "",
+      "expect": [
+        "展開図あて: 時間切れで押せない形と案内になる",
+        "展開図あて: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "フラッシュ暗算: 時計を外す",
+      "file": "app/js/games/anzan.js",
+      "old": "    if (todo) timeUp(pad, note, ANSWER - after());\n",
+      "new": "",
+      "expect": [
+        "フラッシュ暗算: 時間切れで押せない形と案内になる",
+        "フラッシュ暗算: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "かぶったら0点: 「決める」を押せなくしない",
+      "file": "app/js/games/kaburi.js",
+      "old": "    if (todo) timeUp(pad, note, LIMIT - since(key), () => { go.disabled = true; });\n",
+      "new": "",
+      "expect": [
+        "かぶったら0点: 時間切れで押せない形と案内になる",
+        "かぶったら0点: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "漢字たし算: 描き直しのあとは塗らない",
+      "file": "app/js/games/kanjiplus.js",
+      "old": "if (todo) timeUp(grid",
+      "new": "if (can) timeUp(grid",
+      "expect": [
+        "漢字たし算: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "まんなかの漢字: 描き直しのあとは塗らない",
+      "file": "app/js/games/mannaka.js",
+      "old": "if (todo) timeUp(grid",
+      "new": "if (can) timeUp(grid",
+      "expect": [
+        "まんなかの漢字: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "なぞなぞ早押し: 描き直しのあとは塗らない",
+      "file": "app/js/games/nazo.js",
+      "old": "if (todo) timeUp(grid",
+      "new": "if (can) timeUp(grid",
+      "expect": [
+        "なぞなぞ早押し: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "まちがい字さがし: 描き直しのあとは塗らない",
+      "file": "app/js/games/goji.js",
+      "old": "if (todo) timeUp(line",
+      "new": "if (can) timeUp(line",
+      "expect": [
+        "まちがい字さがし: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "シルエットクイズ: 描き直しのあとは塗らない",
+      "file": "app/js/games/kage.js",
+      "old": "if (todo) timeUp(grid",
+      "new": "if (can) timeUp(grid",
+      "expect": [
+        "シルエットクイズ: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "道案内早押し: 描き直しのあとは塗らない",
+      "file": "app/js/games/michi.js",
+      "old": "if (todo) timeUp(map",
+      "new": "if (can) timeUp(map",
+      "expect": [
+        "道案内早押し: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "目の錯覚クイズ: 描き直しのあとは塗らない",
+      "file": "app/js/games/sakkaku.js",
+      "old": "if (todo) timeUp(grid",
+      "new": "if (can) timeUp(grid",
+      "expect": [
+        "目の錯覚クイズ: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "数のきまり当て: 描き直しのあとは塗らない",
+      "file": "app/js/games/suretsu.js",
+      "old": "if (todo) timeUp(grid",
+      "new": "if (can) timeUp(grid",
+      "expect": [
+        "数のきまり当て: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "数のきまり当て（true）: 描き直しのあとは塗らない",
+      "file": "app/js/games/suretsu.js",
+      "old": "if (todo) timeUp(pad",
+      "new": "if (canNow()) timeUp(pad",
+      "expect": [
+        "数のきまり当て（true）: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "音当て: 描き直しのあとは塗らない",
+      "file": "app/js/games/oto.js",
+      "old": "if (todo) timeUp(keys",
+      "new": "if (canNow) timeUp(keys",
+      "expect": [
+        "音当て: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "人ごみさがし: 描き直しのあとは塗らない",
+      "file": "app/js/games/hitogomi.js",
+      "old": "if (todo) timeUp(fig",
+      "new": "if (canNow()) timeUp(fig",
+      "expect": [
+        "人ごみさがし: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "ひよこかぞえ: 描き直しのあとは塗らない",
+      "file": "app/js/games/hiyoko.js",
+      "old": "if (todo) timeUp(pad",
+      "new": "if (canNow()) timeUp(pad",
+      "expect": [
+        "ひよこかぞえ: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "抜けた数さがし: 描き直しのあとは塗らない",
+      "file": "app/js/games/nukekazu.js",
+      "old": "if (todo) timeUp(pad",
+      "new": "if (canNow()) timeUp(pad",
+      "expect": [
+        "抜けた数さがし: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "ニアピンクイズ: 描き直しのあとは塗らない",
+      "file": "app/js/games/nearpin.js",
+      "old": "if (todo) timeUp(pad",
+      "new": "if (canNow()) timeUp(pad",
+      "expect": [
+        "ニアピンクイズ: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "水はかり: 描き直しのあとは塗らない",
+      "file": "app/js/games/mizu.js",
+      "old": "if (todo && !st.a",
+      "new": "if (can && !st.a",
+      "expect": [
+        "水はかり: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "ならべかえ言葉: 描き直しのあとは塗らない",
+      "file": "app/js/games/narabe.js",
+      "old": "      else if (todo && !canNow()) note.textContent = '時間切れ！';\n",
+      "new": "",
+      "expect": [
+        "ならべかえ言葉: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "英単語クイズ: 描き直しのあとは塗らない",
+      "file": "app/js/games/eitango.js",
+      "old": "      else if (me !== null && !doneOf(s, me) && since(qKey(s)) >= limitOf(s)) note",
+      "new": "      else if (s.phase === 'x') note",
+      "expect": [
+        "英単語クイズ: 時間切れのあとに描き直されても同じ形"
+      ]
+    },
+    {
+      "name": "英単語クイズ: 答えた人にも時間切れを出す",
+      "file": "app/js/games/eitango.js",
+      "old": "else if (me !== null && !doneOf(s, me) && since(qKey(s)) >= limitOf(s))",
+      "new": "else if (me !== null && since(qKey(s)) >= limitOf(s))",
+      "expect": [
+        "英単語クイズ: 答えた人と観戦の人には「時間切れ」が出ない"
+      ]
+    },
+    {
+      "name": "○×クイズ: 答えた人にも時間切れを出す",
+      "file": "app/js/games/oxquiz.js",
+      "old": "const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me);",
+      "new": "const todo = s.phase === 'open' && me !== null && o.canMove;",
+      "expect": [
+        "○×クイズ: 答えた人と観戦の人には「時間切れ」が出ない"
+      ]
+    },
+    {
+      "name": "コップのどれ？: 描き直しのあとは時計を掛けない",
+      "file": "app/js/games/cup.js",
+      "old": "    setTimeout(enable, Math.max(0, total + LIMIT - t0 + 30));",
+      "new": "    if (t0 < total) setTimeout(enable, Math.max(0, total + LIMIT - t0 + 30));",
+      "expect": [
+        "コップのどれ？: 途中でほかの人の答えが届いたあとも、時間切れの形になる"
+      ]
+    },
+    {
+      "name": "ひよこかぞえ: 押せるかに短い帯を見ない",
+      "file": "app/js/games/hiyoko.js",
+      "old": "!pad.dataset.sent && untilOver(key, limit, AFTER_MS) > 0;",
+      "new": "!pad.dataset.sent && since(key) < limit;",
+      "expect": [
+        "ひよこかぞえ: 短い帯が0のあとキーで数字を打っても、ボタンが押せる見た目に戻らない"
+      ]
+    },
+    {
+      "name": "抜けた数さがし: 押せるかに短い帯を見ない",
+      "file": "app/js/games/nukekazu.js",
+      "old": "!pad.dataset.sent && untilOver(key, limit, AFTER_MS) > 0;",
+      "new": "!pad.dataset.sent && since(key) < limit;",
+      "expect": [
+        "抜けた数さがし: 短い帯が0のあとキーで数字を打っても、ボタンが押せる見た目に戻らない"
+      ]
+    },
+    {
+      "name": "数のきまり当て: 押せるかに短い帯を見ない",
+      "file": "app/js/games/suretsu.js",
+      "old": "!pad.dataset.sent && untilOver(key, LIMIT, AFTER_MS) > 0;",
+      "new": "!pad.dataset.sent && since(key) < LIMIT;",
+      "expect": [
+        "数のきまり当て: 短い帯が0のあとキーで数字を打っても、ボタンが押せる見た目に戻らない"
+      ]
+    },
+    {
+      "name": "ならべかえ言葉: 押せるかを描いたときのまま使う",
+      "file": "app/js/games/narabe.js",
+      "old": "const canNow = () => todo && untilOver(key, LIMIT, AFTER_MS) > 0;",
+      "new": "const canNow = () => can;",
+      "expect": [
+        "ならべかえ言葉: 時間切れのあと並べた札や「ぜんぶ戻す」を押しても、字が押せる形に戻らない"
+      ]
+    },
+    {
+      "name": "旗揚げ: 外した受け口を呼ぶ",
+      "file": "app/js/games/flags.js",
+      "old": "b.onpointerdown?.(e)",
+      "new": "b.onpointerdown(e)",
+      "expect": [
+        "旗揚げ: 「そこまで！」のあとキーで旗を押しても、例外も手も出ない"
+      ]
+    },
+    {
+      "name": "見切り: 始めからの席も代わった扱いにする",
+      "file": "app/js/games/mikiri.js",
+      "old": "planOf(s, p, own ? undefined : took)",
+      "new": "planOf(s, p, took)",
+      "expect": [
+        "見切り: ホストの読み込み直しで、始めからの CPU が遅くならない"
+      ]
+    },
+    {
+      "name": "椅子取りゲーム: 始めからの席も代わった扱いにする",
+      "file": "app/js/games/isutori.js",
+      "old": "planOf(s, p, own ? undefined : took)",
+      "new": "planOf(s, p, took)",
+      "expect": [
+        "椅子取りゲーム: ホストの読み込み直しで、始めからの CPU が遅くならない"
+      ]
+    },
+    {
+      "name": "コップのどれ？: 始めからの席も代わった扱いにする",
+      "file": "app/js/games/cup.js",
+      "old": "(late && !own ? late + 1500 : 0)",
+      "new": "(late ? late + 1500 : 0)",
+      "expect": [
+        "コップのどれ？: ホストの読み込み直しで、始めからの CPU が遅くならない"
+      ]
+    },
+    {
+      "name": "ぴったりストップ: 始めからの席も代わった扱いにする",
+      "file": "app/js/games/pittari.js",
+      "old": "const ms = own ? plan.at : at;",
+      "new": "const ms = at;",
+      "expect": [
+        "ぴったりストップ: ホストの読み込み直しで、始めからの CPU が目標から遠くならない"
+      ]
+    },
+    {
+      "name": "数字タッチ: 始めからの席も代わった扱いにする",
+      "file": "app/js/games/numtouch.js",
+      "old": "Math.round(own ? last : cpuAt(",
+      "new": "Math.round(own === 0 ? last : cpuAt(",
+      "expect": [
+        "数字タッチ: ホストの読み込み直しのあとも、始めからの CPU は 25/25 と同時に「クリア！」"
+      ]
+    },
+    {
+      "name": "15パズル: 代わりの席をすぐ CPU と数える",
+      "file": "app/js/games/slide.js",
+      "old": "if (own || nowT - took >= SUB_MS) seen",
+      "new": "seen",
+      "expect": [
+        "15パズル: 最後の1人が待合室を2秒見ても、あきらめたことにならない"
+      ]
+    },
+    {
+      "name": "15パズル: 代わりの席をずっと CPU と数えない",
+      "file": "app/js/games/slide.js",
+      "old": "if (own || nowT - took >= SUB_MS) seen",
+      "new": "if (own) seen",
+      "expect": [
+        "15パズル: 部屋を出たきりなら、代わった CPU があきらめて次へ進む"
+      ]
+    },
+    {
+      "name": "15パズル: 送った枚数を見ない",
+      "file": "app/js/games/slide.js",
+      "old": "Math.max(s.parts[p] ?? 0, ",
+      "new": "Math.max(0, ",
+      "expect": [
+        "15パズル: 代わった CPU が、本人の送った枚数を減らさない"
+      ]
+    },
+    {
+      "name": "色水づくり: 1つの描き直しにつき1回に絞る",
+      "file": "app/js/games/iromizu.js",
+      "old": "if (loc !== L || !inTime(key) || L.ops.at(-1) === 'ok' ||",
+      "new": "if (pad.dataset.sent || loc !== L || !inTime(key) || !(pad.dataset.sent = '1') ||",
+      "expect": [
+        "色水づくり: 2本の指を重ねて10滴押すと、10滴入る"
+      ]
+    },
+    {
+      "name": "色水づくり: 0滴のまま決められる",
+      "file": "app/js/games/iromizu.js",
+      "old": "(typeof x === 'number' ? n >= MAX_DROPS : n === 0)",
+      "new": "(typeof x === 'number' && n >= MAX_DROPS)",
+      "expect": [
+        "色水づくり: 「捨てる」と「決定」を重ねても、0滴のまま決まらない"
+      ]
+    },
+    {
+      "name": "色水づくり: 30滴の上限を見ない",
+      "file": "app/js/games/iromizu.js",
+      "old": "(typeof x === 'number' ? n >= MAX_DROPS : n === 0)",
+      "new": "(typeof x !== 'number' && n === 0)",
+      "expect": [
+        "色水づくり: 30滴の境で重ねても、そのあとの決定が通る"
+      ]
+    },
+    {
+      "name": "ナンプレ: 解き終わった人も作り直さない",
+      "file": "app/js/games/nanpure.js",
+      "old": "o.canMove && me !== null && !doneOf(s, me) ? ''",
+      "new": "o.canMove ? ''",
+      "expect": [
+        "ナンプレ: 解いた人・あきらめた人の画面で、隠した人の名前がボタンに残らない"
+      ]
+    },
+    {
+      "name": "ナンプレ: 解いている間も作り直す",
+      "file": "app/js/games/nanpure.js",
+      "old": "o.canMove && me !== null && !doneOf(s, me) ? ''",
+      "new": "!o ? ''",
+      "expect": [
+        "ナンプレ: 解いている間は、名前が替わっても盤を作り直さない"
+      ]
+    },
+    {
+      "name": "てんびん当て: 本人の回数を見ない",
+      "file": "app/js/games/tenbin.js",
+      "old": "const v = own ? null : others.get(p);",
+      "new": "const v = null;",
+      "expect": [
+        "てんびん当て: 代わった CPU が、本人のはかった回数より少ない回数で答えない"
+      ]
+    },
+    {
+      "name": "てんびん当て: 始めからの席も本人の回数を見る",
+      "file": "app/js/games/tenbin.js",
+      "old": "const v = own ? null : others.get(p);",
+      "new": "const v = others.get(p);",
+      "expect": [
+        "てんびん当て: 始めからの CPU は予定の回数で答える"
+      ]
+    },
+    {
+      "name": "てんびん当て: 届いた回数を切らない",
+      "file": "app/js/games/tenbin.js",
+      "old": "Math.min(v.w, capOf(s), 99)",
+      "new": "v.w",
+      "expect": [
+        "てんびん当て: 届いた回数が大きすぎても、答えが弾かれない"
+      ]
+    },
+    {
+      "name": "てんびん当て: 自分の画面の回数を残さない",
+      "file": "app/js/games/tenbin.js",
+      "old": "      others.set(me, { key, w: loc.w });",
+      "new": "",
+      "expect": [
+        "てんびん当て: 部屋を作った人が自分の画面ではかった回数も見る"
+      ]
+    }
+  ]
+}

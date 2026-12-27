@@ -14,7 +14,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: true(⭕) | false(❌), ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, pickedBy, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, pickedBy, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { OXQUIZ } from './oxquiz-data.js';
 
@@ -209,7 +209,8 @@ export default {
       t.textContent = (fast ? `いちばん速かったのは ${fast}` : 'だれも正解できませんでした') + (drop ? ` ／ 脱落: ${drop}` : '');
       card.append(t);
     }
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
     const pad = document.createElement('div');
     pad.className = 'ox-pad';
     const btns = [true, false].map((c) => {
@@ -245,6 +246,7 @@ export default {
     else if (s.phase === 'open') note.textContent = '答えられるのは1回だけ';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+    if (todo) timeUp(pad, note, LIMIT - since(key));
   },
 
   review(s, me, o) {

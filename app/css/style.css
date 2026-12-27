@@ -632,6 +632,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .send-chip { position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 16px); padding: 1px 10px; border: 1.5px dashed var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: .75rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .send-chip.lost { border-color: var(--tan-ink, #c0541a); color: var(--tan-ink, #c0541a); }
 .board.sending .last, .board.sending [data-last] { outline: 2px dashed var(--accent); outline-offset: 1px; opacity: .7; }
+.board.sending .sg3-cell.last { outline: none; stroke: var(--accent); stroke-width: .12; stroke-dasharray: .3 .2; } /* 3〜4人の将棋の盤は SVG で、線の太さはマスの大きさの単位（2px の枠はマス2つ分の太さになり、駒を隠した） */
 /* 日本語は字の間のどこでも折り返せるので、行の長さをならす（text-wrap: balance）と「くだ／さい」「ゴ／ール」「ロ／ボ」のように言葉の途中で切れていた
    （2026-11-20 の見た目の点検。ためてビーム・じゃんけん階段・あっち向いてホイ・ヨット・マンカラ・図鑑）。keep-all で折り返す所を空白・句読点・かっこの前後にしぼり、
    そこで収まらない長い文だけ overflow-wrap: anywhere で字の間で切る（どちらも iPhone の Safari が対応している）。
@@ -1860,6 +1861,8 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 
 /* ---------- 動き ---------- */
 @keyframes pop { from { transform: scale(.4); opacity: .3; } }
+/* 動きを減らす設定では弾ませず、ふわっと出すだけにする（2026-12-26。pop を使う札・石・駒のどれにも効く） */
+@media (prefers-reduced-motion: reduce) { @keyframes pop { from { opacity: .3; } } }
 @keyframes drop { from { transform: translateY(calc(var(--fall) * -112%)); } }
 @keyframes flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
 
@@ -2713,7 +2716,7 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .sr-bid.cancel { text-decoration: line-through; color: var(--muted); }
 .sr-bid.win { background: var(--hi, #fff1c2); border-color: var(--win); font-weight: 700; }
 /* 競りの結果を順に見せる（2026-11-25 の UI・UX の12回目）。--d は数字が開くまで、--j は打ち消しと勝ちが出るまでの待ち時間（seri.js が入れる） */
-.sr-got { font-style: normal; font-weight: 800; margin-left: 4px; color: var(--accent); }
+.sr-got { font-style: normal; font-weight: 800; margin-left: 4px; color: var(--tan-ink, var(--accent)); }
 .sr-last.opening .sr-bid b { display: inline-block; animation: sr-open .25s ease-out var(--d, 0ms) both; }
 .sr-last.opening > div:first-child, .sr-last.opening .sr-got { animation: sr-fade .25s ease-out var(--j, 0ms) both; }
 .sr-last.opening .sr-bid.cancel { animation: sr-cancel .3s ease-out var(--j, 0ms) both; }
@@ -3567,7 +3570,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 .sgr-dot.mov { transform: scale(1.25); z-index: 2; box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgba(0, 0, 0, .35); }
 @media (prefers-reduced-motion: reduce) { .sgr-die.rolling { animation: none; } }
 /* 海賊のたる（2026-11-14 から回せる立体のたる。taru.js の「立体のたる」）: 胴は SVG、穴はその上に重ねたボタンで、左右の位置・横の縮み・重なりの順を JS が角度から決める */
-.tr-stage { position: relative; width: min(100%, 300px); aspect-ratio: 1 / 1.08; margin: 34px auto 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.tr-stage { position: relative; width: min(100%, 300px); aspect-ratio: 1 / 1.08; margin: 34px auto 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; isolation: isolate; } /* isolation: 穴の重なりの順（taru.js の 10〜20）を、たるの中だけで比べる（下に留めた「もう一回」の段の上に穴が出た） */
 .tr-stage:active { cursor: grabbing; }
 .tr-body { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .28)); }
 .tr-staves path { fill: none; stroke: #3d250d; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
@@ -4016,6 +4019,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 
 /* 紙相撲（sumo.js） */
 .board.sm { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.board.sm > .kj-wrap { max-width: calc(100vw - 32px); } /* 流しそうめん（somen.js）も同じ入れ物の名前なので、真ん中寄せがかかる。人が多いと、折り返さない名前の札の幅まで広がって画面の左右にはみ出した */
 .sm-canvas { display: block; width: min(100%, 340px); height: auto; aspect-ratio: 1; border-radius: 50%; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .sm-meter { display: flex; align-items: center; gap: 8px; width: min(100%, 340px); font-size: .9rem; }
 .sm-meter i { flex: 1; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #e2574c var(--v), #e6e0d6 var(--v)); transition: background .1s; }
@@ -4355,6 +4359,9 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .board .was { outline: 3px solid #e0b030; outline-offset: -3px; animation: was-fade 2.6s ease-in forwards; z-index: 1; }
 @keyframes was-fade { 0%, 70% { outline-color: #e0b030; } 100% { outline-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .board .was { animation: none; } }
+.sg3-was { fill: none; stroke: #e0b030; stroke-width: .1; pointer-events: none; animation: was-rim 2.6s ease-in forwards; } /* 3〜4人の将棋の盤は SVG（線の太さはマスの大きさの単位） */
+@keyframes was-rim { 0%, 70% { stroke: #e0b030; } 100% { stroke: transparent; } }
+@media (prefers-reduced-motion: reduce) { .sg3-was { animation: none; } }
 
 /* 相手の迷いが見える（2026-11-11。main.js の peekInNow・util.js の peekMark）: 相手がつまんでいる駒は点線の枠、PC でねらっているマスは点線の輪がふくらむ */
 .board .peek { outline: 2.5px dashed #7a5cc2; outline-offset: -3px; }
@@ -5044,6 +5051,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: reduce) { .ac-canvas.pinch { animation: none; box-shadow: 0 0 0 2px rgba(210, 59, 59, .4); } }
 /* だれかが脱落したら「のこり◯人」（party.js の leftFlash）。本人の言葉は「文字を透過させる」: いちばん濃いときで 0.45 */
 .left-flash { position: fixed; z-index: 40; transform: translate(-50%, -50%); font-weight: 900; font-size: clamp(1.9rem, 10vw, 3.2rem); color: var(--ink, #222); white-space: nowrap; pointer-events: none; text-shadow: 0 0 10px var(--panel, #fff), 0 0 10px var(--panel, #fff); animation: left-flash 1.25s ease-out forwards; }
+.left-flash.on-dark { color: #fff; text-shadow: 0 0 10px #000, 0 0 10px #000; } /* 地の暗い盤（2色爆弾・弾幕回避）。どの色の組でも盤の色は同じなので、色は直に書く */
 @keyframes left-flash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); } 15%, 70% { opacity: .45; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .left-flash { animation-name: left-flash-calm; } }
 @keyframes left-flash-calm { 0%, 80% { opacity: .45; } 100% { opacity: 0; } }
@@ -6126,7 +6134,6 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
   .board:has(> .kj-wrap > :is(.nt-grid, .kt-grid, .tg-board, .ft-board, .fw-board)), .board:has(> .kj-wrap > .kj-card > .irb-fig) { width: 100%; }
   main:has(.swr-canvas, .sko-canvas, .ynb-stage, .nt-grid, .kt-grid, .tg-board, .ft-board, .fw-board, .irb-fig) { max-width: 860px; }
   .board.swr:has(> .swr-canvas), .board.sko:has(> .sko-canvas), .board.ynb:has(.ynb-stage) { width: 100%; }
-  .ft-draw { width: min(100%, 440px, max(150px, calc((100dvh - 170px - var(--ad-h, 0px)) * var(--r, 1)))); } /* 一筆書きの問題を描く紙: 出題のボタンと一緒に見えるように */
   .swr-pad, .swr-res { margin-top: 4px; }
   .board button.btn.swr-btn { font-size: .92rem; padding: 6px 2px; }
 }

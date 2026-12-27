@@ -26,7 +26,7 @@
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { tapUp } from './util.js';
-import { flipTimes, flipCard, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
+import { flipTimes, flipCard, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar, timeUp, cpuAt } from './party.js';
 
 const ROUNDS = [[5, '5回'], [8, '8回'], [12, '12回']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 8);
@@ -211,7 +211,8 @@ export default {
     since(key);
     card.append(timeBar(key, LIMIT, { secs: true }));
     const mine = me !== null ? s.picks[me] : null;
-    const can = me !== null && o.canMove && mine === null && since(key) < LIMIT;
+    const todo = me !== null && o.canMove && mine === null; // まだ決めていない
+    const canNow = () => todo && since(key) < LIMIT;
     const ck = key + ':' + me;
     const ban = me !== null ? banOf(s, me) : null;
     const sel = mine ?? (chosen.get(ck) === ban ? null : chosen.get(ck)) ?? null;
@@ -222,7 +223,7 @@ export default {
     go.className = 'btn primary kb-go';
     const paint = (v) => {
       pad.querySelectorAll('button').forEach((b) => b.classList.toggle('sel', Number(b.dataset.v) === v));
-      go.disabled = !can || v === null;
+      go.disabled = !canNow() || v === null;
       go.textContent = mine !== null ? `「${mine}」で決めた` : v === null ? '数字を選んでね' : `「${v}」で決める`;
     };
     for (let v = 1; v <= s.max; v++) {
@@ -240,10 +241,10 @@ export default {
         b.title = `場に${potOf(s, v)}点。${s.rules.top ? 'この数字で点をもらえれば' : '1人だけで出すと'} ${v + potOf(s, v)}点`;
         b.append(pot);
       }
-      b.disabled = !can || v === ban;
+      b.disabled = !canNow() || v === ban;
       // 指が触れた瞬間に選ぶ（click を待つと、ほかの人や CPU の手で作り直されたときに押したのが消える。ビンゴと同じ）
       b.onpointerdown = b.onclick = (e) => {
-        if (!can || v === ban) return;
+        if (!canNow() || v === ban) return;
         e.preventDefault();
         chosen.set(ck, v);
         if (chosen.size > 100) chosen.delete(chosen.keys().next().value);
@@ -253,7 +254,7 @@ export default {
     }
     tapUp(go, () => { // 決めるは取り消せないので、離したときに
       const v = chosen.get(ck);
-      if (!can || !v || go.dataset.sent || since(key) >= LIMIT) return;
+      if (!canNow() || !v || go.dataset.sent) return;
       go.dataset.sent = '1';
       go.disabled = true;
       o.onMove({ t: 'pick', r: s.r, v });
@@ -265,6 +266,7 @@ export default {
     if (me === null) note.textContent = '観戦中';
     else if (mine !== null) note.textContent = 'ほかの人が決めるのを待っています…';
     wrap.append(note);
+    if (todo) timeUp(pad, note, LIMIT - since(key), () => { go.disabled = true; });
   },
 
   // 見せる場面: 数字ごとに出した人を並べ、かぶった数字は打ち消す

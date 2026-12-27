@@ -129,7 +129,7 @@ export default {
     return `${pn(res.winner)}の勝ち！`;
   },
   phaseText(s, me) {
-    if (stuck(s)) return `${s.piles.length > 2 ? 'だれ' : 'どちら'}も出せません。${me < 0 ? '「スピード！」を待っています…' : '「スピード！」を押してください'}`;
+    if (stuck(s)) return `${s.piles.length > 2 ? 'だれ' : 'どちら'}も出せません。${me < 0 || s.place[me] !== null ? '「スピード！」を待っています…' : '「スピード！」を押してください'}`; // 上がった人にはボタンが無い
     if (me >= 0 && s.place[me] !== null) return `あなたは${s.place[me]}位で上がりました。ほかの人の勝負を見守ろう`;
     return '早い者勝ち！ 出せる札をどんどん出そう';
   },

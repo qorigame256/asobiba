@@ -12,7 +12,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, h: 'g' | 'c' | 'p', ms }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 export const HANDS = ['g', 'c', 'p'];
@@ -184,7 +184,8 @@ export default {
       t.textContent = `正解は「${HAND_NAME[answerOf(x)]}」${fast ? `・いちばん速かったのは ${fast}` : '・だれも正解できませんでした'}`;
       card.append(t);
     }
-    const can = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me) && since(key) < LIMIT;
+    const todo = s.phase === 'open' && me !== null && o.canMove && !doneOf(s, me); // まだ答えていない
+    const can = todo && since(key) < LIMIT;
     const pad = document.createElement('div');
     pad.className = 'aj-pad';
     for (const h of HANDS) {
@@ -213,6 +214,7 @@ export default {
     else if (s.phase === 'open' && s.miss[me]) note.textContent = '❌ ざんねん。次の問題を待とう';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+    if (todo) timeUp(pad, note, LIMIT - since(key));
   },
 
   review(s, me, o) {

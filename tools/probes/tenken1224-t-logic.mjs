@@ -50,8 +50,8 @@ const PER_ITEM = new Set(['somen', 'targets', 'danmaku', 'beach', 'chicken']);
 // 予定が場面の始めから決まっていないので、代わってすぐ打つ・まとめて打つことがある（ビンゴは出た数に印を付けるだけ）
 const OWN_PACE = new Set(['bingo']);
 // 合図や流れてくる物にすぐ応える遊びは、代わってすぐ打ってよい（時刻が代わる前でなければよい）。
-// 積み上げタワー・ストラックアウト・スイカ割りは、始めて代わったときは今から数えて打ち、同じ席が2度目に代わったときだけ、前の予定の1手をすぐ打つ（まとめては打たない）
-const REFLEX = new Set(['mikiri', 'isutori', 'somen', 'pittari', 'tower', 'strike', 'suika']);
+// 積み上げタワーは、代わった所から数え直しても1段目を 0.8〜1.6秒で積む（同じ席がまた代わったときは review1226-f4-logic.mjs）
+const REFLEX = new Set(['mikiri', 'isutori', 'somen', 'pittari', 'tower']);
 // 残り時間に縮めず、代わった所から同じ長さをかけて打つ（締め切りに間に合わなければ打たない）
 const FULL_LENGTH = new Set(['typing', 'cup', 'darts', 'iromizu', 'mizukiri', 'kotoba', 'meoshi', 'mikiri', 'isutori', 'pittari']);
 const times = (m) => [m.ms, m.at].flat().filter((v) => typeof v === 'number');

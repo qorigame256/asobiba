@@ -1,0 +1,139 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/css/style.css",
+    "app/index.html",
+    "tools/probes/review1226-f6-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/review1226-f6-logic.mjs"],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 200,
+  "reuse": true,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "tapUp: 滑りを止めた指も押したことにする",
+      "file": "app/js/games/util.js",
+      "old": "      if (finger.byClick) { byClick = true; return; }\n",
+      "new": "",
+      "expect": ["滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（部品だけ）", "滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（じゃんけん階段）", "滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（ブラックジャック）"]
+    },
+    {
+      "name": "tapUp: ページを送ったあとの最初の指の click を受けない",
+      "file": "app/js/games/util.js",
+      "old": "if (e.detail === 0 || byClick) {",
+      "new": "if (e.detail === 0) {",
+      "expect": ["滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（部品だけ）", "滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（じゃんけん階段）", "滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（ブラックジャック）"]
+    },
+    {
+      "name": "tapUp: 画面が詰まっている間に止めた指を見落とす",
+      "file": "app/js/games/util.js",
+      "old": "Date.now() - movedAt < 1000",
+      "new": "Date.now() - movedAt < 100",
+      "expect": ["滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（部品だけ）"]
+    },
+    {
+      "name": "tapUp: ページを送ったあとの最初の指を、いつまでも click に任せる",
+      "file": "app/js/games/util.js",
+      "old": " && Date.now() - movedAt < 1000",
+      "new": "",
+      "expect": ["指でページを送って1秒たったあとの押しは、押している間に盤が作り直されても1回だけ効く"]
+    },
+    {
+      "name": "tapUp: 自分で画面を送ったあとの指まで click に任せる",
+      "file": "app/js/games/util.js",
+      "old": "byClick: panned && e.pointerType",
+      "new": "byClick: e.pointerType",
+      "expect": ["自分で画面を送った直後の押しは、押している間に盤が作り直されても1回だけ効く"]
+    },
+    {
+      "name": "tapUp: 送った指を置いたままの別の指も click に任せる",
+      "file": "app/js/games/util.js",
+      "old": "if (e.touches.length > 1) touch.byClick = false;",
+      "new": "if (e.touches.length > 9) touch.byClick = false;",
+      "expect": ["滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（部品だけ）"]
+    },
+    {
+      "name": "方眼紙レース: 描いたときの選びを送る",
+      "file": "app/js/games/race.js",
+      "old": "        const sel = this._sel?.get(selKey); // 離したときの選び",
+      "new": "        // 離したときの選び",
+      "expect": ["方眼紙レース: 選び直しと「ここへ進む」を重ねて押すと、選び直した所へ進む"]
+    },
+    {
+      "name": "見えない鬼ごっこ: 描いたときの選びを送る",
+      "file": "app/js/games/oni.js",
+      "old": "const c = picked.get(key); if (c !== undefined) send(c);",
+      "new": "const c = sel; if (c !== undefined) send(c);",
+      "expect": ["見えない鬼ごっこ: 選び直しと「ここへ動く」を重ねて押すと、選び直したマスへ動く"]
+    },
+    {
+      "name": "多数決の陣地: 点の数字を待たせない",
+      "file": "app/js/games/tasuu.js",
+      "old": "const wait = took ?",
+      "new": "const wait = false ?",
+      "expect": ["多数決の陣地（ふつう）: 点の数字は、点の札が着くころまで待つ", "多数決の陣地（一斉に置く）: 点の数字は、点の札が着くころまで待つ", "多数決の陣地（石を動かす）: 点の数字は、点の札が着くころまで待つ"]
+    },
+    {
+      "name": "多数決の陣地: 動かした石が飛ぶ分を待たない",
+      "file": "app/js/games/tasuu.js",
+      "old": "s.mv ? FLY_LAND + 250 : 450",
+      "new": "s.mv ? 450 : 450",
+      "expect": ["多数決の陣地（石を動かす）: 点の数字は、点の札が着くころまで待つ"]
+    },
+    {
+      "name": "多数決の陣地: 参りましたの手でも待つ",
+      "file": "app/js/games/tasuu.js",
+      "old": "const took = s.gave === undefined && ",
+      "new": "const took = ",
+      "expect": ["多数決の陣地（ふつう）: 点の数字は、点の札が着くころまで待つ"]
+    },
+    {
+      "name": "図鑑の札をいつも 4.2秒で出す",
+      "file": "app/js/main.js",
+      "old": "if (left > 0) { setTimeout(popGets, left); return; }",
+      "new": "if (left > 1e9) { setTimeout(popGets, left); return; }",
+      "expect": ["多数決の陣地: 図鑑の札は、遅れて出るあいさつが消えてから出る", "マルバツ: 決め手のスローで遅れたあいさつにも、図鑑の札が重ならない"]
+    },
+    {
+      "name": "図鑑の札をいつも遅らせる",
+      "file": "app/js/main.js",
+      "old": "getsAt = Date.now() + GET_WAIT_MS; setTimeout(popGets, GET_WAIT_MS);",
+      "new": "getsAt = Date.now() + GET_WAIT_MS + 1500; setTimeout(popGets, GET_WAIT_MS);",
+      "expect": ["判子が遅れない決着では、図鑑の札は今までどおり 4.2秒で出る"]
+    },
+    {
+      "name": "3人・4人将棋: 印に px の枠を使う",
+      "file": "app/css/style.css",
+      "old": ".board.sending .sg3-cell.last { outline: none;",
+      "new": ".board.sending .sg3-cell.last { outline: 2px dashed var(--accent);",
+      "expect": ["3人・4人将棋: 手が届くまでの印は、マスの単位の細い線（px の枠を使わない）"]
+    },
+    {
+      "name": "海賊のたる: 穴が段の上に出る",
+      "file": "app/css/style.css",
+      "old": "cursor: grab; isolation: isolate; }",
+      "new": "cursor: grab; }",
+      "expect": ["海賊のたる: 穴の重なりの順は、たるの中だけで比べる"]
+    },
+    {
+      "name": "流しそうめん: 幅を決めない",
+      "file": "app/css/style.css",
+      "old": ".board.sm > .kj-wrap { max-width: calc(100vw - 32px); }",
+      "new": ".board.sm > .kj-wrap { max-width: none; }",
+      "expect": ["流しそうめん: 名前の札が多くても、画面の幅より広がらない"]
+    },
+    {
+      "name": "せりあい: 点をいつも差し色で書く",
+      "file": "app/css/style.css",
+      "old": "margin-left: 4px; color: var(--tan-ink, var(--accent)); }",
+      "new": "margin-left: 4px; color: var(--accent); }",
+      "expect": ["せりあい: 取った人の点が、夜・墨と朱・星空の地に沈まない"]
+    }
+  ]
+}

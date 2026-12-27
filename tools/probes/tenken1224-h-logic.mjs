@@ -134,7 +134,7 @@ const finger = (id, x, y, more = {}) => ({ pointerId: id, isPrimary: id === 1, c
     ok('弾幕回避: よそ見の間に脱落した分は数えない（止まったまま）', DM.record.of(cpu.s, 0, []) === null, DM.record.of(cpu.s, 0, []));
     cpu.draw(); tick(200);
     ok('弾幕回避: よそ見の間に脱落した分は数えない（戻ったあと）', DM.record.of(cpu.s, 0, []) === null, DM.record.of(cpu.s, 0, []));
-    ok('弾幕回避: 脱落した席はよそ見の代わりに数えない', DM.outOf(dead, 0) === true && DM.outOf(dead, 1) === false && src('main.js').includes('!game.outOf?.(st, p)) lookTook'));
+    ok('弾幕回避: 脱落した席はよそ見の代わりに数えない', DM.outOf(dead, 0) === true && DM.outOf(dead, 1) === false && src('main.js').includes('!game.outOf?.(st, p)) (S.lookTook'));
   }
 
   // 出てすぐは当たらない: 5秒より長く裏にいて戻ったとき・待合室から戻って盤を作り直したとき。2.5秒の止まりでは守らない
