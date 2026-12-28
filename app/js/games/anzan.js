@@ -11,11 +11,18 @@
 //   - いちばん早い正解が同じ速さで2人以上なら、その全員に +1。
 //   - CPU は出終わってから 1.5〜5秒で答え、やさしい 85%・ふつう 70%・むずかしい 50%・おに 35% 当てる（外すときは正しい答えから少しずれた数）。
 // 2026-11-02 の32回目の案（本人がおすすめどおり選んだ。中身は Claude の判断）: 難しさに「おに」（1桁を15個・0.4秒ごと）を足した。
+// 詳細設定「数字を持ち寄る」（2026-12-28 の64回目の案。本人が選んだ。鍵 bring。最初はなし。分かれ目は Claude の判断）:
+//   - 毎問、数字が流れる前に全員が1つずつこっそり数字を選び（8秒）、それがまざって流れる。自分の数字だけは先に分かる。
+//   - 1桁の難しさは 1〜9 から、むずかしいは人ごとに違う2桁の9つから選ぶ（choicesOf）。選ばなかった人の分はくじ。
+//   - 流れる数は今までと同じで、持ち寄った分だけもとの問題の数字を減らす。人数のほうが多いときは人数ぶん流れる。
+//   - だれがどの数字を入れたかは、答えを見せるときに名前つきで出す。
+//   - ありのときだけ場面 pick と、局面の put（席ごとの選んだ番号）・by（問題ごとの、数字を入れた人。もとの問題の数字は -1）を持つ。
+//     手: { p, t: 'put', q, i: 9つの何番目 } / { p: -1, t: 'go' }（まぜて流し始める）
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open（数字を出す → 答える）→ close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q: 何問目（0 から）, v: 答え, ms: 出終わってから答えるまで }
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { mulberry32, keyForGame } from './util.js';
+import { mulberry32, shuffle, keyForGame, tapUp, esc } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, secText, speedLine, cpuAt } from './party.js';
 
 export const LEVELS = {
@@ -50,7 +57,27 @@ export function makeProblems(seed, level, rounds) {
   return qs;
 }
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-export const flashMs = (s) => levelOf(s.rules).k * levelOf(s.rules).gap;
+export const flashMs = (s) => (s.by && s.q >= 0 ? s.qs[s.q].length : levelOf(s.rules).k) * levelOf(s.rules).gap;
+
+// 数字を持ち寄る（詳細設定 bring）
+const PICK_MS = 8000;
+// 席 p が選べる9つの数字
+export function choicesOf(s, p, q = s.q) {
+  const L = levelOf(s.rules);
+  if (L.hi <= 9) return [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const all = Array.from({ length: L.hi - L.lo + 1 }, (_, i) => L.lo + i);
+  return shuffle(all, mulberry32((s.seed ^ Math.imul(q * 16 + p + 1, 0x9e3779b1)) >>> 0)).slice(0, 9).sort((a, b) => a - b);
+}
+// 持ち寄った数字を、もとの問題の数字とまぜる（同じ数字がなるべく続かないように並べ直す）
+function mixIn(s) {
+  const rnd = mulberry32((s.seed ^ Math.imul(s.q + 1, 0x85ebca6b)) >>> 0);
+  const mine = s.put.map((i, p) => ({ v: choicesOf(s, p)[i ?? Math.floor(rnd() * 9)], p }));
+  const rest = s.qs[s.q].slice(0, Math.max(0, levelOf(s.rules).k - s.n)).map((v) => ({ v, p: -1 }));
+  let list = shuffle([...mine, ...rest], rnd);
+  for (let k = 0; k < 40 && list.some((x, i) => i > 0 && x.v === list[i - 1].v); k++) list = shuffle(list, rnd);
+  s.qs = s.qs.map((x, i) => (i === s.q ? list.map((y) => y.v) : x));
+  s.by = [...s.by, list.map((y) => y.p)];
+}
 
 // 1問ぶんの点: 正解で1点、いちばん早い正解（同じ速さなら全員）にさらに1点
 export function pointsOf(ans, right) {
@@ -66,6 +93,12 @@ const typed = new Map(); // この端末で打ちかけの答え（描き直し�
 let fitKey = null; // 画面の下へ送ったのはどの問題か
 let keyHandler = null; // PC のキーで打つときの受け口（いま出ている問題の分だけ）
 let keysHooked = false;
+// 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
+function hookKeys() {
+  if (keysHooked) return;
+  keysHooked = true;
+  window.addEventListener('keydown', (e) => keyHandler?.(e));
+}
 
 export default {
   id: 'anzan',
@@ -80,6 +113,7 @@ export default {
   settings: [
     { key: 'level', label: '難しさ', desc: 'やさしい: 1桁を5個・1秒ごと／ふつう: 1桁を8個・0.7秒ごと／むずかしい: 2桁を8個・0.7秒ごと／おに: 1桁を15個・0.4秒ごと', def: 'normal', choices: Object.entries(LEVELS).map(([k, v]) => [k, v.label]) },
     { key: 'rounds', label: '問題の数', desc: '1回の対局で出る問題の数', def: 10, choices: ROUNDS },
+    { key: 'bring', label: '数字を持ち寄る', desc: '毎問、全員が1つずつこっそり数字を選び、それがまざって流れる。自分の数字だけは先に分かる', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -87,26 +121,28 @@ export default {
     if (!LEVELS[r.level]) r.level = 'normal';
     return {
       n, seed, rules: r, qs: makeProblems(seed, r.level, roundsOf(r)), q: -1, phase: 'ready',
-      ans: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0,
+      ans: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0, ...(r.bring && { put: Array(n).fill(null), by: [] }),
     };
   },
 
   turn() { return null; },
-  canAct(s, p) { return s.phase === 'open' && s.ans[p] === null; },
+  canAct(s, p) { return s.phase === 'pick' ? s.put[p] === null : s.phase === 'open' && s.ans[p] === null; },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.scores), scores: s.scores } : null; },
   sound(a, b, m, me) {
     if (m.p === -1) return m.t === 'next' ? 'question' : null;
     if (m.p !== me) return null; // ほかの人が答えた音は鳴らさない
+    if (m.t === 'put') return 'chip';
     return b.ans[me]?.v === sum(b.qs[b.q]) ? 'correct' : 'wrong';
   },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
   phaseText(s) {
     if (s.phase === 'ready') return 'まもなく始まります…';
-    return `第${s.q + 1}問 / ${s.qs.length}`;
+    return `第${s.q + 1}問 / ${s.qs.length}${s.phase === 'pick' ? '・数字を1つ入れよう' : ''}`;
   },
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
+    if (s.phase === 'pick') return s.put.every((v) => v !== null) ? { key: 'put-all' + s.q, ms: 500, move: { t: 'go' } } : { key: 'pick' + s.q, ms: PICK_MS + 1000, move: { t: 'go' } };
     if (s.phase === 'open') {
       if (s.ans.every((a) => a !== null)) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
       return { key: 'open' + s.q, ms: flashMs(s) + ANSWER + 1000, move: { t: 'close' } };
@@ -123,8 +159,16 @@ export default {
         s.step += 1;
         if (s.q + 1 >= s.qs.length) { s.phase = 'end'; return s; }
         s.q += 1;
-        s.phase = 'open';
+        s.phase = s.by ? 'pick' : 'open';
+        if (s.by) s.put = Array(s.n).fill(null);
         s.ans = Array(s.n).fill(null);
+        return s;
+      }
+      if (m.t === 'go' && s0.phase === 'pick') {
+        const s = clone(s0);
+        s.step += 1;
+        mixIn(s);
+        s.phase = 'open';
         return s;
       }
       if (m.t === 'close' && s0.phase === 'open') {
@@ -139,6 +183,13 @@ export default {
       }
       return null;
     }
+    if (m.t === 'put') {
+      if (s0.phase !== 'pick' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.put[m.p] !== null || !Number.isInteger(m.i) || m.i < 0 || m.i > 8) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.put = s0.put.map((v, p) => (p === m.p ? m.i : v));
+      return s;
+    }
     if (m.t !== 'ans' || s0.phase !== 'open' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.ans[m.p] !== null) return null;
     if (!Number.isInteger(m.v) || m.v < 0 || m.v >= 10 ** MAXLEN) return null;
     if (typeof m.ms !== 'number' || !(m.ms >= 0) || m.ms > ANSWER + 300) return null;
@@ -148,8 +199,14 @@ export default {
     return s;
   },
 
-  cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
+  cpuDelay(s) { return s.phase === 'open' || s.phase === 'pick' ? 150 : 500; },
   cpu(s, p, rules, took) {
+    if (s.phase === 'pick' && s.put[p] === null) {
+      const pk = `${qKey(s)}:pick`, k = `${pk}:${p}`;
+      if (!cpuPlan.has(k)) cpuPlan.set(k, { at: 1000 + Math.random() * 3000, i: Math.floor(Math.random() * 9) });
+      const plan = cpuPlan.get(k);
+      return since(pk) >= cpuAt(pk, took, plan.at, PICK_MS) ? { t: 'put', q: s.q, i: plan.i } : null;
+    }
     if (s.phase !== 'open' || s.ans[p] !== null) return null;
     const key = qKey(s) + ':' + p;
     let plan = cpuPlan.get(key);
@@ -174,6 +231,7 @@ export default {
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const right = s.q >= 0 && s.q < s.qs.length ? sum(s.qs[s.q]) : null;
     const extra = (p) => {
+      if (s.phase === 'pick') return s.put[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase === 'open') return s.ans[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase !== 'shown' || !s.last) return '';
       const a = s.ans[p];
@@ -193,9 +251,10 @@ export default {
     wrap.append(card);
     const L = levelOf(s.rules);
     if (s.phase === 'ready') {
-      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">${L.label}: ${L.hi > 9 ? '2桁' : '1桁'}の数字が${L.k}個出ます。全部足した答えを打とう・全${s.qs.length}問</div>`;
+      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">${L.label}: ${L.hi > 9 ? '2桁' : '1桁'}の数字が${s.by ? Math.max(L.k, s.n) : L.k}個出ます。全部足した答えを打とう・全${s.qs.length}問</div>`;
       return;
     }
+    if (s.phase === 'pick') { this.renderPick(card, wrap, s, o, me); return; }
     const key = qKey(s);
     const F = flashMs(s);
     const big = document.createElement('div');
@@ -206,7 +265,13 @@ export default {
       big.classList.add('ans');
       const t = document.createElement('div');
       t.className = 'kj-sub az-nums';
-      t.textContent = s.qs[s.q].join(' + ') + ' = ' + right;
+      if (s.by) {
+        t.classList.add('by');
+        t.innerHTML = s.qs[s.q].map((v, i) => {
+          const p = s.by[s.q][i];
+          return `${i ? '<span>+</span>' : ''}<span class="az-by${p === me ? ' me' : ''}">${p < 0 ? v : `<b>${v}</b><small>${p === me ? 'あなた' : esc(o.names[p])}</small>`}</span>`;
+        }).join('') + `<span>= ${right}</span>`;
+      } else t.textContent = s.qs[s.q].join(' + ') + ' = ' + right;
       card.append(t);
       wrap.append(speedLine(o, s.ans.map((a) => (a && a.v === right ? a.ms : null)), key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
       return;
@@ -267,11 +332,7 @@ export default {
         else return;
         e.preventDefault();
       };
-      // 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
-      if (!keysHooked) {
-        keysHooked = true;
-        window.addEventListener('keydown', (e) => keyHandler?.(e));
-      }
+      hookKeys();
     }
     // 数字を出す（画面の描き替えに合わせて、出てからの時間で決める）。出終わったら答える時間の帯を出してボタンを押せるようにする
     let started = false;
@@ -298,6 +359,51 @@ export default {
     else if (mine) note.textContent = mine.v === right ? `⭕ 正解！（${secText(mine.ms)}）` : '❌ ざんねん。次の問題を待とう';
     wrap.append(note);
     if (todo) timeUp(pad, note, ANSWER - after());
+  },
+
+  // 数字を持ち寄る: 流れる前に1つ選ぶ
+  renderPick(card, wrap, s, o, me) {
+    const key = `${qKey(s)}:pick`;
+    since(key);
+    card.innerHTML = `<div class="kj-word small">${me === null ? 'みんなが数字を選んでいます' : 'まぜる数字を1つ選ぼう'}</div><div class="kj-sub">だれが何を入れたかは、答えのあとに出ます</div>`;
+    card.append(timeBar(key, PICK_MS));
+    if (me === null) return;
+    const pad = document.createElement('div');
+    pad.className = 'az-pad';
+    const mine = s.put[me];
+    const can = o.canMove && mine === null;
+    let sent = false;
+    const send = (i) => {
+      if (!can || sent || since(key) >= PICK_MS) return;
+      sent = true;
+      pad.querySelectorAll('button').forEach((b, k) => { b.disabled = true; b.classList.toggle('picked', k === i); });
+      o.onMove({ t: 'put', q: s.q, i });
+    };
+    choicesOf(s, me).forEach((v, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'az-key' + (mine === i ? ' picked' : '');
+      b.textContent = String(v);
+      b.disabled = !can;
+      tapUp(b, () => send(i));
+      pad.append(b);
+    });
+    wrap.append(pad);
+    const note = document.createElement('p');
+    note.className = 'cc-log';
+    note.textContent = mine === null ? '選ばなければ、くじで決まります' : `${choicesOf(s, me)[mine]} を入れました。みんなを待っています…`;
+    wrap.append(note);
+    if (can) {
+      const two = levelOf(s.rules).hi > 9;
+      keyHandler = (e) => {
+        if (!pad.isConnected || !keyForGame(e, wrap) || two || !(e.key >= '1' && e.key <= '9')) return;
+        send(Number(e.key) - 1);
+        e.preventDefault();
+      };
+      hookKeys();
+      timeUp(pad, note, PICK_MS - since(key));
+    }
+    if (fitKey !== key) { fitKey = key; fitInView(card, pad); }
   },
 
   review(s, me, o) {

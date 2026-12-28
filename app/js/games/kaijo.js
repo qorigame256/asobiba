@@ -11,12 +11,18 @@
 //   - だれかが解除しても締め切りは早めない（残り秒数が点なので、遅い人にも自分の時計が0になるまで点の機会がある）。全員が解除か爆発したら1.5秒で答えへ。
 //   - 点は残りの秒数の切り上げ（時計に出ている数字と同じ）。
 //   - CPU は仕掛け1つに 13〜22秒（やさしいは 11〜18秒）かけ、1つにつき4回に1回ほど1度まちがえる。どちらも種から決める。
+// 詳細設定「時間をうばう」（2026-12-28 の64回目の案。本人が選んだ。鍵 steal。最初はなし。分かれ目は Claude の判断）:
+//   - 爆弾ごとに、始まる前の8秒でねらう相手を1人決める（決めなければ次の席の人。2人のときは相手が決まっているので飛ばす）。仕掛けを1つ解くたびに、その人の残り時間を3秒うばって自分に足す。
+//   - 相手がもう解除か爆発をしていたら、うばえない（自分にも足されない）。うばわれて0になった人は爆発する。
+//   - 解除の手とうばう手が行き違って残りが0以下になっても、解除した人には1点は付ける（その人の画面では間に合っていたため）。
+//   - だれがだれをねらったかは結果で見せる。解いている間は、うばわれた人の時計の横に、うばった人の名前が出る。
+//   - ありのときだけ場面 aim と、局面の aim（席ごとの相手）・adj（席ごとの増えた・減ったミリ秒）・hit（最後にうばった { p, to, ms }）を持つ。手: { p, t: 'aim', q, to } / { p: -1, t: 'go' }
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（時計あわせと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'at', q, k: 解いた仕掛けの数, x: まちがえた回数 } / { p, t: 'done', q, ms, x } / { p, t: 'boom', q }
 //   at の k と x は通算の数で送る（同じ手が2回届いても2回目は弾ける）。ms は問題が出てから解除までの時間で、まちがいの分は入れない。
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, cpuAt, cpuFrom, fitInView } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, cutName, cpuAt, cpuFrom, fitInView } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -37,6 +43,17 @@ const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 3);
 export const limitOf = (s) => SPEC[s.level].limit;
 const qKey = (s, q = s.q) => `kaijo:${s.seed}:${q}`;
 const clone = (s) => ({ ...s, scores: s.scores.slice(), at: s.at.slice(), miss: s.miss.slice(), left: s.left.slice() });
+export const STEAL_MS = 3000;
+const AIM_MS = 8000;
+const adjOf = (s, p) => s.adj?.[p] ?? 0;
+// 席 p が仕掛けを d 個解いたので、ねらった相手から時間をうばう（s は写した局面）
+function stealTime(s, p, d) {
+  const to = s.aim?.[p];
+  if (!s.adj || d <= 0 || doneOf(s, to)) return;
+  const ms = STEAL_MS * d;
+  s.adj = s.adj.map((v, q) => (q === p ? v + ms : q === to ? v - ms : v));
+  s.hit = { p, to, ms };
+}
 const doneOf = (s, p) => s.left[p] !== null; // 解除した（残り秒数）か爆発した（0）
 // 残り秒数 ＝ 点
 export const leftSec = (limit, ms, miss) => Math.max(0, Math.ceil((limit - ms - miss * MISS_MS) / 1000));
@@ -162,6 +179,7 @@ export function answerText(m) {
   return m.ans.map((v) => (v ? '上' : '下')).join('・');
 }
 
+const aimPlan = new Map(); // CPU がねらう相手 { at, to }
 // CPU が解除し終える時刻とまちがえる回数。種・何回目・席から決めるので全員の端末で同じ
 export function cpuPlan(s, q, p) {
   const sp = SPEC[s.level], rnd = mulberry32((s.seed * 41 + q * 13 + p * 1019 + 5557) >>> 0);
@@ -189,33 +207,37 @@ export default {
   settings: [
     { key: 'level', label: 'むずかしさ', desc: '仕掛けの数と制限時間', def: 'normal', choices: LEVELS },
     { key: 'rounds', label: '回数', desc: '爆弾をいくつ解除するか', def: 3, choices: ROUNDS },
+    { key: 'steal', label: '時間をうばう', desc: '始まる前にねらう相手を1人決める。仕掛けを1つ解くたびに、その人の残り時間を3秒うばって自分に足す', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const level = levelOf(rules);
     const qs = Array.from({ length: roundsOf(rules) }, (_, i) => makeBomb((seed * 31 + i * 7919 + 101) >>> 0, level));
-    return { n, seed, rules, level, qs, q: -1, phase: 'ready', at: Array(n).fill(0), miss: Array(n).fill(0), left: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0 };
+    return { n, seed, rules, level, qs, q: -1, phase: 'ready', at: Array(n).fill(0), miss: Array(n).fill(0), left: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0, ...(rules.steal && { aim: Array(n).fill(null), adj: Array(n).fill(0), hit: null }) };
   },
 
   turn() { return null; },
-  canAct(s, p) { return s.phase === 'open' && (p === undefined || !doneOf(s, p)); },
+  canAct(s, p) { return s.phase === 'aim' ? p === undefined || s.aim[p] === null : s.phase === 'open' && (p === undefined || !doneOf(s, p)); },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.scores), scores: s.scores } : null; },
   sound(a, b, m, me) {
     if (m.p === -1) return m.t === 'next' ? 'question' : null;
+    if (m.t === 'aim') return m.p === me ? 'chip' : null;
     if (m.t === 'boom') return m.p === me ? 'boom' : 'pop';
     return m.t === 'done' && m.p === me ? 'goal' : null;
   },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
   phaseText(s) {
     if (s.phase === 'ready') return 'まもなく始まります…';
+    if (s.phase === 'aim') return `${s.q + 1}個目 / ${s.qs.length}・ねらう相手を決めよう`;
     return `${s.q + 1}個目${s.phase === 'open' ? ` / ${s.qs.length}` : 'の結果'}`;
   },
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
+    if (s.phase === 'aim') return s.aim.every((v) => v !== null) ? { key: 'aim-all' + s.q, ms: 500, move: { t: 'go' } } : { key: 'aim' + s.q, ms: AIM_MS + 1000, move: { t: 'go' } };
     if (s.phase === 'open') {
       if (s.left.every((v) => v !== null)) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
-      return { key: 'open' + s.q, ms: limitOf(s) + GRACE_MS, move: { t: 'close' } };
+      return { key: 'open' + s.q, ms: limitOf(s) + (s.adj ? STEAL_MS * s.qs[s.q].length : 0) + GRACE_MS, move: { t: 'close' } };
     }
     if (s.phase === 'shown') return { key: 'shown' + s.q, ms: SHOWN_MS, move: { t: 'next' } };
     return null;
@@ -233,6 +255,19 @@ export default {
         s.at = Array(s.n).fill(0);
         s.miss = Array(s.n).fill(0);
         s.left = Array(s.n).fill(null);
+        if (s.adj) {
+          s.adj = Array(s.n).fill(0);
+          s.hit = null;
+          s.aim = s.n === 2 ? [1, 0] : Array(s.n).fill(null);
+          if (s.n > 2) s.phase = 'aim';
+        }
+        return s;
+      }
+      if (m.t === 'go' && s0.phase === 'aim') {
+        const s = clone(s0);
+        s.step += 1;
+        s.aim = s0.aim.map((v, p) => v ?? (p + 1) % s.n);
+        s.phase = 'open';
         return s;
       }
       if (m.t === 'close' && s0.phase === 'open') {
@@ -243,27 +278,36 @@ export default {
         pts.forEach((v, p) => { s.scores[p] += v; });
         const best = Math.max(...pts);
         s.last = { pts, winners: best > 0 ? pts.map((v, p) => (v === best ? p : -1)).filter((p) => p >= 0) : [] };
-        s.log = [...s0.log, { ...s.last, miss: s.miss.slice() }];
+        s.log = [...s0.log, { ...s.last, miss: s.miss.slice(), ...(s.adj && { adj: s.adj }) }];
         return s;
       }
       return null;
     }
+    if (m.t === 'aim') {
+      if (s0.phase !== 'aim' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || s0.aim[m.p] !== null || !Number.isInteger(m.to) || m.to < 0 || m.to >= s0.n || m.to === m.p) return null;
+      const s = clone(s0);
+      s.step += 1;
+      s.aim = s0.aim.map((v, p) => (p === m.p ? m.to : v));
+      return s;
+    }
     if (s0.phase !== 'open' || m.q !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || doneOf(s0, m.p)) return null;
-    const p = m.p, limit = limitOf(s0), missOk = Number.isInteger(m.x) && m.x >= s0.miss[p] && m.x * MISS_MS < limit;
+    const p = m.p, limit = limitOf(s0), most = limit + (s0.adj ? STEAL_MS * s0.qs[s0.q].length : 0), missOk = Number.isInteger(m.x) && m.x >= s0.miss[p] && m.x * MISS_MS < most;
     if (m.t === 'at') {
       if (!missOk || !Number.isInteger(m.k) || m.k < s0.at[p] || m.k >= s0.qs[s0.q].length || (m.k === s0.at[p] && m.x === s0.miss[p])) return null;
       const s = clone(s0);
       s.step += 1;
+      stealTime(s, p, m.k - s0.at[p]);
       s.at[p] = m.k;
       s.miss[p] = m.x;
       return s;
     }
     if (m.t === 'done') {
       if (!missOk || typeof m.ms !== 'number' || !(m.ms >= MIN_MS)) return null;
-      const left = leftSec(limit, m.ms, m.x);
-      if (left < 1) return null;
+      if (leftSec(most, m.ms, m.x) < 1) return null;
       const s = clone(s0);
       s.step += 1;
+      stealTime(s, p, s0.qs[s0.q].length - s0.at[p]);
+      const left = s.adj ? Math.max(1, leftSec(limit + adjOf(s, p), m.ms, m.x)) : leftSec(limit, m.ms, m.x);
       s.at[p] = s0.qs[s0.q].length;
       s.miss[p] = m.x;
       s.left[p] = left;
@@ -278,12 +322,24 @@ export default {
     return null;
   },
 
-  cpuDelay(s) { return s.phase === 'open' ? 250 : 500; },
+  cpuDelay(s) { return s.phase === 'open' || s.phase === 'aim' ? 250 : 500; },
   cpu(s, p, rules, took) {
+    if (s.phase === 'aim' && s.aim[p] === null) { // 半分は点のいちばん多い人、ほかはくじ
+      const key = `${qKey(s)}:aim`, k = `${key}:${p}`;
+      if (!aimPlan.has(k)) {
+        const list = s.scores.map((_, q) => q).filter((q) => q !== p);
+        const top = Math.max(...list.map((q) => s.scores[q]));
+        const from = Math.random() < 0.5 ? list.filter((q) => s.scores[q] === top) : list;
+        aimPlan.set(k, { at: 1000 + Math.random() * 3000, to: from[Math.floor(Math.random() * from.length)] });
+        if (aimPlan.size > 200) aimPlan.delete(aimPlan.keys().next().value);
+      }
+      const plan = aimPlan.get(k);
+      return since(key) >= cpuAt(key, took, plan.at, AIM_MS) ? { t: 'aim', q: s.q, to: plan.to } : null;
+    }
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const plan = cpuPlan(s, s.q, p), n = s.qs[s.q].length;
     const x = Math.max(plan.miss, s.miss[p]); // 人の席を途中から代わったときは、その人のまちがいを引き継ぐ
-    const lim = limitOf(s) - x * MISS_MS;
+    const lim = limitOf(s) + adjOf(s, p) - x * MISS_MS;
     const end = Math.round(cpuAt(qKey(s), took, Math.min(plan.at, lim - 1500), lim));
     const t = since(qKey(s));
     if (t >= lim) return { t: 'boom', q: s.q };
@@ -296,10 +352,11 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const mine = me !== null && doneOf(s, me);
-    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${mine}:${!!o.canMove}`; // ほかの人の進みは入れない（入れると、押している途中のボタンが作り直される）
+    const mount = `${s.seed}:${s.q}:${s.phase}:${me}:${mine}:${!!o.canMove}${s.phase === 'aim' && me !== null ? `:${s.aim[me]}` : ''}`; // ほかの人の進みは入れない（入れると、押している途中のボタンが作り直される）
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const n = s.q >= 0 ? s.qs[s.q].length : 0;
     const extra = (p) => {
+      if (s.phase === 'aim') return s.aim[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase === 'open') {
         if (doneOf(s, p)) return s.left[p] ? `<span class="pt-ok">✓ +${s.left[p]}</span>` : '<span class="pt-ng">💥</span>';
         return `<span class="kjo-prog">${'●'.repeat(s.at[p])}${'○'.repeat(n - s.at[p])}</span>`;
@@ -311,6 +368,9 @@ export default {
     if (ui?.mount === mount && root.contains(ui.wrap)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
+      const was = ui.s;
+      ui.s = s;
+      if (s.adj && me !== null && s.hit !== was.hit && s.adj[me] !== was.adj[me]) ui.moved?.(s.adj[me] - was.adj[me], s.hit.to === me ? o.names[s.hit.p] : '');
       return;
     }
 
@@ -318,7 +378,8 @@ export default {
     root.className = 'board kj kjo';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, chips };
+    ui = { mount, wrap, chips, s };
+    const my = ui; // 時計は、届いたいちばん新しい局面（my.s）で数える（時間をうばうでは、描き直さずに残り時間が変わる）
     wrap.append(chips);
     root.append(wrap);
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
@@ -326,10 +387,11 @@ export default {
     if (s.phase === 'ready') {
       const card = document.createElement('div');
       card.className = 'kj-card';
-      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">残った秒数が点・まちがえると −${MISS_MS / 1000}秒・全${s.qs.length}個</div>`;
+      card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">残った秒数が点・まちがえると −${MISS_MS / 1000}秒・全${s.qs.length}個</div>${s.adj ? `<div class="kj-sub">仕掛けを1つ解くたびに、ねらった相手から${STEAL_MS / 1000}秒うばう</div>` : ''}`;
       wrap.append(card);
       return;
     }
+    if (s.phase === 'aim') { this.renderAim(wrap, s, o, me); return; }
     const mods = s.qs[s.q], key = qKey(s);
     if (s.phase === 'shown') { wrap.append(this.answers(s, me, o)); return; }
 
@@ -348,7 +410,7 @@ export default {
     wrap.append(bomb, manual);
     const clock = bomb.querySelector('.kjo-clock'), lamps = bomb.querySelector('.kjo-lamps'), area = bomb.querySelector('.kjo-mod');
     const miss = () => (watching ? 0 : loc.x);
-    const leftMs = () => limit - since(key) - miss() * MISS_MS;
+    const leftMs = () => limit + (watching ? 0 : adjOf(my.s, me)) - since(key) - miss() * MISS_MS;
     const live = () => !watching && !mine && o.canMove && !loc.sent && leftMs() > 0;
 
     if (mine) { // 解除した・爆発した人は、ほかの人を待つ
@@ -381,6 +443,18 @@ export default {
       }
     };
     const timer = setInterval(tick, 100);
+    const float = (text, plus) => {
+      const f = document.createElement('span');
+      f.className = `kjo-minus${plus ? ' plus' : ''}`;
+      f.textContent = text;
+      clock.parentElement.append(f);
+      setTimeout(() => f.remove(), 1100);
+    };
+    my.moved = (ms, who) => {
+      float(`${ms > 0 ? '+' : '−'}${Math.abs(ms) / 1000}秒${who ? ` ${cutName(who, 6)}` : ''}`, ms > 0);
+      if (ms < 0) play('pop');
+      tick();
+    };
 
     const next = () => {
       play('correct');
@@ -399,11 +473,7 @@ export default {
       play('wrong');
       loc.x += 1;
       loc.lock = performance.now() + LOCK_MS;
-      const f = document.createElement('span');
-      f.className = 'kjo-minus';
-      f.textContent = `−${MISS_MS / 1000}秒`;
-      clock.parentElement.append(f);
-      setTimeout(() => f.remove(), 1100);
+      float(`−${MISS_MS / 1000}秒`);
       bomb.classList.remove('shake');
       void bomb.clientWidth; // 続けてまちがえても、もう一度ゆれるように
       bomb.classList.add('shake');
@@ -424,13 +494,54 @@ export default {
     tick();
   },
 
+  // 時間をうばう: ねらう相手を決める
+  renderAim(wrap, s, o, me) {
+    const key = `${qKey(s)}:aim`;
+    since(key);
+    const card = document.createElement('div');
+    card.className = 'kj-card';
+    card.innerHTML = `<div class="kj-word small">${me === null ? 'みんながねらう相手を決めています' : 'だれの時間をうばう？'}</div><div class="kj-sub">仕掛けを1つ解くたびに ${STEAL_MS / 1000}秒</div>`;
+    card.append(timeBar(key, AIM_MS));
+    wrap.append(card);
+    if (me === null) return;
+    const list = document.createElement('div');
+    list.className = 'kjo-aims';
+    const can = o.canMove && s.aim[me] === null;
+    let sent = false;
+    s.scores.forEach((v, q) => {
+      if (q === me) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn secondary' + (s.aim[me] === q ? ' picked' : '');
+      b.innerHTML = `<b>${esc(o.names[q])}</b><small>${v}点</small>`;
+      b.disabled = !can;
+      b.onclick = () => {
+        if (!can || sent || since(key) >= AIM_MS) return;
+        sent = true;
+        list.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        b.classList.add('picked');
+        o.onMove({ t: 'aim', q: s.q, to: q });
+      };
+      list.append(b);
+    });
+    const note = document.createElement('p');
+    note.className = 'cc-log';
+    note.textContent = s.aim[me] === null ? '決めなければ、次の席の人をねらいます' : `${o.names[s.aim[me]]} をねらいます。みんなを待っています…`;
+    wrap.append(list, note);
+    if (can) timeUp(list, note, AIM_MS - since(key));
+  },
+
   // 答えを見せる
   answers(s, me, o) {
     const box = document.createElement('div');
     box.className = 'kj-card kjo-ans';
     const w = s.last.winners.map((p) => (p === me ? 'あなた' : esc(o.names[p])));
-    box.innerHTML = `<div class="kjo-who">${w.length ? `いちばん早かったのは ${w.join('・')}` : 'だれも解除できませんでした 💥'}</div>`
+    box.innerHTML = `<div class="kjo-who">${w.length ? `${s.adj ? 'いちばん秒数を残したのは' : 'いちばん早かったのは'} ${w.join('・')}` : 'だれも解除できませんでした 💥'}</div>`
       + `<ul>${s.qs[s.q].map((m) => `<li><b>${NAMES[m.t]}</b><span>${answerText(m)}</span></li>`).join('')}</ul>`;
+    if (s.adj) {
+      const nm = (p) => (p === me ? 'あなた' : esc(o.names[p]));
+      box.insertAdjacentHTML('beforeend', `<div class="kjo-stole">${s.adj.map((v, p) => `<span><b>${nm(p)}</b> → ${nm(s.aim[p])} <em class="${v < 0 ? 'minus' : v > 0 ? 'plus' : ''}">${v < 0 ? '−' : v > 0 ? '+' : '±'}${Math.abs(v) / 1000}秒</em></span>`).join('')}</div>`);
+    }
     return box;
   },
 

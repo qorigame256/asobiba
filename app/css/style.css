@@ -2745,6 +2745,11 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .board button.sr-card.used { opacity: .25; cursor: default; }
 .board button.sr-card.sent { opacity: 1; background: var(--hi, #fff1c2); color: var(--ink); border-color: var(--win); }
 .board button.sr-card:disabled:not(.used):not(.sent) { cursor: default; }
+.board button.sr-card { position: relative; }
+.board button.sr-card.got { border-color: var(--win); border-width: 3px; }
+.sr-card small { position: absolute; right: 3px; bottom: 1px; font-size: .74rem; font-weight: 800; }
+.sr-pass { margin: 0 0 8px; text-align: center; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
+.sr-pass b { color: var(--ink); }
 .mc-pit.store { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .mc-who { font-size: .7rem; font-weight: 700; color: #f3e3cf; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: .1em; } /* upright: 「2番手」の数字だけ横に倒れないように */
 .mc-pit.store .mc-stones { display: none; }
@@ -3770,6 +3775,11 @@ button.rank-none-chip:active { transform: scale(.95); }
 .board button.az-key { min-height: 2.9rem; border-radius: 12px; border: 2px solid var(--line); background: var(--field); color: var(--ink); font: inherit; font-size: 1.5rem; font-weight: 800; cursor: pointer; }
 .board button.az-key.ok { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-size: 1rem; }
 .board button.az-key:disabled { opacity: .5; cursor: default; }
+.board button.az-key.picked { opacity: 1; background: var(--hi, #fff1c2); color: var(--ink); border-color: var(--win); }
+.az-nums.by { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 4px 6px; line-height: 1.15; }
+.az-by { display: inline-flex; flex-direction: column; align-items: center; vertical-align: top; line-height: 1.15; }
+.az-by small { max-width: 5.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
+.az-by.me b { color: var(--red-ink, #c0392b); }
 .az-rv { font-size: .85rem; overflow-wrap: anywhere; }
 /* ミニゴルフ（打数の表はボウリングの .bw-table を使う） */
 [data-game="golf"] .board { width: min(100%, 560px); }
@@ -5084,7 +5094,10 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .kw .kw-wall { position: absolute; z-index: 2; border-radius: 3px; background: var(--pc); box-shadow: 0 1px 2px rgba(0, 0, 0, .45); pointer-events: none; }
 .kw .kw-wall.h { height: 9px; transform: translateY(-50%); }
 .kw .kw-wall.v { width: 9px; transform: translateX(-50%); }
+.kw .kw-wall.gate { background: repeating-linear-gradient(var(--gd, 90deg), var(--pc) 0 6px, #fff 6px 10px); outline: 1.5px solid var(--pc); }
+.kw .kw-wall.gate.v { --gd: 0deg; }
 .kw .kw-wall.ghost { opacity: .55; box-shadow: none; outline: 2px dashed #fff; }
+.kw .kw-wall.ghost.gate { opacity: .75; outline: 2px dashed #fff; }
 .kw .kw-wall.ghost.ng { background: #c0392b; }
 /* 神経衰弱: そろった2枚の写しが取った人の名前の札へ飛ぶ（2026-11-25 の UI・UX の12回目。memory.js が場所と大きさを入れる） */
 .pcard.mm-fly { position: fixed; z-index: 60; margin: 0; pointer-events: none; }
@@ -6079,6 +6092,9 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .ynb-btns.three .btn { padding: 9px 2px; }
 .ynb-btns.three .btn b { font-size: .95rem; white-space: nowrap; }
 .ynb-btns.three .btn small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ynb-smell { margin: 0 auto; padding: 5px 14px; border-radius: 999px; background: #dff3e0; color: #1d5a2c; font-weight: 800; text-align: center; }
+.ynb-smell.bad { background: #ffe0da; color: #9c2413; }
+.ynb-act .ynb-nose { align-self: center; padding: 7px 16px; font-size: .92rem; }
 .board button.ynb-feed { background: #fff3c4; color: #3a2c08; border: 1.5px solid #d4a20c; }
 .ynb-to-l { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: min(100%, 460px); margin: 0 auto; }
 .ynb-to-l.many { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -6195,6 +6211,14 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
 .kjo-man li b { margin-left: auto; }
 .kjo-cols { display: flex; justify-content: center; gap: 22px; }
 .kjo-cols > div { display: flex; flex-direction: column; border: 1.5px solid #cdbf9f; border-radius: 6px; padding: 2px 14px; font-size: 1.35rem; line-height: 1.4; font-variant-emoji: text; }
+.kjo-minus.plus { color: #8ff0a4; }
+.kjo-aims { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; width: min(100%, 460px); margin: 10px auto 0; }
+.kjo-aims .btn { display: flex; flex-direction: column; align-items: center; line-height: 1.25; padding: 9px 6px; min-width: 0; overflow-wrap: anywhere; }
+.kjo-aims .btn.picked { opacity: 1; box-shadow: 0 0 0 3px var(--accent); }
+.kjo-stole { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin-top: 8px; font-size: .86rem; }
+.kjo-stole em { font-style: normal; font-weight: 800; }
+.kjo-stole .plus { color: var(--up-ink, #2f8a4a); }
+.kjo-stole .minus { color: var(--red-ink, #d0402f); }
 .kjo-who { font-weight: 800; }
 .kjo-ans ul { list-style: none; margin: 8px 0 0; padding: 0; }
 .kjo-ans li { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); text-align: left; }

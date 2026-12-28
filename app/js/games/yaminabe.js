@@ -20,6 +20,12 @@
 //   - 変な物を入れた人のごほうびは、食べた人が入れた本人でなければもらえる（食べさせた人が入れた物でも同じ）。
 //   - ありのときだけ局面に fed（席ごとに、もう使ったか）と feeds（この口でだれに食べさせるか）を持つ。引いた具の to が食べる人（無ければ p が食べる）。
 //   - CPU は、この回の点が4点以上たまっていて、もうやめたいときに、6割でいちばん点をためている人に使う。
+// 詳細設定「においをかぐ」（2026-12-28 の64回目の案。本人が選んだ。鍵 nioi。最初はなし。分かれ目は Claude の判断）:
+//   - 1局に1回だけ、もう1口かを決める前に、次に自分が引く具が食べ物か変な物かを自分だけ先に知れる（何の具かまでは分からない）。かいだことは全員に見える（👃）。
+//   - かいだ具はその人の分に取り置く（ほかの人は引かない）。食べずに「ごちそうさま」をしたら、具は鍋に残る。取り置かないと、ほかの人がごちそうさまをしただけで引く具がずれ、かいだ結果が外れるため。
+//   - かいだあとも12秒は延びない。「あーん」とも一緒に使える（変な物と知って、ほかの人に食べさせられる）。
+//   - ありのときだけ局面に nosed（席ごとに、もう使ったか）と hold（席ごとに、取り置いた具の鍋の中の番号）を持つ。手: { p, t: 'smell', r, k }
+//   - CPU は、この回の点が3点以上たまっていたら半分の見込みでかぐ。変な物なら、あーんができれば点をいちばんためている人へ、できなければごちそうさま。食べ物なら食べる。
 // UI・UX の37回目（2026-12-22 本人が選んだ。分かれ目は Claude の判断）:
 //   - あーんは「もう1口」と「ごちそうさま」の間の1つのボタン。押すと、皿とボタンの場所が相手の名前に替わる（前は名前のボタンが下に並び、決める12秒の間、画面の下の端より下にあった）。
 //     相手が6人以上なら4列に詰める。開いているかは aanOpen が覚える（ほかの人が決めるたびに描き直されるため）。
@@ -67,17 +73,28 @@ export function makePot(seed, round, puts) {
 const PUT_MS = 25000, EAT_MS = 12000, ALL_MS = 500, SHOWN_MS = 9000;
 const ROUNDS = [[3, '3回'], [5, '5回'], [8, '8回']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === Number(r?.rounds)) ? Number(r.rounds) : 5);
-const clone = (s) => ({ ...s, pts: s.pts.slice(), puts: s.puts.slice(), out: s.out.slice(), bank: s.bank.slice(), prize: s.prize.slice(), picks: s.picks.slice(), ...(s.fed && { fed: s.fed.slice(), feeds: s.feeds.slice() }) });
+const clone = (s) => ({ ...s, pts: s.pts.slice(), puts: s.puts.slice(), out: s.out.slice(), bank: s.bank.slice(), prize: s.prize.slice(), picks: s.picks.slice(), ...(s.fed && { fed: s.fed.slice(), feeds: s.feeds.slice() }), ...(s.nosed && { nosed: s.nosed.slice(), hold: s.hold.slice() }) });
 export const eaterOf = (x) => x.to ?? x.p; // 引いた具を食べる人
 const freshRound = (seed, round, n) => ({ round, phase: 'put', hands: makeHands(seed, round, n), puts: Array(n).fill(null), pot: null, bite: 0,
   out: Array(n).fill(null), bank: Array(n).fill(0), prize: Array(n).fill(0), picks: Array(n).fill(null), drawn: [], taken: [], last: null });
 const aanOf = (s) => s.rules.aan === 'on';
 // p があーんできる相手（自分のほかの、まだ食べている人）。使えないときは空
 export const aanTargets = (s, p) => (s.fed && s.phase === 'eat' && !s.fed[p] && s.out[p] === null ? activeOf(s).filter((q) => q !== p) : []);
+const canSmell = (s, p) => !!s.nosed && s.phase === 'eat' && !s.nosed[p] && s.out[p] === null && s.picks[p] === null;
+// p がかいだ具が変な物か（かいでいなければ null）
+export const smellOf = (s, p) => (s.phase === 'eat' && s.hold && s.hold[p] !== null ? isWeird(s.pot[s.hold[p]].k) : null);
 const activeOf = (s) => s.out.map((v, p) => (v === null ? p : -1)).filter((p) => p >= 0);
 // いま食べる人が1つずつ引く
 function pull(s) {
   const who = activeOf(s);
+  if (s.hold) { // かいだ具はその人が引く。引く順に鍋を並べ直す（taken と pot は同じ順。fateOf が番号で見る）
+    const T = s.taken.length;
+    const kept = who.map((p) => s.hold[p]).filter((i) => i !== null);
+    const free = s.pot.map((_, i) => i).filter((i) => i >= T && !kept.includes(i));
+    const mine = who.map((p) => s.hold[p] ?? free.shift());
+    s.pot = [...s.pot.slice(0, T), ...mine.map((i) => s.pot[i]), ...free.map((i) => s.pot[i])];
+    s.hold = Array(s.n).fill(null);
+  }
   s.drawn = who.map((p, i) => {
     const x = { p, ...s.pot[s.taken.length + i] };
     const to = s.feeds?.[p] ?? null;
@@ -119,8 +136,11 @@ function cpuEat(s, p) {
   return (1 - bad) * 2.6 > bad * s.bank[p] * (0.5 + Math.random());
 }
 function cpuBite(s, p) {
-  const go = cpuEat(s, p);
   const to = aanTargets(s, p);
+  const smell = smellOf(s, p);
+  if (smell === false) return { go: true };
+  if (smell === true) return to.length ? { go: true, to: to.reduce((a, q) => (s.bank[q] > s.bank[a] ? q : a), to[0]) } : { go: false };
+  const go = cpuEat(s, p);
   if (go || !to.length || s.bank[p] < 4 || Math.random() >= 0.6) return { go };
   return { go: true, to: to.reduce((a, q) => (s.bank[q] > s.bank[a] ? q : a), to[0]) };
 }
@@ -160,12 +180,14 @@ export default {
   settings: [
     { key: 'rounds', label: '回数', desc: '全部の回が終わったとき、合計点のいちばん多い人の勝ち', def: 5, choices: ROUNDS },
     { key: 'aan', label: 'あーん', desc: '1局に1回、自分の1口をほかの人に食べさせられる。食べ物なら点を半分ずつ、変な物なら相手だけアウト', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
+    { key: 'nioi', label: 'においをかぐ', desc: '1局に1回、次に自分が引く具が食べ物か変な物かを、自分だけ先に知れる。かいだことは全員に見える', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { rounds: 5, ...rules };
     if (r.aan !== 'on') delete r.aan; // なしのときは局面の形を今までと同じにする
-    return { n, seed, rules: r, pts: Array(n).fill(0), step: 0, ...(r.aan && { fed: Array(n).fill(false), feeds: Array(n).fill(null) }), ...freshRound(seed, 0, n) };
+    if (r.nioi !== 'on') delete r.nioi;
+    return { n, seed, rules: r, pts: Array(n).fill(0), step: 0, ...(r.aan && { fed: Array(n).fill(false), feeds: Array(n).fill(null) }), ...(r.nioi && { nosed: Array(n).fill(false), hold: Array(n).fill(null) }), ...freshRound(seed, 0, n) };
   },
 
   turn() { return null; },
@@ -236,7 +258,7 @@ export default {
       if (m.t === 'close' && s0.phase === 'eat') {
         s.out = s.out.map((v, p) => (v === null && s.picks[p] !== true ? 'stop' : v));
         if (activeOf(s).length) pull(s);
-        else settle(s);
+        else { if (s.hold) s.hold = Array(s.n).fill(null); settle(s); }
         return s;
       }
       if (m.t === 'next' && s0.phase === 'shown') return { ...s, ...freshRound(s.seed, s.round + 1, s.n) };
@@ -246,6 +268,13 @@ export default {
     const s = clone(s0);
     s.step += 1;
     if (m.t === 'put' && s0.phase === 'put' && [0, 1, 2].includes(m.i)) { s.puts[m.p] = m.i; return s; }
+    if (m.t === 'smell' && m.k === s0.bite && canSmell(s0, m.p)) {
+      let i = s.taken.length;
+      while (s.hold.includes(i)) i += 1; // まだだれも取り置いていない、いちばん先の具
+      s.nosed[m.p] = true;
+      s.hold[m.p] = i;
+      return s;
+    }
     if (m.t === 'eat' && s0.phase === 'eat' && m.k === s0.bite && typeof m.go === 'boolean') {
       if (m.to !== undefined) {
         if (!m.go || !aanTargets(s0, m.p).includes(m.to)) return null;
@@ -270,7 +299,9 @@ export default {
       return since(key) >= cpuAt(key, took, plan.at, PUT_MS) ? { t: 'put', r: s.round, i: plan.i } : null;
     }
     const key = `ynb:eat:${s.seed}:${s.round}:${s.bite}`;
-    const plan = planOf(`${key}:${p}`, () => ({ at: 900 + Math.random() * 2600, ...cpuBite(s, p) }));
+    const nose = s.hold && s.hold[p] !== null; // かいだあとは、分かったことで決め直す
+    const plan = planOf(`${key}:${p}${nose ? ':n' : ''}`, () => ({ at: (nose ? 3600 : 900) + Math.random() * 2600, ...(canSmell(s, p) && s.bank[p] >= 3 && Math.random() < 0.5 && { smell: true }), ...cpuBite(s, p) }));
+    if (plan.smell && canSmell(s, p)) return since(key) >= cpuAt(key, took, plan.at, EAT_MS) ? { t: 'smell', r: s.round, k: s.bite } : null;
     return since(key) >= cpuAt(key, took, plan.at, EAT_MS) ? { t: 'eat', r: s.round, k: s.bite, go: plan.go, ...(plan.to !== undefined && { to: plan.to }) } : null;
   },
 
@@ -289,7 +320,7 @@ export default {
       if (s.phase === 'put') return s.puts[p] !== null ? '<span class="pt-ok">✔</span>' : '';
       if (s.out[p] === 'bust') return '<span class="ynb-bust">アウト</span>';
       const n = `<span class="ynb-bank${s.out[p] === 'stop' ? ' done' : ''}">この回 ${s.bank[p]}</span>`;
-      return n + (s.phase === 'eat' && s.picks[p] !== null ? '<span class="pt-ok">✔</span>' : '');
+      return n + (s.phase === 'eat' && s.hold && s.hold[p] !== null ? '<span title="においをかいだ">👃</span>' : '') + (s.phase === 'eat' && s.picks[p] !== null ? '<span class="pt-ok">✔</span>' : '');
     };
     const chips = scoreChips(o, s.pts, { won: res ? res.winners : [], extra, steady: true });
     [...chips.children].forEach((c, p) => c.style.setProperty('--seat', colors[p]));
@@ -456,6 +487,17 @@ export default {
       row.append(mk2('secondary ynb-stop', 'ごちそうさま', `${s.bank[me]}点をもらう`, false));
     } else row.append(mk('p', 'cc-log', s.out[me] === 'bust' ? 'この回はここまで。みんなを見守ろう' : `ごちそうさま。${s.bank[me]}点を確保した`));
     box.append(row);
+    // においをかぐ（自分の画面にだけ結果を出す）
+    if (open || s.phase !== 'eat' || !s.nosed) return;
+    const smell = smellOf(s, me);
+    if (smell !== null) box.append(mk('p', `ynb-smell${smell ? ' bad' : ''}`, smell ? '👃 くさい！ 次の1口は変な物' : '👃 いいにおい！ 次の1口は食べ物'));
+    else if (canSmell(s, me)) {
+      const b = mk('button', 'btn secondary ynb-nose', '👃 においをかぐ（1局に1回）');
+      b.type = 'button';
+      b.disabled = !can;
+      b.onclick = () => { if (b.disabled) return; b.disabled = true; o.onMove({ t: 'smell', r: s.round, k: s.bite }); };
+      box.append(b);
+    }
   },
 
   renderShown(wrap, s, o, colors) {

@@ -16476,6 +16476,8 @@ await import('./probes/yaminabe-logic.mjs');
 await import('./probes/kaijo-logic.mjs');
 // 2026-12-22 の63回目の案（かくれ大将・続けて同じ列に置けない・内緒の調子・あーん・問題を描く・仕込む人）。中身は tools/probes/rules63-logic.mjs
 await import('./probes/rules63-logic.mjs');
+// 2026-12-28 の64回目の案（出した札は次の人へ・数字を持ち寄る・みんながお手本・時間をうばう・においをかぐ・自分だけの門）。中身は tools/probes/ideas64-logic.mjs
+await import('./probes/ideas64-logic.mjs');
 // 2026-12-22 の UI・UX の37回目（競馬の予想の来たら いくら・差し引き・賭けてない！、闇鍋の入れた具がどうなったか）。中身は tools/probes/uiux37-logic.mjs
 await import('./probes/uiux37-logic.mjs');
 // 2026-12-22 の UI・UX の38回目（席の名前の字の色・抽選の札の図・招待のリンクのカードの絵）。中身は tools/probes/uiux38-logic.mjs

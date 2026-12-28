@@ -18,13 +18,20 @@
 //     名前は見た目の添え物で、点には関わらない。詳細設定にせず、いつも出す。結果のふりかえりにも出す。
 //   - 色の値は、和色の色見本としてよく使われる値を Claude が書いたもの（色見本によって少し違う。目安）。作れる色（赤・黄・青・白の混ざり）の
 //     まわりにまんべんなく名前があるよう、赤み・黄み・緑・青・紫・茶・淡い色から選んだ。
+// 詳細設定「みんながお手本」（2026-12-28 の64回目の案。本人が選んだ。鍵 author（一筆書きの「問題を描く」と同じ）。最初はなし。分かれ目は Claude の判断）:
+//   - 始めに全員が好きな色を1つ作り（30秒・10滴まで・2色以上）、それが順番にほかの人へのお手本になる。1人1回ずつなので「回数」は使わない。出す順はくじ。
+//   - 2色以上まぜないまま時間が来た人の分は、くじで作ったお手本にする（出した人はその人のまま）。
+//   - お手本を作った人は、その回は作らない。ほかの人のうち近さ90%に届かなかった人の数だけ点（3点まで）。ほかの人の点は今までと同じ。
+//   - 2人のときは相手が1人しかいないので、近さ90%以上なら作った人に3点、届かなければお手本の人に3点。
+//   - ありのときだけ場面 make と、局面の authors（何回目がだれの色か。作り終わるまで null）を持つ。targets は作り終わるまで空。
+//     作る場面の手は、いつもの手の r を -1 にしたもの（q が -1 のまま mix・ops・acts・done を使う）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'drop', r: 何回目, c: 絵の具（0 赤・1 黄・2 青・3 白）, k: その人のその回の何手目 } /
 //     { p, t: 'reset', r, k } / { p, t: 'ok', r, k }（k は同じ手が2回届いたときに2回目を弾くため）
 // 自分の操作は端末の中の一覧（loc.ops）に持ち、k はその長さから付け、局面に入っていない分は0.5秒ごとに k の順で送り直す（2026-12-23 の点検。
 // 前は k を届いた局面から付けたので、送った滴がまだ入っていないホストの一覧が届くと次の滴が同じ k になり、ゲストの滴が消えた）。局面の ops は読み込み直したときに一覧を作り直すため
 
-import { mulberry32, shuffle, tapUp } from './util.js';
+import { mulberry32, shuffle, tapUp, esc } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, cpuAt } from './party.js';
 
 export const PAINTS = [['赤', '#d8312f'], ['黄', '#f2c81c'], ['青', '#2861b8'], ['白', '#ffffff']];
@@ -35,6 +42,11 @@ const READY_MS = 3000;
 const SHOWN_MS = 4000;
 const GRACE_MS = 800;
 export const MAX_DROPS = 30;
+export const MAKE_DROPS = 10; // みんながお手本: お手本に使える滴
+const HIT = 90; // 近さがこれに届けば「作れた」（画面に出る％と同じ数で比べる）
+const maxDrops = (s) => (s.phase === 'make' ? MAKE_DROPS : MAX_DROPS);
+const kinds = (m) => m.filter((v) => v > 0).length;
+const okMix = (s, m) => (s.phase === 'make' ? kinds(m) >= 2 : kinds(m) >= 1); // 「これで決定」を押せるか
 const PTS = [3, 2, 1];
 const WATER = [0.88, 0.94, 1];
 
@@ -131,7 +143,7 @@ let loc = null; // この端末の操作 { key, ops, timer, s, me, o, wrap }（s
 const waiting = (L) => L.ops.length > L.s.ops[L.me].length;
 function sendOwn(L) {
   const { s, me, o, ops } = L;
-  if (s.phase === 'open' && o.canMove) for (let k = s.ops[me].length; k < ops.length; k++) o.onMove(moveOf(ops[k], s.q, k));
+  if ((s.phase === 'open' || s.phase === 'make') && o.canMove) for (let k = s.ops[me].length; k < ops.length; k++) o.onMove(moveOf(ops[k], s.q, k));
 }
 function resendLater(L) {
   if (L.timer || !waiting(L)) return;
@@ -167,6 +179,17 @@ function beaker(color, total, { label = '', cls = '', from = null, drop = null }
   return wrap;
 }
 
+// 新しい回（作る場面も）の始め
+function fresh(s, phase) {
+  s.phase = phase;
+  s.mix = Array.from({ length: s.n }, () => [0, 0, 0, 0]);
+  s.acts = Array(s.n).fill(0);
+  s.ops = Array.from({ length: s.n }, () => []);
+  s.done = Array(s.n).fill(false);
+  if (phase === 'open' && s.authors) s.done[s.authors[s.q]] = true; // お手本を作った人は作らない
+  return s;
+}
+
 export default {
   id: 'iromizu',
   name: '色水づくり',
@@ -179,22 +202,24 @@ export default {
   maxPlayers: 10,
   settings: [
     { key: 'rounds', label: '回数', desc: '1回の対局で作る色の数', def: 5, choices: ROUNDS },
+    { key: 'author', label: 'みんながお手本', desc: '始めに全員が好きな色を作り、それが順番にほかの人へのお手本になる（1人1回。「回数」は使わない）。近い色を作れなかった人の数だけ、お手本の人にも点', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
   ],
 
   init(n, seed, { rules = {} } = {}) {
     const r = { rounds: 5, ...rules };
+    if (r.author !== 'on') delete r.author; // なしのときは局面の形を今までと同じにする
     return {
-      n, seed, rules: r, targets: makeTargets(roundsOf(r), seed), q: -1, phase: 'ready',
+      n, seed, rules: r, targets: r.author ? [] : makeTargets(roundsOf(r), seed), q: -1, phase: 'ready', ...(r.author && { authors: null }),
       mix: Array.from({ length: n }, () => [0, 0, 0, 0]), acts: Array(n).fill(0), ops: Array.from({ length: n }, () => []), done: Array(n).fill(false),
       scores: Array(n).fill(0), last: null, log: [], step: 0,
     };
   },
 
   turn() { return null; },
-  canAct(s, p) { return s.phase === 'open' && !s.done[p]; },
+  canAct(s, p) { return (s.phase === 'open' || s.phase === 'make') && !s.done[p]; },
   result(s) { return s.phase === 'end' ? { winners: leaders(s.scores), scores: s.scores } : null; },
   resultText(res, me, pn) { return winnersText(res.winners, me, pn); },
-  phaseText(s) { return s.phase === 'ready' ? 'まもなく始まります…' : `${s.q + 1}回目 / ${s.targets.length}`; },
+  phaseText(s) { return s.phase === 'ready' ? 'まもなく始まります…' : s.phase === 'make' ? 'お手本の色を作ろう' : `${s.q + 1}回目 / ${s.targets.length}`; },
   sound(a, b, m, me) {
     if (m.p === -1) return m.t === 'next' ? 'question' : m.t === 'close' ? 'call' : null;
     if (m.p !== me) return null;
@@ -203,7 +228,7 @@ export default {
 
   referee(s) {
     if (s.phase === 'ready') return { key: 'ready', ms: READY_MS, move: { t: 'next' } };
-    if (s.phase === 'open') {
+    if (s.phase === 'open' || s.phase === 'make') {
       if (s.done.every(Boolean)) return { key: 'all' + s.q, ms: GRACE_MS, move: { t: 'close' } };
       return { key: 'open' + s.q, ms: LIMIT + 800, move: { t: 'close' } };
     }
@@ -217,14 +242,19 @@ export default {
       if (m.t === 'next' && (s0.phase === 'ready' || s0.phase === 'shown')) {
         const s = clone(s0);
         s.step += 1;
+        if (s.authors === null) return fresh(s, 'make');
         if (s.q + 1 >= s.targets.length) { s.phase = 'end'; return s; }
         s.q += 1;
-        s.phase = 'open';
-        s.mix = Array.from({ length: s.n }, () => [0, 0, 0, 0]);
-        s.acts = Array(s.n).fill(0);
-        s.ops = Array.from({ length: s.n }, () => []);
-        s.done = Array(s.n).fill(false);
-        return s;
+        return fresh(s, 'open');
+      }
+      if (m.t === 'close' && s0.phase === 'make') {
+        const s = clone(s0);
+        s.step += 1;
+        const spare = makeTargets(s.n, s.seed);
+        s.authors = shuffle(s.mix.map((_, p) => p), mulberry32((s.seed ^ 0x51ed27) >>> 0));
+        s.targets = s.authors.map((p) => (okMix(s0, s0.mix[p]) ? s0.mix[p].slice() : spare[p]));
+        s.q = 0;
+        return fresh(s, 'open');
       }
       if (m.t === 'close' && s0.phase === 'open') {
         const s = clone(s0);
@@ -234,8 +264,13 @@ export default {
         const gaps = s.mix.map((x) => (x.some((v) => v > 0) ? gapOf(mixColor(x), goal) : null));
         // 自分より近い人の数が順位（同じ近さは同じ順位）
         const pts = gaps.map((g) => (g === null ? 0 : PTS[gaps.filter((h) => h !== null && h < g).length] ?? 0));
+        const by = s.authors ? s.authors[s.q] : null;
+        if (by !== null) {
+          const miss = gaps.filter((g, p) => p !== by && (g === null || closeness(g) < HIT)).length;
+          if (s.n === 2) { pts[1 - by] = miss ? 0 : 3; pts[by] = miss ? 3 : 0; } else pts[by] = Math.min(3, miss);
+        }
         pts.forEach((v, p) => { s.scores[p] += v; });
-        s.last = { gaps, pts, mix: s.mix.map((x) => x.slice()) };
+        s.last = { gaps, pts, mix: s.mix.map((x) => x.slice()), ...(by !== null && { by }) };
         s.log = [...s0.log, s.last];
         return s;
       }
@@ -243,7 +278,8 @@ export default {
     }
     if (!['drop', 'reset', 'ok'].includes(m.t) || m.r !== s0.q || !Number.isInteger(m.p) || m.p < 0 || m.p >= s0.n || !this.canAct(s0, m.p) || m.k !== s0.acts[m.p]) return null;
     const cur = s0.mix[m.p];
-    if (m.t === 'drop' && (!Number.isInteger(m.c) || m.c < 0 || m.c > 3 || cur.reduce((a, v) => a + v, 0) >= MAX_DROPS)) return null;
+    if (m.t === 'drop' && (!Number.isInteger(m.c) || m.c < 0 || m.c > 3 || cur.reduce((a, v) => a + v, 0) >= maxDrops(s0))) return null;
+    if (m.t === 'ok' && s0.phase === 'make' && !okMix(s0, cur)) return null;
     const s = clone(s0);
     s.step += 1;
     s.acts[m.p] += 1;
@@ -254,13 +290,14 @@ export default {
     return s;
   },
 
-  cpuDelay(s) { return s.phase === 'open' ? 150 : 500; },
+  cpuDelay(s) { return s.phase === 'open' || s.phase === 'make' ? 150 : 500; },
   cpu(s, p, rules, took) {
     if (!this.canAct(s, p)) return null;
     const key = `iromizu:${s.seed}:${s.q}`;
     let plan = cpuPlan.get(key + ':' + p);
     if (!plan) {
-      const want = s.targets[s.q].map((v) => Math.max(0, v + (Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) : 0)));
+      const make = s.phase === 'make' ? shuffle([0, 1, 2], Math.random) : null; // 作る場面: 2色を1〜4滴、ときどき白も
+      const want = make ? [0, 1, 2, 3].map((c) => (c === make[0] || c === make[1] ? 1 + Math.floor(Math.random() * 4) : c === 3 && Math.random() < 0.4 ? 1 : 0)) : s.targets[s.q].map((v) => Math.max(0, v + (Math.random() < 0.5 ? (Math.random() < 0.5 ? -1 : 1) : 0)));
       if (want.every((v, i) => i === 3 || v === 0)) want[0] = 1;
       const seq = shuffle(want.flatMap((v, c) => Array(v).fill(c)), Math.random);
       let at = 1500;
@@ -270,6 +307,13 @@ export default {
     }
     const t = since(key);
     const k = s.acts[p];
+    if (s.phase === 'make' && k > 0) { // 人の席を途中から代わったときも、必ず決定まで行けるように
+      const m = s.mix[p], sum = m.reduce((a, v) => a + v, 0);
+      if (k >= plan.steps.length || sum >= MAKE_DROPS) {
+        if (t < cpuAt(key, took, plan.okAt)) return null;
+        return okMix(s, m) ? { t: 'ok', r: s.q, k } : sum >= MAKE_DROPS ? { t: 'reset', r: s.q, k } : { t: 'drop', r: s.q, c: m.findIndex((v) => v === 0), k };
+      }
+    }
     if (k < plan.steps.length) return t >= cpuAt(key, took, plan.steps[k].at) ? { t: 'drop', r: s.q, c: plan.steps[k].c, k } : null;
     return t >= cpuAt(key, took, plan.okAt) ? { t: 'ok', r: s.q, k } : null;
   },
@@ -278,7 +322,10 @@ export default {
     const me = o.me >= 0 && !o.watching ? o.me : null;
     const key = `iromizu:${s.seed}:${s.q}`;
     const mk = `${key}:${me}`;
-    const own = s.phase === 'open' && me !== null;
+    const making = s.phase === 'make';
+    const by = s.authors && s.q >= 0 ? s.authors[s.q] : null; // この回のお手本を作った人
+    const nameOf = (p) => (p === me ? 'あなた' : o.names[p]);
+    const own = (s.phase === 'open' || making) && me !== null && me !== by;
     if (own) {
       if (loc?.key !== mk) loc = { key: mk, ops: [], timer: 0 };
       loc.ops = joinOps(loc.ops, s.ops[me]);
@@ -286,7 +333,8 @@ export default {
     const myDone = own && loc.ops.at(-1) === 'ok';
     const won = s.phase === 'end' ? leaders(s.scores) : [];
     const extra = (p) => {
-      if (s.phase === 'open') return s.done[p] || (p === me && myDone) ? '<span class="pt-ok">✔</span>' : '';
+      if (p === by && (s.phase === 'open' || s.phase === 'shown')) return `<span class="im-by">お手本${s.phase === 'shown' && s.last?.pts[p] ? ` +${s.last.pts[p]}` : ''}</span>`;
+      if (s.phase === 'open' || making) return s.done[p] || (p === me && myDone) ? '<span class="pt-ok">✔</span>' : '';
       if (s.phase !== 'shown' || !s.last) return '';
       const g = s.last.gaps[p];
       return g === null ? '<span class="pt-ng">―</span>' : `<span class="pt-ok">${closeness(g)}% +${s.last.pts[p]}</span>`;
@@ -298,15 +346,14 @@ export default {
     root.append(wrap);
     wrap.append(scoreChips(o, s.scores, { won, extra, steady: true }));
     if (s.phase === 'ready') {
-      wrap.insertAdjacentHTML('beforeend', `<div class="kj-card"><div class="kj-word small">よーい…</div><div class="kj-sub">絵の具を1滴ずつ落として、お手本と同じ色を作ろう・全${s.targets.length}回</div></div>`);
+      wrap.insertAdjacentHTML('beforeend', `<div class="kj-card"><div class="kj-word small">よーい…</div><div class="kj-sub">${s.authors === null ? `まず全員が好きな色を1つ作る。それがほかの人へのお手本になる・全${s.n}回` : `絵の具を1滴ずつ落として、お手本と同じ色を作ろう・全${s.targets.length}回`}</div></div>`);
       return;
     }
     if (s.phase === 'end') { wrap.append(this.review(s, me, o)); return; }
-    const goal = css(mixColor(s.targets[s.q]));
     const row = document.createElement('div');
     row.className = 'im-row';
-    row.append(beaker(goal, s.targets[s.q].reduce((a, v) => a + v, 0), { label: `お手本${tradLabel(s.targets[s.q])}`, cls: 'goal' }));
-    if (s.phase === 'open') {
+    if (!making) row.append(beaker(css(mixColor(s.targets[s.q])), by !== null ? 8 : s.targets[s.q].reduce((a, v) => a + v, 0), { label: `${by !== null ? `${esc(nameOf(by))}の` : ''}お手本${tradLabel(s.targets[s.q])}`, cls: 'goal' })); // みんながお手本では、水の高さで滴の数が分からないように同じ高さにする
+    if (s.phase === 'open' || making) {
       since(key);
       wrap.append(timeBar(key, LIMIT));
       if (own) {
@@ -320,7 +367,7 @@ export default {
         const dr = drops.get(mk);
         const dt = dr ? performance.now() - dr.at : Infinity;
         row.append(beaker(col, m.reduce((a, v) => a + v, 0), {
-          label: m.some((v) => v > 0) ? PAINTS.map(([n], c) => (m[c] ? `${n}${m[c]}` : '')).filter(Boolean).join('・') : '水だけ',
+          label: m.some((v) => v > 0) ? PAINTS.map(([n], c) => (m[c] ? `${n}${m[c]}` : '')).filter(Boolean).join('・') + (making ? tradLabel(m) : '') : '水だけ',
           cls: 'mine', from, drop: dt < 500 ? { color: dr.color, t: Math.round(dt) } : null,
         }));
       }
@@ -335,7 +382,7 @@ export default {
         // 局面が弾く操作は一覧に入れない（一覧に残ると、そのあとの操作も通らなくなる）
         const send = (x) => {
           const n = mixOf(L.ops).reduce((a, v) => a + v, 0);
-          if (loc !== L || !inTime(key) || L.ops.at(-1) === 'ok' || (typeof x === 'number' ? n >= MAX_DROPS : n === 0)) return;
+          if (loc !== L || !inTime(key) || L.ops.at(-1) === 'ok' || (typeof x === 'number' ? n >= maxDrops(s) : x === 'ok' ? !okMix(s, mixOf(L.ops)) : n === 0)) return;
           if (typeof x === 'number') drops.set(mk, { color: PAINTS[x][1], at: performance.now() });
           L.ops = [...L.ops, x];
           sendOwn(L);
@@ -347,7 +394,7 @@ export default {
           b.className = 'im-paint';
           b.style.setProperty('--paint', color);
           b.innerHTML = `<span class="im-blob"></span><span>${name}</span>`;
-          b.disabled = total >= MAX_DROPS;
+          b.disabled = total >= maxDrops(s);
           tapUp(b, () => send(c)); // 押した瞬間にしない（ページを送ろうと指を置いただけで、戻せない1滴が落ちた。下の2つも同じ）
           pad.append(b);
         });
@@ -357,8 +404,8 @@ export default {
         const reset = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: '🗑 水を捨てて最初から' });
         reset.disabled = total === 0;
         tapUp(reset, () => send('reset'));
-        const ok = Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: 'これで決定' });
-        ok.disabled = total === 0;
+        const ok = Object.assign(document.createElement('button'), { type: 'button', className: 'btn primary', textContent: making ? 'お手本にする' : 'これで決定' });
+        ok.disabled = !okMix(s, mixOf(loc.ops));
         tapUp(ok, () => send('ok'));
         act.append(reset, ok);
         wrap.append(act);
@@ -368,7 +415,7 @@ export default {
       }
       const note = document.createElement('p');
       note.className = 'cc-log';
-      note.textContent = me === null ? '観戦中' : myDone ? '決定しました。みんなを待っています…' : '1滴ずつ落として混ぜよう（落とした滴は戻せません）';
+      note.textContent = me === null ? '観戦中' : me === by ? 'あなたのお手本です。まねできない人がいたら点になります' : making && !myDone ? `2色以上まぜて、まねしにくい色を作ろう（あと${MAKE_DROPS - mixOf(loc.ops).reduce((a, v) => a + v, 0)}滴）` : myDone ? '決定しました。みんなを待っています…' : '1滴ずつ落として混ぜよう（落とした滴は戻せません）';
       wrap.append(note);
       return;
     }
@@ -378,6 +425,7 @@ export default {
     list.className = 'im-all';
     const order = [...Array(s.n).keys()].sort((a, b) => (s.last.gaps[a] ?? 1e9) - (s.last.gaps[b] ?? 1e9) || a - b);
     for (const p of order) {
+      if (p === by) continue; // お手本の人は作っていない
       const g = s.last.gaps[p];
       const m = s.last.mix[p];
       const who = p === me ? 'あなた' : o.names[p];
@@ -407,7 +455,7 @@ export default {
       const top = x.gaps.map((g, p) => (g !== null && g === best ? p : -1)).filter((p) => p >= 0);
       const info = document.createElement('span');
       info.className = 'mk-rv-who';
-      info.textContent = `${tradName(mixColor(t))[0]}・作り方 ${PAINTS.map(([n], c) => (t[c] ? `${n}${t[c]}` : '')).filter(Boolean).join('・')}`
+      info.textContent = `${x.by !== undefined ? `${x.by === me ? 'あなた' : o.names?.[x.by] ?? ''}のお手本・` : ''}${tradName(mixColor(t))[0]}・作り方 ${PAINTS.map(([n], c) => (t[c] ? `${n}${t[c]}` : '')).filter(Boolean).join('・')}`
         + (me !== null && x.gaps[me] !== null ? `・あなた ${closeness(x.gaps[me])}%` : '')
         + (top.length ? `・🥇${top.map((p) => (p === me ? 'あなた' : o.names?.[p] ?? '')).join('・')}` : '');
       li.append(info);

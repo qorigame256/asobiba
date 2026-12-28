@@ -17,6 +17,9 @@
 //   点の多い方は置き場の合計で比べ、同じなら左（pot）。どちらを取るかは自動で決める（点が多い方がいつも得なので、選ぶ手は作らない）。
 //   ありのときだけ局面に pot2 を持つ（なしでは今までと同じ局面と山）。CPU は、点の多い方がプラスなら今までどおり大きさに見合う札を出し、
 //   両方ゼロ以下なら小さい札で取らないようにする。
+// 詳細設定「出した札は次の人へ」（2026-12-28 の64回目の案。本人が選んだ。鍵は pass、最初は なし）: 出した数字の札が、次の回から次の席の人（名前の札の並びで右どなり。最後の人は先頭の人）の手札になる。
+//   Claude の判断: 打ち消し合った札も渡る。手札はいつも同じ枚数のまま減らず、同じ数字を2枚以上持つことがある（札に ×2 と出す）。回数・取る人の決まりは変えない。
+//   もらった札は、前の回の数字が開き終わるまで見せない（先に見せると、となりの人の出した数字が分かるため）。渡るかは rules.pass で見分ける。
 // 手: { p, t: 'bid', r: 何回目か（0から）, v: 出す数 }。r と「この回はもう出したか」で、同じ手が2回来ても2回目は反則になる。
 
 import { mulberry32, shuffle, esc, tapUp } from './util.js';
@@ -56,6 +59,7 @@ export default {
     { key: 'plus', label: 'プラスの札だけ', desc: 'マイナスの札を抜いて、1〜10 の点数の札を 1〜10 の数字の札で競る（10回）。決まりが分かりやすい', def: false },
     { key: 'peek', label: '次の札', desc: '次の回に表になる点数の札を、先に見せる（いまの札を見送って次を狙う駆け引きができる）', def: false, choices: [[false, '見せない'], [true, '見せる']] },
     { key: 'two', label: '2枚から選ぶ', desc: '点数の札が毎回2枚表になる。一番大きい数を出した人が点の多い方を取り、2番目に大きい数を出した人が残りを引き取る（マイナスの札を押し付けられることも）', def: false },
+    { key: 'pass', label: '出した札は次の人へ', desc: '使った数字の札が、次の回から次の人の手札になる。強い札を出すと、次の人が強くなる', def: false },
   ],
 
   init(n, seed, { rules = {} } = {}) {
@@ -106,8 +110,9 @@ export default {
     const s = clone(s0);
     s.step += 1;
     s.bids[m.p] = m.v;
-    s.hands[m.p] = s.hands[m.p].filter((x) => x !== m.v);
+    s.hands[m.p].splice(s.hands[m.p].indexOf(m.v), 1); // 1枚だけ減らす（次の人へ渡す遊び方では同じ数字を2枚持つことがある）
     if (s.bids.some((x) => x === null)) return s;
+    if (s.rules.pass) s.hands = s.hands.map((h, p) => [...h, s.bids[(p - 1 + s.n) % s.n]].sort((a, b) => a - b));
 
     // 全員出したら開く
     const counts = {};
@@ -241,14 +246,28 @@ export default {
       : `${o.watching ? `${o.names[me]}は ` : ''}${s.bids[me] === null ? '札を選んでいます…' : `${s.bids[me]} を出しました。ほかの人を待っています…`}`; // 観戦の人がこの席の画面を見ているとき、まだ出していないことがある
     head.append(say);
     root.append(head);
+    // 次の人へ渡す遊び方: 前の人からもらった札（開き終わるまでは見せない）
+    const pass = !!s.rules?.pass;
+    const got = pass && L ? L.bids[(me - 1 + s.n) % s.n] : null;
+    const hidden = got !== null && opening && passed < judgeAt;
+    const hand = s.hands[me].slice();
+    if (hidden && hand.includes(got)) hand.splice(hand.indexOf(got), 1);
+    if (pass) {
+      const note = document.createElement('p');
+      note.className = 'sr-pass';
+      note.innerHTML = `${got !== null && !hidden ? `<b>${esc(nameP((me - 1 + s.n) % s.n))}</b>から <b>${got}</b> をもらった・` : ''}出した札は <b>${esc(nameP((me + 1) % s.n))}</b> へ渡る`;
+      root.append(note);
+    }
     const row = document.createElement('div');
     row.className = 'sr-hand';
     for (let v = 1; v <= roundsOf(s); v++) {
-      const has = s.hands[me].includes(v);
+      const num = hand.filter((x) => x === v).length;
+      const has = num > 0;
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'sr-card' + (sel.v === v ? ' on' : '') + (!has ? ' used' : '') + (s.bids[me] === v ? ' sent' : '');
+      b.className = 'sr-card' + (sel.v === v ? ' on' : '') + (!has ? ' used' : '') + (s.bids[me] === v ? ' sent' : '') + (v === got && !hidden && has ? ' got' : '');
       b.textContent = String(v);
+      if (num > 1) b.insertAdjacentHTML('beforeend', `<small>×${num}</small>`);
       b.disabled = !has || !o.canMove;
       tapUp(b, () => { sel.v = v; draw(); });
       row.append(b);

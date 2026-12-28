@@ -1,0 +1,161 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/probes"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/ideas64-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "せりあい: 札が前の人へ渡る",
+      "file": "app/js/games/seri.js",
+      "old": "s.bids[(p - 1 + s.n) % s.n]].sort",
+      "new": "s.bids[(p + 1) % s.n]].sort",
+      "expect": [
+        "せりあい: 出した札（打ち消した札も）が次の人の手札に入る"
+      ]
+    },
+    {
+      "name": "せりあい: 同じ数字を2枚とも減らす",
+      "file": "app/js/games/seri.js",
+      "old": "s.hands[m.p].splice(s.hands[m.p].indexOf(m.v), 1);",
+      "new": "s.hands[m.p] = s.hands[m.p].filter((x) => x !== m.v);",
+      "expect": [
+        "せりあい: 2枚あるうち1枚だけ減る"
+      ]
+    },
+    {
+      "name": "暗算: 選んだ数字を使わずくじにする",
+      "file": "app/js/games/anzan.js",
+      "old": "[i ?? Math.floor(rnd() * 9)]",
+      "new": "[Math.floor(rnd() * 9)]",
+      "expect": [
+        "フラッシュ暗算: 選んだ数字が入る"
+      ]
+    },
+    {
+      "name": "暗算: 流れる長さを変えない",
+      "file": "app/js/games/anzan.js",
+      "old": "(s.by && s.q >= 0 ? s.qs[s.q].length : levelOf(s.rules).k)",
+      "new": "levelOf(s.rules).k",
+      "expect": [
+        "フラッシュ暗算: 流れる長さは数に合わせる"
+      ]
+    },
+    {
+      "name": "色水: お手本の人も作れる",
+      "file": "app/js/games/iromizu.js",
+      "old": "if (phase === 'open' && s.authors) s.done[s.authors[s.q]] = true;",
+      "new": "",
+      "expect": [
+        "色水づくり: お手本の人は作らない"
+      ]
+    },
+    {
+      "name": "色水: お手本の人に点を付けない",
+      "file": "app/js/games/iromizu.js",
+      "old": "else pts[by] = Math.min(3, miss);",
+      "new": "",
+      "expect": [
+        "色水づくり: 作れた人3点・作れなかった人の数がお手本の人の点"
+      ]
+    },
+    {
+      "name": "色水: 1色でもお手本にできる",
+      "file": "app/js/games/iromizu.js",
+      "old": "kinds(m) >= 2 :",
+      "new": "kinds(m) >= 1 :",
+      "expect": [
+        "色水づくり: 1色だけではお手本にできない"
+      ]
+    },
+    {
+      "name": "爆弾: 相手から減らさない",
+      "file": "app/js/games/kaijo.js",
+      "old": "q === to ? v - ms : v",
+      "new": "v",
+      "expect": [
+        "爆弾解除: 1つにつき3秒"
+      ]
+    },
+    {
+      "name": "爆弾: 解除した人からもうばう",
+      "file": "app/js/games/kaijo.js",
+      "old": "d <= 0 || doneOf(s, to)",
+      "new": "d <= 0",
+      "expect": [
+        "爆弾解除: もう解除した人からは、うばえない"
+      ]
+    },
+    {
+      "name": "爆弾: うばった分を点に入れない",
+      "file": "app/js/games/kaijo.js",
+      "old": "leftSec(limit + adjOf(s, p), m.ms, m.x)",
+      "new": "leftSec(limit, m.ms, m.x)",
+      "expect": [
+        "爆弾解除: うばわれた分と、うばった分が点に入る"
+      ]
+    },
+    {
+      "name": "闇鍋: かいだ具を取り置かない",
+      "file": "app/js/games/yaminabe.js",
+      "old": "s.hold[p] ?? free.shift()",
+      "new": "free.shift() ?? s.hold[p]",
+      "expect": [
+        "闇鍋: かいだとおりの具を引く"
+      ]
+    },
+    {
+      "name": "闇鍋: 2人が同じ具をかぐ",
+      "file": "app/js/games/yaminabe.js",
+      "old": "while (s.hold.includes(i)) i += 1;",
+      "new": "",
+      "expect": [
+        "闇鍋: 2人が同じ具を取り置かない"
+      ]
+    },
+    {
+      "name": "闇鍋: 何回でもかげる",
+      "file": "app/js/games/yaminabe.js",
+      "old": "s.nosed[m.p] = true;",
+      "new": "",
+      "expect": [
+        "闇鍋: 1局に1回"
+      ]
+    },
+    {
+      "name": "かべ: 相手の門も通れる",
+      "file": "app/js/games/kabe.js",
+      "old": "walls[w] !== GATE + who",
+      "new": "walls[w] < GATE",
+      "expect": [
+        "かべ置きレース: 相手の門は通れない"
+      ]
+    },
+    {
+      "name": "かべ: 自分の門も通れない",
+      "file": "app/js/games/kabe.js",
+      "old": " && walls[w] !== GATE + who",
+      "new": "",
+      "expect": [
+        "かべ置き: 自分の門は通れる"
+      ]
+    },
+    {
+      "name": "かべ: 門が減らない",
+      "file": "app/js/games/kabe.js",
+      "old": "gates[p]--;",
+      "new": "",
+      "expect": [
+        "かべ置き: 門だけが減る"
+      ]
+    }
+  ]
+}
