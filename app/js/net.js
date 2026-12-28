@@ -35,6 +35,12 @@ export function sendBudget(now = () => Date.now()) {
 export function connectRoom(code, myId, onMessage, onStatus, onSelf) {
   if (typeof mqtt === 'undefined') throw new Error('mqtt.js が読み込めていません');
   const topic = TOPIC_PREFIX + code;
+  // 渡された関数の中でエラーが出ても、ここで受け止める（2026-12-28）。受け止めないと、エラー1回で mqtt.js の受け取りだけが止まり、送りは続く
+  // （部屋の人には自分が並んで見えるのに、自分には何も届かない）。エラーはあとで投げ直し、画面の記録と自動確認には今までどおり出す
+  const guard = (f) => f && ((...a) => { try { f(...a); } catch (e) { setTimeout(() => { throw e; }); } });
+  onMessage = guard(onMessage);
+  onStatus = guard(onStatus);
+  onSelf = guard(onSelf);
   const client = mqtt.connect(BROKER_URL, {
     clientId: 'bg_' + myId + '_' + Math.random().toString(36).slice(2, 8),
     clean: true,

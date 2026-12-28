@@ -241,12 +241,17 @@ function checkLastRoom() {
       if (!ready || !sentReady || drops !== sentDrops) { probe(); return; }
       hide();
       // 相手の画面が裏で止まっているだけのことがあるので、1回では決めない（すぐ消すと、部屋を作った人が作った人として戻れなくなった。2026-12-25）
-      if (++silent < LAST_SILENT_MAX) { timer = setTimeout(probe, LAST_RECHECK_MS); return; }
+      // 知らせが片方の向きだけ届いていないこともあるので、つなぎ方も作り直してから聞く（renewCheck と同じわけ。2026-12-28）
+      if (++silent < LAST_SILENT_MAX) { timer = setTimeout(probe, LAST_RECHECK_MS); open(); return; }
       done(); forgetLastRoom(last.code); // つながったのに返事が無いまま = 部屋に誰もいない
     }, LAST_PROBE_MS);
   };
-  try {
+  let turn = 0;
+  function open() {
+    const mine = ++turn, old = net;
+    ready = false;
     net = connectRoom(last.code, probeId, (msg) => {
+      if (mine !== turn) return;
       if (msg.type !== 'here' || msg.to !== probeId || lastProbe !== handle || got) return;
       got = true;
       silent = 0;
@@ -256,13 +261,15 @@ function checkLastRoom() {
       lastRoomLive(box, msg);
       timer = setTimeout(probe, LAST_RECHECK_MS);
     }, (status) => {
-      if (lastProbe !== handle) return;
+      if (lastProbe !== handle || mine !== turn) return;
       const first = status === 'ready' && !ready && !timer;
       if (ready && status !== 'ready') drops++;
       ready = status === 'ready';
       if (first) probe();
     });
-  } catch { return; }
+    old?.close();
+  }
+  try { open(); } catch { return; }
   lastProbe = handle;
 }
 function showLastRoom(box, last) {
@@ -8234,8 +8241,8 @@ function joinRoom(raw) {
 // まだ部屋に入れてもらっていない間（notInYet）は、戻るときに「部屋を出ますか？」を聞かない（leave・popstate・beforeunload）。
 // Claude の判断:
 //  - だれかいるかは、あいさつ（hello。答えるのは部屋を作った人だけ）と一緒に送る probe（部屋の人ならだれでも here を返す）で見る。here が返ったのに入れないときは「部屋を作った人の返事を待っています…」。
-//  - どちらも HEARTBEAT_MS ごとに送り直すので、だれか来たら今までどおりそのまま入る。
-//  - コードを直したら、名前はもう聞かずに入る（さっき答えたばかりのため）。同じコードのまま「入る」を押したら、もう一度待つ。
+//  - どちらも HEARTBEAT_MS ごとに送り直すので、だれか来たら今までどおりそのまま入る。返事の無い間は、つなぎ方も間をあけて作り直す（renewCheck）。
+//  - コードを直したら、名前はもう聞かずに入る（さっき答えたばかりのため）。同じコードのまま「入る」を押したら、つなぎ方を作り直してもう一度待つ。
 //  - 箱は1つを使い回し、出ている間は作り直さない（描き直しで、打っている途中の欄からカーソルが外れるため）
 const NOBODY_MS = 6000;
 let nobodyTimer = 0;
@@ -8287,6 +8294,7 @@ function makeNoRoom(code) {
     S.readyAt = Date.now(); // 同じコード: もう一度待つ
     S.noRoom = false;
     askRoom();
+    renewNet();
     render();
   };
   input.value = code;
@@ -8348,7 +8356,7 @@ function enterPlay() {
   Object.assign(S, {
     conn: S.mode === 'online' ? 'connecting' : 'local', seen: {}, full: false, hostLeft: false,
     shownKey: null, shownLen: 0, lostKey: null, lostSig: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
-    enterAt: Date.now(), readyAt: null, hereAt: null, noRoom: false, clkAsk: S.mode === 'online' && !S.isHost,
+    enterAt: Date.now(), readyAt: null, hereAt: null, noRoom: false, renewing: false, renewN: 0, renewAt: 0, unheard: false, deaf: {}, clkAsk: S.mode === 'online' && !S.isHost,
   });
   showScreen('play');
   armBack();
@@ -9473,7 +9481,7 @@ function invite() {
 
 /* ---------- つながらないとき、どこで止まっているかを見せる（2026-12-03 本人の選択。room.md「UI・UX の21回目」） ---------- */
 // つながるまでの画面に「通信サーバー → 部屋の返事」の2つの段を点で出す（段の名前は下の文「通信サーバーにつないでいます…」にそろえた）（済んだ段は緑の ✓、いまの段は脈打つ）。待ち始めて CONN_RETRY_MS を過ぎたら
-// （つながらなかったときはすぐ）「↻ もう一度つなぐ」を出す。押すと、中継サーバーにつながっていなければつなぎ方を作り直し、つながっていれば部屋へあいさつを送り直す。
+// （つながらなかったときはすぐ）「↻ もう一度つなぐ」を出す。押すと、中継サーバーにつながっていなければつなぎ方を作り直し、つながっていれば部屋へあいさつを送り直して、つなぎ方も作り直す（renewNet）。
 // Claude の判断: 満員・鍵・対局のデータの読み直しの間は段も押すものも出さない。待ち始めの時刻（S.connWaitAt）は保存しない
 const CONN_RETRY_MS = 10000;
 let connRetryTimer = null;
@@ -9503,7 +9511,7 @@ function connRetry(game) {
 function retryConn() {
   if (!S || S.mode !== 'online') return;
   S.connWaitAt = Date.now();
-  if (S.conn === 'ready') { askState(); render(); return; } // 中継サーバーにはつながっている: 部屋へあいさつを送り直す（ホストがいれば state が返る）
+  if (S.conn === 'ready') { askState(); renewNet(); render(); return; } // 中継サーバーにはつながっている: 部屋へあいさつを送り直し、つなぎ方も作り直す（下の renewNet）
   const old = S.net;
   S.conn = 'connecting';
   openNet();
@@ -9523,6 +9531,80 @@ function openNet() {
     S.conn = 'error';
     render();
   }
+}
+
+/* ---------- 返事が無いとき、つなぎ方を作り直す（2026-12-28 本人の依頼「友だちが部屋に入れない件」の直し） ---------- */
+// 中継サーバーは入口が2つ（アイルランドとアメリカ）あり、ときどき入口の間で片方の向きだけ知らせが配られない（2026-12-24 に測って 0/30通）。自分の知らせは自分に戻るので、
+// つながっているように見えたまま、友だちの画面だけ「だれもいません」・準備OK が部屋を作った人に届かない、が続いた。つなぎ直すと別の入口に当たることがあるので、間をあけて何度か試す。
+// Claude の判断:
+//  - ゲスト: まだ入れていないのに NOBODY_MS 返事が無い・ホストの合図が LOOK_QUIET_MS 途切れた・ホストの ping の q（合図の届いていない人）に自分がいる、のどれかで作り直す。
+//  - ホスト: 全員の合図が RENEW_TICKS 回来ない・こちらの知らせが届いていない人（deaf）が DEAF_MS 続く、のどちらか。同じ端末は同じ入口に当たり続けやすいので、ゲストが先、ホストはそのあと。
+//    届いていない人は、ping の q にホストがいる人と、部屋に入れたのに ping でなくあいさつ（hello）を送り続ける人で見る。
+//  - 裏にいると知らせてきた人の合図は LOST_MS まで待つ。自分の合図も戻っていない間（mqtt.js がつなぎ直す）・自分が裏にいる間（戻ったときに作り直す）は何もしない。
+//  - 続けるときは RENEW_GAPS の間をあける（中継サーバーに負担をかけないため）。新しいつなぎ方が 'ready' になるまで古い方を使い続け、その間の知らせを落とさない。
+const RENEW_GAPS = [10000, 20000, 30000, 60000];
+const RENEW_WAIT_MS = 10000; // 新しいつなぎ方がこれだけたってもつながらなければ捨てる
+const RENEW_TICKS = 4;
+const UNHEARD_TICKS = 2;
+const DEAF_MS = 20000;
+const renewGap = (n) => RENEW_GAPS[Math.min(n, RENEW_GAPS.length - 1)];
+const selfFresh = () => Date.now() - (S.selfAt ?? 0) < SELF_FRESH_MS;
+// 読み込み直してから一度も届いていなければ、つながった時刻から数える
+const hostSilent = () => selfFresh() && !S.hostLeft && S.members.length > 0 && Date.now() - (S.seen[S.members[0]] ?? S.readyAt ?? Date.now()) > (lookOff[S.members[0]] ? LOST_MS : LOOK_QUIET_MS);
+// いま合図が届いていない人（ping の q）。ゲストが見るのはホストだけ
+const unheardIds = () => (S.isHost ? S.members.filter((id) => id !== S.myId && (S.quiet?.[id] ?? 0) >= UNHEARD_TICKS) : hostSilent() ? [S.members[0]] : []);
+function noteDeaf(msg) { // 相手に自分の合図が届いているか（onMessage）
+  const missing = Array.isArray(msg.q) && msg.q.includes(S.myId);
+  if (!S.isHost) { if (msg.type === 'ping' && msg.from === S.members[0]) S.unheard = missing; return; }
+  if (!S.members.includes(msg.from)) return;
+  S.deaf ??= {};
+  if (msg.type === 'hello' || (msg.type === 'ping' && missing)) S.deaf[msg.from] ??= Date.now();
+  else if (msg.type === 'ping') delete S.deaf[msg.from];
+}
+function cutOff() {
+  if (S.full || S.lockWait) return false;
+  if (notInYet()) return lateReply();
+  if (!selfFresh()) return false;
+  if (!S.isHost) return !S.hostLeft && (S.unheard === true || hostSilent());
+  const others = S.members.filter((id) => id !== S.myId);
+  const quiet = (id) => S.quiet?.[id] ?? 0;
+  return others.length > 0 && (others.every((id) => quiet(id) >= (lookOff[id] ? QUIET_TICKS : RENEW_TICKS))
+    || others.some((id) => quiet(id) < UNHEARD_TICKS && S.deaf?.[id] && Date.now() - S.deaf[id] > DEAF_MS));
+}
+function renewCheck() { // 生存確認のたびに見る
+  if (isHidden() || S.renewing) return;
+  if (!cutOff()) { S.renewN = 0; return; }
+  if (Date.now() < (S.renewAt ?? 0)) return;
+  S.renewAt = Date.now() + renewGap(S.renewN ?? 0);
+  S.renewN = (S.renewN ?? 0) + 1;
+  renewNet();
+}
+function renewNet() {
+  const session = S, old = S?.net;
+  if (!old || S.renewing) return;
+  let next = null, on = false;
+  const drop = () => { session.renewing = false; try { next?.close(); } catch { /* 無視 */ } };
+  const timer = setTimeout(drop, RENEW_WAIT_MS);
+  S.renewing = true;
+  try {
+    next = connectRoom(
+      S.code, S.myId,
+      (msg) => { if (on && S === session) onMessage(msg); },
+      (status) => {
+        if (on) { if (S === session) onConn(status); return; }
+        if (status !== 'ready') return;
+        clearTimeout(timer);
+        if (S !== session || S.net !== old) { drop(); return; } // 待つ間に部屋を出た・ほかの道でつなぎ直した
+        on = true;
+        S.renewing = false;
+        S.unheard = false;
+        S.net = next;
+        old.close();
+        onConn('ready', true);
+      },
+      (msg) => { if (on && S === session) onSelf(msg); },
+    );
+  } catch { clearTimeout(timer); S.renewing = false; }
 }
 
 // 裏に回ったあと戻ったら、すぐつなぎ直す（2026-10-30 本人の依頼「少し裏に回るとすぐ切れる」）。
@@ -9607,19 +9689,21 @@ function healPeer(msg) {
 // 画面を開いたまま通信だけ切れた人には渡さない（見えていなかった秒数まで、押した速さに足されるため）
 function askState() { send({ type: 'hello', ck: S.clkAsk ? true : undefined, isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }
 
-function onConn(status) {
+// renewed: 返事が無いので作り直したつなぎ方（renewNet）。画面の待ち時間は数え直さない。ホストは hello を送らない（部屋の全員が問い合わせ直し、答えの state が重なって1秒10通を超えるため。state だけで足りる）
+function onConn(status, renewed = false) {
   const back = status === 'ready' && S.everReady && S.conn !== 'ready';
   S.conn = status;
   if (status === 'ready') {
     if (back) toast('通信がもどりました');
     S.everReady = true;
-    S.readyAt = Date.now(); // まちがえた部屋コード（nobodyHere）は、つながってからの時間で見る
+    if (!renewed) S.readyAt = Date.now(); // まちがえた部屋コード（nobodyHere）は、つながってからの時間で見る
     S.pingAt = null;
-    send({ type: 'hello', ck: S.clkAsk ? true : undefined, isHost: S.isHost, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.isHost ? undefined : S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined });
+    if (!renewed || !S.isHost) send({ type: 'hello', ck: S.clkAsk ? true : undefined, isHost: S.isHost, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.isHost ? undefined : S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined });
     if (S.isHost) { setBeg(S.myId, beginner); setMark(S.myId, myMark()); sendState(); }
     // ゲストは手の一覧も送り直す。裏から戻ってつなぎ方を作り直すと、まだ届いていなかった手は古いつなぎ方と一緒に捨てられるため
     // （ホストが食い違いを見て手を足し直す。ホストのほうが正しければ state が返ってきて合わせる）
     else if (S.order && S.moves.length) sendMoves();
+    else if (!S.order && readyIds().includes(S.myId)) send({ type: 'ready', on: true, round: S.round }); // 待合室の準備OK も、届いていなかったかもしれないので送り直す（2026-12-28）
     if (notInYet()) send({ type: 'probe' });
   }
   render();
@@ -9634,6 +9718,7 @@ function onMessage(msg) {
   const wasOff = offKey();
   S.seen[msg.from] = Date.now();
   if (S.quiet) S.quiet[msg.from] = 0; // 合図が途切れた人の番を CPU が打つ（gone）: 何か届いたら数え直す
+  noteDeaf(msg);
   const wasLook = `${lookWhat[msg.from] ?? ''}|${newTo[msg.from] ?? ''}`;
   if (msg.type === 'look' || msg.type === 'ping' || msg.type === 'hello') {
     if (msg.hid === true && !lookOff[msg.from]) { lookAt[msg.from] = Date.now(); setTimeout(lookTick, LOOK_CPU_MS + 50); }
@@ -10128,12 +10213,14 @@ function rebase(msg) {
 // 生存確認。まだ部屋に入れていないゲストは、ホストに届くまで参加のあいさつを送り続ける
 setInterval(() => {
   if (S?.mode !== 'online' || S.conn !== 'ready') return;
+  const lost = unheardIds();
   if (!S.isHost && !S.members.includes(S.myId) && !S.full) { if (!S.lockWait) { if (notInYet()) askRoom(); else askState(); } } // 鍵のパスワードを聞いている間は送らない
-  else { send({ type: 'ping', t: Date.now(), hid: isHidden() || undefined, w: lookSent || undefined, nw: nwSent || undefined, r: Number.isFinite(S.rtt) ? Math.round(S.rtt) : undefined, at: spotOf() }); S.pingAt ??= Date.now(); } // t: 戻ってきたら通信の遅れを測る。hid: よそ見中の印。r: 自分の遅れ（名前の札の通信の棒）
+  else { send({ type: 'ping', t: Date.now(), hid: isHidden() || undefined, w: lookSent || undefined, nw: nwSent || undefined, r: Number.isFinite(S.rtt) ? Math.round(S.rtt) : undefined, at: spotOf(), q: lost.length ? lost : undefined }); S.pingAt ??= Date.now(); } // t: 戻ってきたら通信の遅れを測る。hid: よそ見中の印。r: 自分の遅れ（名前の札の通信の棒）。q: 合図の届いていない人（renewCheck）
   if (S.isHost) { // 合図が途切れた人の番を CPU が打つ（gone）: ホストの合図が戻っている間だけ数える
     if (Date.now() - (S.selfAt ?? 0) < SELF_FRESH_MS) { S.quiet ??= {}; for (const id of S.members) if (id !== S.myId) S.quiet[id] = (S.quiet[id] ?? 0) + 1; }
     else S.quiet = {};
   }
+  renewCheck();
   const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter((id) => gone(id) || lookGone(id)).join() + '|' + offKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す
   // 通信の棒の段（sigKey）は待合室の名前の札にしか出さないので、段が変わっただけで描き直すのは待合室の間だけ（2026-12-08 本人の選択「直す」）。
   //   対局に入ると sigKey が空になり、前は始まって最初のこの見回りで盤を作り直して、そのとき動いていた演出（光線の鏡の光・「先」の印 など）が最後の形へ飛んでいた
@@ -10176,6 +10263,9 @@ function peekRoom(code) {
   let got = false;
   let closed = false;
   let timer = null;
+  let turn = 0; // 何回目のつなぎ方か（返事が無いので作り直したら、前のつなぎ方の知らせは見ない。renewCheck と同じわけ）
+  let misses = 0;
+  let renewAt = 0;
   const show = (msg) => {
     const g = GAMES[msg.g];
     const n = Number.isInteger(msg.n) && msg.n > 0 && msg.n <= MAX_MEMBERS ? msg.n : 0;
@@ -10196,7 +10286,10 @@ function peekRoom(code) {
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (closed) return;
-      if (!got && ready) gone();
+      if (!got && ready) {
+        gone();
+        if (Date.now() >= renewAt) { renewAt = Date.now() + renewGap(misses++); open(); return; } // つながると、また問い合わせる
+      }
       probe();
     }, PEEK_WAIT_MS);
   };
@@ -10217,18 +10310,22 @@ function peekRoom(code) {
     if (!box.isConnected) { handle.close(true); return; } // ほかの小窓に替わって、名前の小窓が閉じた
     knock(true);
   }, KNOCK_EVERY_MS);
-  try {
+  function open() {
+    const mine = ++turn, old = net;
+    ready = false;
     net = connectRoom(code, id, (msg) => {
-      if (closed || msg.type !== 'here' || msg.to !== id) return;
+      if (closed || mine !== turn || msg.type !== 'here' || msg.to !== id) return;
       got = true;
       show(msg);
     }, (status) => {
-      if (closed) return;
+      if (closed || mine !== turn) return;
       const first = status === 'ready' && !ready;
       ready = status === 'ready';
       if (first) { probe(); knock(true); }
     });
-  } catch { box.remove(); }
+    old?.close();
+  }
+  try { open(); } catch { box.remove(); }
   return handle;
 }
 function onKnock(msg) {

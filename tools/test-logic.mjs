@@ -14639,6 +14639,20 @@ await heavy('氷割り7×7・音当て・かぶったら0点', 2.3, async () => 
     assert.equal(pub.length, 8, '見張り: send で続けて送った qos 0 は8通だけ中継サーバーへ出す');
     room.send({ type: 'x' });
     assert.deepEqual(pub.slice(8), [1], '見張り: send の qos 1 はいっぱいでも出す');
+    // 渡した関数の中のエラーを受け止めるか（2026-12-28）: 受け止めないと、エラー1回で mqtt.js の受け取りだけが止まる（画面での確かめは tools/probes/net-oneway.mjs）
+    const on = {}, later = [], realTimeout = globalThis.setTimeout;
+    globalThis.mqtt = { connect: () => ({ on(k, f) { on[k] = f; }, subscribe: (topic, o, f) => f(null), publish() {}, end() {} }) };
+    globalThis.setTimeout = (f) => { later.push(f); return 0; };
+    const boom = (name) => () => { throw new Error(name); };
+    try {
+      connectRoom('test', 'me', boom('onMessage'), boom('onStatus'), boom('onSelf'));
+      const topic = `${(await import('../app/js/platform.js')).IS_APP ? 'asobiba-q7m/app1/room/' : 'asobiba-q7m/v1/room/'}test`;
+      const get = (from) => on.message(topic, JSON.stringify({ from, type: 'x' }));
+      for (const [name, f] of [['onStatus', () => on.connect()], ['onMessage', () => get('you')], ['onSelf', () => get('me')]]) {
+        assert.doesNotThrow(f, `通信: ${name} の中のエラーを mqtt.js へ返さない`);
+        assert.throws(() => later.pop()?.(), { message: name }, `通信: ${name} の中のエラーは、あとで投げ直す（黙って消さない）`);
+      }
+    } finally { globalThis.setTimeout = realTimeout; }
   } finally {
     delete globalThis.mqtt;
   }

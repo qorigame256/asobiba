@@ -2,13 +2,13 @@
   "root": "../..",
   "mode": "copy",
   "copy": [
-    "app/js",
-    "app/fonts",
-    "app/voice",
+    "app",
     "tools/test-logic.mjs",
     "tools/font-chars.json",
     "tools/font-texts.mjs",
-    "tools/voice-texts.mjs"
+    "tools/voice-texts.mjs",
+    "tools/check-private.mjs",
+    "tools/probes"
   ],
   "cwd": "copy",
   "env": {
@@ -62,6 +62,27 @@
       "old": "send(msg, qos = 1) { if (allow(qos)) client.publish(",
       "new": "send(msg, qos = 1) { if (allow(qos) || true) client.publish(",
       "expect": ["見張り: send で続けて送った qos 0 は8通だけ中継サーバーへ出す"]
+    },
+    {
+      "name": "onStatus の中のエラーを受け止めない",
+      "file": "app/js/net.js",
+      "old": "  onStatus = guard(onStatus);\n",
+      "new": "",
+      "expect": ["Got unwanted exception: 通信: onStatus の中のエラーを mqtt.js へ返さない"]
+    },
+    {
+      "name": "onMessage の中のエラーを受け止めない",
+      "file": "app/js/net.js",
+      "old": "  onMessage = guard(onMessage);\n",
+      "new": "",
+      "expect": ["Got unwanted exception: 通信: onMessage の中のエラーを mqtt.js へ返さない"]
+    },
+    {
+      "name": "onSelf の中のエラーを受け止めない",
+      "file": "app/js/net.js",
+      "old": "  onSelf = guard(onSelf);\n",
+      "new": "",
+      "expect": ["Got unwanted exception: 通信: onSelf の中のエラーを mqtt.js へ返さない"]
     }
   ]
 }

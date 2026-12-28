@@ -1,0 +1,123 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/net-oneway.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_ONLY": "auto-kaburi",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/net-oneway.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "まだ入れていないときに作り直さない",
+      "file": "app/js/main.js",
+      "old": "  if (notInYet()) return lateReply();\n  if (!selfFresh())",
+      "new": "  if (notInYet()) return false;\n  if (!selfFresh())",
+      "expect": [
+        "ow-join"
+      ]
+    },
+    {
+      "name": "名前の小窓でつなぎ方を作り直さない",
+      "file": "app/js/main.js",
+      "old": "renewAt = Date.now() + renewGap(misses++); open(); return; }",
+      "new": "renewAt = Date.now() + renewGap(misses++); }",
+      "expect": [
+        "ow-peek"
+      ]
+    },
+    {
+      "name": "ホストが、届いていない人を見ない",
+      "file": "app/js/main.js",
+      "old": "S.deaf[id] > DEAF_MS));",
+      "new": "S.deaf[id] > 1e9));",
+      "expect": [
+        "ow-host"
+      ]
+    },
+    {
+      "name": "ping に、合図の届いていない人を載せない",
+      "file": "app/js/main.js",
+      "old": "q: lost.length ? lost : undefined",
+      "new": "q: undefined",
+      "expect": [
+        "ow-ready"
+      ]
+    },
+    {
+      "name": "準備OK を送り直さない",
+      "file": "app/js/main.js",
+      "old": "else if (!S.order && readyIds().includes(S.myId)) send({ type: 'ready'",
+      "new": "else if (false) send({ type: 'ready'",
+      "expect": [
+        "ow-ready"
+      ]
+    },
+    {
+      "name": "読み込み直してから一度も届いていないのを数えない",
+      "file": "app/js/main.js",
+      "old": "(S.seen[S.members[0]] ?? S.readyAt ?? Date.now())",
+      "new": "(S.seen[S.members[0]] ?? Date.now())",
+      "expect": [
+        "ow-reload"
+      ]
+    },
+    {
+      "name": "さっきの部屋の問い合わせで作り直さない",
+      "file": "app/js/main.js",
+      "old": "timer = setTimeout(probe, LAST_RECHECK_MS); open(); return; }",
+      "new": "timer = setTimeout(probe, LAST_RECHECK_MS); return; }",
+      "expect": [
+        "ow-last"
+      ]
+    },
+    {
+      "name": "1人が消えただけでホストが作り直す",
+      "file": "app/js/main.js",
+      "old": "others.length > 0 && (others.every(",
+      "new": "others.length > 0 && (others.some(",
+      "expect": [
+        "ow-quiet"
+      ]
+    },
+    {
+      "name": "間をあけずに作り直す",
+      "file": "app/js/main.js",
+      "old": "const RENEW_GAPS = [10000, 20000, 30000, 60000];",
+      "new": "const RENEW_GAPS = [0, 0, 0, 0];",
+      "expect": [
+        "ow-nobody"
+      ]
+    },
+    {
+      "name": "「入る」で作り直さない",
+      "file": "app/js/main.js",
+      "old": "    askRoom();\n    renewNet();\n",
+      "new": "    askRoom();\n",
+      "expect": [
+        "ow-nobody"
+      ]
+    }
+  ]
+}
