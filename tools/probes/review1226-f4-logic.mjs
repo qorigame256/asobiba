@@ -220,7 +220,8 @@ const rollMs = (s) => (s.last.d * 1000) / 30;
   from({ type: 'hello', isHost: false, name: 'とも', dev: 'abcdefghij12' }); await tick(200); from({ type: 'ready', on: true, round: D.S.round }); await tick(200);
   D.S.cpus = 0; D.S.rules = { ...D.S.rules, billiards: blRules }; D.render(); await tick(200);
   fire($$('#dock button, #controls button, #board button').find((x) => /^始める/.test(x.textContent.trim())), 'click'); await tick(600);
-  const S = D.S, you = S.order.indexOf('friend0001'), { seed, mv, s } = blGame(you);
+  const S = D.S, you = S.order.indexOf('friend0001'); let seed, mv, s;
+  for (let k = 1; k < 60 && !(s && rollMs(s) > 800); k++) { reseed(k); ({ seed, mv, s } = blGame(you)); } // 決着の1打が 0.8秒より長く転がる対局を探す（短い対局に当たると、見たい場面にならず落ちた。2026-12-28）
   Object.assign(S, { seed, moves: mv.slice(0, -1), round: S.round + 1, shownKey: null }); D.render(); await tick(300, 50, true); from({ type: 'ping' }); await tick(200, 50, true);
   from({ type: 'move', gameId: 'billiards', round: S.round, u: S.undo ?? 0, moves: mv }); const t0 = clock.t, seen = {};
   const vis = (e) => !!e && e.style.visibility !== 'hidden';

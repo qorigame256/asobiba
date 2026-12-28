@@ -16472,6 +16472,8 @@ await import('./probes/suika-logic.mjs');
 await import('./probes/keiba-logic.mjs');
 // 2026-12-22 に足した闇鍋（鍋の中身・受け付け・進行と点・ごほうびと減点・CPU・変な物を入れる損得）。中身は tools/probes/yaminabe-logic.mjs
 await import('./probes/yaminabe-logic.mjs');
+// 2026-12-28 に足した爆弾解除（説明書の字だけで解いた答えと同じか・答えの行のかたより・手の受け付け・点・CPU）。中身は tools/probes/kaijo-logic.mjs
+await import('./probes/kaijo-logic.mjs');
 // 2026-12-22 の63回目の案（かくれ大将・続けて同じ列に置けない・内緒の調子・あーん・問題を描く・仕込む人）。中身は tools/probes/rules63-logic.mjs
 await import('./probes/rules63-logic.mjs');
 // 2026-12-22 の UI・UX の37回目（競馬の予想の来たら いくら・差し引き・賭けてない！、闇鍋の入れた具がどうなったか）。中身は tools/probes/uiux37-logic.mjs

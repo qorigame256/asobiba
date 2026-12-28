@@ -109,6 +109,7 @@ const T = {
       ok('指スマ: 数え終わる前に次の回が開いたら、開いたときに1回鳴らす', snd.length === 1 && snd[0][0] === 'question' && snd[0][1] <= 20, JSON.stringify(snd));
     }
     for (const ups of [[1, 0, 0], [1, 2, 2, 2]]) { // 自分と CPU だけの部屋で自分が抜ける。親が抜けた回のあとだけ CPU が待ち、そのほかの CPU だけの回は今までどおり1秒で進む
+      x0 = 1; // 乱数をここで決め直す（起動のときに使う数はゲームの本数で変わり、CPU だけの回が見たい数に届かないことがあった。2026-12-28）
       const n = ups.length, who = `CPU ${n - 1}体`, mv = upto(ups, ups.reduce((a, b) => a + b, 0), true);
       put('yubisuma', { host: true, order: [ME, 'cpu1', 'cpu2', 'cpu3'].slice(0, n), moves: mv.slice(0, -1) }); await go(6000, 100);
       const t0 = clock.t;

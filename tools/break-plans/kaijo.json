@@ -1,0 +1,85 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "copy": [
+  "app/js",
+  "tools/probes/kaijo-logic.mjs"
+ ],
+ "cwd": "copy",
+ "build": [
+  "node",
+  "--check",
+  "app/js/games/kaijo.js"
+ ],
+ "test": [
+  "node",
+  "tools/probes/kaijo-logic.mjs"
+ ],
+ "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*?)(?: [\\d.]+)?$",
+ "timeoutSec": 60,
+ "breaks": [
+  {
+   "name": "線の判定が説明書とちがう",
+   "file": "app/js/games/kaijo.js",
+   "old": "count(w, c.c) > count(w, c.d)",
+   "new": "count(w, c.c) >= count(w, c.d)",
+   "expect": [
+    "爆弾解除: 説明書の字のとおりに解いた答えと同じ（wire）"
+   ]
+  },
+  {
+   "name": "ランプの数が1つずれる",
+   "file": "app/js/games/kaijo.js",
+   "old": "b.l >= c.n",
+   "new": "b.l > c.n",
+   "expect": [
+    "爆弾解除: 説明書の字のとおりに解いた答えと同じ（button）"
+   ]
+  },
+  {
+   "name": "★が効かない",
+   "file": "app/js/games/kaijo.js",
+   "old": "up[c] !== star[i])",
+   "new": "up[c])",
+   "expect": [
+    "爆弾解除: 説明書の字のとおりに解いた答えと同じ（sw）"
+   ]
+  },
+  {
+   "name": "まちがいで時計が減らない",
+   "file": "app/js/games/kaijo.js",
+   "old": "(limit - ms - miss * MISS_MS)",
+   "new": "(limit - ms)",
+   "expect": [
+    "爆弾解除: まちがい1回で10秒減る"
+   ]
+  },
+  {
+   "name": "まちがいを減らして送れる",
+   "file": "app/js/games/kaijo.js",
+   "old": "m.x >= s0.miss[p]",
+   "new": "m.x >= 0",
+   "expect": [
+    "爆弾解除: 弾く {\"p\":0,\"t\":\"done\",\"q\":0,\"ms\":40000,\"x\":1}"
+   ]
+  },
+  {
+   "name": "締め切りまでに解けない人にも点",
+   "file": "app/js/games/kaijo.js",
+   "old": "v ?? 0)",
+   "new": "v ?? 1)",
+   "expect": [
+    "爆弾解除: 爆発した人と締め切りまでに解けなかった人は0点"
+   ]
+  },
+  {
+   "name": "いつも1行目が答え",
+   "file": "app/js/games/kaijo.js",
+   "old": "ans < 0 || (hit !== want && k < 400)",
+   "new": "ans < 0",
+   "expect": [
+    "爆弾解除: 答えの行がかたよらない hard:wire 455,331,226,147,341"
+   ]
+  }
+ ]
+}

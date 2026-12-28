@@ -263,6 +263,11 @@ export const FIGS = {
     { g: '!7 !7 !7 ~➡️ ~10点', c: '3つそろえば点（7 が一番高い）' },
     { g: '🍒 🍒 🍉 ~➡️ ~1点', c: '2つだけなら1点・5回の合計' },
   ],
+  kaijo: [
+    { g: '🧨 ~＋ 📖', c: '説明書を読んで、仕掛けを順に解く' },
+    { g: '!✂️ ~➡️ ~−10秒', c: 'まちがえると時計が減る・0で爆発' },
+    { g: '~残り !35 ~➡️ ~35点', c: '残った秒数がそのまま点' },
+  ],
   tokei: [
     { g: '~「3時40分」 ~➡️ 🕰️', c: '言われた時刻に時計の針を合わせる' },
     { g: '!短い針 ~＋ !長い針', c: '2本の針を別々につまんで回す' },
@@ -726,5 +731,5 @@ export const DRAW_FIG = {
   kaidan: 1, bowling: 2, kaburi: 1, anzan: 1, numtouch: 1, mannaka: 2, oxquiz: 1, kotoba: 2, oogiri: 1, nawa: 1, darts: 1, amida: 1,
   kingyo: 1, nearpin: 1, jigsaw: 1, hitofude: 2, ooi: 1, yuki: 1, somen: 2, oni: 2, race: 1, kabe: 1, akari: 1, utsuri: 1,
   yajirushi: 1, sukumi: 2, katamuki: 2, kousen: 2, seesaw: 2, rhythm: 2, okane: 1, nazo: 1, goji: 1, suretsu: 1, michi: 2, nukekazu: 1,
-  koori: 2, hiyoko: 1, keshigomu: 1, mizukiri: 2, strike: 1,
+  koori: 2, kaijo: 2, hiyoko: 1, keshigomu: 1, mizukiri: 2, strike: 1,
 };

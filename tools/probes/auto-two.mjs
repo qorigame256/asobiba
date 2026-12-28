@@ -27,7 +27,7 @@ const ids = [
   'kaburi', 'anzan', 'golf', 'numtouch', 'mannaka', 'oxquiz', 'kotoba', 'fukuwarai', 'nawa', 'darts', 'amida', 'narabe', 'kingyo', 'tower', 'fusen', 'kage', 'hane', 'tsunagi', 'kachikan', 'nearpin', 'kanjiplus', 'jigsaw', 'hitofude', 'make10', 'ishin',
   'oogiri', 'hanabi', 'somen', 'kirigami', 'iromizu', 'heitai', 'oni', 'race', 'katachi', 'rhythm', 'todofuken', 'meoshi', 'tokei', 'tenbin',
   'karuta', 'acchi', 'daruma', 'slide', 'nanpure', // 2026-10-28 の新しい5つ（12-12 に足した）
-  'kabu', 'beach', 'mizukiri', 'strike', 'suika', 'keiba', 'yaminabe',
+  'kabu', 'beach', 'mizukiri', 'strike', 'suika', 'keiba', 'yaminabe', 'kaijo',
   'hitogomi', 'hiyoko', 'iraira', // 2026-12-26
 ];
 // 番の回る盤と札（2026-12-26）。局面が STALL_MS 変わらなければ「止まった」（ここに足すのは、だれかが打てばすぐ次へ進むゲームだけ。問題の締め切りを待つゲームは入れない）
