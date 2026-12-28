@@ -910,8 +910,23 @@ function awardRanks() {
 }
 
 function closeAward() { dropPop(document.querySelector('.award-pop:not(.closing)')); }
+// みんなで「お開き」（2026-12-28 本人の選択。room.md「UI・UX の40回目」の11）: 1回でも決着した部屋で、部屋を作った人が待合室か結果の画面から出ようとしたとき（ほかに人がいるとき）、
+// 部屋を出る確認の小窓（askLeave）に「🏆 表彰して、みんなでお開き」を出す。押すと全員の画面に、この表彰の小窓に遊んだゲームの絵と自分の局数・勝ち数を足した形（end）が出て、
+// それぞれ「🏠 ホームへ」で出る。前は、部屋を作った人が出ると、友だちの画面は「部屋を作った人が出ました」「次の対局はもう始められません」で終わっていた。
+// Claude の判断: 部屋はそのまま残る（小窓の外を押すと部屋に残る。部屋を作った人が残れば続けて遊べる）。この小窓が出ている間に部屋を作った人が出ても「部屋を作った人が出ました」は重ねず、
+//   小窓を閉じて部屋に残ったときに出す。「🏠 ホームへ」で出たときは、同じ中身のまとめの札（showRoomSummary）をホームで繰り返さない。届かなかった人には今までどおりの小窓が出る
+const endOpen = () => !!document.querySelector('.award-pop.end-pop:not(.closing)');
+async function leaveFromEnd() {
+  const s0 = S;
+  closeAward();
+  if (resultUp && !(await beforeLeaveResult())) return; // 結果の画面から出るときの広告は、「← ホーム」と同じ
+  if (S && S === s0) leave(false, false);
+}
+// この部屋で遊んだゲーム（履歴の新しい順に6種類まで）
+const roomIcons = () => [...new Set((S.history ?? []).map((h) => h.g).filter((g) => GAMES[g]))].slice(0, 6).map((g) => GAMES[g]);
+const iconRow = (games) => `<span class="end-ics">${games.map((g) => `<i title="${esc(g.name)}">${g.icon}</i>`).join('')}</span>`;
 
-function showAward() {
+function showAward(end = false) {
   const games = S.tally?.games;
   if (S.mode !== 'online' || !Number.isInteger(games) || games < 1) return; // 届いた数は整数だけ使う（外から来た値なので）
   closeAward();
@@ -932,20 +947,29 @@ function showAward() {
   const at = (i) => AWARD_FIRST_MS + (rows.length - 1 - i) * AWARD_STEP_MS;
   const rowHtml = (r, i) => `<li class="award-row${flip ? ' aw-flip' : ''}"${flip ? ` style="--aw-d:${at(i)}ms"` : ''}>${r.html}${flip ? `<span class="aw-cover" aria-hidden="true">${r.place}位 …</span>` : ''}</li>`;
   const pop = document.createElement('div');
-  pop.className = 'invite-pop award-pop';
+  pop.className = 'invite-pop award-pop' + (end ? ' end-pop' : '');
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-modal', 'true');
   pop.setAttribute('aria-label', 'お開きの表彰');
   pop.innerHTML = `<div class="invite-box award-box">
-    <div class="invite-title">🏆 今日の表彰</div>${S.roomName ? `<div class="invite-room">🏷 ${esc(S.roomName)}</div>` : ''}
+    <div class="invite-title">${end ? '🏆 今日はここまで！' : '🏆 今日の表彰'}</div>${S.roomName ? `<div class="invite-room">🏷 ${esc(S.roomName)}</div>` : ''}
     <p class="invite-note">この部屋で ${games}回 遊びました。おつかれさま！</p>
     ${rows.length ? `<ol class="award-list">${rows.map(rowHtml).join('')}</ol>` : `<p class="award-none">${ptsOn(S.tally) ? 'まだ、だれも点を取っていません' : 'まだ、人の勝ちはありません'}</p>`}
   </div>`;
-  const row = closeBar(closeAward);
   const box = pop.querySelector('.award-box');
+  let row = closeBar(closeAward);
+  if (end) {
+    const sum = roomSummary(); // 自分が1局も対局していなければ null
+    box.insertAdjacentHTML('beforeend', `<div class="end-sum">${iconRow(roomIcons())}${sum ? `<b>あなたは ${sum.mine}局・${sum.wins}勝</b>` : ''}</div>`);
+    row = document.createElement('div');
+    row.className = 'invite-actions pop-foot';
+    if (sum) row.append(makeButton('📷 残す', () => saveSum(sum), 'secondary'));
+    row.append(makeButton('🏠 ホームへ', leaveFromEnd));
+  }
   box.append(row);
-  pop.addEventListener('click', (e) => { if (e.target === pop) closeAward(); });
-  pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAward(); });
+  const shut = () => { closeAward(); if (end && S?.hostLeft) showHostLeft(); };
+  pop.addEventListener('click', (e) => { if (e.target === pop) shut(); });
+  pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); });
   document.body.append(pop);
   row.querySelector('button')?.focus();
   let cheered = false;
@@ -1210,8 +1234,9 @@ function setVote(id, g) {
   saveRoom();
 }
 // 2026-11-03 本人の依頼「遊びたいゲーム欄を見やすく。図解など」: 選ぶ欄（select）をやめ、ゲームの絵と名前の札を並べて押す形にした（Claude の判断）。
-//   票の入ったゲームは、上に大きめの札で票の数と一緒に並べる（ホストが押すとそのゲームに替わる）。
-//   ゲストは「ゲームを選んで投票」を開くと全部のゲームの札が並び、押すと1票（もう一度押すと取り消し）。開け閉めは S.voteOpen（端末ごと・保存しない）。
+//   票の入ったゲームは、大きめの札で票の数と一緒に並べる（ホストが押すとそのゲームに替わる）。
+// 投票を小窓で（2026-12-28 本人の選択。room.md「UI・UX の40回目」の6）: ゲストは「🗳 投票」（いまのゲームの札の下。lobbyPickRow）で、部屋を作った人の「ゲームを変える」と同じ小窓
+//   （openGamePicker(true)）を開き、札を押すと1票（同じ札をもう一度押すと取り消し）。前は、開くと147枚の札が待合室の下へ 4,168px 続く欄だった（さがす欄も無かった）。
 function votedTiles() {
   const n = voteCounts();
   // 0票になったゲームの印の覚えを忘れる（ホストの画面は0票の札を描かないので voteTile の消し方が通らず、最後の1票を取り消して入れ直すと印が落ちてこなかった。2026-12-02 の Codex の点検）
@@ -1224,7 +1249,7 @@ function votedTiles() {
   head.className = 'lobby-vote';
   head.textContent = S.isHost ? '🗳 みんなが遊びたいゲーム（押すとそのゲームに替わります）' : '🗳 みんなが遊びたいゲーム';
   const list = document.createElement('div');
-  list.className = 'vote-tiles big';
+  list.className = 'vote-tiles';
   for (const g of ids) {
     const t = voteTile(g, n[g]);
     // 日替わりの遊び（unlock.js）: 投票のあとにホストの開けた遊びが閉じた（0時をまたいだ など）ときは、替えずに開け方の小窓を出す
@@ -1235,14 +1260,13 @@ function votedTiles() {
   box.append(head, list);
   return box;
 }
-function voteTile(g, count = 0) {
+function voteTile(g, count) {
   const t = document.createElement('button');
   t.type = 'button';
   t.className = 'vote-tile' + (S.votes?.[S.myId] === g && !S.isHost ? ' mine' : '');
   t.dataset.peek = g; // 長押しで遊び方の図（2026-12-10。UI・UX の30回目の2）
-  t.innerHTML = `<span class="vote-icon" aria-hidden="true">${GAMES[g].icon ?? ''}</span><span class="vote-name">${esc(GAMES[g].name)}</span>${count ? `<span class="vote-count">${count}票</span>` : ''}`;
-  if (count) t.append(voterMarks('vote', g, Object.entries(S.votes ?? {}).filter(([id, v]) => v === g && id !== S.members[0] && S.members.includes(id)).map(([id]) => id)));
-  else for (const k of voterSeen.keys()) if (k.startsWith('vote:') && k.endsWith(':' + g)) voterSeen.delete(k); // 0票になった札の覚えも忘れる（最後の1票を取り消して入れ直すと印が落ちてこなかった。2026-12-01 の Codex の点検）
+  t.innerHTML = `<span class="vote-icon" aria-hidden="true">${GAMES[g].icon ?? ''}</span><span class="vote-name">${esc(GAMES[g].name)}</span><span class="vote-count">${count}票</span>`;
+  t.append(voterMarks('vote', g, Object.entries(S.votes ?? {}).filter(([id, v]) => v === g && id !== S.members[0] && S.members.includes(id)).map(([id]) => id)));
   return t;
 }
 
@@ -1295,32 +1319,19 @@ function castVote(g) {
   toast(v ? `🗳 ${GAMES[v].name} に投票しました` : '投票を取り消しました');
   render();
 }
-// 待合室の投票の欄（票の入ったゲーム＋ゲストは全部のゲームから選ぶ札）
-function votePanel() {
-  const wrap = document.createElement('div');
-  wrap.className = 'lobby-votes';
-  const top = votedTiles();
-  if (top) wrap.append(top);
-  if (S.isHost) return top ? wrap : null;
-  const det = document.createElement('details');
-  det.className = 'lobby-rules vote-pick';
-  det.open = !!S.voteOpen;
-  det.ontoggle = () => { S.voteOpen = det.open; };
-  const mine = S.votes?.[S.myId];
-  const sum = document.createElement('summary');
-  sum.textContent = mine && GAMES[mine] ? `🗳 次に遊びたいゲーム（いまの票: ${GAMES[mine].icon ?? ''} ${GAMES[mine].name}）` : '🗳 次に遊びたいゲームを選んで投票する';
-  const list = document.createElement('div');
-  list.className = 'vote-tiles';
-  const n = voteCounts();
-  for (const id of gameOrder()) {
-    if (!GAMES[id].ready || id === S.gameId || !roomOpen(id)) continue; // ホストが開けていない遊び（日替わりの遊び）には投票できない
-    const t = voteTile(id, n[id] ?? 0);
-    t.onclick = () => castVote(id);
-    list.append(t);
-  }
-  det.append(sum, list);
-  wrap.append(det);
-  return wrap;
+// 「🗳 投票」のボタン（ゲストだけ）。いま票を入れているかは、小窓の札の枠と待合室の札の枠で見せる
+function voteButton() {
+  const b = makeButton('🗳 投票', () => openGamePicker(true), 'secondary');
+  b.classList.add('lg-vote');
+  b.setAttribute('aria-label', '遊びたいゲームに投票');
+  return b;
+}
+// 小窓で選んだゲームに投票する
+function voteFor(id) {
+  closeInvite();
+  if (!S || S.mode !== 'online' || S.isHost || id === S.gameId) return; // 小窓を開けている間に、そのゲームへ替わった
+  if (!roomOpen(id)) { toast('🔒 ホストが開けていない遊びです'); return; } // 日替わりの遊び（unlock.js）
+  castVote(id);
 }
 
 /* ---------- 遊びの抽選（2026-11-04 本人の依頼）: 待合室で、ゲームの候補5つと「ほかの遊び」の6つからみんなで選ぶ ---------- */
@@ -1410,7 +1421,11 @@ function finishDraw() {
   send({ type: 'drawn', g: win, tie });
   drawnToast(win, tie);
   if (win === DRAW_OTHER) { startDraw(d.by, true); return; }
-  if (win !== S.gameId) { newRound(win, { lobby: true }); return; } // 抽選は newRound が消す
+  // 抽選で札を選んだ人は、そのまま準備OK にする（2026-12-28 本人の選択。UI・UX の40回目の9）。選ばなかった人は今までどおり自分で押す。
+  // Claude の判断: 決まった音（drawn）と重なるので、「全員の準備ができました」の音と一言は出さない（「始める」は光る）
+  const ready = Object.keys(drawVotes()).filter((id) => id !== S.members[0]);
+  if (win !== S.gameId) { S.ready = { round: S.round + 1, ids: ready }; newRound(win, { lobby: true }); return; } // 抽選は newRound が消す
+  S.ready = { round: S.round, ids: [...new Set([...readyIds(), ...ready])] };
   S.draw = null;
   saveRoom();
   sendState();
@@ -1642,6 +1657,8 @@ function lobbyPickRow() {
   const row = document.createElement('div');
   row.className = 'lg-acts';
   if (S.isHost || S.freePick) row.append(gameSelect());
+  if (!S.isHost) row.append(voteButton()); // だれでもゲームを変えられる部屋でも、投票は残す（2026-11-22 の決まり）
+  if (row.children.length > 1) row.firstChild.textContent = '🔄 変える'; // 3つ並ぶときだけ短く（390px の画面で1行に入るように）
   const b = makeButton('🎰 抽選', () => {
     if (profileFor === DRAW_MENU) return; // 開いている札は、この押した動きで document の受け口が閉じる
     if (S.draw) { S.drawHide = null; render(); return; }
@@ -1792,7 +1809,7 @@ function appendLobbyExtras(board, game) {
   const top = board.querySelector('.lobby-game');
   if (dp && S.draw && top) top.after(dp); // 抽選の間は、いまのゲームのすぐ下に大きく出す
   else if (dp) board.append(dp);
-  const v = rightCol(votePanel(), 1);
+  const v = rightCol(votedTiles(), 1);
   if (v) board.append(v);
   const toggles = rightCol(roomTogglesPanel(game), 2); // 部屋のしかけ（2026-12-01 から1行の札の列）
   if (toggles) board.append(toggles);
@@ -2527,7 +2544,7 @@ function favFx(star, from, id) {
     setTimeout(() => p.remove(), 520);
   }
   const dest = el('game-list').querySelector(`.game-cat[data-cat="fav"] .tile[data-id="${id}"]`);
-  if (!dest || !from) return;
+  if (!dest?.offsetParent || !from) return; // 字でさがしている間は、行き先の段が出ていない（2026-12-28）
   const a = from.getBoundingClientRect();
   const b = dest.getBoundingClientRect();
   const fly = dest.cloneNode(true);
@@ -2645,6 +2662,18 @@ function renderPeople() {
 }
 let newOnly = false;
 const isFresh = (id) => !(playedGames()[id]?.p > 0);
+// この端末で1本でも遊んだか。1本も遊んでいない端末では「まだ遊んでいない」点を付けない（2026-12-28。全部の札に付いて、何の印か分からなかった。room.md「UI・UX の40回目」）。
+// dotsOn = いま出ているホームの一覧を、点を付ける形で描いたか（はじめての1本のあと、ホームへ戻ったときに playFresh が描き直す）
+const anyPlayed = () => Object.values(playedGames()).some((g) => g?.p > 0);
+let dotsOn = false;
+// 仲間の札を5つとも見せる（2026-12-28 本人の選択。room.md「UI・UX の40回目」の1）: ホームとゲームを変える小窓の、仲間へ飛ぶ札。絵と短い字（CATEGORIES の icon・short）で、
+// 画面の幅を等分する（前は横に送る列で、5つ目が 76px のうち 3px しか見えていなかった）。一覧の見出しは今までどおり name。
+// Claude の判断: 字の大きさは札の幅に合わせる（style.css の .game-cats。iPhone の字は1文字が同じ幅で、パソコンで見るより広いため）
+function catFace(b, key) {
+  const c = CATEGORIES.find((x) => x.key === key);
+  b.innerHTML = `<i aria-hidden="true">${c.icon}</i><span>${c.short}</span>`;
+  b.setAttribute('aria-label', c.name);
+}
 const fitsSift = (id) => fitsPeople(id) && (!newOnly || isFresh(id));
 // 絞る札の色と「まだ」の本数
 function syncSift() {
@@ -2659,22 +2688,51 @@ function syncSift() {
   nb.setAttribute('aria-label', `まだ遊んでいないゲームだけ（${n}本）`);
   for (const x of box.children) x.setAttribute('aria-pressed', String(x === nb ? newOnly : x.dataset.k === peopleOn));
 }
+// ホームに出ている札（一覧と、さがした結果）
+const homeTiles = () => document.querySelectorAll('#game-list .tile, #game-hits .tile');
 // 絞る札を押したとき: 絞り直して、残った札を前の場所から滑らせる
 function sift() {
   const seen = (t) => t.offsetParent && !t.closest('.foldable:not(.open)'); // 畳んだ仲間の札（2026-12-06）は見えていないので、前の場所から動かさない
-  const tiles = [...el('game-list').querySelectorAll('.tile')].filter(seen);
+  const tiles = [...homeTiles()].filter(seen);
   const before = new Map(tiles.map((t) => [t, t.getBoundingClientRect()])); // 押したとき（描き直しの途中ではない）に測る
   filterGames();
   if (lessMotion()) return;
-  for (const t of el('game-list').querySelectorAll('.tile')) {
+  for (const t of homeTiles()) {
     if (!seen(t)) continue;
     const a = before.get(t), r = t.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight) continue; // 見えている札だけ動かす
     t.animate(a ? [{ transform: `translate(${a.left - r.left}px, ${a.top - r.top}px)` }, { transform: 'none' }] : [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.4,0,.2,1)' });
   }
 }
+// さがした結果を1つの段に（2026-12-28 本人の選択。room.md「UI・UX の40回目」の2）: 字でさがしている間は、仲間の見出しと重なり（お気に入り・仲間の両方に出る札）をやめ、
+// 当たったゲームを1つの段（ホームは #game-hits、ゲームを変える小窓は .game-hits）に1回ずつ並べる。仲間へ飛ぶ札の所には本数を出す。人数・「まだ」だけで絞るときは今までどおり見出しで分ける。
+// Claude の判断: 並びは 名前か名前の読みがちょうど同じ → その頭が合う → 途中で合う → そのほかの読みの言葉（かーど など）→ 説明の文だけで当たる の順（同じ組の中は一覧の並び）。
+//   札は前に出ていた物を使い回す（1文字打つたびに作り直さない。人数の札を押したときに前の場所から滑る）
+function searchHits(q, ok = () => true) {
+  const rank = (id) => {
+    const name = toHira(GAMES[id].name), words = (READING[id] ?? '').split(' ').map(toHira);
+    const own = [name, words[0] ?? ''];
+    return own.includes(q) ? 0 : own.some((w) => w.startsWith(q)) ? 1 : own.some((w) => w.includes(q)) ? 2 : words.some((w) => w.includes(q)) ? 3 : 4;
+  };
+  return GAME_ORDER.filter((id) => GAMES[id].ready && ok(id) && gameHay(id).includes(q)).map((id) => [rank(id), id]).sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+}
+// 結果の段 box に札を並べ、本数を num に出す。q が空なら段も本数も隠す。「絵」（打った字）は、さがす欄が隠れている間だけ見える（style.css の .hit-n）
+function showHits(box, num, q, raw, ids, makeTile) {
+  const old = new Map([...box.children].map((t) => [t.dataset.id, t]));
+  box.hidden = !ids.length;
+  box.replaceChildren(...ids.map((id) => old.get(id) ?? makeTile(id)));
+  num.hidden = !ids.length; // 1本も無いときは「見つかりませんでした」が出る
+  if (!ids.length) return;
+  const said = document.createElement('span');
+  said.textContent = `「${raw.trim()}」`;
+  num.replaceChildren(said, `${ids.length}本`);
+}
 function filterGames() {
-  const q = toHira(el('game-search')?.value);
+  const raw = el('game-search')?.value ?? '';
+  const q = toHira(raw);
+  const hits = q ? searchHits(q, fitsSift) : [];
+  el('screen-home').classList.toggle('hitting', !!q); // 一覧と仲間へ飛ぶ札を隠す
+  showHits(el('game-hits'), el('game-hit-n'), q, raw, hits, (id) => gameTile(id, favorites().includes(id)));
   syncSift();
   const narrow = !!q || !!peopleOn || newOnly;
   el('game-find').classList.toggle('sifting', narrow); // 1段に畳んだ帯の 🔍 に色（隠れた段で絞っていることが分かるように）
@@ -2712,7 +2770,7 @@ function filterGames() {
 //   ゆっくり開け閉めするのは見出しか仲間へ飛ぶ札を押したときだけ（.folding。絞り込みで開け閉めするときにも動かすと、人数の札の「詰まって並び直す」が途中の高さを測ってしまう）。
 // 13 遊んだ数の帯: 仲間の見出しに「4/22」（この端末で遊んだゲームの数 / その仲間のゲームの数）と細い帯。遊んでホームへ戻ると、その札の点がはじけて消え、帯が1つ伸びる。
 //   ホームの一覧は戻っても描き直さないので、遊んだと記録されたゲームを freshPlayed にためておき、ホームが出ていて札・見出しが画面に入ったときに動かす（playFresh）。
-// 12 いまいる仲間: 一覧を送るのに合わせて、上に残る帯のすぐ下に来ている仲間の札（仲間へ飛ぶボタン）に色を付け、札の列もその札が見える所まで送る（spyCats）。
+// 12 いまいる仲間: 一覧を送るのに合わせて、上に残る帯のすぐ下に来ている仲間の札（仲間へ飛ぶボタン）に色を付ける（spyCats）。
 //   Claude の判断: 上の帯が画面の上に貼り付く前（ホームの頭を見ている間）と、仲間でない段（お気に入り など）にいる間は、どの札にも色を付けない。
 // 14 もしかして: 検索で1つも見つからないとき、読みが近いゲームを「もしかして」の札で出す（nearGames。ゲームを変える小窓も同じ）。
 const FOLD_KEY = 'bg-cat-fold';
@@ -2749,6 +2807,7 @@ let freshPlayed = new Set(); // 遊んだと記録されたが、ホームの札
 const FRESH_WAIT_MS = 600; // ホームが出てから点がはじけ始めるまで（画面の切り替えの動きが終わってから）
 function playFresh() {
   if (!freshPlayed.size || el('screen-home').hidden) return;
+  if (!dotsOn) renderHome(); // はじめての1本を遊んだ: ほかの札に「まだ遊んでいない」点を付ける（anyPlayed）
   const ids = [...freshPlayed];
   freshPlayed = new Set();
   const still = lessMotion() || !('IntersectionObserver' in window);
@@ -2760,7 +2819,7 @@ function playFresh() {
   const grown = new Map(); // 仲間の段 → 増えた数
   for (const id of ids) {
     // 「もしかして」の札（#game-maybe）も同じ（検索の字は戻っても残るので、そこから遊んだ札に点が残っていた。2026-12-08 の Codex の点検）
-    for (const t of document.querySelectorAll(`#game-list .tile[data-id="${CSS.escape(id)}"], #game-maybe .tile[data-id="${CSS.escape(id)}"]`)) {
+    for (const t of document.querySelectorAll(`:is(#game-list, #game-maybe, #game-hits) .tile[data-id="${CSS.escape(id)}"]`)) {
       const d = t.querySelector('.tile-new');
       if (!d) continue;
       const rest = [t.classList.contains('fav') ? 'お気に入り' : '', t.classList.contains('locked') ? '今日はお休み' : ''].filter(Boolean);
@@ -2805,7 +2864,6 @@ function spyCats() {
   }
   for (const b of cats.children) {
     const hit = b.dataset.cat === cur;
-    if (hit && !b.classList.contains('here')) cats.scrollTo({ left: b.offsetLeft - cats.offsetLeft - 60, behavior: lessMotion() ? 'auto' : 'smooth' });
     b.classList.toggle('here', hit);
     if (hit) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
   }
@@ -2890,7 +2948,11 @@ function renderHome() {
   closeProfile(); // 名前を押すと小さな札（2026-11-17）: ホームへ戻ったら閉じる
   const owner = canHost();
   el('game-find').hidden = !owner;
-  el('game-search').oninput = filterGames;
+  el('game-search').oninput = () => {
+    filterGames();
+    const find = el('game-find'), hits = el('game-hits');
+    if (!hits.hidden && find.classList.contains('stuck')) window.scrollBy(0, hits.getBoundingClientRect().top - find.getBoundingClientRect().bottom - 6); // 下へ送ったまま打ったとき: いちばん合う札（先頭）から見せる
+  };
   renderPeople();
   // ホームの頭を短く（2026-12-10 本人の選択。room.md「UI・UX の30回目」の1）: 部屋を作れる端末では説明の2行を出さず、部屋コードの欄は「🔑 コードで入る」に畳む。
   // Claude の判断: 部屋を作れない端末（ウェブ版で持ち主の印が無い）は部屋コードで入るしかないので、今までどおり一言を出し、欄も開いたままにして「🔑」は出さない
@@ -2906,6 +2968,7 @@ function renderHome() {
   const cats = el('game-cats');
   list.innerHTML = '';
   cats.innerHTML = '';
+  dotsOn = anyPlayed();
   if (!owner) { playedShelf(list); return; }
   const favs = favorites();
   // ホームに「さっき遊んだ」の列（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: 一番上に、その端末で最近遊んだ5つを横一列に（records.js の recent）。
@@ -2957,7 +3020,7 @@ function renderHome() {
     b.type = 'button';
     b.className = 'cat-btn';
     b.dataset.cat = key;
-    b.textContent = name;
+    catFace(b, key);
     b.onclick = () => {
       if (!sec.classList.contains('open')) toggleCat(sec, true);
       el('game-search').blur();
@@ -2967,7 +3030,8 @@ function renderHome() {
     };
     cats.append(b);
   }
-  delete el('game-maybe').dataset.ids; // 「もしかして」の札も作り直す（お気に入りの ★ などが変わっているため）
+  delete el('game-maybe').dataset.ids; // 「もしかして」とさがした結果の札も作り直す（お気に入りの ★ などが変わっているため）
+  el('game-hits').replaceChildren();
   filterGames();
 }
 
@@ -3035,7 +3099,7 @@ function gameTile(id, fav, onPick) {
   if (len) t.insertAdjacentHTML('beforeend', `<span class="tile-len">⏱ ${len}</span>`);
   // ホームの札に「まだ遊んでいない」点（2026-12-02 本人の選択。room.md「UI・UX の19回目」）: この端末の記録（records.js の games）に遊んだ対局が無いゲームの札の角に小さな点。
   // Claude の判断: ホームの一覧だけ（ゲームを変える小窓には出さない）。記録は 2026-10-22 から数えているので、それより前に遊んだだけのゲームにも点が付く
-  const fresh = !onPick && (!(playedGames()[id]?.p > 0) || freshPlayed.has(id)); // freshPlayed: 遊んだばかりで、点がはじけるのをまだ見せていない（2026-12-06。playFresh）
+  const fresh = !onPick && anyPlayed() && (isFresh(id) || freshPlayed.has(id)); // freshPlayed: 遊んだばかりで、点がはじけるのをまだ見せていない（2026-12-06。playFresh）
   if (fresh) t.append(Object.assign(document.createElement('span'), { className: 'tile-new' }));
   // 日替わりの遊び（2026-12-04 本人の決定。unlock.js）: 開いていない遊びの札に 🔒 を付けて薄くする（押せるまま。押すと開け方の小窓）。
   // ホームの札は自分が開けている遊び、ゲームを変える小窓の札は部屋で遊べる遊び（roomOpen）で見る
@@ -4738,18 +4802,20 @@ function renderAwayLobby(game, st) {
   const hist = historyLine();
   if (hist) board.append(hist);
   board.append(meTools());
-  const v = votePanel();
+  const v = votedTiles();
   if (v) board.append(v);
   const controls = ctl();
   controls.append(makeButton('▶ 対局の画面に戻る', backFromLobby));
   appendMemberPanel();
 }
 
-// 待合室の「自分のこと」の段: 名前を変える・自分の記録（ランキング）
+// 対局の途中で見に来た待合室の「自分のこと」の段: 名前を変える・自分の記録（ランキング）・投票（ゲストだけの画面なのでいつも出す）
 function meTools() {
   const row = document.createElement('div');
   row.className = 'lobby-me';
-  row.append(renameButton(), makeButton('🏆 自分の成績', openRanking, 'secondary small'));
+  const vote = voteButton();
+  vote.classList.add('small');
+  row.append(renameButton(), makeButton('🏆 自分の成績', openRanking, 'secondary small'), vote);
   return row;
 }
 
@@ -4792,17 +4858,21 @@ const nextRulesOf = () => ({ ...rulesOf(S.gameId, S.rules), ...againRules() });
 // 作った人が「もう一回」を押したら、見終わったと見て数え始める（2026-12-25 本人の決定）
 const againHeld = () => !againIds().includes(S.members[0]) && (S.isHost ? reviewing() : S.hostReview?.key === reviewKey() && S.hostReview.k < S.moves.length);
 const againWith = (ids, v = againVer(), rules = againRules()) => ({ round: S.round, ids, v, ...(rules ? { rules } : {}) });
-function sayAgain(ok) {
-  if (S.isHost) onAgain(S.myId, ok, S.round, againVer());
-  else { send({ type: 'again', ok, round: S.round, v: againVer() }); if (ok) { S.again = againWith([...againIds(), S.myId]); render(); } }
+// 結果からそのまま「ほかの遊び」（2026-12-28 本人の選択。room.md「UI・UX の40回目」の9）: 結果の画面の「🎰 ほかの遊び」（ok: false に draw: true）を押すと、
+// 全員で待合室へ移って、そのまま遊びの抽選（startDraw）が始まる。前は 待合室へ → 🎰 抽選 → みんなで選ぶ の3回だった。自分でゲームを選ぶときは「🏠」で今までどおり待合室へ
+// Claude の判断: 抽選の小窓がすぐ出るので「待合室を選んだので…」のお知らせは出さない。引けるゲームが無いとき（人数が足りない など）は、待合室へ戻って startDraw の一言が出る
+function sayAgain(ok, draw = false) {
+  if (S.isHost) onAgain(S.myId, ok, S.round, againVer(), draw);
+  else { send({ type: 'again', ok, round: S.round, v: againVer(), draw: draw || undefined }); if (ok) { S.again = againWith([...againIds(), S.myId]); render(); } }
 }
 // v = OK を押した画面で見えていたルールの版。ホストがルールを変えたあとに届いた、変える前の OK は数えない（押し直してもらう）
-function onAgain(id, ok, round, v) {
+function onAgain(id, ok, round, v, draw = false) {
   if (!S.isHost || round !== S.round || !againNeed().includes(id)) return;
   if (ok && Number.isInteger(v) && v !== againVer()) return;
   if (!ok) {
-    if (id !== S.myId) toast(`${nameOf(id)}が待合室を選んだので、みんなで待合室へ戻ります`, id); // 自分で押したときは出さない（2026-12-22。UI・UX の38回目の11）
+    if (id !== S.myId && !draw) toast(`${nameOf(id)}が待合室を選んだので、みんなで待合室へ戻ります`, id); // 自分で押したときは出さない（2026-12-22。UI・UX の38回目の11）
     newRound(S.gameId, { lobby: true });
+    if (draw) startDraw(id);
     return;
   }
   if (!againIds().includes(id)) S.again = againWith([...againIds(), id]);
@@ -4953,7 +5023,7 @@ function appendAgain() {
   acts.className = 'again-acts';
   const elapsed = Date.now() - S.againSeen[key];
   const drain = (cls) => { const d = document.createElement('span'); d.className = cls; d.style.setProperty('--again-ms', `${AGAIN_MS}ms`); d.style.setProperty('--again-at', `${elapsed}ms`); d.setAttribute('aria-hidden', 'true'); return d; };
-  // 「✅ もう一回」と「🏠 待合室へ」を画面の下に留める（2026-12-10 本人の選択。room.md「UI・UX の32回目」の1）: 待合室の「始める」と同じ #dock に出す
+  // 「✅ もう一回」と「🎰 ほかの遊び」「🏠」（2026-12-28 までは「🏠 待合室へ（ほかの遊び）」の1つ。sayAgain）を画面の下に留める（2026-12-10 本人の選択。room.md「UI・UX の32回目」の1）: 待合室の「始める」と同じ #dock に出す
   // （3×3 のマルバツでも「✅ もう一回」は上から 940px で、高さ844のスマホでは画面の外だった）。「やめる（部屋を出る）」・次のルール・⚙ 部屋のメニューは今の場所のまま。
   // Claude の判断: OK を押したあとの「みんなを待っています」と細い帯も同じ段に出す（押した所で待てるように）
   const dock = el('dock');
@@ -4961,7 +5031,11 @@ function appendAgain() {
     const ok = makeButton('✅ もう一回', () => afterAd(() => sayAgain(true)));
     ok.classList.add('again-ok');
     if (!lessMotion() && !held) { const label = document.createElement('span'); label.className = 'again-label'; label.append(...ok.childNodes); ok.append(drain('again-drain'), label); }
-    dock.replaceChildren(ok, makeButton('🏠 待合室へ（ほかの遊び）', () => afterAd(() => sayAgain(false)), 'secondary'));
+    const home = makeButton('🏠', () => afterAd(() => sayAgain(false)), 'secondary');
+    home.classList.add('dock-home');
+    home.title = '待合室へ';
+    home.setAttribute('aria-label', '待合室へ');
+    dock.replaceChildren(ok, makeButton('🎰 ほかの遊び', () => afterAd(() => sayAgain(false, true)), 'secondary'), home);
     dock.classList.add('again-dock');
     dock.hidden = false;
     acts.append(makeButton('やめる（部屋を出る）', () => leave(), 'ghost small'));
@@ -6962,6 +7036,12 @@ function wantersOf(k, value) {
   wants.vals.set(key, value);
   return [...set].filter((id) => S.members.includes(id) && id !== S.members[0]);
 }
+// ゲストが自分の ✋ を付け外しして知らせる
+function tellWant(k, on) {
+  noteWant(S.myId, S.gameId, k, on);
+  send({ type: 'want', g: S.gameId, k, on }, 0);
+  render();
+}
 function wantPart(label, text, x, value) {
   const who = wantersOf(x.key, value);
   if (S.isHost) {
@@ -6985,18 +7065,81 @@ function wantPart(label, text, x, value) {
   btn.textContent = mine ? '✋ 希望中' : '✋';
   btn.setAttribute('aria-pressed', String(mine));
   btn.setAttribute('aria-label', mine ? `${x.label}: 希望を取り消す` : `${x.label}: この設定にしたいとホストに伝える`);
-  btn.onclick = (e) => {
-    e.preventDefault();
-    const on = !mine;
-    noteWant(S.myId, S.gameId, x.key, on);
-    send({ type: 'want', g: S.gameId, k: x.key, on }, 0);
-    render();
-  };
+  btn.onclick = (e) => { e.preventDefault(); tellWant(x.key, !mine); };
   if (mine) label.classList.add('want-on');
   label.append(btn);
 }
 
 const RULE_SEG_MAX = 4; // 詳細設定で、札の列にする選び方の数の上限（これより多ければ選ぶ欄）
+// 「あり／なし」を押す札に（2026-12-28 本人の選択。room.md「UI・UX の40回目」の5）: あり／なしだけの設定（スイッチの行と、「あり・なし」の2択の行）が FLAG_MIN 個以上あるゲームでは、
+// それを1つの札（.flag。data-rule に鍵）ずつの列にまとめ、おまかせのすぐ下に置く（大富豪は16行が 886→319px）。2個までのゲームと、ほかの選び方の行は今までどおり。
+// 部屋を作った人は押すと付け外し、ゲストは押すと説明と「✋ 入れたい／無しにしたい」（前は17個の行の全部に ✋ が並んでいた）。説明の文は、最後に押した札の分だけ列の下に1つ出す（S.flagOpen。この端末だけ）。
+// Claude の判断: 希望した人の名前（前は行ごとに出していた）は、押さなくても見えるように列の下に「✋ 7渡し … たろう」と並べる（押すと付け外しになり、希望も消えるため）。はじめと変えた札の角に点（色の付いた札でも見える色）
+const FLAG_MIN = 3;
+// あり／なしだけの設定なら [ありの値, なしの値]、そうでなければ null
+function yesNoOf(x) {
+  if (!x.choices) return [true, false];
+  const of = (name) => x.choices.find((c) => c[1] === name);
+  return x.choices.length === 2 && of('あり') && of('なし') ? [of('あり')[0], of('なし')[0]] : null;
+}
+function ruleFlags(flags, cur, set, lit) {
+  const box = document.createElement('div');
+  box.className = 'rule-flags';
+  const row = document.createElement('div');
+  row.className = 'flag-row';
+  const online = S.mode === 'online';
+  const wanted = []; // [設定, 希望した人の id]
+  const openKey = (x) => `${S.gameId}:${x.key}`;
+  for (const x of flags) {
+    const [yes, no] = yesNoOf(x);
+    const on = cur[x.key] === yes;
+    const who = online ? wantersOf(x.key, cur[x.key]) : [];
+    const mine = who.includes(S.myId);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'flag' + (on ? ' on' : '') + (cur[x.key] !== x.def ? ' chg' : '') + (S.flagOpen === openKey(x) ? ' pick' : '');
+    b.dataset.rule = x.key;
+    b.textContent = x.label;
+    b.title = x.desc ?? '';
+    if (S.isHost) { b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', String(on)); } else {
+      b.setAttribute('aria-label', `${x.label}: ${on ? 'あり' : 'なし'}`);
+      b.setAttribute('aria-expanded', String(S.flagOpen === openKey(x)));
+    }
+    if (S.isHost && who.length) wanted.push([x, who]);
+    if (S.isHost ? who.length : mine) b.append(Object.assign(document.createElement('i'), { className: 'flag-want', textContent: S.isHost ? `✋${who.length}` : '✋' }));
+    if (lit[x.key] !== undefined) litRule(b, lit[x.key]);
+    b.onclick = () => {
+      if (S.isHost) { S.flagOpen = openKey(x); set(x.key, on ? no : yes); return; }
+      S.flagOpen = S.flagOpen === openKey(x) ? null : openKey(x);
+      render();
+    };
+    row.append(b);
+  }
+  box.append(row);
+  const x = flags.find((y) => S.flagOpen === openKey(y));
+  if (x) {
+    const tip = document.createElement('div');
+    tip.className = 'flag-tip';
+    const t = document.createElement('span');
+    t.innerHTML = `<b>${esc(x.label)}</b> ${esc(x.desc ?? '')}`;
+    tip.append(t);
+    if (!S.isHost && online && S.members.includes(S.myId)) {
+      const mine = wantersOf(x.key, cur[x.key]).includes(S.myId);
+      const w = makeButton(mine ? '✋ 希望中' : `✋ ${cur[x.key] === yesNoOf(x)[0] ? '無しにしたい' : '入れたい'}`, () => tellWant(x.key, !mine), mine ? 'primary small' : 'secondary small');
+      w.setAttribute('aria-pressed', String(mine));
+      if (mine) w.setAttribute('aria-label', `${x.label}: 希望を取り消す`);
+      tip.append(w);
+    }
+    box.append(tip);
+  }
+  for (const [y, who] of wanted) {
+    const line = document.createElement('small');
+    line.className = 'want-who flag-who';
+    line.textContent = `✋ ${y.label} … ${who.map((id) => nameOf(id)).join('・')}`; // 名前は外から来た文字なので textContent
+    box.append(line);
+  }
+  return box;
+}
 function rulesPanel(game) {
   const det = document.createElement('details');
   det.className = 'lobby-rules';
@@ -7051,8 +7194,12 @@ function rulesPanel(game) {
   }
   // 詳細設定を短く（2026-12-07 本人の選択。room.md「UI・UX の26回目」の3）: 行（.rule-row。data-rule に鍵）は名前と選ぶ部品だけ。あり／なしはスイッチ（role="switch"）、
   // 2〜RULE_SEG_MAX 択は札の列（.rule-seg の .rule-opt。data-i に何番目か）、それより多ければ今までどおり選ぶ欄（select）。説明の文は、名前を押したときだけ行の下に開く（S.ruleOpen。この端末だけ）。
-  // 最初と変えた行には点（.chg）。前は、どの行にも説明の文がいつも出ていた（チェックの箱と選ぶ欄）。道具（tools/play-common.mjs の --rule）は data-rule とこの部品を押す
+  // 最初と変えた行には点（.chg）。前は、どの行にも説明の文がいつも出ていた（チェックの箱と選ぶ欄）。道具（tools/play-common.mjs の --rule）は data-rule とこの部品（あり／なしの札 .flag も）を押す
+  const yesNo = game.settings.filter(yesNoOf);
+  const flags = yesNo.length >= FLAG_MIN ? yesNo : [];
+  if (flags.length) det.append(ruleFlags(flags, cur, set, lit));
   for (const x of game.settings) {
+    if (flags.includes(x)) continue;
     const row = document.createElement('div');
     row.className = 'rule-row' + (cur[x.key] !== x.def ? ' chg' : '');
     row.dataset.rule = x.key;
@@ -7457,7 +7604,9 @@ function onKicked(ban = true) {
 // Claude の判断: 段の順は 投票 → ★お気に入り → 仲間（お気に入り・投票の段の札は仲間の中にも残す。ホームと同じ）。いまのゲームの札には枠を付ける。
 //   開いている間に届いた投票は出し直さない（開き直せば出る）。検索の欄に自分で focus を移すのは PC だけ（iPhone で勝手にキーボードを出さない）。
 function gameSelect() {
-  return makeButton('🔄 ゲームを変える', openGamePicker, 'secondary');
+  const b = makeButton('🔄 ゲームを変える', () => openGamePicker(), 'secondary');
+  b.setAttribute('aria-label', 'ゲームを変える');
+  return b;
 }
 // 部屋の中で遊びを選んだ（ゲームを変える小窓・開けた遊びの小窓・閉じた遊びの小窓の「この遊びにする」）
 function pickRoomGame(id) {
@@ -7482,15 +7631,17 @@ function pickRoomGame(id) {
   }
   newRound(id, { lobby: true });
 }
-function openGamePicker() {
+// voting = ゲストの投票（votedTiles の上）。見出しと、札を押したときだけが違う
+function openGamePicker(voting = false) {
   closeInvite();
+  const title = voting ? '遊びたいゲームに投票' : 'ゲームを変える';
   const favs = favorites();
   const votes = S.mode === 'online' ? voteCounts() : {};
   const pop = document.createElement('div');
   pop.className = 'invite-pop picker-pop';
   pop.setAttribute('role', 'dialog');
   pop.setAttribute('aria-modal', 'true');
-  pop.setAttribute('aria-label', 'ゲームを変える');
+  pop.setAttribute('aria-label', title);
   const box = document.createElement('div');
   box.className = 'invite-box game-picker';
   const find = document.createElement('div');
@@ -7498,7 +7649,7 @@ function openGamePicker() {
   const head = document.createElement('div');
   head.className = 'picker-head';
   const h = document.createElement('h3');
-  h.textContent = 'ゲームを変える';
+  h.textContent = title;
   head.append(h);
   const search = document.createElement('input');
   search.type = 'search';
@@ -7510,33 +7661,46 @@ function openGamePicker() {
   search.setAttribute('aria-label', 'ゲームを探す');
   const cats = document.createElement('div');
   cats.className = 'game-cats';
-  find.append(head, search, cats);
+  const num = document.createElement('p'); // さがした本数（showHits）
+  num.className = 'hit-n';
+  num.setAttribute('role', 'status');
+  num.hidden = true;
+  find.append(head, search, cats, num);
   const list = document.createElement('div');
+  list.className = 'pick-list';
+  const hits = document.createElement('div');
+  hits.className = 'tiles game-hits';
+  hits.hidden = true;
   const none = document.createElement('p');
   none.className = 'game-search-none';
   none.textContent = '見つかりませんでした';
   none.hidden = true;
-  const ready = (ids) => ids.filter((id) => GAMES[id].ready);
+  // 投票の一覧には、部屋を作った人が開けていない遊び（アプリ版の日替わりの遊び。投票できない 🔒 の札が100本を超える）を並べない。字でさがしたときは 🔒 を付けて出す
+  const ready = (ids) => ids.filter((id) => GAMES[id].ready && (!voting || roomOpen(id)));
   const voted = ready(GAME_ORDER.filter((id) => votes[id])).sort((a, b) => votes[b] - votes[a]);
   const groups = [
     ['vote', '🗳 みんなの投票', voted],
     ['fav', '★ お気に入り', ready(GAME_ORDER.filter((id) => favs.includes(id)))],
     ...CATEGORIES.map((c) => [c.key, c.name, ready(GAME_ORDER.filter((id) => c.ids.includes(id)))]),
   ];
-  const pick = pickRoomGame;
+  const pick = voting ? voteFor : pickRoomGame;
   // 小窓の札（いまのゲームの枠・投票の数・「あと◯人」の印つき）。下の「もしかして」の札も同じ形
   const pickerTile = (id) => {
     const t = gameTile(id, favs.includes(id), () => pick(id));
     t.dataset.peek = id; // 長押しで遊び方の図（2026-12-10。UI・UX の30回目の2）
     const g = GAMES[id];
     const notes = [];
-    if (id === S.gameId) { t.classList.add('current'); t.setAttribute('aria-current', 'true'); notes.push('いまのゲーム'); }
+    if (id === S.gameId) {
+      if (voting) { t.disabled = true; t.classList.add('cant'); } else { t.classList.add('current'); t.setAttribute('aria-current', 'true'); } // いまのゲームには投票できない（枠を付けると、自分の票の枠と見分けられない）
+      notes.push('いまのゲーム');
+    }
     if (votes[id]) {
       const v = document.createElement('span');
       v.className = 'tile-vote';
       v.textContent = `🗳${votes[id]}`;
       t.append(v);
       notes.push(`投票${votes[id]}`);
+      if (voting && S.votes?.[S.myId] === id) { t.classList.add('mine'); notes.push('あなたの票。押すと取り消し'); }
     }
     if (S.mode === 'online' && !playableNow(g) && roomOpen(id)) {
       const need = Math.max(g.live ? 2 : g.minPlayers, 2) - S.members.length;
@@ -7571,31 +7735,22 @@ function openGamePicker() {
     b.type = 'button';
     b.className = 'cat-btn';
     b.dataset.cat = key;
-    b.textContent = name;
+    catFace(b, key);
     // 検索の帯の下に見出しが来るように、小窓の中を送る（小窓の中が動く。ホームのように画面は動かない）
     b.onclick = () => box.scrollBy({ top: hd.getBoundingClientRect().top - find.getBoundingClientRect().bottom - 6, behavior: lessMotion() ? 'auto' : 'smooth' });
     cats.append(b);
   }
-  // ホームの filterGames と同じ絞り方（名前・読み・説明）
+  // ホームの filterGames と同じ探し方（名前・読み・説明。結果は1つの段）
   search.oninput = () => {
     const q = toHira(search.value);
-    let shown = 0;
-    for (const sec of list.children) {
-      let n = 0;
-      for (const t of sec.querySelectorAll('.tile')) {
-        const hit = !q || gameHay(t.dataset.id).includes(q);
-        t.hidden = !hit;
-        if (hit) n++;
-      }
-      sec.hidden = !n;
-      const chip = cats.querySelector(`[data-cat="${sec.dataset.cat}"]`);
-      if (chip) chip.hidden = !n;
-      shown += n;
-    }
-    none.hidden = shown > 0;
-    showMaybe(maybe, shown ? [] : nearGames(q), pickerTile); // もしかして（2026-12-06。ホームの一覧の節）
+    const found = q ? searchHits(q) : [];
+    box.classList.toggle('hitting', !!q);
+    showHits(hits, num, q, search.value, found, pickerTile);
+    none.hidden = !q || found.length > 0;
+    showMaybe(maybe, q && !found.length ? nearGames(q) : [], pickerTile); // もしかして（2026-12-06。ホームの一覧の節）
+    box.scrollTop = 0;
   };
-  box.append(find, none, maybe, list, closeBar());
+  box.append(find, none, maybe, hits, list, closeBar());
   pop.append(box);
   pop.addEventListener('click', (e) => { if (e.target === pop) closeInvite(); });
   pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInvite(); });
@@ -8364,8 +8519,8 @@ function enterPlay() {
   render();
 }
 
-// ask = false は、もう聞いたあと（ブラウザの「戻る」で聞いた）
-function leave(ask = true) {
+// ask = false は、もう聞いたあと（ブラウザの「戻る」で聞いた）。card = false は、ホームにまとめの札を出さない（お開きの小窓で見たあと）
+function leave(ask = true, card = true) {
   if (S?.mode === 'online' && ask && !notInYet()) {
     const s0 = S;
     askLeave().then((ok) => { if (ok && S === s0) leave(false); });
@@ -8393,9 +8548,9 @@ function leave(ask = true) {
   setTurnTitle(false);
   setUrlRoom(null);
   showScreen('home');
-  if (sum) showRoomSummary(sum);
+  if (sum && card) showRoomSummary(sum);
   if (back?.from) {
-    const tileIc = () => [...el('game-list').querySelectorAll(`.tile[data-id="${back.id}"] .tile-ic`)].find((x) => { const r = x.getBoundingClientRect(); return r.height && r.top >= 0 && r.bottom <= innerHeight; });
+    const tileIc = () => [...homeTiles()].filter((t) => t.dataset.id === back.id).map((t) => t.querySelector('.tile-ic')).find((x) => { const r = x.getBoundingClientRect(); return r.height && r.top >= 0 && r.bottom <= innerHeight; });
     flyIcon({ ...back.from, node: null }, tileIc);
   }
 }
@@ -8472,6 +8627,8 @@ window.addEventListener('popstate', () => {
 //  - ホストで、部屋にほかの人がいる → 部屋の人の札が止まって薄くなり、対局の途中は「みんなの対局が止まります」、待合室は「みんなは次の対局を始められません」
 //    （CPU の手はホストの端末だけが考え、ゲストは始められないため。ゲストの画面は「部屋を作った人が出ました」になる）。
 //  - それ以外（待合室のゲスト・観戦の人・ひとりのホスト）は「部屋を出ますか？」だけ。同じ画面の対局は「対局をやめてホームに戻りますか？」。
+//  - 2026-12-28 から: ホストで、ほかの人がいて、1回でも決着した部屋の待合室・結果の画面 → みんなで「お開き」（closeAward の下）。いちばん大きいボタンは「🏆 表彰して、みんなでお開き」、
+//    その下に「残る」と「先に出る」（今までの「出る」）。対局の途中と、まだ1回も決着していない部屋は今までどおり
 function askLeave() {
   return new Promise((resolve) => {
     closeInvite();
@@ -8490,8 +8647,13 @@ function askLeave() {
       say = 'あなたの席は CPU が代わりに打ちます';
     }
     const title = online ? '部屋を出ますか？' : '対局をやめてホームに戻りますか？';
+    const party = online && S.isHost && others.length > 0 && !mid && S.tally?.games > 0;
+    if (party) {
+      pic = `<div class="end-pic" aria-hidden="true"><span>🥉</span><span>🥇</span><span>🥈</span></div>${iconRow(roomIcons())}`;
+      say = '';
+    }
     const pop = document.createElement('div');
-    pop.className = 'invite-pop leave-pop';
+    pop.className = 'invite-pop leave-pop' + (party ? ' party' : '');
     pop.setAttribute('role', 'alertdialog');
     pop.setAttribute('aria-modal', 'true');
     pop.setAttribute('aria-label', title);
@@ -8500,7 +8662,12 @@ function askLeave() {
     const done = (v) => { if (settled) return; settled = true; dropPop(pop); syncLook(); resolve(v); };
     const row = document.createElement('div');
     row.className = 'invite-actions';
-    row.append(makeButton(online ? '残る' : '続ける', () => done(false), 'primary'), makeButton(online ? '出る' : 'ホームへ', () => done(true), 'secondary'));
+    if (party) {
+      const go = makeButton('🏆 表彰して、みんなでお開き', () => { done(false); send({ type: 'award', end: true }); showAward(true); });
+      go.classList.add('end-go');
+      pop.querySelector('.invite-box').append(go);
+      row.append(makeButton('残る', () => done(false), 'secondary'), makeButton('先に出る', () => done(true), 'ghost'));
+    } else row.append(makeButton(online ? '残る' : '続ける', () => done(false), 'primary'), makeButton(online ? '出る' : 'ホームへ', () => done(true), 'secondary'));
     pop.querySelector('.invite-box').append(row);
     pop.addEventListener('click', (e) => { if (e.target === pop) done(false); });
     pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(false); });
@@ -9788,7 +9955,7 @@ function onMessage(msg) {
       if (!S.isHost && (!S.members.length || msg.from === S.members[0])) { onKicked(msg.ban !== false); return; }
       break;
     case 'again': // もう一回の OK（ok: false は待合室を選んだ）
-      if (S.isHost && msg.from !== S.myId) onAgain(msg.from, msg.ok === true, msg.round, msg.v);
+      if (S.isHost && msg.from !== S.myId) onAgain(msg.from, msg.ok === true, msg.round, msg.v, msg.draw === true);
       return;
     case 'away': // 対局の途中で待合室へ行った・戻った（その間、席は CPU）
       if (S.isHost && msg.from !== S.myId && msg.round === S.round && S.order?.includes(msg.from)) {
@@ -9815,7 +9982,7 @@ function onMessage(msg) {
       onReviewMsg(msg);
       return;
     case 'award': // お開きの表彰（ホストからだけ）。描き直さない
-      if (!S.isHost && S.members.length && msg.from === S.members[0]) showAward();
+      if (!S.isHost && S.members.length && msg.from === S.members[0]) showAward(msg.end === true);
       return;
     case 'ready': // 準備OK（待合室の間だけ。古い待合室の知らせは捨てる）
       if (S.isHost && msg.from !== S.myId && S.members.includes(msg.from) && msg.round === S.round && !S.order) {
@@ -9865,7 +10032,7 @@ function onMessage(msg) {
       } else if (!S.isHost && msg.from === S.members[0]) {
         S.hostLeft = true;
         if (S.mode === 'online' && !S.order) play('leave'); // 待合室の音: 部屋を作った人が出たときも「出た」を鳴らす（2026-12-15 の Codex の点検）
-        showHostLeft();
+        if (!endOpen()) showHostLeft(); // みんなで「お開き」の小窓が出ている間は重ねない
       }
       break;
     case 'ping':
@@ -10009,7 +10176,10 @@ function adoptState(msg) {
     S.seed = msg.seed;
     const began = !S.order && Array.isArray(msg.order) && msg.order.includes(S.myId); // 待合室から、自分が席にいる対局が始まった
     S.order = msg.order ? msg.order.slice() : null;
-    if (began) tabNotice('始まりました'); // ほかのタブを見ていた人に（2026-12-08。setTurnTitle の下）
+    if (began) {
+      tabNotice('始まりました'); // ほかのタブを見ていた人に（2026-12-08。setTurnTitle の下）
+      dropPop(document.querySelector('body > :is(.picker-pop, .award-pop):not(.closing)')); // 投票・ゲームを変える・表彰の小窓が、始まった盤を隠さないように（2026-12-28）
+    }
     S.cpus = msg.cpus;
     S.pick = Array.isArray(msg.pick) ? msg.pick.slice() : null;
     // 席の色（2026-11-13）。外から来た値なので、席の数と同じ長さで 0〜席の数−1 がちょうど1つずつのときだけ使う
@@ -10518,7 +10688,7 @@ function roomSummary() {
   const wins = Number.isInteger(t.wins?.[S.myId]) ? t.wins[S.myId] : 0;
   const host = S.members[0];
   const where = S.roomName ? `🏷 ${S.roomName}` : host === S.myId ? 'あなたの部屋' : `${nameOf(host)}の部屋`;
-  const icons = [...new Set((S.history ?? []).map((h) => h.g).filter((g) => GAMES[g]))].slice(0, 6).map((g) => GAMES[g]);
+  const icons = roomIcons();
   const top = awardRanks()[0];
   const best = top ? `${top.ids.slice(0, 2).map((id) => (id === S.myId ? 'あなた' : nameOf(id))).join('・')}（${top.n}${ptsOn(t) ? '点' : '勝'}）` : '';
   return { where, mine, wins, icons, best };
@@ -10555,14 +10725,14 @@ function showRoomSummary(sum) {
   // まとめの札を画像で保存・共有（2026-12-04 本人の選択。room.md「UI・UX の23回目」）: アプリ版はいまの画面を画像にする（shareScreen。札がホームの上にある）、
   // ウェブ版は札の中身を絵（canvas）に描き直して、共有の画面（navigator.share のファイル）か、それが無い端末では画像を保存する。押したら札は時間で消さない（Claude の判断）
   const timer = setTimeout(() => box.remove(), ROOM_SUM_MS);
-  const share = makeButton('📷 画像で保存・共有', async () => {
-    clearTimeout(timer);
-    const ok = canShare() ? await shareScreen() : await shareSumImage(sum);
-    if (!ok) toast('画像にできませんでした');
-  }, 'secondary small');
+  const share = makeButton('📷 画像で保存・共有', () => { clearTimeout(timer); saveSum(sum); }, 'secondary small');
   share.classList.add('room-sum-share');
   box.append(share);
   anchor.after(box);
+}
+async function saveSum(sum) {
+  const ok = canShare() ? await shareScreen() : await shareSumImage(sum);
+  if (!ok) toast('画像にできませんでした');
 }
 async function shareSumImage(sum) {
   const W = 640, H = 360, c = document.createElement('canvas');

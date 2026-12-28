@@ -13,8 +13,7 @@ export default async function ({ host, guests, shot, sleep }) {
   out.afterReady = await faces(host);
   // 2人目のゲストが遊び方を開く・1人目がゲームを変える小窓…はゲストに無いので、詳細設定を開く
   await g2.click('#btn-howto');
-  // 投票の欄（details.lobby-rules.vote-pick）が先にあるので外す（前は投票の欄を開いていた。2026-12-01 の Codex の点検）
-  out.opened = await g1.evaluate(() => { const d = document.querySelector('#board details.lobby-rules:not(.vote-pick)'); if (d) d.open = true; return d?.querySelector('summary')?.textContent ?? null; });
+  out.opened = await g1.evaluate(() => { const d = document.querySelector('#board details.lobby-rules'); if (d) d.open = true; return d?.querySelector('summary')?.textContent ?? null; });
   await sleep(1800);
   out.looks = await host.evaluate(() => [...document.querySelectorAll('.face-look')].map((x) => x.textContent));
   await shot(host, 'host-lobby', { full: true });
@@ -23,9 +22,9 @@ export default async function ({ host, guests, shot, sleep }) {
   await sleep(1500);
   out.hostTip = await host.evaluate(() => document.querySelector('.toggle-tip')?.textContent ?? null);
   out.guestChips = await g1.evaluate(() => [...document.querySelectorAll('.toggle-chip')].map((x) => `${x.className}|${x.textContent}`));
-  // 2人目のゲストが投票する（全部のゲームの札の欄を開いて押す）
+  // 2人目のゲストが投票する（2026-12-28 から小窓で）
   await g2.click('#btn-howto');
-  await g2.evaluate(() => { const d = document.querySelector('details.vote-pick'); d.open = true; d.querySelector('.vote-tile').click(); });
+  await g2.evaluate(() => { document.querySelector('.lg-vote').click(); document.querySelector('.picker-pop .tile:not([disabled])').click(); });
   await sleep(1500);
   out.voteMarks = await host.evaluate(() => [...document.querySelectorAll('.vote-top .voter')].map((x) => `${x.className}|${x.textContent}`));
   // くじ: ホストが押して、ゲストの画面で名前が動いているか

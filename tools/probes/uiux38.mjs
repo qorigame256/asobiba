@@ -78,7 +78,7 @@ async function home(ctx) {
   const s3 = await shown();
   ok('3 もう一度押すと元に戻る', s3.on === 'false' && s3.n === want.all, s3);
   // PC の2列では畳まない（背の低い窓で左の列を送っても、検索の欄は消えない）
-  await p.setViewportSize({ width: 1200, height: 60 }); await sleep(400); // これより高いと、左の列を送りきっても帯が隠れる位置まで届かない
+  await p.setViewportSize({ width: 1200, height: 30 }); await sleep(400); // これより高いと、左の列を送りきっても帯が隠れる位置まで届かない（2026-12-28 に仲間の札が1段になり、左の列が短くなった）
   await q(p, () => { document.querySelector('.home-side').scrollTop = 9999; dispatchEvent(new Event('scroll')); }); await sleep(300);
   const pc = await band();
   ok('1 PC の2列では畳まない', pc.top < -100 && !pc.stuck && pc.search === 'visible' && pc.btn === 0, pc);
@@ -288,7 +288,7 @@ async function pops(ctx) {
   ok('1局が終わる（確かめの前提）', await waitFor(host, () => !!document.querySelector('.end-stamp'), null, 6000), await flat(host, '#status')); await sleep(2600);
   const seeToast = (p) => q(p, () => { window.__t = []; new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains('toast-it')) window.__t.push(n.textContent); }).observe(document.querySelector('#toast'), { childList: true }); });
   await seeToast(host); await seeToast(g);
-  await host.click('button:has-text("待合室へ")').catch(() => menu(host, '待合室へ')); await sleep(600);
+  await host.click('#dock .dock-home'); await sleep(600);
   await host.click('[role=alertdialog] button:has-text("待合室へ")', { timeout: 1200 }).catch(() => {});
   await waitFor(host, () => !!document.querySelector('.lobby-game'), null, 8000); await sleep(900);
   out.toast = [await q(host, () => window.__t), await q(g, () => window.__t)];

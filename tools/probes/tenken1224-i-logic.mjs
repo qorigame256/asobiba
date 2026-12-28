@@ -233,11 +233,16 @@ for (const [id, sel] of [['narabe', '#board button'], ['mizu', '#board button'],
   ok(`${g.name}: CPU が考えている間、押しているボタンが作り直されない`, n >= 8 && menu + board <= n * 0.05, `見た ${n} メニュー ${menu} 盤 ${board}`);
 }
 { // 大縄とび: 跳べている間も「◯回目」が進む（CPU の空振りの描き直しが無くなったため、判定のたびに自分で書く）
-  await go('nawa'); S.order = [S.myId, 'cpu1', 'cpu2', 'cpu3']; D.render(); let i = 0; const seen = new Set();
-  while (!$('.nw-btn') && i++ < 600) await tick(20, 20);
-  const len = () => S.moves.filter((m) => m.p !== -1).length, n0 = len();
-  for (let t = 0; t < 9000 && len() === n0; t += 20) { await tick(20, 20); if (len() === n0) seen.add($('.cc-log')?.textContent.match(/（(\d+)回目）/)?.[1]); if (t % 60 === 0) fire($('.nw-btn'), 'pointerdown'); }
-  ok('大縄とび: 手が届かない間も「◯回目」が進む', seen.size >= 3, [...seen].join());
+  // CPU は1回ごとに3%でひっかかり、手が届くとそこで数え終わる。3回目まで見られるまで始め直す（1回だけでは、CPU 3人で6回に1回ほど運で落ちた。2026-12-28）
+  let best = [];
+  for (let again = 0; again < 8 && best.length < 3; again++) {
+    await go('nawa'); S.order = [S.myId, 'cpu1', 'cpu2', 'cpu3']; D.render(); let i = 0; const seen = new Set();
+    while (!$('.nw-btn') && i++ < 600) await tick(20, 20);
+    const len = () => S.moves.filter((m) => m.p !== -1).length, n0 = len();
+    for (let t = 0; t < 9000 && len() === n0; t += 20) { await tick(20, 20); if (len() === n0) seen.add($('.cc-log')?.textContent.match(/（(\d+)回目）/)?.[1]); if (t % 60 === 0) fire($('.nw-btn'), 'pointerdown'); }
+    if (seen.size > best.length) best = [...seen];
+  }
+  ok('大縄とび: 手が届かない間も「◯回目」が進む', best.length >= 3, best.join());
 }
 {
   await go('eitango'); const g = D.GAMES.eitango; S.order = [S.myId, 'cpu1', 'cpu2', 'cpu3']; D.render(); let on = 0, q = null, saw = 0;

@@ -4964,9 +4964,9 @@ for (let g = 0; g < 30; g++) {
     const mine = (p) => c.hands[p].filter((x) => rk(x) === c.played.num).length;
     const p = [1, 2, 3].find((q) => mine(q) + 1 <= 4 && mine(q) !== 3);
     const q = [1, 2, 3].find((x) => x !== p);
-    const rate = (st) => { let n = 0; for (let i = 0; i < 400; i++) if (DB.cpu(st, p).t === 'doubt') n++; return n; };
+    const rate = (st) => { let n = 0; for (let i = 0; i < 1600; i++) if (DB.cpu(st, p).t === 'doubt') n++; return n; };
     const alone = rate(c), joined = rate(DB.apply(c, { p: q, t: 'doubt', w: 0, ms: 300 }));
-    assert.ok(joined > alone + 40, '相乗り: CPU はほかの人が押していれば乗りやすい'); // 見込みは 0.10 → 0.30（400回で 40 → 120 回ほど）
+    assert.ok(joined > alone + 160, '相乗り: CPU はほかの人が押していれば乗りやすい'); // 見込みは 0.10 → 0.30（1600回で 160 → 480 回ほど。400回では運で落ちた。2026-12-28）
   }
   // CPU どうしで最後まで（反則を出さない・必ず終わる・札の数）と、同じ手の一覧から同じ局面
   for (let gg = 0; gg < quick(30, 8); gg++) {
@@ -7109,6 +7109,7 @@ for (const id of GAME_ORDER) {
   const { CATEGORIES } = await import('../app/js/games/index.js');
   for (const id of GAME_ORDER) assert.equal(CATEGORIES.filter((c) => c.ids.includes(id)).length, 1, `${id} はホームの一覧の仲間のちょうど1つに入っている`);
   for (const c of CATEGORIES) for (const id of c.ids) assert.ok(GAME_ORDER.includes(id), `仲間 ${c.key} の ${id} はゲームの一覧にある`);
+  for (const c of CATEGORIES) assert.ok(c.icon && c.short && [...c.short].length <= 5, `仲間 ${c.key} に、札の絵と5文字までの字がある（札は画面の幅を等分するので、長いと切れる）`);
 }
 // ゲームの絵はほかのゲームと重ねない（2026-12-18 本人の選択。room.md「UI・UX の36回目」の1）
 {

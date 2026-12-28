@@ -188,13 +188,13 @@ await scene('1-home', async (check) => {
   const open = await page.evaluate(() => ({ shown: [...document.querySelectorAll('.game-cat[data-cat="board"] .tile.locked')].filter((t) => t.offsetParent).length, n: document.querySelectorAll('.game-cat[data-cat="board"] .tile.locked').length, tog: document.querySelector('.game-cat[data-cat="board"] .rest-tog').textContent, last: document.querySelector('.game-cat[data-cat="board"] .tiles').lastElementChild.classList.contains('rest-tog') }));
   check(open.shown === open.n && open.tog === '▴畳む' && open.last, `押すと閉じた札が出て、最後に「畳む」（${JSON.stringify(open)}）`);
   await page.screenshot({ path: path.join(out, '1-home-locked.png') });
-  // 検索の間は畳んだ札も探せる
+  // 検索の間は畳んだ札も探せる（2026-12-28 から、さがした結果は #game-hits の1つの段に1回ずつ出る）
   await page.locator('.game-cat[data-cat="board"] .rest-tog').click();
   await page.click('#btn-find-open'); // 下へ送ると検索の欄は隠れ、🔍 で下りてくる（2026-12-22）
   await page.fill('#game-search', 'しょうぎ');
   await sleep(300);
-  const s = await page.evaluate(() => ({ hit: [...document.querySelectorAll('#game-list .tile[data-id="shogi"]')].filter((t) => t.offsetParent).length, togs: [...document.querySelectorAll('.rest-tog')].filter((t) => t.offsetParent).length }));
-  check(s.hit >= 1 && s.togs === 0, `検索すると畳んだ閉じた札も出て、お休みの札は隠れる（${JSON.stringify(s)}）`);
+  const s = await page.evaluate(() => ({ hit: [...document.querySelectorAll('#game-hits .tile[data-id="shogi"]')].filter((t) => t.offsetParent).length, togs: [...document.querySelectorAll('.rest-tog')].filter((t) => t.offsetParent).length }));
+  check(s.hit === 1 && s.togs === 0, `検索すると畳んだ閉じた札も出て、お休みの札は隠れる（${JSON.stringify(s)}）`);
   return page;
 });
 
@@ -424,12 +424,18 @@ await scene('11-room', async (check) => {
   await guest.fill('#ask-name', 'ゲスト');
   await guest.press('#ask-name', 'Enter');
   await guest.waitForSelector('#screen-play:not([hidden])', { timeout: 30000 });
-  await guest.waitForSelector('details.vote-pick', { timeout: 15000 });
-  await guest.evaluate(() => { const d = document.querySelector('details.vote-pick'); if (!d.open) d.querySelector('summary').click(); });
+  await guest.click('.lg-vote', { timeout: 15000 }); // 2026-12-28 から投票は小窓
+  await guest.waitForSelector('.picker-pop .tile');
   await sleep(500);
-  const votes = await count(guest, 'details.vote-pick .vote-tile');
-  check(votes === openN - 1, `ゲストの投票の札はホストの開けた遊びから今のゲームを除いた数（${votes} = ${openN} − 1）`);
+  const votes = await guest.evaluate(() => new Set([...document.querySelectorAll('.picker-pop .tile:not(.locked):not([disabled])')].map((t) => t.dataset.id)).size);
+  check(votes === openN - 1, `ゲストが投票できる札はホストの開けた遊びから今のゲームを除いた数（${votes} = ${openN} − 1）`);
+  const shut = await guest.evaluate(() => [...document.querySelectorAll('.picker-pop .tile.locked')].filter((t) => t.offsetParent).length);
   await guest.screenshot({ path: path.join(out, '11-room-guest.png') });
+  const closed = await host.evaluate(() => [...document.querySelectorAll('#game-list .tile.locked')].map((t) => t.dataset.id).find((id) => id !== 'shogi')); // 開いていない遊びを1つ
+  await guest.fill('.picker-pop .game-search', await host.evaluate((id) => document.querySelector(`#game-list .tile[data-id="${id}"] .tile-nm`).textContent, closed));
+  await sleep(300);
+  const found = await guest.evaluate((id) => document.querySelector(`.picker-pop .game-hits .tile[data-id="${id}"]`)?.classList.contains('locked') ?? null, closed);
+  check(shut === 0 && found === true, `投票の一覧に、開けていない遊びは並ばず（${shut}）、さがすと 🔒 で出る（${closed}・${found}）`);
   await guest.context().close();
   await host.click('button:has-text("ゲームを変える")');
   await host.waitForSelector('.game-picker .tile.locked');

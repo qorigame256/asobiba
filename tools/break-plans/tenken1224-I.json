@@ -397,6 +397,15 @@
       "expect": [
         "早送りの「今の盤へ」: マウスは押した瞬間に飛び、指は離すまで待つ"
       ]
+    },
+    {
+      "name": "大縄とびの「◯回目」を、判定のたびに自分で書かない",
+      "file": "app/js/games/nawa.js",
+      "old": "if (loc.judged !== was) ui.update(); //",
+      "new": "if (false) ui.update(); //",
+      "expect": [
+        "大縄とび: 手が届かない間も「◯回目」が進む"
+      ]
     }
   ]
 }

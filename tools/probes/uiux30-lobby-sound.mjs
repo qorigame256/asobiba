@@ -2,7 +2,7 @@
 //   node tools/play-two.mjs daifugo --guests 0 --no-start --script tools/probes/uiux30-lobby-sound.mjs
 // 見ること（返した値。各場面でホストと1人目のゲストが鳴らした待合室の音）:
 //   join1 = 1人目が入った（ホストだけ join。入った本人は鳴らない） / ready = 準備OK がそろった（ホストだけ allready）/ drawn = 抽選で決まった（2人とも drawn）
-//   join2 = 2人目が入った（2人とも join） / leave2 = 2人目が「← ホーム」で出た（2人とも leave） / inGame = 対局中に3人目が入った（どちらも鳴らない）
+//   join2 = 2人目が入った（2人とも join） / leave2 = 2人目が「← ホーム」で出た（2人とも leave。残りの全員が準備OK なので、ホストは allready も） / inGame = 対局中に3人目が入った（どちらも鳴らない）
 // 音は AudioBufferSourceNode の start を包み、鳴らした音の長さで見分ける（ブラウザは音を自分の速さに直して読むのでサンプル数は使えない）。
 // 長さは app/sounds/<名前>.wav から読むので、音を替えてもこのまま流せる。ほかの音と長さ（小数2桁）が重なったら、その旨を返す。
 import fs from 'node:fs';
@@ -43,7 +43,8 @@ export default async function ({ host, join, sleep, base, code }) {
   await g1.click('#dock button:has-text("準備OK")');
   await sleep(1500);
   out.ready = { host: await take(host), g1: await take(g1) };
-  await host.click('button:has-text("遊びの抽選")');
+  await host.click('.lg-acts .lg-draw'); // 2026-12-10 から「🎰 抽選」の「👥 みんなで選ぶ」（UI・UX の32回目の5）
+  await host.click('.draw-menu button:has-text("みんなで選ぶ")');
   await sleep(1500);
   await host.click('.draw-box .vote-tile >> nth=0');
   await g1.click('.draw-box .vote-tile >> nth=0');
@@ -73,7 +74,7 @@ export default async function ({ host, join, sleep, base, code }) {
     ready: same(out.ready, { host: ['allready'], g1: [] }),
     drawn: same(out.drawn, { host: ['drawn'], g1: ['drawn'] }),
     join2: same(out.join2, { host: ['join'], g1: ['join'] }),
-    leave2: same(out.leave2, { host: ['leave'], g1: ['leave'] }),
+    leave2: same(out.leave2, { host: ['leave', 'allready'], g1: ['leave'] }), // 1人目は抽選で札を選んだので準備OK のまま（2026-12-28。UI・UX の40回目の9）。まだの2人目が出て、全員そろう
     inGame: out.inGame.joined && same([out.inGame.host, out.inGame.g1], [[], []]),
   };
   for (const [k, ok] of Object.entries(want)) console.log(`${ok ? 'OK' : 'NG'}  ${k}`);

@@ -70,7 +70,7 @@ export default async function ({ host, guests, shot, sleep, game }) {
     }
     await sleep(3000);
     await sizes('mouikkai', ['.dock.again-dock', '.dock.again-dock .btn'], SIZES.slice(0, 5));
-    for (const p of all) await p.click('#dock button:has-text("待合室へ")').catch(() => {});
+    for (const p of all) await p.click('#dock .dock-home').catch(() => {});
     await host.waitForSelector('details.lobby-history', { timeout: 15000 });
     await host.evaluate(() => { document.querySelectorAll('details.lobby-history').forEach((d) => { d.open = true; }); document.querySelector('.hist-card')?.scrollIntoView({ block: 'center' }); });
     await sleep(900);

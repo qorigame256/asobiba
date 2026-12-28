@@ -56,7 +56,7 @@ export default async function ({ host, guests, join, readyAll, shot, sleep, base
   await g1.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
   await sleep(500);
   out.ruleChanged = await host.evaluate(() => {
-    const d = document.querySelector('#board details.lobby-rules:not(.vote-pick)');
+    const d = document.querySelector('#board details.lobby-rules');
     d.open = true;
     const sel = d.querySelector('select:not([disabled])');
     if (!sel) return null;
@@ -65,7 +65,7 @@ export default async function ({ host, guests, join, readyAll, shot, sleep, base
     return sel.closest('label')?.textContent?.trim().slice(0, 20);
   });
   await sleep(500);
-  await host.evaluate(() => { const d = document.querySelector('#board details.lobby-rules:not(.vote-pick)'); if (d) d.open = false; });
+  await host.evaluate(() => { const d = document.querySelector('#board details.lobby-rules'); if (d) d.open = false; });
   const p5 = await join('よにんめ');
   await sleep(3500);
   await g1.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });

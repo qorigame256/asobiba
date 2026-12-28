@@ -1,0 +1,458 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/uiux40.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "2",
+  "CHECK_ONLY": "home,first,rules,flag2,vote,again,late,bye,bye2",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/uiux40.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "1 札を等分しない（中身の幅）",
+   "file": "app/css/style.css",
+   "old": "grid-auto-columns: minmax(0, 1fr); gap: 5px; }",
+   "new": "grid-auto-columns: max-content; gap: 5px; }",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "1 読み上げの名前を短い字にする",
+   "file": "app/js/main.js",
+   "old": "b.setAttribute('aria-label', c.name);",
+   "new": "b.setAttribute('aria-label', c.short);",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 さがしている間も一覧を隠さない",
+   "file": "app/css/style.css",
+   "old": ".hitting #game-list, .hitting :is(#game-cats, .pick-list, .picker-find > .game-cats) { display: none; }",
+   "new": "",
+   "expect": [
+    "home",
+    "vote"
+   ]
+  },
+  {
+   "name": "2 名前の合う順に並べない",
+   "file": "app/js/main.js",
+   "old": ".sort((a, b) => a[0] - b[0])",
+   "new": "",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 札を使い回さない",
+   "file": "app/js/main.js",
+   "old": "ids.map((id) => old.get(id) ?? makeTile(id))",
+   "new": "ids.map((id) => makeTile(id))",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 人数の札と一緒に効かない",
+   "file": "app/js/main.js",
+   "old": "const hits = q ? searchHits(q, fitsSift) : [];",
+   "new": "const hits = q ? searchHits(q) : [];",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 ★ を付けても結果の札を作り直さない",
+   "file": "app/js/main.js",
+   "old": "  el('game-hits').replaceChildren();\n",
+   "new": "",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 0本と出す",
+   "file": "app/js/main.js",
+   "old": "num.hidden = !ids.length; // 1本も無いときは「見つかりませんでした」が出る\n  if (!ids.length) return;",
+   "new": "num.hidden = !q;\n  if (!q) return;",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 下へ送ったまま打っても、先頭の札へ送らない",
+   "file": "app/js/main.js",
+   "old": "if (!hits.hidden && find.classList.contains('stuck')) window.scrollBy(",
+   "new": "if (false) window.scrollBy(",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "2 さがす欄が隠れている間に、打った字を出さない",
+   "file": "app/css/style.css",
+   "old": ".home-find.stuck:not(.open) .hit-n > span { display: inline; }",
+   "new": "",
+   "expect": [
+    "home"
+   ]
+  },
+  {
+   "name": "直し 1本も遊んでいなくても点を付ける",
+   "file": "app/js/main.js",
+   "old": "const fresh = !onPick && anyPlayed() && (",
+   "new": "const fresh = !onPick && (",
+   "expect": [
+    "first"
+   ]
+  },
+  {
+   "name": "直し はじめて遊んで戻っても点を付けない",
+   "file": "app/js/main.js",
+   "old": "  if (!dotsOn) renderHome(); //",
+   "new": "  //",
+   "expect": [
+    "first"
+   ]
+  },
+  {
+   "name": "直し 横への広がりを切らない",
+   "file": "app/css/style.css",
+   "old": "#board.lobby { overflow-x: clip; }",
+   "new": "",
+   "expect": [
+    "rules"
+   ]
+  },
+  {
+   "name": "5 札にまとめない",
+   "file": "app/js/main.js",
+   "old": "const flags = yesNo.length >= FLAG_MIN ? yesNo : [];",
+   "new": "const flags = [];",
+   "expect": [
+    "rules",
+    "flag2"
+   ]
+  },
+  {
+   "name": "5 2つまでのゲームも札にする",
+   "file": "app/js/main.js",
+   "old": "const FLAG_MIN = 3;",
+   "new": "const FLAG_MIN = 1;",
+   "expect": [
+    "flag2"
+   ]
+  },
+  {
+   "name": "5 「あり・なし」の2択を札にしない",
+   "file": "app/js/main.js",
+   "old": "return x.choices.length === 2 && of('あり') && of('なし') ? [of('あり')[0], of('なし')[0]] : null;",
+   "new": "return null;",
+   "expect": [
+    "flag2"
+   ]
+  },
+  {
+   "name": "5 作った人が押しても説明を出さない",
+   "file": "app/js/main.js",
+   "old": "if (S.isHost) { S.flagOpen = openKey(x); set(",
+   "new": "if (S.isHost) { set(",
+   "expect": [
+    "rules"
+   ]
+  },
+  {
+   "name": "5 友だちの札を光らせない",
+   "file": "app/js/main.js",
+   "old": "    if (lit[x.key] !== undefined) litRule(b, lit[x.key]);\n    b.onclick = () => {\n      if (S.isHost) { S.flagOpen",
+   "new": "    b.onclick = () => {\n      if (S.isHost) { S.flagOpen",
+   "expect": [
+    "rules"
+   ]
+  },
+  {
+   "name": "5 はじめと変えた点を付けない",
+   "file": "app/js/main.js",
+   "old": "(on ? ' on' : '') + (cur[x.key] !== x.def ? ' chg' : '')",
+   "new": "(on ? ' on' : '')",
+   "expect": [
+    "rules"
+   ]
+  },
+  {
+   "name": "5 希望の言葉を逆にする",
+   "file": "app/js/main.js",
+   "old": "? '無しにしたい' : '入れたい'",
+   "new": "? '入れたい' : '無しにしたい'",
+   "expect": [
+    "rules"
+   ]
+  },
+  {
+   "name": "5 希望した人の名前を並べない",
+   "file": "app/js/main.js",
+   "old": "if (S.isHost && who.length) wanted.push([x, who]);",
+   "new": "",
+   "expect": [
+    "rules"
+   ]
+  },
+  {
+   "name": "6 作った人にも投票のボタンを出す",
+   "file": "app/js/main.js",
+   "old": "if (!S.isHost) row.append(voteButton());",
+   "new": "row.append(voteButton());",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 投票の小窓が、ゲームを変える小窓になる",
+   "file": "app/js/main.js",
+   "old": "makeButton('🗳 投票', () => openGamePicker(true)",
+   "new": "makeButton('🗳 投票', () => openGamePicker()",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 いまのゲームにも投票できる形",
+   "file": "app/js/main.js",
+   "old": "if (voting) { t.disabled = true; t.classList.add('cant'); } else {",
+   "new": "{",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 自分の票の札に枠を付けない",
+   "file": "app/js/main.js",
+   "old": "t.classList.add('mine'); notes.push(",
+   "new": "notes.push(",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 だれでも変えられる部屋で、投票を出さない",
+   "file": "app/js/main.js",
+   "old": "if (!S.isHost) row.append(voteButton());",
+   "new": "if (!S.isHost && !S.freePick) row.append(voteButton());",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 3つ並んでも「変える」を短くしない",
+   "file": "app/js/main.js",
+   "old": "if (row.children.length > 1) row.firstChild.textContent = '🔄 変える';",
+   "new": "",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 始まっても小窓を閉じない",
+   "file": "app/js/main.js",
+   "old": "      dropPop(document.querySelector('body > :is(.picker-pop, .award-pop):not(.closing)'));",
+   "new": "      ",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 見に来た待合室に投票を出さない",
+   "file": "app/js/main.js",
+   "old": "openRanking, 'secondary small'), vote);",
+   "new": "openRanking, 'secondary small'));",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "6 小窓の結果を1つの段にしない",
+   "file": "app/js/main.js",
+   "old": "    box.classList.toggle('hitting', !!q);\n",
+   "new": "",
+   "expect": [
+    "vote"
+   ]
+  },
+  {
+   "name": "9 待合室へ戻るだけで抽選を始めない",
+   "file": "app/js/main.js",
+   "old": "    if (draw) startDraw(id);\n",
+   "new": "",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "9 知らせに draw を入れない",
+   "file": "app/js/main.js",
+   "old": "v: againVer(), draw: draw || undefined }",
+   "new": "v: againVer() }",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "9 「待合室を選んだので」を出す",
+   "file": "app/js/main.js",
+   "old": "if (id !== S.myId && !draw) toast(",
+   "new": "if (id !== S.myId) toast(",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "9 選んだ人を準備OK にしない",
+   "file": "app/js/main.js",
+   "old": "S.ready = { round: S.round + 1, ids: ready }; newRound(win",
+   "new": "newRound(win",
+   "expect": [
+    "again"
+   ]
+  },
+  {
+   "name": "9 選ばなかった人も準備OK にする",
+   "file": "app/js/main.js",
+   "old": "const ready = Object.keys(drawVotes()).filter(",
+   "new": "const ready = S.members.filter(",
+   "expect": [
+    "late"
+   ]
+  },
+  {
+   "name": "9 🏠 でも抽選を始める",
+   "file": "app/js/main.js",
+   "old": "const home = makeButton('🏠', () => afterAd(() => sayAgain(false)), 'secondary');",
+   "new": "const home = makeButton('🏠', () => afterAd(() => sayAgain(false, true)), 'secondary');",
+   "expect": [
+    "late"
+   ]
+  },
+  {
+   "name": "11 決着していない部屋でもお開きを出す",
+   "file": "app/js/main.js",
+   "old": "others.length > 0 && !mid && S.tally?.games > 0;",
+   "new": "others.length > 0 && !mid;",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 対局の途中でもお開きを出す",
+   "file": "app/js/main.js",
+   "old": "const party = online && S.isHost && others.length > 0 && !mid && S.tally?.games > 0;",
+   "new": "const party = online && S.isHost && others.length > 0 && (mid || S.tally?.games > 0);",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 友だちにもお開きを出す",
+   "file": "app/js/main.js",
+   "old": "const party = online && S.isHost && others",
+   "new": "const party = online && others",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 友だちに知らせない",
+   "file": "app/js/main.js",
+   "old": "send({ type: 'award', end: true }); showAward(true);",
+   "new": "showAward(true);",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 友だちには今までの表彰を出す",
+   "file": "app/js/main.js",
+   "old": "showAward(msg.end === true);",
+   "new": "showAward();",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 1局も遊んでいない人にも局数を出す",
+   "file": "app/js/main.js",
+   "old": "${sum ? `<b>あなたは ${sum.mine}局・${sum.wins}勝</b>` : ''}</div>`);",
+   "new": "<b>あなたは ${sum?.mine ?? 0}局・${sum?.wins ?? 0}勝</b></div>`);",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 作った人が出ると、お開きの上に重ねる",
+   "file": "app/js/main.js",
+   "old": "if (!endOpen()) showHostLeft();",
+   "new": "showHostLeft();",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 部屋に残っても「出ました」を出さない",
+   "file": "app/js/main.js",
+   "old": "closeAward(); if (end && S?.hostLeft) showHostLeft(); };",
+   "new": "closeAward(); };",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 ホームに同じまとめの札を出す",
+   "file": "app/js/main.js",
+   "old": "  if (sum && card) showRoomSummary(sum);",
+   "new": "  if (sum) showRoomSummary(sum);",
+   "expect": [
+    "bye"
+   ]
+  },
+  {
+   "name": "11 「先に出る」でも、まとめの札を出さない",
+   "file": "app/js/main.js",
+   "old": "  if (sum && card) showRoomSummary(sum);",
+   "new": "",
+   "expect": [
+    "bye2"
+   ]
+  },
+  {
+   "name": "11 「もう一回」の時間が切れると小窓が閉じる",
+   "file": "app/js/main.js",
+   "old": "      toast('全員の OK がそろわなかったので、待合室へ戻りました');\n",
+   "new": "      closeAward();\n",
+   "expect": [
+    "bye2"
+   ]
+  }
+ ]
+}

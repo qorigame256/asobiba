@@ -65,8 +65,8 @@
     {
       "name": "対局の始まりをタブに出さない",
       "file": "app/js/main.js",
-      "old": "if (began) tabNotice('始まりました');",
-      "new": "if (began) tabNotice('');",
+      "old": "tabNotice('始まりました');",
+      "new": "tabNotice('');",
       "expect": [
         "9 隠れたタブで対局が始まるとタブの名前に出る"
       ]

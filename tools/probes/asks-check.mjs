@@ -89,14 +89,14 @@ export default async function ({ host, guests, join, readyAll, menu, shot, sleep
   if (mode === 'room') {
     const [g1] = guests;
     // 投票の札で替える（ホストが票の入った札を押す）
-    await g1.click('.vote-pick summary');
+    await g1.click('.lg-vote'); // 2026-12-28 から投票は小窓（UI・UX の40回目の6）
     await sleep(300);
-    await g1.click('.vote-pick .vote-tile:has-text("四目並べ")');
-    await host.waitForSelector('.lobby-votes .vote-tile:has-text("四目並べ")', { timeout: 8000 });
+    await g1.click('.picker-pop .tile[data-id="connect4"]');
+    await host.waitForSelector('.vote-top .vote-tile:has-text("四目並べ")', { timeout: 8000 });
     const title = () => q(host, () => document.getElementById('play-title').textContent);
     const t0 = await title();
-    await look('投票の札で替える', host, () => host.click('.lobby-votes .vote-tile:has-text("四目並べ")'), { title: '四目並べ に替えますか？', btns: ['やめる:primary', '替える:secondary'] }, '1-vote-swap', async () => (await title()) === t0);
-    await host.click('.lobby-votes .vote-tile:has-text("四目並べ")');
+    await look('投票の札で替える', host, () => host.click('.vote-top .vote-tile:has-text("四目並べ")'), { title: '四目並べ に替えますか？', btns: ['やめる:primary', '替える:secondary'] }, '1-vote-swap', async () => (await title()) === t0);
+    await host.click('.vote-top .vote-tile:has-text("四目並べ")');
     await waitPop(host);
     await press(host, '替える');
     await sleep(1500);

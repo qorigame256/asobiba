@@ -50,7 +50,8 @@ const clickName = (p, name) => q(p, ([sel, n]) => { const e = [...document.query
 const openMenu = (p, open) => q(p, (o) => { const d = document.querySelector('details.play-menu'); if (d && d.open !== o) d.querySelector('summary').click(); }, open);
 async function leaveRoom(p) {
   await q(p, () => document.getElementById('btn-leave').click()); // 抽選の小窓などが上にあっても押す（マウスの位置で押すと小窓に当たる）
-  await p.click('.leave-pop:not(.closing) .btn:has-text("出る")');
+  await p.waitForSelector('.leave-pop:not(.closing)');
+  await q(p, () => [...document.querySelectorAll('.leave-pop:not(.closing) .btn')].find((b) => b.textContent.includes('出る')).click()); // 通信の棒の段が変わって描き直すと、抽選の小窓が作り直されて上に重なることがある（2026-12-28）
   await p.waitForSelector('#screen-home:not([hidden])');
 }
 
@@ -135,6 +136,7 @@ async function lobbyKeys({ host, guests, shot, sleep, ok }) {
   await shot(g, 'lobby-keys-back');
 
   // 5 部屋を作った人がホームへ戻り、打ちまちがえた「しよき」の「もしかして」から将棋を遊ぶ
+  await q(host, () => localStorage.setItem('bg-records', JSON.stringify({ games: { reversi: { p: 1, w: 0 } } }))); // 1本も遊んでいない端末には「まだ」の点が付かない（2026-12-28。UI・UX の40回目の直し）
   await leaveRoom(host);
   await host.evaluate(() => scrollTo(0, 0)); // 下へ送ってあると検索の欄は隠れている（2026-12-22。UI・UX の38回目の1）
   await host.fill('#game-search', 'しよき');

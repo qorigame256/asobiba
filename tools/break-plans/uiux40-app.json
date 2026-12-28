@@ -1,0 +1,46 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "copy": [
+  "app",
+  "native/www",
+  "tools/probes/unlock-shots.mjs",
+  "tools/play-common.mjs",
+  "tools/serve.js"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
+ },
+ "test": [
+  "node",
+  "tools/probes/unlock-shots.mjs",
+  "--no-build",
+  "--only",
+  "11-room"
+ ],
+ "failPattern": "^ +✗ (.{5})",
+ "ranPattern": "^ +[✓✗] ",
+ "timeoutSec": 150,
+ "stopEarly": true,
+ "breaks": [
+  {
+   "name": "投票の一覧に、部屋を作った人が開けていない遊びも並べる（native/www を壊す。先に tools/build-native.mjs で作っておく）",
+   "file": "native/www/js/main.js",
+   "old": "GAMES[id].ready && (!voting || roomOpen(id))",
+   "new": "GAMES[id].ready",
+   "expect": [
+    "投票の一覧"
+   ]
+  },
+  {
+   "name": "開けていない遊びは、さがしても出ない",
+   "file": "native/www/js/main.js",
+   "old": "const found = q ? searchHits(q) : [];",
+   "new": "const found = q ? searchHits(q, (id) => !voting || roomOpen(id)) : [];",
+   "expect": [
+    "投票の一覧"
+   ]
+  }
+ ]
+}

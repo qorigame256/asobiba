@@ -43,17 +43,20 @@ export const ruleEvals = (gameId, pairs) => pairs.map((pair) => {
   if (x.choices) {
     const idx = x.choices.findIndex(([v]) => v === parseValue(raw) || String(v) === raw);
     if (idx < 0) { showSettings(gameId); fail(`${x.label}（${key}）に「${raw}」はありません`); }
-    want = { idx };
+    want = { idx, flag: x.choices[idx][1] === 'あり' };
   } else {
     const v = parseValue(raw);
     if (typeof v !== 'boolean') fail(`${x.label}（${key}）は true か false です: ${raw}`);
-    want = { on: v };
+    want = { on: v, flag: v };
   }
   // 待合室は設定を1つ変えるたびに描き直すので、毎回 欄を探し直す。見つからなければ例外にして、そこで止める
   const js = `(() => {
     const det = [...document.querySelectorAll('#board details.lobby-rules')].find((d) => (d.querySelector('summary')?.textContent ?? '').startsWith('詳細設定'));
     if (!det) throw new Error('待合室に詳細設定が無い');
-    // 行は data-rule に鍵。選ぶ部品は、あり／なしのスイッチ（role="switch"）・札の列（.rule-opt の data-i）・選ぶ欄（select）のどれか（2026-12-07。main.js の rulesPanel）
+    // 行は data-rule に鍵。選ぶ部品は、あり／なしのスイッチ（role="switch"）・札の列（.rule-opt の data-i）・選ぶ欄（select）のどれか（2026-12-07。main.js の rulesPanel）。
+    // あり／なしが3つ以上あるゲームでは、行でなく押す札（.flag の data-rule。2026-12-28。main.js の ruleFlags）
+    const flag = det.querySelector('.flag[data-rule=' + ${JSON.stringify(JSON.stringify(key))} + ']');
+    if (flag) { const on = flag.getAttribute('aria-checked') === 'true'; if (on !== ${JSON.stringify(want.flag)}) flag.click(); return ${JSON.stringify(x.choices ? x.choices[want.idx][1] : want.on)}; }
     const lab = det.querySelector('.rule-row[data-rule=' + ${JSON.stringify(JSON.stringify(key))} + ']');
     if (!lab) throw new Error('詳細設定の欄が無い: ' + ${JSON.stringify(x.label)});
     const sel = lab.querySelector('select'); const sw = lab.querySelector('[role=switch]'); const opt = lab.querySelector('.rule-opt[data-i="' + ${JSON.stringify(String(want.idx ?? 0))} + '"]');

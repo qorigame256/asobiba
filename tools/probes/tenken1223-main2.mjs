@@ -49,7 +49,7 @@ async function review(ctx) {
   await press(host, '#controls button', 'ふりかえり');
   await sleep(600);
   ok('ゲストの画面も止まる（減る帯が無く、OK は押せる）', await q(a, () => !document.querySelector('.again-drain') && !!document.querySelector('#dock .again-ok') && /ふりかえり/.test(document.getElementById('status').innerText)));
-  ok('ホストのふりかえりにも OK と待合室へが出る', /もう一回.*待合室へ/.test(await text(host, '#dock')), await text(host, '#dock'));
+  ok('ホストのふりかえりにも OK と待合室へが出る', await q(host, () => !!document.querySelector('#dock .again-ok') && !!document.querySelector('#dock .dock-home')), await text(host, '#dock'));
   await shot(host, 'review-host', { full: true });
   await shot(a, 'review-guest');
   await sleep(22000);
@@ -78,7 +78,7 @@ async function hide(ctx) {
   await giveUp(host);
   await a.waitForSelector('.again-box', { timeout: 10000 });
   await sleep(500);
-  await press(a, '#dock button', '待合室へ');
+  await a.click('#dock .dock-home');
   const open = async (p) => { const sum = p.locator('.lobby-history summary', { hasText: 'この部屋の対局' }); await sum.waitFor(); await sleep(800); await sum.click(); await p.click('.hist-card'); return q(p, () => [document.querySelector('.hist-pop').innerText, document.querySelector('.hist-win').textContent, document.querySelector('.hist-card').getAttribute('aria-label')]); };
   const g = await open(a), h = await open(host);
   ok('隠された人の画面には元の名前で出る', /勝ち: .*ゲスト1/.test(g[0]) && !/隠した人/.test(g.join()), g);
@@ -125,7 +125,7 @@ async function seat(ctx) {
   await giveUp(host);
   await host.waitForSelector('.again-box', { timeout: 10000 });
   await sleep(500);
-  await press(host, '#dock button', '待合室へ');
+  await host.click('#dock .dock-home');
   await press(host, 'summary', 'この部屋の成績'); // 表彰のボタンは畳んである成績表の中
   await sleep(500);
   await press(host, 'button', 'お開きの表彰');
