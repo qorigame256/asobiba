@@ -1,0 +1,78 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/uiux39-two.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_ONLY": "wait-kaijo,see-iromizu",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/uiux39-two.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "待つ人が見る時計に、まちがいの10秒を入れない",
+      "file": "app/js/games/kaijo.js",
+      "old": " - s.miss[c.p] * MISS_MS) / 1000",
+      "new": "- 0) / 1000",
+      "expect": [
+        "wait-kaijo"
+      ]
+    },
+    {
+      "name": "消し込みが戻せない",
+      "file": "app/js/games/kaijo.js",
+      "old": "off[i] = !off[i]; show();",
+      "new": "off[i] = true; show();",
+      "expect": [
+        "wait-kaijo"
+      ]
+    },
+    {
+      "name": "結果の棒が点の少ない順",
+      "file": "app/js/games/kaijo.js",
+      "old": "b.left - a.left || a.p - b.p",
+      "new": "a.left - b.left || a.p - b.p",
+      "expect": [
+        "wait-kaijo"
+      ]
+    },
+    {
+      "name": "作っている人にも、ほかの人の色水が見える",
+      "file": "app/js/games/iromizu.js",
+      "old": "if (me !== null && me === by) wrap.append",
+      "new": "if (by !== null) wrap.append",
+      "expect": [
+        "see-iromizu"
+      ]
+    },
+    {
+      "name": "まねた／ちがうの判子が逆",
+      "file": "app/js/games/iromizu.js",
+      "old": "copied(g) ? 'まねた' : 'ちがう'",
+      "new": "copied(g) ? 'ちがう' : 'まねた'",
+      "expect": [
+        "see-iromizu"
+      ]
+    }
+  ]
+}

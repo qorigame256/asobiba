@@ -2,7 +2,7 @@
 // 説明書の「字」だけを読んで答えを出し直し（ゲームの判定の関数は使わない）、ゲームの答えと同じかを全部の爆弾で見る。
 import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
-import { makeBomb, manualHtml, leftSec, cpuPlan, limitOf, MISS_MS } from '../../app/js/games/kaijo.js';
+import { makeBomb, manualHtml, leftSec, cpuPlan, limitOf, timeParts, MISS_MS } from '../../app/js/games/kaijo.js';
 
 const G = GAMES.kaijo;
 const W = { 赤い: 'r', 青い: 'b', 黄色い: 'y', 白い: 'w', 黒い: 'k' }, COL = '(赤い|青い|黄色い|白い|黒い)';
@@ -102,4 +102,14 @@ for (const level of ['easy', 'normal', 'hard']) {
   assert(sum / n > 15 && sum / n < limitOf(s1) / 1000 * 0.5, '爆弾解除: CPU は弱めで、点も取る');
 }
 assert.equal(MISS_MS, 10000);
+// 結果の棒（UI・UX の39回目）: 3つを足すと持っていた秒・残りは点・爆発した人は残り0・うばった秒とうばわれた秒も入る
+{
+  const s = { level: 'normal', miss: [0, 1, 2, 9, 0], last: { pts: [70, 60, 0, 0, 1] }, adj: [9000, -9000, 0, 0, -9000] };
+  const t = s.miss.map((_, p) => timeParts(s, p));
+  t.forEach((x, p) => { assert.equal(x.used + x.miss + x.left, x.all, `棒の合計 ${p}`); assert.equal(x.left, s.last.pts[p], `棒の残り ${p}`); assert.ok(x.used >= 0 && x.miss >= 0); });
+  assert.deepEqual(t[0], { used: 29, miss: 0, left: 70, all: 99 }, 'うばった人の棒');
+  assert.deepEqual(t[1], { used: 11, miss: 10, left: 60, all: 81 }, 'まちがえて、うばわれた人の棒');
+  assert.deepEqual(t[2], { used: 70, miss: 20, left: 0, all: 90 }, '爆発した人の棒');
+  assert.deepEqual(timeParts({ ...s, adj: undefined }, 0), { used: 20, miss: 0, left: 70, all: 90 }, '時間をうばう なしの棒');
+}
 console.log('kaijo OK', JSON.stringify(hits));

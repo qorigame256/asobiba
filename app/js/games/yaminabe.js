@@ -31,6 +31,8 @@
 //     相手が6人以上なら4列に詰める。開いているかは aanOpen が覚える（ほかの人が決めるたびに描き直されるため）。
 //   - もう1口かを決める間、鍋のまわりの名前の下に、その人のこの回の点（変な物を引いた人は「アウト」）を出す。引き上げる間は具と重なるので出さない。
 //   - 回の終わりの「みんなが入れた具」は、だれが食べたか・鍋に残ったかを1人1行で。点が動いたもの（+4 と −2）を上に。
+// UI・UX の39回目（2026-12-28。本人の答え「おすすめ6つを作る」のうちの1つ。分かれ目は Claude の判断）:
+//   - かいだ結果は、下の行でなく「もう1口」のボタンの一言と色で出す（食べ物は緑・変な物は紫）。あーんの相手を選んでいる間はボタンごと替わるので出ない（「やめる」で戻る）。
 // 進行（ホストが時間を計って p = -1 の手を足す）: put → lid → pull → took →（eat → close → pull …）→ shown → next → put … → end
 // 手: { p, t: 'put', r: 何回目, i: 手元の何番目 } / { p, t: 'eat', r, k: 何口目, go: もう1口か, to?: あーんの相手 } / { p: -1, t: 'lid' | 'took' | 'close' | 'next' }
 
@@ -473,7 +475,8 @@ export default {
       back.onclick = () => { aanOpen = ''; again(); };
       row.append(back);
     } else if (s.out[me] === null) {
-      row.append(mk2('ynb-more', 'もう1口', '変な物なら0点', true));
+      const smell = s.phase === 'eat' && s.nosed ? smellOf(s, me) : null; // かいだ結果（自分の画面にだけ出す）
+      row.append(mk2(`ynb-more${smell === null ? '' : smell ? ' smelt bad' : ' smelt'}`, 'もう1口', smell === null ? '変な物なら0点' : smell ? '👃 変な物' : '👃 食べ物', true));
       if (targets.length) {
         const to = s.feeds[me];
         const b = mk('button', `btn ynb-feed${to !== null ? ' chosen' : ''}`);
@@ -487,11 +490,9 @@ export default {
       row.append(mk2('secondary ynb-stop', 'ごちそうさま', `${s.bank[me]}点をもらう`, false));
     } else row.append(mk('p', 'cc-log', s.out[me] === 'bust' ? 'この回はここまで。みんなを見守ろう' : `ごちそうさま。${s.bank[me]}点を確保した`));
     box.append(row);
-    // においをかぐ（自分の画面にだけ結果を出す）
+    // においをかぐ（結果は「もう1口」のボタンに出る）
     if (open || s.phase !== 'eat' || !s.nosed) return;
-    const smell = smellOf(s, me);
-    if (smell !== null) box.append(mk('p', `ynb-smell${smell ? ' bad' : ''}`, smell ? '👃 くさい！ 次の1口は変な物' : '👃 いいにおい！ 次の1口は食べ物'));
-    else if (canSmell(s, me)) {
+    if (smellOf(s, me) === null && canSmell(s, me)) {
       const b = mk('button', 'btn secondary ynb-nose', '👃 においをかぐ（1局に1回）');
       b.type = 'button';
       b.disabled = !can;

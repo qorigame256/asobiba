@@ -438,7 +438,7 @@ export default {
         return b;
       };
       bar.append(tab('move', '● 動く'), tab('wall', s.gates ? `🧱 壁（のこり ${s.left[p]}）` : `🧱 壁を置く（のこり ${s.left[p]}）`, !(s.left[p] > 0)));
-      if (s.gates) bar.append(tab('gate', s.gates[p] > 0 ? '🚪 門' : '🚪 使った', !(s.gates[p] > 0)));
+      if (s.gates) bar.append(tab('gate', '🚪 門', !(s.gates[p] > 0)) /* 使ったあとも字を変えない（長くするとボタンが2段になり、盤が下へずれる） */);
       root.append(bar);
     }
 

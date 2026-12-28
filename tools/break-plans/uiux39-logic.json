@@ -1,0 +1,23 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/probes"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/kaijo-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "棒に、うばった秒・うばわれた秒を入れない",
+      "file": "app/js/games/kaijo.js",
+      "old": "(limitOf(s) + adjOf(s, p)) / 1000));\n  const left",
+      "new": "limitOf(s) / 1000));\n  const left"
+    }
+  ]
+}

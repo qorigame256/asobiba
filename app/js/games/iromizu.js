@@ -11,7 +11,7 @@
 //   - 1回の制限時間は30秒（自分の画面で30秒たったらボタンを押せなくする。inTime）。「これで決定」を押すとそれ以上落とせない。全員が決めたら0.8秒で締め切る。結果を見せる間は4秒。
 //   - お手本は種から「作れる色」を作る（1回目は2色、2回目からは2〜3色、ときどき白も入る。1色は1〜4滴）。1人30滴まで。
 //   - 詳細設定「回数」（鍵は rounds）: 3・5（最初）・8回。おまかせでは抽選しない（KEEP_KEYS の rounds）。
-//   - ほかの人の色は、その回の結果まで見せない（まねできないように）。決めたかどうか（✔）だけ見せる。
+//   - ほかの人の色は、その回の結果まで見せない（まねできないように。例外は下の39回目のお手本の人）。決めたかどうか（✔）だけ見せる。
 //   - CPU はお手本の作り方を少しずらした作り方（色ごとに半分の見込みで ±1滴）を、1.5秒から0.5〜0.9秒おきに1滴ずつ落として決める。
 // 2026-11-10 の38回目の案「伝統色のお手本」（本人が選んだ。分かれ目は Claude の判断）:
 //   - お手本の色に、いちばん近い日本の伝統色の名前と読みを添える（TRAD_COLORS から、色の差 gapOf がいちばん小さいもの）。お手本の作り方は変えない。
@@ -25,6 +25,9 @@
 //   - 2人のときは相手が1人しかいないので、近さ90%以上なら作った人に3点、届かなければお手本の人に3点。
 //   - ありのときだけ場面 make と、局面の authors（何回目がだれの色か。作り終わるまで null）を持つ。targets は作り終わるまで空。
 //     作る場面の手は、いつもの手の r を -1 にしたもの（q が -1 のまま mix・ops・acts・done を使う）。
+// UI・UX の39回目（2026-12-28。本人の答え「おすすめ6つを作る」のうちの2つ。分かれ目は Claude の判断）:
+//   - みんながお手本で、お手本の人の画面だけに、作っている人の色水をその場で見せる（決めた人は ✔）。作る人と観戦の人には今までどおり見せない（まねできないように）。
+//   - みんながお手本の結果で、近さが90%に届いたかを「まねた」「ちがう」の判子で出し、お手本の下に、まねできない人の数とお手本の人の点を出す。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'drop', r: 何回目, c: 絵の具（0 赤・1 黄・2 青・3 白）, k: その人のその回の何手目 } /
 //     { p, t: 'reset', r, k } / { p, t: 'ok', r, k }（k は同じ手が2回届いたときに2回目を弾くため）
@@ -134,6 +137,8 @@ export function makeTargets(k, seed) {
 const clone = (s) => ({ ...s, mix: s.mix.map((m) => m.slice()), acts: s.acts.slice(), ops: s.ops.map((x) => x.slice()), done: s.done.slice(), scores: s.scores.slice() });
 const cpuPlan = new Map();
 const shown = new Map(); // 色が変わる動きのため、前に描いた色を覚える
+let watched = { key: null, col: [] }; // お手本の人が見る、ほかの人の前に描いた色
+const copied = (gap) => gap !== null && closeness(gap) >= HIT; // お手本をまねできたか
 // 操作の一覧（絵の具の番号・'reset'・'ok'）→ 滴の数
 export const mixOf = (ops) => ops.reduce((m, x) => (x === 'reset' ? [0, 0, 0, 0] : x === 'ok' ? m : m.map((v, c) => v + (c === x ? 1 : 0))), [0, 0, 0, 0]);
 // 端末の一覧 mine と、届いた局面の一覧 got。got が mine の途中までなら、まだ届いていないだけなので mine のまま。違っていれば局面に合わせる（席を CPU が代わりに打ったあと など）
@@ -266,7 +271,7 @@ export default {
         const pts = gaps.map((g) => (g === null ? 0 : PTS[gaps.filter((h) => h !== null && h < g).length] ?? 0));
         const by = s.authors ? s.authors[s.q] : null;
         if (by !== null) {
-          const miss = gaps.filter((g, p) => p !== by && (g === null || closeness(g) < HIT)).length;
+          const miss = gaps.filter((g, p) => p !== by && !copied(g)).length;
           if (s.n === 2) { pts[1 - by] = miss ? 0 : 3; pts[by] = miss ? 3 : 0; } else pts[by] = Math.min(3, miss);
         }
         pts.forEach((v, p) => { s.scores[p] += v; });
@@ -413,6 +418,7 @@ export default {
         if (!inTime(key)) off();
         else setTimeout(off, LIMIT - since(key));
       }
+      if (me !== null && me === by) wrap.append(this.others(s, o, by, key));
       const note = document.createElement('p');
       note.className = 'cc-log';
       note.textContent = me === null ? '観戦中' : me === by ? 'あなたのお手本です。まねできない人がいたら点になります' : making && !myDone ? `2色以上まぜて、まねしにくい色を作ろう（あと${MAKE_DROPS - mixOf(loc.ops).reduce((a, v) => a + v, 0)}滴）` : myDone ? '決定しました。みんなを待っています…' : '1滴ずつ落として混ぜよう（落とした滴は戻せません）';
@@ -420,6 +426,10 @@ export default {
       return;
     }
     // 結果: 全員のコップを近い順に並べる
+    if (by !== null) {
+      const miss = s.last.gaps.filter((g, p) => p !== by && !copied(g)).length;
+      row.firstChild.insertAdjacentHTML('beforeend', `<div class="im-why">${miss ? `まねできない人 ${miss}人` : '全員がまねできた'} → <b>+${s.last.pts[by]}点</b></div>`);
+    }
     wrap.append(row);
     const list = document.createElement('div');
     list.className = 'im-all';
@@ -434,9 +444,24 @@ export default {
       lab.className = 'im-label';
       lab.textContent = `${who}・${g === null ? '―' : closeness(g) + '%'}`;
       cup.append(lab);
+      if (by !== null) cup.insertAdjacentHTML('beforeend', `<span class="im-stamp${copied(g) ? '' : ' ng'}">${copied(g) ? 'まねた' : 'ちがう'}</span>`);
       list.append(cup);
     }
     wrap.append(list);
+  },
+
+  // お手本の人が待つ間に見る、作っている人の色水。1滴ごとに描き直されるので、前の色から変わる動きは watched が覚える
+  others(s, o, by, key) {
+    if (watched.key !== key) watched = { key, col: [] };
+    const list = document.createElement('div');
+    list.className = 'im-all';
+    s.mix.forEach((m, p) => {
+      if (p === by) return;
+      const col = css(mixColor(m));
+      list.append(beaker(col, m.reduce((a, v) => a + v, 0), { label: `${esc(o.names[p])}${s.done[p] ? ' ✔' : ''}`, from: watched.col[p] ?? col }));
+      watched.col[p] = col;
+    });
+    return list;
   },
 
   review(s, me, o) {

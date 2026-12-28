@@ -153,11 +153,11 @@ async function nabe(ctx) {
     const both = await q(all[0], () => window.__s.phase === 'eat' && window.__s.out.filter((v) => v === null).length >= 2 && window.__s.out[window.__o.me] === null);
     if (!both) { await waitFor(all[0], (r) => window.__s.round > r, r, 40000); continue; }
     await all[0].click('.ynb-nose');
-    await all[0].waitForSelector('.ynb-smell', { timeout: 5000 });
+    await all[0].waitForSelector('.ynb-more.smelt', { timeout: 5000 });
     await shot(all[0], 'nabe-smell');
-    const v = await q(all[0], async () => { const { smellOf } = await import(new URL('js/games/yaminabe.js', location.href).href); return { t: document.querySelector('.ynb-smell').textContent, bad: smellOf(window.__s, window.__o.me) }; });
+    const v = await q(all[0], async () => { const { smellOf } = await import(new URL('js/games/yaminabe.js', location.href).href); return { t: document.querySelector('.ynb-more small').textContent, bad: smellOf(window.__s, window.__o.me) }; });
     ok('1 かいだ結果が出る', v.t.includes(v.bad ? '変な物' : '食べ物'), v);
-    ok('2 ほかの人には、かいだことだけ見える', await waitFor(all[1], () => !document.querySelector('.ynb-smell') && document.querySelector('.cc-players, .ynb').textContent.includes('👃'), null, 4000));
+    ok('2 ほかの人には、かいだことだけ見える', await waitFor(all[1], () => !document.querySelector('.ynb-more.smelt') && document.querySelector('.cc-players, .ynb').textContent.includes('👃'), null, 4000));
     await all[0].click('.ynb-more');
     await waitFor(all[0], () => window.__s.phase === 'pull', null, 15000);
     ok('3 かいだとおりの具を引く', await q(all[0], async (bad) => { const { isWeird } = await import(new URL('js/games/yaminabe.js', location.href).href); return isWeird(window.__s.drawn.find((x) => x.p === window.__o.me).k) === bad; }, v.bad));
@@ -173,6 +173,8 @@ async function kabe(ctx) {
   await sleep(2500);
   const me = (await q(all[0], () => window.__s.turn === window.__o.me)) ? 0 : 1;
   const [a, b] = [all[me], all[1 - me]];
+  const top = () => q(a, () => document.querySelector('.kw-frame').getBoundingClientRect().top + scrollY);
+  const top0 = await top();
   await a.click('.kw-tab:has-text("門")');
   const box = await a.locator('.kw-grid').boundingBox();
   await a.mouse.click(box.x + box.width * (4.5 / 9), box.y + box.height * (1 / 9)); // 相手の目の前の線
@@ -186,7 +188,9 @@ async function kabe(ctx) {
   ok('2 相手は目の前の門を通れない（左右の2マスだけ）', v.n === 2, v.n);
   await b.click('.kw-cell.target >> nth=0');
   await waitFor(a, () => window.__s.turn === window.__o.me, null, 5000);
-  ok('3 門のボタンは使えなくなる', await a.waitForSelector('.kw-tab:has-text("使った")[disabled]', { timeout: 4000 }).then(() => true, () => false));
+  ok('3 門のボタンは使えなくなる', await a.waitForSelector('.kw-tab:has-text("門")[disabled]', { timeout: 4000 }).then(() => true, () => false));
+  const top1 = await top();
+  ok('6 門を使ったあとも盤の高さが変わらない', Math.abs(top1 - top0) < 2, [top0, top1]);
   ok('4 横にはみ出さない', (await wide(a)) && (await wide(b)));
   ok('5 2台の局面が同じ', await same(all));
   await shot(a, 'kabe-mine');

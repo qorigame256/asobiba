@@ -17,6 +17,12 @@
 //   - 解除の手とうばう手が行き違って残りが0以下になっても、解除した人には1点は付ける（その人の画面では間に合っていたため）。
 //   - だれがだれをねらったかは結果で見せる。解いている間は、うばわれた人の時計の横に、うばった人の名前が出る。
 //   - ありのときだけ場面 aim と、局面の aim（席ごとの相手）・adj（席ごとの増えた・減ったミリ秒）・hit（最後にうばった { p, to, ms }）を持つ。手: { p, t: 'aim', q, to } / { p: -1, t: 'go' }
+// UI・UX の39回目（2026-12-28。本人の答え「おすすめ6つを作る」のうちの3つ。分かれ目は Claude の判断）:
+//   - 解除か爆発をした人の画面（観戦の人も）に、ほかの人の小さな爆弾を並べる（minis）。残り秒は各自の画面で数える目安で、まちがい・うばった秒は届いた局面から引く。
+//     自分が解いている間は出さない（画面が長くなり、気も散るため）。
+//   - 結果に、1人1本の棒（使った秒・まちがい・残り＝点）を、点の多い順に出す（timeParts）。使った秒は、点とまちがいの数から逆に出す（局面に新しい欄は持たない）。
+//     結果の見出しは「いちばん秒数を残したのは」にそろえた（まちがえると、いちばん早く解いた人が1位とは限らないため）。
+//   - 説明書の線とボタンの行は、押すと線を引いて薄くできる（もう一度押すと戻る）。自分の画面だけで、送らない。印は loc.st.off が覚える。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（時計あわせと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'at', q, k: 解いた仕掛けの数, x: まちがえた回数 } / { p, t: 'done', q, ms, x } / { p, t: 'boom', q }
 //   at の k と x は通算の数で送る（同じ手が2回届いても2回目は弾ける）。ms は問題が出てから解除までの時間で、まちがいの分は入れない。
@@ -170,6 +176,13 @@ const MAKE = { wire: makeWire, button: makeButton, keys: makeKeys, sw: makeSwitc
 export function makeBomb(seed, level) {
   const sp = SPEC[level], rnd = mulberry32(seed >>> 0);
   return mix(rnd, Object.keys(MAKE)).slice(0, sp.mods).map((t) => MAKE[t](rnd, sp));
+}
+// 結果の棒: 席 p の { used: 使った秒, miss: まちがいで減った秒, left: 残った秒（点）, all: 持っていた秒 }。3つを足すと all になる
+export function timeParts(s, p) {
+  const all = Math.max(0, Math.round((limitOf(s) + adjOf(s, p)) / 1000));
+  const left = Math.min(all, s.last.pts[p]);
+  const miss = Math.min(all - left, (s.miss[p] * MISS_MS) / 1000);
+  return { used: all - left - miss, miss, left, all };
 }
 // 答えの文（結果で見せる）
 export function answerText(m) {
@@ -370,6 +383,8 @@ export default {
       ui.chips = chips;
       const was = ui.s;
       ui.s = s;
+      ui.o = o;
+      ui.minis?.();
       if (s.adj && me !== null && s.hit !== was.hit && s.adj[me] !== was.adj[me]) ui.moved?.(s.adj[me] - was.adj[me], s.hit.to === me ? o.names[s.hit.p] : '');
       return;
     }
@@ -378,7 +393,7 @@ export default {
     root.className = 'board kj kjo';
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
-    ui = { mount, wrap, chips, s };
+    ui = { mount, wrap, chips, s, o };
     const my = ui; // 時計は、届いたいちばん新しい局面（my.s）で数える（時間をうばうでは、描き直さずに残り時間が変わる）
     wrap.append(chips);
     root.append(wrap);
@@ -420,10 +435,7 @@ export default {
       lamps.innerHTML = mods.map(() => `<i class="${ok ? 'on' : ''}"></i>`).join('');
       area.innerHTML = ok ? `<div class="kjo-big">解除！</div><div>+${s.left[me]}点</div>` : '<div class="kjo-big kjo-boom">💥</div><div>爆発… 0点</div>';
       manual.remove();
-      const note = document.createElement('p');
-      note.className = 'cc-log';
-      note.textContent = 'ほかの人を待っています';
-      wrap.append(note);
+      this.minis(my, wrap, key, me);
       return;
     }
 
@@ -488,10 +500,53 @@ export default {
       const m = mods[loc.k];
       area.replaceChildren(DRAW[m.t](m, { can, next, wrong, st: (loc.st ??= {}) }));
       manual.innerHTML = `<div class="kjo-man-h">📖 説明書「${NAMES[m.t]}」</div>${manualHtml(m)}`;
+      if (m.rows) { // 読んだ行を消し込む（自分の画面だけ）
+        const off = (loc.st.off ??= []);
+        manual.querySelectorAll('li').forEach((li, i) => {
+          li.tabIndex = 0;
+          li.setAttribute('role', 'button');
+          const show = () => { li.classList.toggle('off', !!off[i]); li.setAttribute('aria-pressed', String(!!off[i])); };
+          li.onclick = () => { off[i] = !off[i]; show(); };
+          li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } };
+          show();
+        });
+      }
       fitInView(bomb, manual); // 仕掛けごとに説明書の長さが違うので、替わるたびに見る
     };
     paint();
     tick();
+    if (watching) this.minis(my, wrap, key, null);
+  },
+
+  // 待っている間に見る、ほかの人の小さな爆弾。my.s（届いたいちばん新しい局面）で描き、部品は作り直さない
+  minis(my, wrap, key, me) {
+    const box = document.createElement('div');
+    box.className = 'kjo-minis';
+    const n = my.s.qs[my.s.q].length;
+    const cells = my.s.left.map((_, p) => p).filter((p) => p !== me).map((p) => {
+      const el = document.createElement('div');
+      el.className = 'kjo-mini';
+      el.innerHTML = `<b class="kjo-mini-n"></b><span class="kjo-clock"></span><span class="kjo-lamps">${'<i></i>'.repeat(n)}</span>`;
+      box.append(el);
+      return { p, el, name: el.children[0], clock: el.children[1], lamps: [...el.children[2].children], was: null };
+    });
+    my.minis = () => {
+      const s = my.s;
+      for (const c of cells) {
+        if (c.was !== my.o.names[c.p]) { c.was = my.o.names[c.p]; c.name.textContent = c.was; } // 名前は変わったときだけ書く（CPU の顔の絵が毎回作り直されないように）
+        const done = doneOf(s, c.p), boom = done && !s.left[c.p];
+        const sec = done ? s.left[c.p] : Math.max(0, Math.ceil((limitOf(s) + adjOf(s, c.p) - since(key) - s.miss[c.p] * MISS_MS) / 1000));
+        const text = boom ? '💥' : String(sec);
+        if (c.clock.textContent !== text) c.clock.textContent = text;
+        c.clock.classList.toggle('low', !done && sec <= 10);
+        c.el.classList.toggle('safe', done && !boom);
+        c.el.classList.toggle('burst', boom);
+        c.lamps.forEach((x, i) => x.classList.toggle('on', i < s.at[c.p]));
+      }
+    };
+    wrap.append(box);
+    my.minis();
+    const timer = setInterval(() => { if (box.isConnected) my.minis(); else clearInterval(timer); }, 200);
   },
 
   // 時間をうばう: ねらう相手を決める
@@ -536,13 +591,23 @@ export default {
     const box = document.createElement('div');
     box.className = 'kj-card kjo-ans';
     const w = s.last.winners.map((p) => (p === me ? 'あなた' : esc(o.names[p])));
-    box.innerHTML = `<div class="kjo-who">${w.length ? `${s.adj ? 'いちばん秒数を残したのは' : 'いちばん早かったのは'} ${w.join('・')}` : 'だれも解除できませんでした 💥'}</div>`
+    box.innerHTML = `<div class="kjo-who">${w.length ? `いちばん秒数を残したのは ${w.join('・')}` : 'だれも解除できませんでした 💥'}</div>`
+      + this.bars(s, me, o)
       + `<ul>${s.qs[s.q].map((m) => `<li><b>${NAMES[m.t]}</b><span>${answerText(m)}</span></li>`).join('')}</ul>`;
     if (s.adj) {
       const nm = (p) => (p === me ? 'あなた' : esc(o.names[p]));
       box.insertAdjacentHTML('beforeend', `<div class="kjo-stole">${s.adj.map((v, p) => `<span><b>${nm(p)}</b> → ${nm(s.aim[p])} <em class="${v < 0 ? 'minus' : v > 0 ? 'plus' : ''}">${v < 0 ? '−' : v > 0 ? '+' : '±'}${Math.abs(v) / 1000}秒</em></span>`).join('')}</div>`);
     }
     return box;
+  },
+
+  // だれが何に秒を使ったかの棒（点の多い順）
+  bars(s, me, o) {
+    const list = s.last.pts.map((_, p) => ({ p, ...timeParts(s, p) })).sort((a, b) => b.left - a.left || a.p - b.p);
+    const most = Math.max(1, ...list.map((x) => x.all));
+    const part = (cls, v, sign = '') => (v > 0 ? `<i class="${cls}" style="width:${((v / most) * 100).toFixed(2)}%">${v / most > 0.12 ? sign + v : ''}</i>` : '');
+    return `<div class="kjo-bars">${list.map((x) => `<div class="kjo-bar${x.p === me ? ' me' : ''}"><b>${x.p === me ? 'あなた' : esc(o.names[x.p])}</b><span>${part('used', x.used)}${part('miss', x.miss, '−')}${part('left', x.left)}</span><em>${x.left ? `+${x.left}` : '💥 0'}</em></div>`).join('')}</div>`
+      + `<div class="kjo-key3"><span class="used">使った秒</span>${s.miss.some((v) => v > 0) ? '<span class="miss">まちがい</span>' : ''}<span class="left">残り＝点</span></div>`;
   },
 
   review(s, me, o) {
