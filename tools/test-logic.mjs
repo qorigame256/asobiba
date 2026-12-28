@@ -16516,6 +16516,7 @@ await heavy('2026-12-24 の網羅点検の直し（押す所）', 13, () => apar
 await heavy('2026-12-24 の網羅点検の直し（時計・動き・判子・観戦 など）', 15, () => apart(['s', 't', 'h', 'w', 'q', 'm', 'n', 'b', 'o'].map((k) => `tenken1224-${k}-logic`)));
 await heavy('2026-12-26 の見直しの直し（部屋と判子）', 15, () => apart(['review1226-f2-logic']));
 await heavy('2026-12-26 の見直しの直し（ゲームごと）', 15, () => apart(['review1226-f3-logic', 'review1226-f4-logic', 'review1226-f5-logic', 'review1226-f6-logic', 'review1226-x-logic']));
+await heavy('2026-12-29 の小さな直し', 10, () => apart(['fix1229-logic']));
 await heavy('「見る画面」の欄の入れ忘れ', 9, () => apart(['watch-seat']));
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）

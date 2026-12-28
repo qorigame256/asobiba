@@ -542,6 +542,8 @@ export default {
       const x = s.last;
       if (x && x.k === s.k - 1 && !fresh) startAnim(x, nameP);
     }
+    // 動きを減らす設定では main.js が判子を待たせないので、決着の引きは止まった所から出す（自分の引きも。ビリヤードと同じ。2026-12-29）
+    if (res && quiet() && ui.anim) { ui.lastRes = { round: ui.anim.round, res: ui.anim.res }; ui.anim = null; }
     if (res && o.fresh && !quiet() && ui.anim) {
       const a = ui.anim;
       ui.wrap.dataset.endHold = String(Math.round(Math.max(0, realOf(a.slow, countEndOf(a.sp, a.res.length)) - (now() - a.at)) + 900));

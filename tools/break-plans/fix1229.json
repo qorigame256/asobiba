@@ -1,0 +1,166 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/probes/fix1229-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/fix1229-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "カードのゲームに対局の鍵を渡さない",
+      "file": "app/js/main.js",
+      "old": "  opts.gk = reviewKey();",
+      "new": "  if (!game.multi) opts.gk = reviewKey();",
+      "expect": [
+        "せりあい: 始め直した対局に、前に選んだ印が残らない",
+        "指スマ: 始め直した対局に、前に選んだ印が残らない",
+        "ためてビーム: 始め直した対局に、選びかけの技が残らない"
+      ]
+    },
+    {
+      "name": "あっち向いてホイの音を開いた瞬間に鳴らす",
+      "file": "app/js/games/acchi.js",
+      "old": "    if (ring === hoiKey(b)) return 'pop';",
+      "new": "    if (false) return 'pop';",
+      "expect": [
+        "あっち向いてホイ: 当たり・外れの音は、輪と文が出るときに1回（当てた人）"
+      ]
+    },
+    {
+      "name": "輪が出ても音を鳴らさない",
+      "file": "app/js/games/acchi.js",
+      "old": "          if (drawn && since(",
+      "new": "          if (false && since(",
+      "expect": [
+        "あっち向いてホイ: 当たり・外れの音は、輪と文が出るときに1回（向かされた人）"
+      ]
+    },
+    {
+      "name": "動きを減らす設定で2回鳴らす",
+      "file": "app/js/games/acchi.js",
+      "old": "let drawn = !anim;",
+      "new": "let drawn = true;",
+      "expect": [
+        "あっち向いてホイ: 動きを減らす設定では、その場で1回だけ鳴る"
+      ]
+    },
+    {
+      "name": "クロス引きの決着を動かしたままにする",
+      "file": "app/js/games/cloth.js",
+      "old": "if (res && quiet() && ui.anim)",
+      "new": "if (false && ui.anim)",
+      "expect": [
+        "テーブルクロス引き: 動きを減らす設定では、決着の引きが判子と一緒に最後の形で出る"
+      ]
+    },
+    {
+      "name": "ふつうの設定でも決着の引きを止める",
+      "file": "app/js/games/cloth.js",
+      "old": "if (res && quiet() && ui.anim)",
+      "new": "if (res && ui.anim)",
+      "expect": [
+        "テーブルクロス引き: ふつうの設定では、今までどおり引く動きを見せて判子を待たせる"
+      ]
+    },
+    {
+      "name": "戻った直後も打たせる",
+      "file": "app/js/main.js",
+      "old": "if (S.behindAt && !game.realtime) return false;",
+      "new": "if (false) return false;",
+      "expect": [
+        "裏から戻った直後は、ホストの一覧が届くまで札を出せない"
+      ]
+    },
+    {
+      "name": "ホストの一覧が届いても打たせない",
+      "file": "app/js/main.js",
+      "old": "(msg.type === 'state' || msg.type === 'move')) S.behindAt = 0;",
+      "new": "false) S.behindAt = 0;",
+      "expect": [
+        "ホストの state が届いたら、すぐ打てる"
+      ]
+    },
+    {
+      "name": "返事が無いと打てないままにする",
+      "file": "app/js/main.js",
+      "old": "if (S?.behindAt === at) { S.behindAt = 0; render(); }",
+      "new": "if (false) render();",
+      "expect": [
+        "ホストの返事が無いままなら、12秒で打てるように戻る"
+      ]
+    },
+    {
+      "name": "同時に動くゲームも止める",
+      "file": "app/js/main.js",
+      "old": "if (S.behindAt && !game.realtime)",
+      "new": "if (S.behindAt)",
+      "expect": [
+        "同時に動くゲーム（ヒット＆ブロー）は、戻った直後も止めない"
+      ]
+    },
+    {
+      "name": "自分の通信を見ずに応答なしを付ける",
+      "file": "app/js/main.js",
+      "old": "const noReply = (id) => !alive(id) && selfFresh() && Date.now() - (S.freshAt ?? 0) > LOOK_QUIET_MS;",
+      "new": "const noReply = (id) => !alive(id);",
+      "expect": [
+        "裏から戻った直後に「応答なし」が付かない",
+        "自分の通信が戻って数秒のあいだも「応答なし」が付かない"
+      ]
+    },
+    {
+      "name": "応答なしを付けない",
+      "file": "app/js/main.js",
+      "old": "const noReply = (id) => !alive(id) && selfFresh()",
+      "new": "const noReply = (id) => false && selfFresh()",
+      "expect": [
+        "本当に合図が途切れた人には「応答なし」が付く"
+      ]
+    },
+    {
+      "name": "数字つなぎで盤まで送らない",
+      "file": "app/js/games/tsunagi.js",
+      "old": "fitInView(svg, row); }",
+      "new": "}",
+      "expect": [
+        "数字つなぎ: 問題が始まったときに1回だけ、盤まで送る"
+      ]
+    },
+    {
+      "name": "福笑いで描き直すたびに送る",
+      "file": "app/js/games/fukuwarai.js",
+      "old": "if (playing && fitKey !== key)",
+      "new": "if (playing)",
+      "expect": [
+        "福笑い: 問題が始まったときに1回だけ、盤まで送る"
+      ]
+    },
+    {
+      "name": "一筆書きで盤まで送らない",
+      "file": "app/js/games/hitofude.js",
+      "old": "fitKey = key; fitInView(svg, row); }",
+      "new": "}",
+      "expect": [
+        "一筆書き: 問題が始まったときに1回だけ、盤まで送る"
+      ]
+    },
+    {
+      "name": "イライラ棒で盤まで送らない",
+      "file": "app/js/games/iraira.js",
+      "old": "fitKey = key; fitInView(svg, pass); }",
+      "new": "}",
+      "expect": [
+        "イライラ棒: 問題が始まったときに1回だけ、盤まで送る"
+      ]
+    }
+  ]
+}

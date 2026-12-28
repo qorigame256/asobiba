@@ -115,6 +115,16 @@ async function autoTwo(ctx, id, loss = 0) {
       window.__applied = new Set();
       const ap = G.apply;
       G.apply = function (s, m) { const r = ap.apply(this, arguments); if (r && Number.isInteger(m?.p) && m.p >= 0) window.__applied.add(m.p); return r; };
+      // だるまさんがころんだは、各自の画面が1回の終わりに自分で「進んだ長さ」を送る（ボタンを押していないので 0）。ゲームの cpu() の手はそのあとになって入らず、ほとんど進まずに
+      // 決着まで4〜10分かかっていた。そこで、画面が送る手の「進んだ長さ」を CPU と同じ考え方の数に替えて送る（2026-12-29）
+      if (id === 'daruma') {
+        const { cycleOf } = await import(new URL('js/games/daruma.js', location.href).href);
+        const r0 = G.render;
+        G.render = function (root, s, o) {
+          const send = o.onMove;
+          return r0.call(this, root, s, { ...o, onMove: (m) => { if (m?.t === 'cyc') { window.__sent++; const out = Math.random() < 0.2; m = { ...m, out, d: Math.floor((cycleOf(s.seed, s.k).walk / 100) * (0.5 + Math.random() * 0.3)) }; } send(m); } });
+        };
+      }
       // 大縄とびは跳ぶ手を送らず、各自の端末が「跳べなかった」だけを送る（ゲームの cpu() は人の席では使われない）。そこで「ジャンプ！」を、
       // 縄が足元に来る 0.15秒前に押し（指で押したのと同じ pointerdown）、3回目と、ほかの 5% はわざと押さない（だれもが1回はひっかかって手を送るように）。押した数を「送った手」に数える
       if (id === 'nawa') {
@@ -155,7 +165,7 @@ async function autoTwo(ctx, id, loss = 0) {
     for (const p of pages) {
       await q(p, () => {
         const s = window.__s, o = window.__o, G = window.__G;
-        if (!s || !o?.canMove || G.result(s) || G.id === 'nawa') return; // 大縄とびは上で押す
+        if (!s || !o?.canMove || G.result(s) || G.id === 'nawa' || G.id === 'daruma') return; // 大縄とび・だるまさんは上で押す・送る
         let m = null;
         // 大喜利は CPU が答えを書かない（入れないゲーム）ので、書く場面だけ決まった文を送る（ほかの場面はゲームの cpu()）
         if (G.id === 'oogiri' && s.phase === 'write' && !s.said?.[o.me]) { window.__sent++; o.onMove({ t: 'ans', q: s.q, text: `答え${o.me}の${s.q}` }); return; }

@@ -139,7 +139,7 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
     const ban = banning(s);
-    const key = `${s.n}:${s.r}:${ban}`;
+    const key = `${o.gk}:${s.n}:${s.r}:${ban}`; // o.gk = 対局の鍵（始め直した対局に、前に選んだ印が残らないように）
     if (sel.key !== key) sel = { key, v: null };
     const res = this.result(s);
     const L = s.last;

@@ -132,7 +132,7 @@ export default {
     last = { s, o };
     const draw = () => this.render(root, last.s, { ...last.o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の回の数え上げが初めから流れた。2026-11-27 の Codex の点検）
     const can = o.canMove;
-    const key = `${s.n}:${s.round}:${s.hands.join()}`;
+    const key = `${o.gk}:${s.n}:${s.round}:${s.hands.join()}`; // o.gk = 対局の鍵（始め直した対局に、選びかけの本数が残らないように）
     if (sel.key !== key) sel = { key, up: null, call: null };
     const res = this.result(s);
     const L = s.last;

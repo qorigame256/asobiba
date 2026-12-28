@@ -18,7 +18,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'put', q, pts: [[x, y] | null ×6] }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, cpuAt, fitInView } from './party.js';
 import { play } from '../sound.js';
 
 const ROUNDS = 3;
@@ -93,6 +93,7 @@ function faceSvg(face, pts, { faint = false, cls = 'fw-face' } = {}) {
 
 const cpuPlan = new Map();
 let loc = null; // この端末で置いている途中 { key, pts, sent }
+let fitKey = null; // 低い画面で顔まで送ったのはどの回か
 
 export default {
   id: 'fukuwarai',
@@ -293,6 +294,7 @@ export default {
     }
     paint();
     wrap.append(next, board, note);
+    if (playing && fitKey !== key) { fitKey = key; fitInView(next, board); } // 低い画面でも顔が全部見えるように（1回に1度だけ）
   },
 
   review(s, me, o) {

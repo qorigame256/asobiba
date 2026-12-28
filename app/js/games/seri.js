@@ -154,7 +154,7 @@ export default {
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     last = { s, o };
     const draw = () => this.render(root, last.s, { ...last.o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
-    const key = `${s.round}:${s.n}`;
+    const key = `${o.gk}:${s.round}:${s.n}`; // o.gk = 対局の鍵（始め直した対局の1回目に、前に選びかけた札が残らないように）
     if (sel.key !== key) sel = { key, v: null };
     const res = this.result(s);
     root.innerHTML = '';

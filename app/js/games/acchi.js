@@ -13,6 +13,7 @@
 
 import { reachTag, tapUp } from './util.js';
 import { replaySteps, restartReplay, seen, since } from './party.js';
+import { play } from '../sound.js';
 
 const HANDS = { g: '✊', c: '✌️', p: '✋' };
 const HAND_NAME = { g: 'グー', c: 'チョキ', p: 'パー' };
@@ -37,6 +38,9 @@ export function jankenWinner(hands) {
 }
 
 let sel = { key: null, v: null };
+let ring = null; // 当たり・はずれの音を、当たりの輪が出るときに鳴らす回（hoiKey）
+const hoiKey = (s) => (s.last?.kind === 'hoi' ? `acchi:${s.last.r}:${s.last.picks.join('')}:${s.scores.join()}` : '');
+const hitSound = (L, me) => (L.hits.some(([w]) => w === me) ? 'correct' : L.hits.some(([, l]) => l === me) ? 'wrong' : 'pop');
 
 export default {
   id: 'acchi',
@@ -67,9 +71,8 @@ export default {
     if (b.r === a.r) return 'pop';
     const L = b.last;
     if (L.kind === 'janken') return L.win === null ? 'pop' : 'question';
-    if (L.hits.some(([w]) => w === me)) return 'correct';
-    if (L.hits.some(([, l]) => l === me)) return 'wrong';
-    return 'pop';
+    if (ring === hoiKey(b)) return 'pop'; // 「あっち向いて…」の動きを見せている画面では、輪が出るときに鳴らす（render。先に鳴ると当たったと分かる。2026-12-29）
+    return hitSound(L, me);
   },
   cpuDelay() { return 900; },
   resultText(res, me, pn) {
@@ -122,7 +125,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]); // 観戦で見ている人は名前で出す
-    const key = `${s.n}:${s.r}`;
+    const key = `${o.gk}:${s.n}:${s.r}`; // o.gk = 対局の鍵（始め直した対局に、前に選んだ印が残らないように）
     if (sel.key !== key) sel = { key, v: null };
     const res = this.result(s);
     const L = s.last;
@@ -131,7 +134,8 @@ export default {
     root.className = 'board ys ac';
 
     // ホイの動き（先頭のコメント）
-    const hkey = L?.kind === 'hoi' ? `acchi:${L.r}:${L.picks.join('')}:${s.scores.join()}` : '';
+    const hkey = hoiKey(s);
+    if (anim) ring = hkey && !res ? hkey : null; // 決着の回は main.js が勝ち負けの音を輪のあとに鳴らす
     if (hkey && anim) restartReplay(hkey); // 開いた瞬間の画面は今から動かす（party.js の restartReplay）
     const hoiAnim = !!hkey && (anim || seen('replay:' + hkey));
     let banner = null;
@@ -224,8 +228,13 @@ export default {
     if (L?.kind === 'hoi') {
       // k: 0「あっち向いて…」/ 1「ホイ！」で指と顔が向く / 2 当たりの輪と「+1点」。動かさないときは 2 の形だけ（輪と点の動きは付けない）
       const MS = 900, WAIT = 250;
+      let drawn = !anim; // 開いた手を描いた瞬間に終わる（動きを減らす設定）なら、main.js が sound の音を鳴らす
       const paint = (k, moving) => {
         paintPts(k === 2);
+        if (k === 2 && ring === hkey) {
+          if (drawn && since('replay:' + hkey) < WAIT + MS + 2000) play(hitSound(L, o.watching || me === null ? -1 : me)); // 裏のタブで大きく遅れたら鳴らさない（指スマと同じ）
+          ring = null;
+        }
         const gone = moving ? since('replay:' + hkey) - (k === 1 ? WAIT + MS / 2 : WAIT + MS) : 0; // この段が始まってからの時間
         const back = `${-Math.max(0, Math.round(gone))}ms`; // 描き直しても続きから動かす
         const just = moving && since('replay:' + hkey) < WAIT + MS + 700; // 動き終わってすぐの間だけ（あとの描き直しで動き直さないように）
@@ -257,6 +266,7 @@ export default {
       if (anim && res) grid.dataset.endHold = String(WAIT + MS + 450); // 判子と勝ち負けの音・文は、当たりの輪が出てから（main.js の render）
       if (hoiAnim) replaySteps(hkey, grid, 2, MS, (k) => paint(k, true), WAIT);
       else paint(2, false);
+      drawn = true;
     } else paintPts(true);
 
     const note = (t) => { const x = document.createElement('p'); x.className = 'cc-log'; x.textContent = t; root.append(x); };

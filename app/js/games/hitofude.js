@@ -179,6 +179,7 @@ export const degreesOf = (fig) => {
 let pen = null; // 問題を描く: この端末で描いている図 { key, path, sent }
 let loc = null; // この端末で描いている道 { key, path, sent }
 let ui = null;
+let fitKey = null; // 低い画面で盤まで送ったのはどの問題か
 const cpuPlan = new Map();
 
 export default {
@@ -502,6 +503,7 @@ export default {
       pass.onclick = () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
       row.append(back, clear, pass);
       wrap.append(row);
+      if (fitKey !== key) { fitKey = key; fitInView(svg, row); } // 低い画面でも図が全部見えるように（1問に1回だけ）
     }
   },
 
@@ -521,7 +523,6 @@ export default {
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'ft-board ft-draw' + (live() ? ' live' : ''));
-    svg.style.setProperty('--r', String(W / H)); // 低い画面で紙の大きさを高さから決める（style.css の .ft-draw）
     const note = document.createElement('p');
     note.className = 'cc-log';
     const P = (v) => [(v % W) + 0.5, Math.floor(v / W) + 0.5];

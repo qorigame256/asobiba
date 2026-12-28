@@ -348,12 +348,15 @@ function faceText(t) {
   CPU_FACE_RE.lastIndex = 0;
   const frag = document.createDocumentFragment();
   let last = 0;
+  // 顔と名前は1つの部品に包んで、行の折り返しで分かれないようにする（2026-12-29）。並べる入れ物（flex・grid）の直下では包まない（名前と続きの字の間に、並びのすき間が空くため）。
+  // span でなく cpu-n にするのは、ゲームの「.◯◯ span」の見た目がかからないように
+  const wrap = !/flex|grid/.test(getComputedStyle(p).display ?? '');
   for (let m; (m = CPU_FACE_RE.exec(s));) {
     if (m.index > last) frag.append(s.slice(last, m.index));
     const f = document.createElement('span');
     f.className = 'robo';
     f.innerHTML = roboSvg(CPU_NAMES.indexOf(m[1]));
-    frag.append(f, m[1]);
+    if (wrap) { const n = document.createElement('cpu-n'); n.append(f, m[1]); frag.append(n); } else frag.append(f, m[1]);
     last = m.index + m[0].length;
   }
   if (last < s.length) frag.append(s.slice(last));
@@ -2135,12 +2138,21 @@ function seatsFilled() {
 
 // 自分の席をまだ CPU が代わりに打っている（待合室から戻った直後、ホストが代打をやめた返事が届くまで）。この間は打たせない（本人と CPU が同じ番に打たないように。2026-11-19 の Codex の点検）
 const awayMe = () => S.mode === 'online' && !!S.away?.includes(S.myId);
+// 裏から戻った・読み込み直したゲストは、ホストのいまの手の一覧が届くまで打たせない（2026-12-29）。離れていた間に合図が途切れて CPU が代わりに打っていると、
+// もう終わった番の札を出せて、その札が黙って消えていた。同時に動くゲーム（realtime）は、ホストが手を足し直すので止めない。返事が無いままなら BEHIND_MS で打てるように戻す
+const BEHIND_MS = 12000;
+function fallBehind() {
+  if (S.mode !== 'online' || S.isHost || !S.order) return;
+  const at = S.behindAt = Date.now();
+  setTimeout(() => { if (S?.behindAt === at) { S.behindAt = 0; render(); } }, BEHIND_MS);
+}
 function canMove(game, st, res) {
   if (res || S.full) return false;
   if (S.mode === 'local') return true;
   const me = myPlayer();
   if (me === SPECTATOR) return false;
   if (awayMe()) return false;
+  if (S.behindAt && !game.realtime) return false; // 裏から戻った・読み込み直した直後（fallBehind）
   if (game.multi) return game.canAct(st, me);
   if (limitOut && limitOut === limitKeyOf(me)) return false; // 持ち時間が切れた（watchTurnLimit）
   return seatsFilled() && game.turn(st) === me;
@@ -3543,7 +3555,7 @@ function renderRoomBar() {
   el('btn-invite').hidden = aloneHost(); // ひとりの間は下の段に出す（lobbyDock）
 
   const others = S.members.filter((id) => id !== S.myId);
-  const lost = others.filter((id) => !alive(id)).length;
+  const lost = others.filter(noReply).length;
   let cls = 'off';
   let text;
   if (S.conn !== 'ready') {
@@ -3606,6 +3618,7 @@ const netStuck = () => S.pingAt != null && Date.now() - S.pingAt > STUCK_MS;
 function onSelf(msg) {
   if (msg.type === 'move' || msg.type === 'state') { sendBack(msg); return; }
   if (msg.type !== 'ping' || !Number.isFinite(msg.t)) return;
+  if (!selfFresh()) S.freshAt = Date.now(); // 自分の通信が戻った時刻（noReply）
   S.selfAt = Date.now(); // ホストがつながっている印（gone）
   S.rtt = Math.max(0, Date.now() - msg.t);
   S.pingAt = null;
@@ -4290,7 +4303,7 @@ function renderPage() {
   const opts = { canMove: canMove(game, st, res), onMove: onBoardMove, fresh: fresh && !gaveNow, gaveNow, ...watchView(game), view: boardView(game), names: boardNames() };
   if (!game.multi) Object.assign(opts, { peek: opts.canMove ? sendPeek : null, peekIn: peekInNow() }); // 相手の迷いが見える（2026-11-11）
   if (!game.multi) opts.rules = rulesOf(S.gameId, S.rules); // あぶない所の知らせ（2026-11-12）など、描くときに詳細設定を見るゲームのため
-  if (!game.multi) opts.gk = reviewKey(); // 対局を見分ける鍵（選びかけの駒を次の対局へ残さないため。はさみ将棋・将棋・マンカラ）
+  opts.gk = reviewKey(); // 対局を見分ける鍵（選びかけの駒・札を次の対局へ残さないため。はさみ将棋・将棋・マンカラ・せりあい・指スマ など）
   if (!game.multi) opts.feet = feetNow(game); // 盤の上の足あと（2026-11-17）
   const slow = fresh && res && slowWanted(game, prevLen, res); // 決め手のスロー（2026-11-10）: 線を引くのを盤を描く前に遅らせておく
   if (slow) lineHold.until = Date.now() + SLOW_LINE - 160; // winLine はこの時刻からいつもの 160ms 待って引く
@@ -4299,7 +4312,7 @@ function renderPage() {
       names: S.order.map(nameOf),
       cpu: S.order.map(cpuControlled),
       sub: S.order.map((id) => !isCpu(id) && cpuPlays(id)), // 部屋を出た人・合図が途切れた人（ホストの端末だけが知る）の席を CPU が代わりに打っている
-      away: S.order.map((id) => !isCpu(id) && S.members.includes(id) && !alive(id)),
+      away: S.order.map((id) => !isCpu(id) && S.members.includes(id) && noReply(id)),
       hidden: S.order.map((id) => !!S.hidden?.includes(id)), // 「この人を隠す」を押した人の席（その人の言葉と絵を出さない）
       // 見た目だけの中身（ほかの人の位置など）を送りっぱなしにする。届いた側ではゲームの onStream が受け取る
       // important（2026-11-20）: 届くまで送り直す（qos 1。net.js の見張りにも捨てられない）。雪合戦の雪玉が乗った知らせ。続けて送る間隔の中でだけ使う（CLAUDE.md の中継サーバーの項）
@@ -8177,7 +8190,7 @@ function teamColumns(list, game, groups) {
     S.teamPick = null;
     setTeams(groups.map((_, t) => ids.filter((_, i) => i % k === t)));
   }, 'secondary small'));
-  const swap = makeButton(S.teamSwap ? '⇄ 入れ替えをやめる' : '⇄ 入れ替える', () => { S.teamSwap = !S.teamSwap; S.teamPick = null; render(); }, S.teamSwap ? 'small' : 'secondary small');
+  const swap = makeButton(S.teamSwap ? '⇄ 入れ替えをやめる' : '⇄ 入れ替える', () => { S.teamSwap = !S.teamSwap; S.teamPick = null; render(); }, S.teamSwap ? 'primary small' : 'secondary small');
   acts.append(swap);
   if (S.teamSwap) {
     const note = document.createElement('span');
@@ -8513,7 +8526,9 @@ function enterPlay() {
     conn: S.mode === 'online' ? 'connecting' : 'local', seen: {}, full: false, hostLeft: false,
     shownKey: null, shownLen: 0, lostKey: null, lostSig: '', cpuKeys: {}, refKey: null, couldMove: null, waitFrom: Date.now(), undoAsk: null,
     enterAt: Date.now(), readyAt: null, hereAt: null, noRoom: false, renewing: false, renewN: 0, renewAt: 0, unheard: false, deaf: {}, clkAsk: S.mode === 'online' && !S.isHost,
+    selfAt: 0, freshAt: 0, behindAt: 0,
   });
+  fallBehind(); // 対局の途中で読み込み直したときも、ホストの一覧が届くまで打たせない
   showScreen('play');
   armBack();
   render();
@@ -9717,6 +9732,9 @@ const UNHEARD_TICKS = 2;
 const DEAF_MS = 20000;
 const renewGap = (n) => RENEW_GAPS[Math.min(n, RENEW_GAPS.length - 1)];
 const selfFresh = () => Date.now() - (S.selfAt ?? 0) < SELF_FRESH_MS;
+// 「応答なし」の札と、部屋の帯の「応答がありません」を出す人。合図が途切れていても、自分の通信が戻ってから相手の合図が届くはずの間（LOOK_QUIET_MS）は出さない
+// （読み込み直した・裏から戻った直後の数秒、つながっている相手に付いていた。2026-12-29）
+const noReply = (id) => !alive(id) && selfFresh() && Date.now() - (S.freshAt ?? 0) > LOOK_QUIET_MS;
 // 読み込み直してから一度も届いていなければ、つながった時刻から数える
 const hostSilent = () => selfFresh() && !S.hostLeft && S.members.length > 0 && Date.now() - (S.seen[S.members[0]] ?? S.readyAt ?? Date.now()) > (lookOff[S.members[0]] ? LOST_MS : LOOK_QUIET_MS);
 // いま合図が届いていない人（ping の q）。ゲストが見るのはホストだけ
@@ -9793,8 +9811,10 @@ document.addEventListener('visibilitychange', () => {
   if (!long || S?.mode !== 'online' || !S.net) return;
   const old = S.net;
   if (!S.isHost) S.clkAsk ||= true; // いない間に始まった問題の残り時間をそろえる
+  fallBehind();
   openNet(); // 赤い帯は出さない（新しいつなぎ方が 'ready' を知らせたら hello を送り直す）
   old.close();
+  if (S.behindAt) render();
 });
 
 /* ---------- よそ見中の印（2026-11-17 本人の選択。room.md「UI・UX の8回目」）: ほかのアプリやタブへ行っている人の、順番の帯の札を薄くして 💤 を付ける ---------- */
@@ -9887,6 +9907,7 @@ function onMessage(msg) {
   S.seen[msg.from] = Date.now();
   if (S.quiet) S.quiet[msg.from] = 0; // 合図が途切れた人の番を CPU が打つ（gone）: 何か届いたら数え直す
   noteDeaf(msg);
+  if (S.behindAt && msg.from === S.members[0] && (msg.type === 'state' || msg.type === 'move')) S.behindAt = 0; // ホストの手の一覧が届いた（fallBehind）。このあと必ず描き直す
   const wasLook = `${lookWhat[msg.from] ?? ''}|${newTo[msg.from] ?? ''}`;
   if (msg.type === 'look' || msg.type === 'ping' || msg.type === 'hello') {
     if (msg.hid === true && !lookOff[msg.from]) { lookAt[msg.from] = Date.now(); setTimeout(lookTick, LOOK_CPU_MS + 50); }
@@ -10392,7 +10413,7 @@ setInterval(() => {
     else S.quiet = {};
   }
   renewCheck();
-  const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter((id) => gone(id) || lookGone(id)).join() + '|' + offKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す
+  const lostKey = S.members.filter((id) => !alive(id)).join() + '|' + S.members.filter((id) => id !== S.myId && noReply(id)).join() + '|' + S.members.filter((id) => gone(id) || lookGone(id)).join() + '|' + offKey(); // よそ見中の印も、合図が途切れて付いた・外れたら描き直す
   // 通信の棒の段（sigKey）は待合室の名前の札にしか出さないので、段が変わっただけで描き直すのは待合室の間だけ（2026-12-08 本人の選択「直す」）。
   //   対局に入ると sigKey が空になり、前は始まって最初のこの見回りで盤を作り直して、そのとき動いていた演出（光線の鏡の光・「先」の印 など）が最後の形へ飛んでいた
   const sig = sigKey();

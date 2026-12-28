@@ -21,7 +21,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, paths: { 数字: [マス…] }, ms } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt, fitInView } from './party.js';
 import { pointsOf } from './make10.js';
 import { TSUNAGI } from './tsunagi-data.js';
 
@@ -257,6 +257,7 @@ export function makeCandidate(N, rnd, maxLen, { cut = false, maxSegs = 9 } = {})
 
 let loc = null; // この端末で引いている線 { key, paths: { 数字: [マス…] }, sent }
 let ui = null;
+let fitKey = null; // 低い画面で盤まで送ったのはどの問題か
 const cpuPlan = new Map();
 
 export default {
@@ -573,6 +574,7 @@ export default {
       pass.onclick = () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
       row.append(clear, pass);
       wrap.append(row);
+      if (fitKey !== key) { fitKey = key; fitInView(svg, row); } // 低い画面でも盤が全部見えるように（1問に1回だけ。盤の上では指でページを送れないため）
     }
   },
 

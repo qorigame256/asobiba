@@ -577,6 +577,11 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .scene { display: flex; gap: 8px; align-items: baseline; background: var(--hi, #fff6dc); border-radius: 10px; padding: 5px 10px; font-size: .86rem; animation: scene-in .45s cubic-bezier(.2, 1.2, .4, 1) both; animation-delay: calc(.9s + var(--hold, 0ms) + var(--i, 0) * .25s - var(--past, 0ms)); }
 .scene .sc-who { font-weight: 700; white-space: nowrap; }
 .scene .sc-txt { min-width: 0; }
+/* 暗い色の組では名場面の地が濃い金なので、名前の字だけ席の色を白で薄める（いちばん沈む青で差 1.66 → 4.87。2026-12-29）。黒い席のあるゲームは、上の白いふちのまま */
+:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) [data-game]:not([data-game="gomoku"], [data-game="reversi"], [data-game="omosa"]) .scene .pl.p0 { color: color-mix(in srgb, var(--p0) 40%, #fff); }
+:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) [data-game]:not([data-game="omosa"]) .scene .pl.p1 { color: color-mix(in srgb, var(--p1) 40%, #fff); }
+:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) [data-game]:not([data-game="gomoku"], [data-game="reversi"]) .scene .pl.p2 { color: color-mix(in srgb, var(--p2) 40%, #fff); }
+:root:is([data-skin="yoru"], [data-skin="sumi"], [data-skin="hoshi"]) [data-game]:not([data-game="gomoku"], [data-game="reversi"]) .scene .pl.p3 { color: color-mix(in srgb, var(--p3) 40%, #fff); }
 .scenes.still .scene { animation: none; }
 @keyframes scene-in { from { transform: translateX(-14px); opacity: 0; } }
 /* 盤の上の足あと（2026-11-17。util.js の footMark）: 3〜4人の盤で、1周ぶんの手のマスの右上に小さな番号（古い手ほど薄い。薄さは footMark が入れる） */
@@ -642,7 +647,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 
 .status { position: relative; text-align: center; margin: 16px 0 12px; min-height: 3.2em; text-wrap: balance; } /* 折り返すときは行の長さをならす（2026-11-17 見た目の点検。2行目が「す」1文字だけになっていた） */
 /* 手が届いたかの印（2026-11-11。main.js の showSendMark）: 状態の欄と盤の間に重ねる小さな札（出し入れで盤がずれないように）。待つ間は最後の手の印を点線に */
-.send-chip { position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 16px); padding: 1px 10px; border: 1.5px dashed var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: .75rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.send-chip { position: absolute; left: 50%; top: 100%; /* 状態の欄の字に重ねない（2026-12-29。前は2段目の字の下3分の1が隠れた） */ transform: translateX(-50%); z-index: 3; max-width: calc(100% - 16px); padding: 1px 10px; border: 1.5px dashed var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: .75rem; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .send-chip.lost { border-color: var(--tan-ink, #c0541a); color: var(--tan-ink, #c0541a); }
 .board.sending .last, .board.sending [data-last] { outline: 2px dashed var(--accent); outline-offset: 1px; opacity: .7; }
 .board.sending .sg3-cell.last { outline: none; stroke: var(--accent); stroke-width: .12; stroke-dasharray: .3 .2; } /* 3〜4人の将棋の盤は SVG で、線の太さはマスの大きさの単位（2px の枠はマス2つ分の太さになり、駒を隠した） */
@@ -3178,6 +3183,7 @@ button.rank-none-chip:active { transform: scale(.95); }
 /* CPU の顔（2026-12-17。UI・UX の34回目の1。main.js の faceCpus が名前の 🤖 を置き換える） */
 .robo { display: inline-block; width: 1.4em; height: 1.2em; vertical-align: -.25em; margin-right: .04em; }
 /* position と inset も決める: 入れ物の中の svg を全体に広げる指定（麻雀の結果の卓の .mj-flow svg など）が顔にもかかり、顔が点の字に重なっていた（2026-12-24） */
+cpu-n { white-space: nowrap; } /* 顔と名前を、行の折り返しで分けない（main.js の faceText） */
 .robo .robo-svg { display: block; position: static; width: 100%; height: 100%; }
 .zk-prog { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .zk-bar { flex: 1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
@@ -3289,7 +3295,9 @@ button.rank-none-chip:active { transform: scale(.95); }
 .again-rules { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; align-items: center; margin: 0 auto 10px; padding: 6px 10px; max-width: 34rem; border: 1px dashed var(--line); border-radius: 12px; font-size: .85rem; }
 .again-rules-head { width: 100%; color: var(--muted); font-size: .78rem; }
 .again-rules .again-rule { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 8px; }
-.again-rules select { font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
+.again-rules .again-rule { max-width: 100%; }
+.again-rules .again-rule > * { min-width: 0; } /* 字を大きくした狭い画面で、長い選択肢の欄が画面より広くならないように（2026-12-29） */
+.again-rules select { max-width: 100%; font: inherit; padding: 3px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
 .again-rules select:disabled { opacity: .8; }
 /* 2〜4択は待合室の詳細設定と同じ札の列（2026-12-10。main.js の againRulesBox）。結果の画面の下の段は .board の外なので、ここで同じ形を付ける */
 .again-rules .again-rule.seg { flex-wrap: wrap; justify-content: center; }
