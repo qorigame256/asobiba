@@ -1126,6 +1126,8 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .mj-side.active { box-shadow: inset 0 calc(var(--t) * -.14) 0 #ffd54a; }
 .mj-side .mj-wind { width: calc(var(--t) * .85); height: calc(var(--t) * .85); font-size: calc(var(--t) * .5); border-color: rgba(255, 255, 255, .6); }
 .mj-side .mj-score { margin: 0; }
+.mj-ware { display: inline-grid; place-items: center; align-self: flex-end; width: calc(var(--t) * .85); height: calc(var(--t) * .85); border-radius: 3px; background: #ffd54a; color: #7a1f12; font-size: calc(var(--t) * .5); font-weight: 900; line-height: 1; } /* 割れ目の印（2026-12-29） */
+.mj-note.mj-wnote { color: var(--red-ink, #c62d1f); font-weight: 700; }
 .mj-stick { position: absolute; left: 30%; right: 30%; bottom: calc(var(--t) * 1.2); height: calc(var(--t) * .18); background: #fff; border-radius: 2px; }
 .mj-stick::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--t) * .14); height: calc(var(--t) * .14); transform: translate(-50%, -50%); border-radius: 50%; background: #c62d1f; }
 .mj-tag { position: absolute; max-width: calc(var(--t) * 4.4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: calc(var(--t) * .08) calc(var(--t) * .25); border-radius: 4px; background: rgba(0, 0, 0, .35); color: #fff; font-size: calc(var(--t) * .5); }
@@ -3830,6 +3832,9 @@ cpu-n { white-space: nowrap; } /* 顔と名前を、行の折り返しで分け�
 [data-game="billiards"] .board { width: min(100%, 560px); }
 .bl { display: flex; flex-direction: column; gap: 6px; }
 .bl-info { min-height: 1.4em; text-align: center; margin: 0; }
+.bl-group { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; font-size: .75rem; font-weight: 700; white-space: nowrap; } /* エイトボールの組 */
+.bl-group::before { content: ""; width: .9em; height: .9em; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .45); background: #d8342c; }
+.bl-group.g1::before { background: linear-gradient(#fff 22%, #d8342c 22% 78%, #fff 78%); }
 
 /* ひたいカードの「いま何回目か」（2026-11-03 本人の依頼） */
 .ht-round { text-align: center; margin: 0 0 10px; padding: 8px 10px; border-radius: 12px; background: var(--soft, #fff3e6); border: 1.5px solid var(--line); font-size: 1rem; }

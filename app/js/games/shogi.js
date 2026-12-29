@@ -36,6 +36,10 @@
 //   詰みで決着したら、詰んだ玉へ王手の線、玉のとなりで逃げられないマスに赤い ×、そのマスに利いている相手の駒から細い線を出す（mateWhy）。
 //   王手をかけた駒が玉のとなりなら、そのマスにも × が付き、守っている駒からの線が「取れない理由」になる。本将棋・駒落ち・5五将棋だけ（王手の線と同じ）。
 //   Claude の判断: 王手の知らせが「なし」でも出す（決着のあとの説明で、指している間の知らせではないため）。
+// 詳細設定「王手将棋」（2026-12-29 の65回目の案。本人が選んだ。実際にある変則将棋。鍵は oute、最初は なし）: 先に王手をかけた人の勝ち。
+//   Claude の判断: 本将棋の2人だけ（5五将棋は初手で王手がかかって終わるため、選んでも効かない。駒落ち・駒の並び・持ち駒なし・いつも成る・トライと一緒に使える）。空き王手（どいた駒の後ろの駒が利く）も王手に数える。
+//   自分の玉が取られる所へ動く手は今までどおり指せない（玉を守りながらでないと王手もかけられない）。王手で終わるので、打ち歩詰めの禁止は外す（歩を打つ王手も勝ち）。
+//   局面に oute: true を持つ（なしのときは今までと全く同じ形）。CPU は、相手の王手を見落とすと1手で負けるので、どの強さでも1手深く読み、適当に指す割合を半分にする。勝てる手の中ではいちばん早い手を選ぶ（いま王手をかけられるなら、かける）。
 
 import { CPU_SETTING, PEEK_SETTING, peekMark, mulberry32, judgeOf, grabbable, justDragged, promoFlip, askSure } from './util.js';
 import * as three from './shogi3.js';
@@ -330,6 +334,8 @@ function legalMoves(board, hands, side, checkDropMate = true, auto = false) {
 const sameMove = (a, b) => a.t === b.t && !!a.d === !!b.d && (a.d ? a.d === b.d : a.f === b.f && !!a.pr === !!b.pr);
 const posKey = (board, hands, turn) => `${board.join(',')}|${hands[0].join('')}|${hands[1].join('')}|${turn}`;
 
+const OUTE_WON = '先に王手をかけた'; // 王手将棋で決着した理由の文
+
 /* ---------- CPU ---------- */
 
 const VALUE = { 1: 100, 2: 300, 3: 350, 4: 500, 5: 600, 6: 800, 7: 1000, 8: 0, 9: 600, 10: 600, 11: 600, 12: 600, 14: 1100, 15: 1300 };
@@ -355,9 +361,12 @@ function evaluate(board, hands, side) {
   return side === 0 ? v : -v;
 }
 
+const givesCheck = (board, side) => attacked(board, kingSq(board, 1 - side), side);
+
 // 決まった時間で打ち切る先読み。時間切れなら null
 // trial（詳細設定「トライ」）なら、玉がトライのマスに入る手（取られないとき）を勝ちとして読む
-function searchRoot(board, hands, side, moves, depth, deadline, auto, trial) {
+// oute（詳細設定「王手将棋」）なら、王手をかける手（自分の玉が取られないとき）を勝ちとして読む
+function searchRoot(board, hands, side, moves, depth, deadline, auto, trial, oute) {
   let nodes = 0;
   let aborted = false;
   const nega = (b, h, s, d, alpha, beta) => {
@@ -374,6 +383,7 @@ function searchRoot(board, hands, side, moves, depth, deadline, auto, trial) {
       if (!m.d && Math.abs(b[m.t]) === KING) return MATE + d; // 王が取れる＝相手は王手を放置した
       const n = make(b, h, s, m);
       if (trial && isTry(b, s, m) && !attacked(n.b, m.t, 1 - s)) return MATE + d;
+      if (oute && givesCheck(n.b, s) && !attacked(n.b, kingSq(n.b, s), 1 - s)) return MATE + d;
       const v = -nega(n.b, n.h, 1 - s, d - 1, -beta, -alpha);
       if (v > best) best = v;
       if (best > alpha) alpha = best;
@@ -384,7 +394,7 @@ function searchRoot(board, hands, side, moves, depth, deadline, auto, trial) {
   const scores = [];
   for (const m of moves) {
     const n = make(board, hands, side, m);
-    const v = trial && isTry(board, side, m) ? MATE + depth : -nega(n.b, n.h, 1 - side, depth - 1, -Infinity, Infinity);
+    const v = (trial && isTry(board, side, m)) || (oute && givesCheck(n.b, side)) ? MATE + depth : -nega(n.b, n.h, 1 - side, depth - 1, -Infinity, Infinity);
     if (aborted) return null;
     scores.push([m, v]);
   }
@@ -393,19 +403,19 @@ function searchRoot(board, hands, side, moves, depth, deadline, auto, trial) {
 
 function cpuMove(s, rules) {
   const level = { weak: 1, normal: 1, strong: 1 }[rules?.cpu] ? rules.cpu : 'weak';
-  const moves = legalMoves(s.board, s.hands, s.turn, true, !!s.auto);
-  const mistake = { weak: 0.3, normal: 0.08, strong: 0 }[level];
+  const moves = legalMoves(s.board, s.hands, s.turn, !s.oute, !!s.auto);
+  const mistake = { weak: 0.3, normal: 0.08, strong: 0 }[level] * (s.oute ? 0.5 : 1);
   if (Math.random() < mistake) return moves[Math.floor(Math.random() * moves.length)];
-  const maxDepth = (sizeOf(s.board) === 5 ? { weak: 1, normal: 2, strong: 4 } : { weak: 1, normal: 2, strong: 3 })[level];
+  const maxDepth = (sizeOf(s.board) === 5 ? { weak: 1, normal: 2, strong: 4 } : { weak: 1, normal: 2, strong: 3 })[level] + (s.oute ? 1 : 0);
   const deadline = Date.now() + 1500;
   let scores = null;
   for (let d = 1; d <= maxDepth; d++) { // 浅い読みから順に。時間切れならひとつ前の結果を使う
-    const r = searchRoot(s.board, s.hands, s.turn, moves, d, deadline, !!s.auto, !!s.trial);
+    const r = searchRoot(s.board, s.hands, s.turn, moves, d, deadline, !!s.auto, !!s.trial, !!s.oute);
     if (!r) break;
     scores = r;
   }
   const best = Math.max(...scores.map((x) => x[1]));
-  const top = scores.filter((x) => x[1] >= best - (level === 'strong' ? 0 : 10)).map((x) => x[0]);
+  const top = scores.filter((x) => x[1] >= best - (level === 'strong' || (s.oute && best >= MATE) ? 0 : 10)).map((x) => x[0]);
   return top[Math.floor(Math.random() * top.length)];
 }
 
@@ -473,6 +483,7 @@ export default {
     { key: 'size', label: '盤', desc: '5五将棋は 5×5 の盤に 王・金・銀・角・飛・歩 が1枚ずつ。成れるのは一番奥の1段だけ。3×4 は動物の駒（ライオン・キリン・ゾウ・ヒヨコ）で、ライオンを取るか、ライオンが相手の奥の段に入って取られなければ勝ち（どちらも2人のときだけ。駒落ちは使わない）', def: 'full', choices: [['full', '本将棋（9×9）'], ['mini', '5五将棋（5×5）'], ['zoo', '3×4（動物の駒）']] },
     { key: 'drops', label: '持ち駒', desc: '「使わない」にすると、取った駒は消えるだけで打てない（チェスのよう）。本将棋と5五将棋の2人だけ', def: 'on', choices: [['on', '使う'], ['off', '使わない']] },
     { key: 'try', label: 'トライ', desc: '自分の玉が相手の玉の最初のマスに入ったら勝ち（入玉で長引かない）。本将棋と5五将棋の2人だけ', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
+    { key: 'oute', label: '王手将棋', desc: '先に王手をかけた人の勝ち。詰みまで指さないので早く終わる。本将棋の2人だけ', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     { key: 'autopromo', label: 'いつも成る', desc: '成れるときは聞かずに自動で成る（わざと成らない手は指せない）。初めての人向け', def: 'off', choices: [['off', 'なし'], ['on', 'あり']] },
     { key: 'mix', label: '駒の並び', desc: '「ばらばら」にすると、一番下の段の駒（玉は真ん中のまま）と角・飛の左右を毎回おまかせで並べる（先手と後手は同じ並び）。決まった序盤が使えない。本将棋の2人・平手だけ', def: 'off', choices: [['off', 'ふつう'], ['on', 'ばらばら']] },
     { key: 'check', label: '王手の知らせ', desc: '王手をかけたとき、盤に大きく「王手！」と出して読み上げる（🔊 がオンのとき）。3人・3×4 でも出る', def: 'on', choices: [['on', 'あり'], ['off', 'なし']] },
@@ -496,6 +507,7 @@ export default {
     const s = { board, hands, turn: 0, ply: 0, handicap, last: null, keys: [posKey(board, hands, 0)], checks: [false], result: null };
     if (auto) s.auto = true; // なしのときは局面に何も足さない（今までと同じ形）
     if (rules.try === 'on') s.trial = true; // トライも同じ
+    if (rules.oute === 'on' && !mini) s.oute = true; // 王手将棋も同じ
     if (mixed) s.mixed = true; // 駒の並びも同じ
     if (quiet) s.quiet = true; // 王手の知らせも同じ（なしのときだけ足す）
     return s;
@@ -511,7 +523,7 @@ export default {
     if (m.resign === true) {
       return { ...s, result: { winner: 1 - s.turn, cells: [], reason: `${s.turn === 0 ? '先手' : '後手'}の投了` }, last: { resign: true, side: s.turn } };
     }
-    const legal = legalMoves(s.board, s.hands, s.turn, true, !!s.auto);
+    const legal = legalMoves(s.board, s.hands, s.turn, !s.oute, !!s.auto);
     if (!legal.some((x) => sameMove(x, m))) return null;
     const mv = m.d ? { d: m.d, t: m.t } : { f: m.f, t: m.t, pr: !!m.pr };
     const { b, h } = make(s.board, s.hands, s.turn, mv);
@@ -527,11 +539,14 @@ export default {
     };
     if (s.auto) n.auto = true;
     if (s.trial) n.trial = true;
+    if (s.oute) n.oute = true;
     if (s.mixed) n.mixed = true;
     if (s.quiet) n.quiet = true;
     if (s.trial && isTry(s.board, s.turn, mv)) {
       n.result = { winner: s.turn, cells: [mv.t], reason: 'トライ（玉が相手の玉の最初のマスに入った）' };
-    } else if (!legalMoves(b, h, next, true, !!s.auto).length) {
+    } else if (s.oute && check) {
+      n.result = { winner: s.turn, cells: [mv.t], reason: OUTE_WON };
+    } else if (!legalMoves(b, h, next, !s.oute, !!s.auto).length) {
       n.result = { winner: s.turn, cells: [], reason: '詰み' };
     } else if (keys.filter((k) => k === key).length >= 4) {
       // 千日手。くり返しの間ずっと王手をかけていた側の負け
@@ -570,6 +585,7 @@ export default {
     if (s.mixed) parts.push('ばらばらの並び');
     if (s.hands[0][0] === NO_HAND) parts.push('持ち駒なし');
     if (s.auto) parts.push('いつも成る');
+    if (s.oute) parts.push('王手将棋');
     if (s.trial) parts.push('トライあり');
     if (s.last?.note) parts.push(`${s.ply}手目 ${s.last.note}`);
     if (s.result) parts.push(s.result.reason);
@@ -594,17 +610,17 @@ export default {
     const key = `${o.gk}:${s.ply}:${o.me}`;
     if (ui.key !== key) ui = { key, from: null, drop: null, promo: null };
     const can = o.canMove && !s.result;
-    const legal = can ? legalMoves(s.board, s.hands, s.turn, true, !!s.auto) : []; // いつも成るなら成る手だけなので、確認は出ない
+    const legal = can ? legalMoves(s.board, s.hands, s.turn, !s.oute, !!s.auto) : []; // いつも成るなら成る手だけなので、確認は出ない
     const targets = new Set();
     if (ui.from !== null) for (const m of legal) if (m.f === ui.from) targets.add(m.t);
     if (ui.drop !== null) for (const m of legal) if (m.d === ui.drop) targets.add(m.t);
     const movable = new Set(legal.filter((m) => !m.d).map((m) => m.f));
     const droppable = new Set(legal.filter((m) => m.d).map((m) => m.d));
-    const inCheck = !s.result && attacked(s.board, kingSq(s.board, s.turn), 1 - s.turn);
+    const inCheck = (!s.result || s.result.reason === OUTE_WON) && attacked(s.board, kingSq(s.board, s.turn), 1 - s.turn);
     const checkedKing = inCheck ? kingSq(s.board, s.turn) : -1;
     // 王手の筋に線を引く（2026-11-16 の UI・UX の7回目。本人の選択。shogi.md）: 王手をかけている駒から玉へ赤い線、間のマス（打てば防げる所）を薄く赤く。
     // 王手の知らせが「なし」のときは今までどおり出さない（「なし」は状態の欄の「王手！」と赤いマスだけ、の決まりのため）。線を引く動きは新しく届いた手のときだけ
-    const lines = inCheck && !s.quiet ? checkLines(s.board, checkedKing, 1 - s.turn) : [];
+    const lines = inCheck && (!s.quiet || s.result) ? checkLines(s.board, checkedKing, 1 - s.turn) : [];
     const blockSq = new Set(lines.flatMap((x) => x.between));
     // 詰みの理由（先頭のコメント）: 詰んだ側は手番の人（s.turn）
     const mateK = s.result?.reason === '詰み' ? kingSq(s.board, s.turn) : -1;

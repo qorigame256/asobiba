@@ -19,6 +19,14 @@
 //   - 詳細設定「狙いの線」: 長い・ふつう（最初。最初に当たる玉まで）・なし（鍵は guide。ボウリングの向きの線と同じく手助けなので、おまかせで抽選しない）。
 //     長いでは、玉に当たったあと手玉が進む向き（当たった玉と手玉の真ん中を結ぶ線に直角）と、当たった玉が進む向きを長めに見せ、クッションに当たるときははね返った先の線も見せる（回転なしの見込み）。
 //     なしでは点線と当たる所の丸を出さず、キューの向きだけで狙う。
+// 2026-12-29 の65回目の案（本人が選んだ。実際にある遊び方。分かれ目は Claude の判断）: 詳細設定「玉の数」の3つ目「15個（エイトボール）」（balls: 15）。
+//   - 2人用（seats が2を返す）。1〜7番（ぬりつぶし）と8番、9〜15番（しま模様）。自分の組を全部落としてから、最後に8番を落とした人の勝ち。
+//   - 組は、ブレイクのあとに反則なしで最初に落ちた玉（同じ1打で両方の組が落ちたら先に落ちた方）で決まる。それまではだれのものでもなく、8番以外のどの玉に先に当ててもよい。ブレイクで落ちた玉では決めない（落とせば続けて打てる）。
+//   - 決まったあとは自分の組（全部落としたら8番）に先に当てる。違えば反則で、相手が手玉を好きな所に置ける（ナインボールと同じ）。
+//   - 自分の組を1つ以上落としたら続けて打てる。相手の組の玉も落ちたまま（相手が得をする）。反則で落ちた玉も戻さない。
+//   - 8番を早く落とした・8番を反則と一緒に落としたら負け（自分の組の最後の玉と同じ1打で落としたのも早い）。ブレイクで落ちたときだけ台に戻す（運だけで決まらないように）。
+//   - 落とすポケットを前もって言う決まり・クッションに当てる決まりは入れない（やさしくするため）。
+//   - 局面の group: 組が決まるまで null、決まったら [席0の組, 席1の組]（0 = 1〜7番・1 = 9〜15番）。got は自分の組の落ちた数（決まるまで0）。どちらもエイトボールのときだけ使う。
 // 手: { p, t: 'shot', n: 何打目（0 から）, cx, cy: 打つ前の手玉の位置, vx, vy: 打った速さ（×10000 の整数）, b: [[番号, x, y]…] 止まった玉, pot: [落ちた番号…], first: 最初に当たった番号 | null }
 //   n が局面の打った数と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
@@ -34,13 +42,13 @@ const PR = 0.046; // ポケットの半径（玉の真ん中がこの中に入�
 export const POCKETS = [[L, T], [R, T], [L - 0.008, (T + B) / 2], [R + 0.008, (T + B) / 2], [L, B], [R, B]];
 export const HEAD_Y = 1.42; // ブレイクの手玉はこれより下（手前）
 const FOOT = [0.5, 0.52]; // 9番（6個のときは6番）を戻す点・ラックの真ん中
-const BALLS = [[9, '9個（ナインボール）'], [6, '6個（シックスボール）']];
+const BALLS = [[9, '9個（ナインボール）'], [6, '6個（シックスボール）'], [15, '15個（エイトボール・2人）']];
 const GUIDES = [['long', '長い（当たったあとの向きも）'], ['normal', 'ふつう（最初に当たる玉まで）'], ['none', 'なし']];
 const MAX_V = 4.2; // いっぱいに引いたときの速さ（横幅 / 秒）
 const PULL_MAX = 0.32;
 const U = 10000;
 const SIM_MAX = 25;
-const COLORS = ['#ffffff', '#f2c230', '#2f5fd0', '#d8342c', '#6a3aa8', '#ef7d22', '#1f8a4c', '#8a2a1e', '#222222', '#f2c230'];
+const COLORS = ['#ffffff', '#f2c230', '#2f5fd0', '#d8342c', '#6a3aa8', '#ef7d22', '#1f8a4c', '#8a2a1e', '#222222', '#f2c230', '#2f5fd0', '#d8342c', '#6a3aa8', '#ef7d22', '#1f8a4c', '#8a2a1e'];
 
 /* ---------- 物の動き（打った人の端末で計算する） ---------- */
 
@@ -140,6 +148,22 @@ export function aimHit(balls, x, y, dx, dy) {
 
 const ballsOf = (s) => s.balls.map(([id, x, y]) => ({ id, x: x / U, y: y / U }));
 export const lowestOf = (s) => Math.min(...s.balls.map(([id]) => id).filter((id) => id > 0));
+export const isEight = (s) => s.rules?.balls === 15;
+const groupOf = (id) => (id > 0 && id < 8 ? 0 : id > 8 ? 1 : null); // エイトボールの組（8番と手玉は null）
+const GROUPS = ['1〜7番', '9〜15番'];
+// 席 p が最初に当ててよい玉の番号
+export function targetsOf(s, p) {
+  if (!isEight(s)) return [lowestOf(s)];
+  const ids = s.balls.map(([id]) => id).filter((id) => id > 0);
+  const own = ids.filter((id) => (s.group ? groupOf(id) === s.group[p] : id !== 8));
+  return own.length ? own : [8];
+}
+// 「ねらうのは」の文
+const aimText = (s, p) => {
+  if (!isEight(s)) return `${lowestOf(s)}番`;
+  if (!s.group) return '8番以外';
+  return targetsOf(s, p)[0] === 8 ? '8番' : GROUPS[s.group[p]];
+};
 const hasCue = (s) => s.balls.some(([id]) => id === 0);
 // 手玉をそこに置けるか（台の中・ほかの玉に重ならない・ブレイクは手前の線より下）
 export function canPlace(s, x, y) {
@@ -149,8 +173,22 @@ export function canPlace(s, x, y) {
 }
 
 // ラック: 1番が手玉に近い先頭、9番が真ん中、ほかはばらばら（種から）。6個では1番が先頭・6番が後ろの段の真ん中（9個の9番と同じ所）
+// 15個では5段の三角で、8番が真ん中・一番奥の両はしは別の組
 function rack(seed, top = 9) {
   const rnd = mulberry32(seed);
+  if (top === 8) {
+    const ids = shuffle([1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15], rnd);
+    ids.splice(4, 0, 8); // 手前から5つ目が3段目の真ん中
+    if (groupOf(ids[10]) === groupOf(ids[14])) {
+      const k = ids.findIndex((id, i) => i !== 4 && i < 14 && i !== 10 && groupOf(id) !== groupOf(ids[14]));
+      [ids[k], ids[14]] = [ids[14], ids[k]];
+    }
+    const dy = 2 * BR * 0.866 + 0.001, dx = BR + 0.0006;
+    let i = 0;
+    const out = [];
+    for (let r = 0; r < 5; r++) for (let c = 0; c <= r; c++) out.push([ids[i++], Math.round((FOOT[0] + (2 * c - r) * dx) * U), Math.round((FOOT[1] + (2 - r) * dy) * U)]);
+    return out;
+  }
   if (top === 6) {
     const rest = shuffle([2, 3, 4, 5], rnd);
     const dy = 2 * BR * 0.866 + 0.001, dx = BR + 0.0006;
@@ -169,8 +207,8 @@ function rack(seed, top = 9) {
   return out;
 }
 
-// 勝ちの玉の番号（9個なら9・6個なら6）
-export const topOf = (s) => (s.rules?.balls === 6 ? 6 : 9);
+// 勝ちの玉の番号（9個なら9・6個なら6・15個なら8）
+export const topOf = (s) => (isEight(s) ? 8 : s.rules?.balls === 6 ? 6 : 9);
 const guideOf = (s) => (GUIDES.some(([v]) => v === s.rules?.guide) ? s.rules.guide : 'normal');
 
 const clone = (s) => ({ ...s, balls: s.balls.map((b) => b.slice()), got: s.got.slice() });
@@ -209,6 +247,7 @@ function draw() {
   const cue = balls.find((b) => b.id === 0);
   // 狙いの線（ふつうは最初に当たる玉まで。長いは当たったあとの向きも。なしは出さない）
   const guide = guideOf(s);
+  const targets = targetsOf(s, s.turn);
   if (ui.aim && cue && !ui.anim && guide !== 'none') {
     const { dx, dy } = ui.aim;
     const hit = aimHit(balls, cue.x, cue.y, dx, dy);
@@ -230,7 +269,7 @@ function draw() {
     if (hit.id !== null) {
       // 当たった玉が進む向き（ふつうは短い線・長いは長い線）
       const nx = hit.bx - hit.x, ny = hit.by - hit.y, d = Math.sqrt(nx * nx + ny * ny) || 1;
-      ctx.strokeStyle = hit.id === lowestOf(s) ? 'rgba(255,255,255,.85)' : 'rgba(255,90,90,.9)';
+      ctx.strokeStyle = targets.includes(hit.id) ? 'rgba(255,255,255,.85)' : 'rgba(255,90,90,.9)';
       const len = long ? 0.35 : 0.12;
       ctx.beginPath(); ctx.moveTo(hit.bx * k, hit.by * k); ctx.lineTo((hit.bx + (nx / d) * len) * k, (hit.by + (ny / d) * len) * k); ctx.stroke();
     }
@@ -260,11 +299,13 @@ function draw() {
   if (s.winner === null || last) {
     const p = last ? last.p : s.turn;
     const who = p === ui.me ? 'あなた' : o.names[p];
-    ctx.fillText(`${who}の番 ・ ねらうのは ${lowestOf(last ? { balls: last.from } : s)}番`, k / 2, T * k - 8 > 10 ? T * k * 0.7 : 14);
+    ctx.fillText(`${who}の番 ・ ねらうのは ${aimText(last ? { ...s, balls: last.from, group: last.group } : s, p)}`, k / 2, T * k - 8 > 10 ? T * k * 0.7 : 14);
   }
   const age = now() - ui.msgAt;
   if (ui.msg && age >= 0 && age < 2200) { // msgAt は転がり終わる時刻なので、それまでは出さない
     ctx.font = `bold ${k * 0.06}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+    const mw = ctx.measureText(ui.msg).width; // 長い一言は、台の幅に収まるまで字を小さくする（2026-12-29）
+    if (mw > k * 0.84) ctx.font = `bold ${(k * 0.06 * k * 0.84) / mw}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = k * 0.01;
     ctx.strokeText(ui.msg, k / 2, k * 0.95); ctx.fillText(ui.msg, k / 2, k * 0.95);
   } else if (ui.mine && !ui.anim && !ui.aim) {
@@ -303,16 +344,16 @@ function drawBall(ctx, k, b) {
   const x = b.x * k, y = b.y * k, r = BR * k;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = COLORS[b.id]; ctx.fill();
-  if (b.id === 9) { // 9番は白地に黄色の帯
+  if (b.id >= 9) { // 9番からは白地に色の帯
     ctx.save(); ctx.clip();
     ctx.fillStyle = '#fff'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    ctx.fillStyle = COLORS[9]; ctx.fillRect(x - r, y - r * 0.55, r * 2, r * 1.1);
+    ctx.fillStyle = COLORS[b.id]; ctx.fillRect(x - r, y - r * 0.55, r * 2, r * 1.1);
     ctx.restore();
   }
   ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1; ctx.stroke();
   if (b.id > 0) {
     ctx.beginPath(); ctx.arc(x, y, r * 0.52, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
-    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.max(8, r * 0.85)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#111'; ctx.font = `bold ${Math.max(8, r * 0.85) * (b.id > 9 ? 0.8 : 1)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(b.id), x, y + 0.5);
     ctx.textBaseline = 'alphabetic';
   }
@@ -343,18 +384,28 @@ if (typeof window !== 'undefined') window.addEventListener('resize', resize);
 function shotMsg(s) {
   const x = s.last;
   if (!x) return '';
+  if (x.bust) return x.foul ? '反則で8番が落ちた！' : '8番を早く落とした！';
   if (x.win !== undefined) return `${topOf(s)}番が落ちた！`;
   if (x.foul) return x.foul;
-  return x.pot.length ? `${x.pot.join('・')}番が落ちた！続けて打てる` : '';
+  if (!x.pot.length) return '';
+  const own = x.took ? `${x.took[x.p] === 0 ? '1〜7番' : '9〜15番'}の組に決まり！` : ''; // エイトボールで組が決まった1打
+  return `${x.pot.join('・')}番が落ちた！${own}${s.turn === x.p ? '続けて打てる' : ''}`;
 }
 
 // 名前の札と、その下の一言
 function drawHead(fresh) {
   const { s, o } = ui.cur;
   const x = s.last, wait = rolling(), over = s.winner !== null;
-  const got = wait ? s.got.map((v, p) => (p === x.p ? v - x.pot.length : v)) : s.got;
+  const got = wait ? s.got.map((v, p) => (x.got0 ? x.got0[p] : p === x.p ? v - x.pot.length : v)) : s.got;
   const chips = scoreChips({ ...o, fresh }, got, { turn: !over ? s.turn : wait ? x.p : null, won: over && !wait ? [s.winner] : [] });
   chips.querySelectorAll('.pt-score small').forEach((e) => { e.textContent = '個'; });
+  const group = wait ? x.group : s.group;
+  if (group) chips.querySelectorAll('.pt-score').forEach((e, p) => { // エイトボールの組（ぬりつぶし・しま模様の小さな玉と番号）
+    const g = document.createElement('span');
+    g.className = `bl-group g${group[p]}`;
+    g.textContent = GROUPS[group[p]];
+    e.append(g);
+  });
   const info = document.createElement('p');
   info.className = 'cc-log bl-info';
   const lastTxt = wait ? '' : shotMsg(s);
@@ -384,27 +435,28 @@ export default {
   id: 'billiards',
   name: 'ビリヤード',
   icon: '🎱',
-  desc: 'ナインボール。順番に打ち、いちばん小さい番号の玉から当てて、9番を落とした人の勝ち',
+  desc: 'ナインボール。順番に打ち、いちばん小さい番号の玉から当てて、9番を落とした人の勝ち。2人ならエイトボールも選べる',
   settings: [
-    { key: 'balls', label: '玉の数', desc: '6個にすると1〜6番で遊び、6番を落とした人の勝ち（早く終わる）', def: 9, choices: BALLS },
+    { key: 'balls', label: '玉の数', desc: '6個にすると1〜6番で遊び、6番を落とした人の勝ち（早く終わる）。15個はエイトボール（2人用）: 1〜7番と9〜15番に分かれ、自分の組を全部落としてから8番を落とした人の勝ち', def: 9, choices: BALLS },
     { key: 'guide', label: '狙いの線', desc: '長い: 当たったあとの手玉と当たった玉の向きも見せる／ふつう: 最初に当たる玉まで／なし: キューの向きだけで狙う', def: 'normal', choices: GUIDES },
   ],
   ready: true,
   multi: true,
   minPlayers: 2,
   maxPlayers: 4,
+  seats(rules) { return rules?.balls === 15 ? 2 : null; }, // エイトボールは2人だけ（ほかは2〜4人で自由）
 
   init(n, seed, { rules = {} } = {}) {
     const r = { balls: 9, guide: 'normal', ...rules };
     return {
-      n, seed, rules: r, balls: [[0, Math.round(0.5 * U), Math.round(1.6 * U)], ...rack(seed, r.balls === 6 ? 6 : 9)], turn: 0, hand: true, shots: 0,
-      got: Array(n).fill(0), last: null, winner: null, step: 0,
+      n, seed, rules: r, balls: [[0, Math.round(0.5 * U), Math.round(1.6 * U)], ...rack(seed, topOf({ rules: r }))], turn: 0, hand: true, shots: 0,
+      got: Array(n).fill(0), last: null, winner: null, step: 0, ...(isEight({ rules: r }) ? { group: null } : {}),
     };
   },
 
   turn(s) { return s.winner === null ? s.turn : null; },
   canAct(s, p) { return s.winner === null && s.turn === p; },
-  result(s) { return s.winner === null ? null : { winner: s.winner, top: topOf(s) }; },
+  result(s) { return s.winner === null ? null : { winner: s.winner, top: topOf(s), ...(s.last?.bust ? { bust: true } : {}) }; },
   sound() { return null; }, // 打つ音・落ちる音は動きを見せる中で鳴らす
   // CPU は前の打球の動き（d は 1/30 秒の数）を見せ終わってから打つ
   cpuDelay(s) { return 1400 + ((s.last?.d ?? 0) * 1000) / 30; },
@@ -432,24 +484,44 @@ export default {
     const s = clone(s0);
     s.step += 1;
     s.shots += 1;
-    const low = lowestOf(s0);
+    const eight = isEight(s0), low = lowestOf(s0), targets = targetsOf(s0, m.p);
     const cueIn = m.pot.includes(0);
     let foul = '';
     if (cueIn) foul = 'ファウル: 手玉が落ちた';
     else if (m.first === null) foul = 'ファウル: どの玉にも当たらなかった';
-    else if (m.first !== low) foul = `ファウル: ${low}番より先に${m.first}番に当たった`;
+    else if (!targets.includes(m.first)) foul = eight ? (targets[0] === 8 ? `ファウル: 8番より先に${m.first}番に当たった` : `ファウル: ${m.first}番に先に当たった`) : `ファウル: ${low}番より先に${m.first}番に当たった`;
     s.balls = m.b.map((x) => x.slice());
     const potted = m.pot.filter((id) => id > 0);
-    s.got[m.p] += potted.length;
+    if (!eight) s.got[m.p] += potted.length;
     s.last = { p: m.p, n: s0.shots, cx: m.cx, cy: m.cy, vx: m.vx, vy: m.vy, from: s0.balls.map((b) => b.slice()), pot: potted, foul, d: Number.isInteger(m.d) ? clamp(m.d, 0, SIM_MAX * 30) : 0 };
     const top = topOf(s0);
-    if (potted.includes(top) && !foul) {
+    let took = false; // エイトボール: 自分の組を落とした（続けて打てる）
+    if (eight) {
+      s.last.group = s0.group;
+      s.last.got0 = s0.got.slice();
+      const balls = potted.filter((id) => id !== 8);
+      if (!s.group && !foul && s0.shots > 0 && balls.length) {
+        const g = groupOf(balls[0]);
+        s.group = m.p === 0 ? [g, 1 - g] : [1 - g, g];
+        s.last.took = s.group;
+      }
+      took = balls.some((id) => !s.group || groupOf(id) === s.group[m.p]);
+      if (s.group) s.got = s.group.map((g) => 7 - s.balls.filter(([id]) => groupOf(id) === g).length);
+      if (potted.includes(8) && s0.shots > 0 && (foul || targets[0] !== 8)) { // 8番を早く・反則と一緒に落としたら負け
+        s.winner = 1 - m.p;
+        s.last.win = s.winner;
+        s.last.bust = true;
+        if (cueIn) s.balls = s.balls.filter(([id]) => id !== 0);
+        return s;
+      }
+    }
+    if (potted.includes(top) && !foul && !(eight && s0.shots === 0)) {
       s.winner = m.p;
       s.last.win = m.p;
       return s;
     }
     if (potted.includes(top)) {
-      // 反則で9番（6個のときは6番）を落としたら戻す（ふさがっていれば少し上へ）
+      // 反則で9番（6個のときは6番）を落としたら戻す（ふさがっていれば少し上へ）。エイトボールはブレイクで8番が落ちたとき
       let y = FOOT[1];
       while (s.balls.some(([, bx, by]) => (bx / U - FOOT[0]) ** 2 + (by / U - y) ** 2 < (2 * BR + 0.002) ** 2) && y > T + BR) y -= 0.01;
       s.balls.push([top, Math.round(FOOT[0] * U), Math.round(y * U)]);
@@ -459,21 +531,20 @@ export default {
       s.hand = true;
     } else {
       s.hand = false;
-      if (!potted.length) s.turn = (m.p + 1) % s.n;
+      if (eight ? !took && !potted.includes(8) : !potted.length) s.turn = (m.p + 1) % s.n;
     }
     if (cueIn) s.balls = s.balls.filter(([id]) => id !== 0);
     return s;
   },
 
-  // CPU: いちばん小さい番号の玉を落とせそうなポケットを探して狙う。向きと強さに少しずれを入れて弱める
+  // CPU: 狙ってよい玉（いちばん小さい番号・エイトボールでは自分の組）を落とせそうなポケットを探して狙う。向きと強さに少しずれを入れて弱める
   cpu(s, p) {
     if (s.winner !== null || s.turn !== p) return null;
     const balls = ballsOf(s);
-    const low = lowestOf(s);
-    const tb = balls.find((b) => b.id === low);
+    const targets = targetsOf(s, p);
     let cue = balls.find((b) => b.id === 0) ?? null;
     const plans = [];
-    for (const [px, py] of POCKETS) {
+    for (const tb of balls.filter((b) => targets.includes(b.id))) for (const [px, py] of POCKETS) {
       const ex = px - tb.x, ey = py - tb.y, ed = Math.sqrt(ex * ex + ey * ey);
       const gx = tb.x - (ex / ed) * 2 * BR, gy = tb.y - (ey / ed) * 2 * BR; // 当てる所の手玉の真ん中
       let from = cue;
@@ -493,7 +564,7 @@ export default {
       const cut = Math.acos(clamp((ax * ex + ay * ey) / (ad * ed), -1, 1));
       if (cut > (75 * Math.PI) / 180) continue;
       const hit = aimHit(balls.filter((b) => b.id !== 0), from.x, from.y, ax / ad, ay / ad);
-      if (hit.id !== low) continue; // ほかの玉にじゃまされる
+      if (hit.id !== tb.id) continue; // ほかの玉にじゃまされる
       // 当てる所までの道がポケットをかすめる筋は選ばない（手玉が先に落ちる。手玉を置ける番では局面が変わらず、CPU だけだと同じ置き方を永遠に繰り返した。2026-11-20）
       if (POCKETS.some(([qx, qy]) => {
         const t = clamp(((qx - from.x) * ax + (qy - from.y) * ay) / (ad * ad), 0, 1);
@@ -509,6 +580,13 @@ export default {
         const sp = spots.find(([x, y]) => canPlace(s, x, y)) ?? [0.5, 1.7];
         cue = { id: 0, x: sp[0], y: sp[1] };
       }
+      // エイトボールで狙える玉がいくつもあるときは、まっすぐ当てられる玉のうち近いもの
+      const near = balls.filter((b) => targets.includes(b.id)).map((b) => {
+        const d = Math.sqrt((b.x - cue.x) ** 2 + (b.y - cue.y) ** 2) || 1;
+        const open = targets.length > 1 && aimHit(balls.filter((q) => q.id !== 0), cue.x, cue.y, (b.x - cue.x) / d, (b.y - cue.y) / d).id === b.id;
+        return { b, k: d - (open ? 10 : 0) };
+      }).sort((a, b) => a.k - b.k);
+      const tb = near[0].b;
       const ax = tb.x - cue.x, ay = tb.y - cue.y, ad = Math.sqrt(ax * ax + ay * ay) || 1;
       plan = { from: cue, ax: ax / ad, ay: ay / ad, dist: ad + 0.4 };
     }
@@ -524,7 +602,7 @@ export default {
     };
   },
 
-  resultText(res, me, pn) { const top = res.top ?? 9; return res.winner === me ? `あなたの勝ち！🎉 ${top}番を落とした` : `${pn(res.winner)}の勝ち！（${top}番を落とした）`; },
+  resultText(res, me, pn) { const top = res.top ?? 9; if (res.bust) return res.winner === me ? 'あなたの勝ち！🎉 相手が8番を落としてしまった' : `${pn(res.winner)}の勝ち！（8番を先に落としてしまった）`; return res.winner === me ? `あなたの勝ち！🎉 ${top}番を落とした` : `${pn(res.winner)}の勝ち！（${top}番を落とした）`; },
 
   render(root, s, o) {
     const me = meOf(o);

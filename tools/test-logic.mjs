@@ -9658,6 +9658,64 @@ await heavy('ミニゴルフ', 1.7, async () => {
     assert.deepEqual(Bl.result(ww), { winner: 1, top: 6 }, 'ビリヤード6個: 正しく当てて6番を落としたら勝ち');
     assert.equal(topOf(Bl.init(2, 7, { rules: { balls: 7 } })), 9, 'ビリヤード: 知らない玉の数は9個');
   }
+  // エイトボール（2026-12-29 の65回目の案）: 15個・組の決まり方・自分の組を全部落としてから8番・早く落としたら負け
+  {
+    const { targetsOf } = await import('../app/js/games/billiards.js');
+    const rules = { balls: 15 };
+    assert.equal(Bl.seats(rules), 2, 'エイトボール: 2人だけ');
+    assert.ok([9, 6].every((balls) => Bl.seats({ balls }) == null), 'ビリヤード: ほかの玉の数は人数が自由のまま');
+    assert.ok(!('group' in Bl.init(2, 7)), 'ビリヤード: ナインボールの局面に組は無い');
+    for (let seed = 1; seed <= 20; seed++) {
+      const x = Bl.init(2, seed, { rules });
+      assert.deepEqual(x.balls.map(([id]) => id).sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => i), 'エイトボール: 玉は手玉と1〜15');
+      const rk = x.balls.filter(([id]) => id > 0);
+      const eight = rk.find(([id]) => id === 8);
+      assert.deepEqual(eight.slice(1), [5000, 5200], 'エイトボール: 8番が真ん中');
+      for (let i = 0; i < 15; i++) for (let j = i + 1; j < 15; j++) assert.ok(Math.hypot(rk[i][1] - rk[j][1], rk[i][2] - rk[j][2]) / U >= 2 * BR - 1e-4, 'エイトボール: 玉が重ならない');
+      const back = rk.filter((b) => b[2] === Math.min(...rk.map((q) => q[2]))).sort((a, b) => a[1] - b[1]);
+      assert.ok(back.length === 5 && (back[0][0] < 8) !== (back[4][0] < 8), 'エイトボール: 奥の両はしは別の組');
+    }
+    const cue = [0, 5000, 16000];
+    const shot = (st, p, first, pot) => {
+      const n = Bl.apply(st, mk(st, p, { ...(st.balls.some(([id]) => id === 0) ? {} : { cx: 5000, cy: 16000 }), b: [...keep(st, [...pot, 0]), ...(pot.includes(0) ? [] : [st.balls.find(([id]) => id === 0) ?? cue])], pot, first }));
+      assert.ok(n, 'エイトボール: 手が弾かれない');
+      return n;
+    };
+    const s0 = Bl.init(2, 5, { rules });
+    assert.ok(!targetsOf(s0, 0).includes(8) && targetsOf(s0, 0).length === 14, 'エイトボール: 組が決まるまでは8番のほかを狙う');
+    let x = shot(s0, 0, 3, [3]);
+    assert.deepEqual([x.group, x.turn, x.got], [null, 0, [0, 0]], 'エイトボール: ブレイクで落としても組は決まらず、続けて打てる');
+    const brk8 = shot(s0, 0, 3, [8]);
+    assert.ok(brk8.winner === null && brk8.balls.some(([id]) => id === 8) && brk8.turn === 0, 'エイトボール: ブレイクで落ちた8番は台に戻って続く');
+    assert.ok(shot(x, 0, 8, []).last.foul, 'エイトボール: 組が決まる前に8番へ先に当てたら反則');
+    const fouled = shot(x, 0, 8, [4]);
+    assert.ok(fouled.group === null && fouled.turn === 1 && fouled.hand, 'エイトボール: 反則で落とした玉では組が決まらない');
+    x = shot(x, 0, 12, [12, 4]);
+    assert.deepEqual([x.group, x.turn, x.got], [[1, 0], 0, [1, 2]], 'エイトボール: 先に落ちた玉の組になり、ブレイクで落ちた玉も数える');
+    const theirs = shot(x, 0, 9, [5]);
+    assert.deepEqual([theirs.turn, theirs.hand, theirs.last.foul, theirs.got], [1, false, '', [1, 3]], 'エイトボール: 相手の組だけ落としたら交代で、相手の数が増える');
+    const wrong = shot(x, 0, 5, [9]);
+    assert.ok(wrong.last.foul && wrong.turn === 1 && wrong.hand && wrong.got[0] === 2, 'エイトボール: 相手の組に先に当てたら反則（落ちた玉は戻らない）');
+    const early = shot(x, 0, 9, [8]);
+    assert.deepEqual(Bl.result(early), { winner: 1, top: 8, bust: true }, 'エイトボール: 8番を早く落としたら負け');
+    x = shot(x, 0, 9, [9, 10, 11, 13, 14]);
+    assert.deepEqual(targetsOf(x, 0), [15], 'エイトボール: 残りは15番だけ');
+    assert.equal(shot(x, 0, 15, [15, 8]).winner, 1, 'エイトボール: 最後の玉と一緒に8番を落としたのも早い');
+    x = shot(x, 0, 15, [15]);
+    assert.deepEqual([targetsOf(x, 0), x.got[0], x.turn], [[8], 7, 0], 'エイトボール: 全部落としたら8番を狙う');
+    assert.ok(shot(x, 0, 1, []).last.foul, 'エイトボール: 8番の番に相手の玉へ先に当てたら反則');
+    assert.deepEqual(Bl.result(shot(x, 0, 8, [8])), { winner: 0, top: 8 }, 'エイトボール: 最後に8番を落としたら勝ち');
+    assert.equal(shot(x, 0, 8, [8, 0]).winner, 1, 'エイトボール: 8番と一緒に手玉を落としたら負け');
+    for (let g = 0; g < 6; g++) {
+      let st = Bl.init(2, 300 + g, { rules });
+      for (let k = 0; k < 600 && !Bl.result(st); k++) {
+        const nx = Bl.apply(st, { ...Bl.cpu(st, st.turn), p: st.turn });
+        assert.ok(nx, 'エイトボール: CPU の手が弾かれない');
+        st = nx;
+      }
+      assert.ok(Bl.result(st), 'エイトボール: CPU どうしで最後まで');
+    }
+  }
   // 狙いの線の「長い」（32回目の案）: 玉にななめに当たると手玉は直角の向きへ・まっすぐ当たると出さない・クッションでははね返る
   {
     const balls = [{ id: 0, x: 0.5, y: 1.4 }, { id: 1, x: 0.5 + BR, y: 0.8 }];

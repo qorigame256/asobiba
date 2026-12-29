@@ -1,0 +1,61 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/test-block.mjs",
+    "tools/test-logic.mjs",
+    "tools/test-shogi.mjs",
+    "tools/test-mahjong.mjs"
+  ],
+  "cwd": "copy",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 120,
+  "test": [
+    "node",
+    "tools/test-block.mjs",
+    "shogi",
+    "王手将棋（"
+  ],
+  "failPattern": "^NG  (.*?)(?: null| 防げる=.*| \\d+/30| \\{.*)?$",
+  "breaks": [
+    {
+      "name": "王手をかけても終わらない",
+      "file": "app/js/games/shogi.js",
+      "old": "} else if (s.oute && check) {",
+      "new": "} else if (false) {",
+      "expect": [
+        "王手将棋: 王手をかけたら勝ち",
+        "王手将棋: 空き王手も勝ち"
+      ]
+    },
+    {
+      "name": "打ち歩詰めの禁止を残す",
+      "file": "app/js/games/shogi.js",
+      "old": "const legal = legalMoves(s.board, s.hands, s.turn, !s.oute, !!s.auto);",
+      "new": "const legal = legalMoves(s.board, s.hands, s.turn, true, !!s.auto);",
+      "expect": [
+        "王手将棋では歩を打つ王手も勝ち"
+      ]
+    },
+    {
+      "name": "CPU の読みが王手を勝ちと数えない",
+      "file": "app/js/games/shogi.js",
+      "old": "if (oute && givesCheck(n.b, s) &&",
+      "new": "if (false &&",
+      "expect": [
+        "王手将棋: つよい CPU は、防げる王手を防ぐ"
+      ]
+    },
+    {
+      "name": "5五将棋でも効かせる",
+      "file": "app/js/games/shogi.js",
+      "old": "rules.oute === 'on' && !mini",
+      "new": "rules.oute === 'on'",
+      "expect": [
+        "王手将棋: 5五将棋・3×4・3人・4人では効かない"
+      ]
+    }
+  ]
+}

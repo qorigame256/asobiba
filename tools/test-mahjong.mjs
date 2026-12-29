@@ -228,6 +228,41 @@ if (!TESTDATA || !fs.existsSync(TESTDATA)) {
     const d = x?.h.end.deltas;
     check('3人のツモ損（子の役満: 親16000・子8000の計24000）', d && d[1] === 24000 && d[0] === -16000 && d[2] === -8000, JSON.stringify(d));
   }
+  // 詳細設定「割れ目」（2026-12-29 の65回目の案）: 割れ目の人は受け取る点も払う点も2倍。本場・供託はそのまま
+  {
+    check('割れ目は最初は「なし」で、局面に何も足さない', !('wareme' in mj.init(4, 1, { rules: {} }).rules) && !('ware' in mj.init(4, 1, { rules: {} }).h));
+    check('割れ目の席は親を1と数えてサイコロの目だけ進む', T.wareOf(0, [2, 3], 4) === 0 && T.wareOf(0, [1, 1], 4) === 1 && T.wareOf(2, [3, 3], 4) === 3 && T.wareOf(1, [1, 2], 3) === 0);
+    const seen = new Set();
+    let same = true;
+    for (let seed = 1; seed <= 40; seed++) {
+      const a = mj.init(4, seed, { rules: { wareme: true } }), b = mj.init(4, seed, { rules: {} });
+      seen.add(a.h.ware);
+      if (JSON.stringify(a.h.wall) !== JSON.stringify(b.h.wall) || JSON.stringify(a.h.hands) !== JSON.stringify(b.h.hands)) same = false;
+      if (!a.h.dice.every((v) => v >= 1 && v <= 6) || a.h.ware !== T.wareOf(0, a.h.dice, 4)) same = false;
+    }
+    check('割れ目ありでも山と配牌は同じ・割れ目は4人のだれにもなる', same && seen.size === 4, [...seen].join());
+    const ron = (ware) => {
+      const s = table(['2m1112223334z', tenpai25m, '19m19p19s1234567z', '19m19p19s1234567z']);
+      s.honba = 2; s.kyotaku = 1;
+      if (ware !== null) s.h.ware = ware;
+      const x = act(act(s, { a: 'd', t: tile(s, 0, '2m'), p: 0 }), { a: 'ron', p: 1 });
+      return x.h.end;
+    };
+    const base = ron(null), plain = -base.deltas[0] - 600; // 本場 300×2 を除いた和了の点
+    check('割れ目が関係ないロンは今までと同じ', JSON.stringify(ron(3).deltas) === JSON.stringify(base.deltas) && ron(3).ware === undefined);
+    for (const [ware, who] of [[1, '和了った人'], [0, '放銃した人']]) {
+      const e = ron(ware);
+      check(`割れ目が${who}なら和了の点だけ2倍（本場・供託はそのまま）`, plain > 0 && e.deltas[0] === -(plain * 2 + 600) && e.deltas[1] === plain * 2 + 600 + 1000 && e.ware === ware, JSON.stringify(e.deltas));
+    }
+    const tsumo = (ware) => {
+      const s = table(['19m19p19s1234567z9m', '19m19p19s1234567z', '19m19p19s1234567z'], 3);
+      s.h.turn = 1; s.h.hands[1] = ids('19m19p19s12345677z', new Set(s.h.hands[0])); s.h.drawn = s.h.hands[1][0]; s.h.discards[1] = 1; s.honba = 1;
+      s.h.ware = ware;
+      return act(s, { a: 'tsumo', p: 1 }).h.end.deltas.join();
+    };
+    check('割れ目がツモった人なら全員から2倍', tsumo(1) === '-32100,48200,-16100', tsumo(1));
+    check('割れ目が払う人ならその人だけ2倍', tsumo(0) === '-32100,40200,-8100' && tsumo(2) === '-16100,32200,-16100', tsumo(0) + ' / ' + tsumo(2));
+  }
   // 荒牌流局のノーテン罰符
   {
     const s = table(['1m258m258p258s1357z', tenpai25m, '19m19p19s1234567z', '19m19p19s1234567z']);

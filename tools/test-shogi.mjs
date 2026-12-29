@@ -601,6 +601,52 @@ function perft(board, hands, side, d) {
   }
 }
 
+// 王手将棋（2026-12-29 の65回目の案）: 先に王手をかけた人の勝ち
+{
+  console.log('--- 王手将棋');
+  check('王手将棋は最初は「なし」で、局面に何も足さない', shogi.settings.some((x) => x.key === 'oute' && x.def === 'off') && !('oute' in shogi.init({ rules: {} })));
+  check('王手将棋: 5五将棋・3×4・3人・4人では効かない', [{ size: 'mini' }, { size: 'zoo' }, { players: 3 }, { players: 4 }].every((r) => !shogi.init({ rules: { ...r, oute: 'on' } }).oute));
+  const at = (pieces, extra) => ({ ...position(pieces, extra), oute: true });
+  const p = at([[8, 8, 8], [0, 4, -8], [5, 0, 7]]);
+  const won = shogi.apply(p, { f: sq(5, 0), t: sq(5, 4), pr: false });
+  check('王手将棋: 王手をかけたら勝ち', won?.result?.winner === 0 && /王手/.test(won.result.reason), JSON.stringify(won?.result));
+  const quiet = shogi.apply(p, { f: sq(5, 0), t: sq(5, 3), pr: false });
+  check('王手将棋: 王手でない手では続き、次の局面にも設定が残る', quiet && !quiet.result && quiet.oute === true);
+  check('なしなら王手をかけても続く', !shogi.apply({ ...p, oute: undefined }, { f: sq(5, 0), t: sq(5, 4), pr: false }).result);
+  const open = at([[8, 8, 8], [0, 4, -8], [5, 4, 5], [7, 4, 7]]); // 金がどくと飛が利く
+  check('王手将棋: 空き王手も勝ち', shogi.apply(open, { f: sq(5, 4), t: sq(5, 3), pr: false })?.result?.winner === 0);
+  const pin = at([[8, 4, 8], [7, 4, 5], [0, 4, -7], [0, 0, -8]]); // 金は飛の筋で玉を守っている
+  check('王手将棋: 自分の玉が取られる手は指せない', shogi.apply(pin, { f: sq(7, 4), t: sq(7, 3), pr: false }) === null);
+  // 打ち歩詰めの形: ふつうは反則、王手将棋では勝ち
+  const hs = emptyHands(); hs[0][1] = 1;
+  const mate = [[8, 8, 8], [0, 0, -8], [0, 1, -2], [2, 1, 5], [2, 0, 5]];
+  const plain = position(mate, { hands: hs });
+  check('打ち歩詰めはふつうの将棋では反則のまま', shogi.apply(plain, { d: 1, t: sq(1, 0) }) === null);
+  check('王手将棋では歩を打つ王手も勝ち', shogi.apply({ ...plain, oute: true }, { d: 1, t: sq(1, 0) })?.result?.winner === 0);
+  // CPU: 王手をかけられるなら必ずかけ、相手の王手を防ぐ
+  for (const cpu of ['normal', 'strong']) {
+    let hit = 0;
+    for (let i = 0; i < 30; i++) if (shogi.apply(p, shogi.cpu(p, 0, { cpu })).result?.winner === 0) hit++;
+    check(`王手将棋: CPU（${cpu}）は王手をかけられるときにかける`, hit >= 24, `${hit}/30`);
+  }
+  {
+    const guard = at([[8, 8, 8], [7, 8, 5], [7, 7, 5], [5, 0, -7], [0, 4, -8]]); // 次に飛が一番下の段へ回ると負け。金を下げれば防げる
+    let safe = 0;
+    for (let i = 0; i < 4; i++) {
+      const n = shogi.apply(guard, shogi.cpu(guard, 0, { cpu: 'strong' }));
+      if (n && !legalMoves(n.board, n.hands, 1).some((r) => shogi.apply(n, r).result)) safe++;
+    }
+    const can = legalMoves(guard.board, guard.hands, 0).some((m) => { const n = shogi.apply(guard, m); return !legalMoves(n.board, n.hands, 1).some((r) => shogi.apply(n, r).result); });
+    check('王手将棋: つよい CPU は、防げる王手を防ぐ', !can || safe === 4, `防げる=${can} ${safe}/4`);
+    check('王手将棋: 上の局面は防げる形', can);
+  }
+  let x = shogi.init({ rules: { oute: 'on' } });
+  const moves = [];
+  while (!x.result) { const mv = JSON.parse(JSON.stringify(shogi.cpu(x, x.turn, { cpu: 'weak' }))); moves.push(mv); x = shogi.apply(x, mv); }
+  const again = moves.reduce((y, m) => shogi.apply(y, m), shogi.init({ rules: { oute: 'on' } }));
+  check('王手将棋: CPU どうしで最後まで指せ、当て直すと同じ局面', JSON.stringify(again) === JSON.stringify(x), `${x.ply}手・${x.result.reason}`);
+}
+
 // 王手の知らせ（詳細設定。最初は あり）: 王手をかけた手かを局面から決める。なしのときだけ局面に quiet が付く
 {
   const G = _test.gaveCheck;

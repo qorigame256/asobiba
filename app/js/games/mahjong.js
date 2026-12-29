@@ -26,6 +26,11 @@
 //   自分の手牌のうち、リーチした人が前に捨てた牌と同じ種類の牌（現物。フリテンなのでその人にはロンされない）に緑の ✓ を付ける。
 //   リーチが2人以上なら、全員の現物になっている牌だけ。リーチのあとにほかの人が通した牌（同巡・見逃し）は数えない（局面に通った順を持っていないため）。
 //   見せるだけで、手の一覧・apply は変えない（safeKinds）。初めての人向けの手伝いなので、待合室のおまかせでは抽選しない（main.js の KEEP_KEYS）。
+// 詳細設定「割れ目」（2026-12-29 の65回目の案。本人が選んだ。実際にあるローカルルール。鍵は wareme、最初は「なし」）: 局の始めのサイコロ2つで決まった1人が「割れ目」になり、
+//   その人が和了ると受け取る点が2倍、その人が払う点（放銃・ほかの人のツモ）も2倍。
+//   Claude の判断: 席は本物の山の割り方と同じで、親を1と数えてサイコロの目の数だけ右回りに進んだ人（wareOf）。サイコロは種と局の番号から決める（山の並びは変えない）。連荘でも毎局振り直す。
+//   2倍にするのは和了の点だけで、本場の点・供託（リーチ棒）・ノーテン罰符はそのまま。ありのときだけ局面に h.dice と h.ware を持つ（なしのときは今までと全く同じ形）。
+//   CPU の打ち方は変えない。真ん中の点数の横に「割」の印、場の情報に名前、局の結果に2倍になったことを出す。
 // 役の早見表（2026-10-07 本人の決定。詳細設定ではなく、いつも出す）: 場の情報の段の「📖 役」で、和了れる役の一覧を盤の上に重ねて開く。
 //   観戦の人も見られる。見せるだけ（YAKU_GUIDE・yakuPanel）。表の役の名前と翻数は tools/test-mahjong.mjs がエンジンと突き合わせる。
 // 鳴きなし（2026-10-24 本人の決定。詳細設定ではなく、各自が手牌の下のボタンで付け外しする）: 付けている間は、ロンできない確認（鳴けるだけ）を
@@ -48,6 +53,9 @@ const AUTO_MS = 1000;
 
 /* ---------- 局の始まりと山 ---------- */
 
+// 割れ目の席: 親を1と数えて、サイコロの目の合計だけ進んだ人
+const wareOf = (dealer, dice, n) => (dealer + dice[0] + dice[1] - 1) % n;
+
 function startHand(s) {
   const rng = mulberry32((s.seed ^ Math.imul(s.handNo + 1, 0x9e3779b1)) >>> 0);
   const ids = [];
@@ -65,6 +73,11 @@ function startHand(s) {
     end: null, acks: [],
   };
   for (let r = 0; r < 13; r++) for (let i = 0; i < n; i++) h.hands[(dealer + i) % n].push(wall[h.draw++]);
+  if (s.rules.wareme) {
+    const roll = mulberry32((s.seed ^ Math.imul(s.handNo + 1, 0x85ebca6b)) >>> 0);
+    h.dice = [1 + Math.floor(roll() * 6), 1 + Math.floor(roll() * 6)];
+    h.ware = wareOf(dealer, h.dice, n);
+  }
   s.h = h;
   for (let p = 0; p < n; p++) h.waits[p] = waitsOf(s, p);
   beginTurn(s, dealer, false);
@@ -444,11 +457,13 @@ function settleWin(s, w, from, r) {
   const dealer = dealerOf(s);
   const deltas = Array(s.n).fill(0);
   const tsumo = from === null;
+  // 割れ目: 和了った人か払う人が割れ目なら、本場の分を除いた和了の点が2倍
+  const pays = (pay, noHonba, q) => (w === h.ware || q === h.ware ? pay + noHonba : pay);
   if (tsumo) {
-    const [fd, fo] = E.tsumoPayment(r, w === dealer, s.honba);
-    for (let q = 0; q < s.n; q++) if (q !== w) { const pay = q === dealer ? fd : fo; deltas[q] -= pay; deltas[w] += pay; }
+    const [fd, fo] = E.tsumoPayment(r, w === dealer, s.honba), [bd, bo] = E.tsumoPayment(r, w === dealer, 0);
+    for (let q = 0; q < s.n; q++) if (q !== w) { const pay = q === dealer ? pays(fd, bd, q) : pays(fo, bo, q); deltas[q] -= pay; deltas[w] += pay; }
   } else {
-    const pay = E.ronPayment(r, w === dealer, s.honba, s.n);
+    const pay = pays(E.ronPayment(r, w === dealer, s.honba, s.n), E.ronPayment(r, w === dealer, 0, s.n), from);
     deltas[from] -= pay;
     deltas[w] += pay;
   }
@@ -463,7 +478,7 @@ function settleWin(s, w, from, r) {
   finishHand(s, {
     type: tsumo ? 'tsumo' : 'ron', winner: w, from, deltas, yaku, han: r.han, fu: r.fu, limit: E.limitName(r),
     hand: h.hands[w].slice(), melds: h.melds[w].map((m) => m.tiles.slice()), win: tsumo ? h.drawn : h.claim.id,
-    ura: r.ura.slice(), points: deltas[w],
+    ura: r.ura.slice(), points: deltas[w], ...(h.ware !== undefined && (w === h.ware || tsumo || from === h.ware) ? { ware: h.ware } : {}),
   }, w === dealer, w);
 }
 
@@ -801,6 +816,7 @@ function tableEl(s, o, me, watching) {
     side.style.transform = `rotate(${turns[i]}deg)`;
     const wind = WIND_NAMES[(p - dealerOf(s) + s.n) % s.n];
     side.innerHTML = `<span class="mj-wind${p === dealerOf(s) ? ' dealer' : ''}">${wind}</span><span class="mj-score" data-roll="mj${p}" data-v="${s.scores[p]}" data-comma="">${s.scores[p].toLocaleString()}</span>`
+      + (h.ware === p ? '<span class="mj-ware" title="割れ目（この局は、受け取る点も払う点も2倍）">割</span>' : '')
       + (h.riichi[p] ? '<span class="mj-stick" title="リーチ"></span>' : '');
     center.append(side);
   }
@@ -1114,6 +1130,14 @@ function endPanel(s, o, me) {
     revealPart(sum, 'rise', next, t);
     countUp(pts, e.points, next, t);
     next += 800;
+    if (e.ware !== undefined) {
+      const w = document.createElement('p');
+      w.className = 'mj-note mj-wnote';
+      w.textContent = `割れ目: ${name(e.ware)}の${e.ware === e.winner ? '受け取る' : '払う'}点が2倍`;
+      box.append(w);
+      revealPart(w, 'rise', next, t);
+      next += 350;
+    }
     if (e.limit) {
       const lim = document.createElement('span');
       lim.className = 'mj-limit';
@@ -1282,7 +1306,7 @@ function render(root, s, o) {
   const info = document.createElement('div');
   info.className = 'mj-info';
   const title = document.createElement('span');
-  title.textContent = `${handTitle(s)}${s.kyotaku ? `・供託${s.kyotaku}` : ''}・残り${Math.max(0, liveLeft(h))}枚`;
+  title.textContent = `${handTitle(s)}${s.kyotaku ? `・供託${s.kyotaku}` : ''}・残り${Math.max(0, liveLeft(h))}枚${h.ware !== undefined ? `・割れ目 ${h.ware === me && !watching ? 'あなた' : o.names[h.ware]}` : ''}`;
   const dora = document.createElement('span');
   dora.className = 'mj-dora';
   dora.append('ドラ表示 ');
@@ -1426,6 +1450,7 @@ export default {
     { key: 'waits', label: '待ち牌の表示', desc: '聴牌したら、何で和了れるか（待ちの牌）を自分の画面に出す。初めての人向け', def: false },
     { key: 'shanten', label: 'テンパイまであと何枚', desc: '自分の手が、あと何枚でテンパイになるか（向聴数）を自分の画面に出す。切る牌を選ぶと、それを切ったときの枚数になる。初めての人向け', def: false },
     { key: 'tobi', label: 'トビ', desc: '持ち点が0点を下回った人が出たら、その局で対局が終わる。なし では、マイナスのまま最後の局まで続ける（だれも途中で抜けない）', def: true },
+    { key: 'wareme', label: '割れ目', desc: '局の始めにサイコロで1人が「割れ目」になり、その人は受け取る点も払う点も2倍になる（本場・リーチ棒・流局の点はそのまま）。逆転が増える', def: false },
     { key: 'safe', label: '安全な牌に印', desc: 'ほかの人がリーチしたら、自分の手牌のうち、その人が前に捨てた牌と同じ牌（ロンされない牌）に ✓ を付ける。初めての人向け', def: false },
     { key: 'tsumogiri', label: 'ツモ切りの表示', desc: '引いた牌をそのまま捨てた牌（ツモ切り）を、河で少し暗く出す。相手の手を読む手がかりになる', def: false },
     { key: 'players', label: '人数', desc: '3人麻雀は二萬〜八萬を抜いた108枚・チーなし・北は抜きドラ。5人麻雀は5人目に自風がなく、ツモは4人から受け取る', def: 4, choices: [[4, '4人'], [3, '3人（三人麻雀）'], [5, '5人（五人麻雀）']] },
@@ -1434,7 +1459,7 @@ export default {
 
   init(n, seed, { rules = {} } = {}) {
     const s = {
-      n, seed, rules: { length: ['south', 'one'].includes(rules.length) ? rules.length : 'east', red: rules.red !== false, kuitan: rules.kuitan !== false, waits: rules.waits === true, tsumogiri: rules.tsumogiri === true, shanten: rules.shanten === true, tobi: rules.tobi !== false, ...(rules.safe === true ? { safe: true } : {}) }, scores: Array(n).fill(n === 3 ? 35000 : 25000),
+      n, seed, rules: { length: ['south', 'one'].includes(rules.length) ? rules.length : 'east', red: rules.red !== false, kuitan: rules.kuitan !== false, waits: rules.waits === true, tsumogiri: rules.tsumogiri === true, shanten: rules.shanten === true, tobi: rules.tobi !== false, ...(rules.safe === true ? { safe: true } : {}), ...(rules.wareme === true ? { wareme: true } : {}) }, scores: Array(n).fill(n === 3 ? 35000 : 25000),
       kyoku: 0, honba: 0, kyotaku: 0, handNo: 0, seq: 0, over: false, ranking: null, h: null,
     };
     startHand(s);
@@ -1505,4 +1530,4 @@ export default {
 };
 
 // テスト用
-export const _test = { turnOptions, claimOptions, winResult, waitsOf, waitView, shantenView, safeKinds, liveLeft, kindOf, chiOptions, seatWind, YAKU_GUIDE, yakuGuide };
+export const _test = { wareOf, turnOptions, claimOptions, winResult, waitsOf, waitView, shantenView, safeKinds, liveLeft, kindOf, chiOptions, seatWind, YAKU_GUIDE, yakuGuide };

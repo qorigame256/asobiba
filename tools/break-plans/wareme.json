@@ -1,0 +1,49 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/test-block.mjs",
+    "tools/test-logic.mjs",
+    "tools/test-shogi.mjs",
+    "tools/test-mahjong.mjs"
+  ],
+  "cwd": "copy",
+  "ranPattern": ".",
+  "timeoutSec": 120,
+  "test": [
+    "node",
+    "tools/test-mahjong.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: [\\[\\-].*)?$",
+  "breaks": [
+    {
+      "name": "本場の分まで2倍にする",
+      "file": "app/js/games/mahjong.js",
+      "old": "? pay + noHonba : pay",
+      "new": "? pay * 2 : pay",
+      "expect": [
+        "割れ目がツモった人なら全員から2倍"
+      ]
+    },
+    {
+      "name": "払う人が割れ目でも2倍にしない",
+      "file": "app/js/games/mahjong.js",
+      "old": "(w === h.ware || q === h.ware ?",
+      "new": "(w === h.ware ?",
+      "expect": [
+        "割れ目が放銃した人なら和了の点だけ2倍（本場・供託はそのまま）"
+      ]
+    },
+    {
+      "name": "割れ目の席を1つずらす",
+      "file": "app/js/games/mahjong.js",
+      "old": "dice[0] + dice[1] - 1) % n",
+      "new": "dice[0] + dice[1]) % n",
+      "expect": [
+        "割れ目の席は親を1と数えてサイコロの目だけ進む"
+      ]
+    }
+  ]
+}

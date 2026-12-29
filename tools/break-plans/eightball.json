@@ -1,0 +1,69 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/test-block.mjs",
+    "tools/test-logic.mjs",
+    "tools/test-shogi.mjs",
+    "tools/test-mahjong.mjs"
+  ],
+  "cwd": "copy",
+  "ranPattern": ".",
+  "timeoutSec": 120,
+  "test": [
+    "node",
+    "tools/test-block.mjs",
+    "logic",
+    "ビリヤード:"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "breaks": [
+    {
+      "name": "ブレイクで落ちた玉でも組を決める",
+      "file": "app/js/games/billiards.js",
+      "old": "!foul && s0.shots > 0 && balls.length",
+      "new": "!foul && balls.length",
+      "expect": [
+        "エイトボール: ブレイクで落としても組は決まらず、続けて打てる"
+      ]
+    },
+    {
+      "name": "8番を早く落としても負けにしない",
+      "file": "app/js/games/billiards.js",
+      "old": "(foul || targets[0] !== 8)",
+      "new": "foul",
+      "expect": [
+        "エイトボール: 8番を早く落としたら負け"
+      ]
+    },
+    {
+      "name": "最後の玉と一緒の8番を勝ちにする",
+      "file": "app/js/games/billiards.js",
+      "old": "(foul || targets[0] !== 8)",
+      "new": "(foul || targetsOf(s, m.p)[0] !== 8)",
+      "expect": [
+        "エイトボール: 最後の玉と一緒に8番を落としたのも早い"
+      ]
+    },
+    {
+      "name": "相手の組に先に当てても反則にしない",
+      "file": "app/js/games/billiards.js",
+      "old": "const own = ids.filter((id) => (s.group ? groupOf(id) === s.group[p] : id !== 8));",
+      "new": "const own = ids.filter((id) => id !== 8 && (!s.group || ids.some((q) => groupOf(q) === s.group[p])));",
+      "expect": [
+        "エイトボール: 相手の組に先に当てたら反則（落ちた玉は戻らない）"
+      ]
+    },
+    {
+      "name": "人数を2人に決めない",
+      "file": "app/js/games/billiards.js",
+      "old": "rules?.balls === 15 ? 2 : null",
+      "new": "null",
+      "expect": [
+        "エイトボール: 2人だけ"
+      ]
+    }
+  ]
+}
