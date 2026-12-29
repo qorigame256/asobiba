@@ -1,0 +1,159 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 200,
+  "breaks": [
+    {
+      "name": "ポン！が、駒の着く前に出る",
+      "file": "app/js/games/sukumi.js",
+      "old": "const HIT = 280;",
+      "new": "const HIT = 20;",
+      "expect": [
+        "sukumi-hit"
+      ]
+    },
+    {
+      "name": "矢印が逆回りに回る",
+      "file": "app/css/style.css",
+      "old": "from { transform: rotate(calc(var(--r) * 90deg - 90deg)); }",
+      "new": "from { transform: rotate(calc(var(--r) * 90deg + 90deg)); }",
+      "expect": [
+        "yaji-spin"
+      ]
+    },
+    {
+      "name": "判子が「+1」を待たない",
+      "file": "app/js/games/shio.js",
+      "old": "if (this.result(s)) grid.dataset.endHold",
+      "new": "if (false) grid.dataset.endHold",
+      "expect": [
+        "shio-end"
+      ]
+    },
+    {
+      "name": "沈む順を外からでなくする",
+      "file": "app/js/games/shio.js",
+      "old": "sink: (c) => 200 + ringOf(c) * 120",
+      "new": "sink: () => 200",
+      "expect": [
+        "shio-end"
+      ]
+    },
+    {
+      "name": "流される石が盤の内へ流れる",
+      "file": "app/js/games/shio.js",
+      "old": "`${k * 22 || 18}%`",
+      "new": "`${-k * 22 || 18}%`",
+      "expect": [
+        "shio-end"
+      ]
+    },
+    {
+      "name": "満ち潮の島を2回押しの対象から外す",
+      "file": "app/js/main.js",
+      "old": "'yajirushi', 'shio', 'katamuki', 'kousen']);",
+      "new": "'yajirushi', 'katamuki', 'kousen']);",
+      "expect": [
+        "shio-tap"
+      ]
+    },
+    {
+      "name": "くぎ石が揺れない",
+      "file": "app/css/style.css",
+      "old": ".ktm .ktm-stone.pin.ktm-hit { animation: ktm-wobble",
+      "new": ".ktm .ktm-stone.pin.ktm-hit { animation: none; --x: ktm-wobble",
+      "expect": [
+        "kata-peg"
+      ]
+    },
+    {
+      "name": "滑る長さがマスの数で変わらない",
+      "file": "app/js/games/katamuki.js",
+      "old": "const SLIDE_MS = (dist) => 90 + 95 * dist;",
+      "new": "const SLIDE_MS = () => 300;",
+      "expect": [
+        "kata-four"
+      ]
+    },
+    {
+      "name": "数え上げの間、判子を待たせない",
+      "file": "app/js/games/katamuki.js",
+      "old": "grid.dataset.endHold = String(Math.round(t + 200));",
+      "new": "",
+      "expect": [
+        "kata-long"
+      ]
+    },
+    {
+      "name": "線を、光る7つのマスの全部で引く",
+      "file": "app/js/games/utsuri.js",
+      "old": "winEls.filter((c) => run1.includes(Number(c.dataset.i)))",
+      "new": "winEls",
+      "expect": [
+        "utsuri-cross"
+      ]
+    },
+    {
+      "name": "ソナーでも弾を落とす",
+      "file": "app/js/games/kaisen.js",
+      "old": "s.last.placed || s.last.sonar !== undefined || s.gave",
+      "new": "s.last.placed || s.gave",
+      "expect": [
+        "kaisen-sonar"
+      ]
+    },
+    {
+      "name": "描き直しで弾の覚えを消さない",
+      "file": "app/js/games/kaisen.js",
+      "old": "if (!o.fresh) fxKey = null;",
+      "new": "",
+      "expect": [
+        "kaisen-sonar"
+      ]
+    },
+    {
+      "name": "サルボの弾が一度に落ちる",
+      "file": "app/js/games/kaisen.js",
+      "old": "const SHELL_GAP = 140;",
+      "new": "const SHELL_GAP = 0;",
+      "expect": [
+        "kaisen-salvo"
+      ]
+    },
+    {
+      "name": "成った字が、滑る前から出る",
+      "file": "app/js/games/shogi.js",
+      "old": ", o.fresh, shown, 300);",
+      "new": ", false, shown, 300);",
+      "expect": [
+        "shogi-nari"
+      ]
+    }
+  ]
+}
