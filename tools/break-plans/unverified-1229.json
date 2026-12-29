@@ -1,0 +1,77 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u6.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "",
+    "U6_YOKO": "numtouch",
+    "U6_QUICK": "1",
+    "U6_OUT": "{copy}/u6-out",
+    "U6_JUMP": "1",
+    "U6_LIMIT": "6000",
+    "U6_STARTDARK": "1"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1226-u6.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "夜の薄い字を地に近い色にする（エアホッケー・紙相撲）",
+      "file": "app/css/style.css",
+      "old": "--bg: #1d2230; --panel: #283044; --ink: #eef1f7; --muted: #a6aec0;",
+      "new": "--bg: #1d2230; --panel: #283044; --ink: #eef1f7; --muted: #353c4e;",
+      "expect": [
+        "hockey-dark",
+        "sumo-dark"
+      ]
+    },
+    {
+      "name": "かべ置きレースの「+n」を夜の地に近い色にする",
+      "file": "app/css/style.css",
+      "old": ".kw-plus { display: inline-block; margin-left: 3px; color: var(--red-ink, #c0392b);",
+      "new": ".kw-plus { display: inline-block; margin-left: 3px; color: #2a2f3d;",
+      "expect": [
+        "dark-extra"
+      ]
+    },
+    {
+      "name": "状態の欄を、大きい字のとき折り返さない",
+      "file": "app/css/style.css",
+      "old": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .open-room, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.15; }",
+      "new": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .open-room, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.9; white-space: nowrap; }",
+      "expect": [
+        "hockey-dark",
+        "sumo-dark"
+      ]
+    },
+    {
+      "name": "動きを減らす設定でも小窓を動かす",
+      "file": "app/css/style.css",
+      "old": "@media (prefers-reduced-motion: reduce) { .invite-pop, .invite-pop > *, .sheet-pop > .game-sheet { animation: none; } }",
+      "new": "",
+      "expect": [
+        "calm-home"
+      ]
+    }
+  ]
+}

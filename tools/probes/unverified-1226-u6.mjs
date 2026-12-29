@@ -2,7 +2,10 @@
 // まとめて流すのは: node tools/run-checks.mjs tools/probes/unverified-1226-u6.mjs [名前 …]
 //   tour-1〜tour-6 … 全部のゲームを順に開き、始め・途中・結果の3つの場面で、①字の大きさ「大きい」で幅 390・320 の字のはみ出し・切れ・重なり、
 //                    ②暗い色の組（夜・墨と朱・星空）の字と地の明るさの差 を数で洗い出す（U6_IDS=<id,…> でゲームを絞る。絞ったときは tour-1 だけが全部を見る）
+//                    長いゲームの結果だけを見るとき: U6_SCENES=end U6_JUMP=1 U6_SHORT=1（短い設定で始める）U6_LIMIT=<1本のミリ秒> U6_MAX=<全体の秒>
 //   hockey-dark   … エアホッケー（人2人と CPU 1人の3人・3点）を暗い色の組3つで、始め・点が入ったあと・決着まで撮り、盤のまわりの字と地の明るさの差を測る（盤の中は canvas なので絵で見る）
+//   sumo-dark     … 紙相撲（人2人・3回戦）を hockey-dark と同じ形で（2つとも、字の大きさ「大きい」も測る）
+//   calm-home     … 動きを減らす設定のホームで、小窓（ランキング・図鑑・色・見やすさ・お問い合わせ）と畳み（マーク・コード・さがす）を順に開き、動かずに開くか（ふつうの設定では動くことも見る）
 //   dark-extra    … 暗い色の組3つで、かべ置きレースの「+n」・傾ける盤のくぎ石・ためてビームのチーム戦の赤と白の札・ランキングの「遊んだ日」の暦
 //   yoko-hayatoki … 横向き（667x375・812x375）の数字タッチ・ことばさがし・数字つなぎ・一筆書き・福笑い・イライラ棒: 盤が全部画面の中にあり、どの押す所にも物がかぶらない
 //   ousama-faces  … 王様ゲーム（人4人・5人。名前は10文字まで）: 幅 360・390・430 で顔が1段に並び、名前が切れない
@@ -20,14 +23,24 @@ import { kit, q, waitFor, grabState, armStamp } from '../probe-kit.mjs';
 import { GAMES, ownerMark, ruleEvals } from '../play-common.mjs';
 
 const PARTS = 6;
+// U6_SHORT=1 のときの設定: 回数・時間などはいちばん小さい値（0＝決めない は除く）、長さの名前が別のものは名指し
+const NAMED = { mahjong: ['length=one'], daruma: ['length=short'], yacht: ['short=true'], nanpure: ['size=6', 'clue=false'], slide: ['size=3'], jigsaw: ['size=3'], tsunagi: ['size=5'], memory: ['size=24'], poker: ['end=hands', 'hands=5'], mancala: ['pits=4', 'stones=3'], kaisen: ['size=8'], colors: ['deal=5'], beach: ['mode=count'], kachikan: ['lives=1'] };
+const shortRules = (id) => {
+  const named = NAMED[id] ?? [], keys = named.map((x) => x.split('=')[0]);
+  const least = (GAMES[id].settings ?? []).filter((x) => x.choices && !keys.includes(x.key) && ['rounds', 'time', 'points', 'laps', 'frames', 'holes', 'limit'].includes(x.key))
+    .map((x) => [x.key, Math.min(...x.choices.map(([v]) => v).filter((v) => typeof v === 'number' && v > 0))]).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${k}=${v}`);
+  return [...named, ...least];
+};
 const all = Object.keys(GAMES).filter((id) => GAMES[id].ready !== false);
 const only = process.env.U6_IDS ? process.env.U6_IDS.split(',') : null;
 const partOf = (i) => (only ? (i ? [] : only) : all.filter((_, k) => k % PARTS === i));
 const BEST = { tamaire: 'tamaire', yacht: 'yacht', kioku: 'kioku', blackjack: 'blackjack' };
 const APP = process.env.U6_APP ? ['--app', process.env.U6_APP] : []; // 壊した写しの app を見せるとき
 export const checks = {
-  ...Object.fromEntries(Array.from({ length: PARTS }, (_, i) => [`tour-${i + 1}`, { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 420 }])),
+  ...Object.fromEntries(Array.from({ length: PARTS }, (_, i) => [`tour-${i + 1}`, { game: 'tictactoe', args: ['--guests', '0', ...APP], max: Number(process.env.U6_MAX) || 420 }])),
   'hockey-dark': { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 170 },
+  'calm-home': { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 60 },
+  'sumo-dark': { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 170 },
   'dark-extra': { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 170 },
   'yoko-hayatoki': { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 170 },
   'ousama-faces': { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 170 },
@@ -37,7 +50,7 @@ export const checks = {
 };
 const T = {
   ...Object.fromEntries(Array.from({ length: PARTS }, (_, i) => [`tour-${i + 1}`, (ctx) => tour(ctx, partOf(i), i + 1)])),
-  'hockey-dark': hockeyDark, 'dark-extra': darkExtra, 'yoko-hayatoki': yoko, 'ousama-faces': ousama, gets, ...Object.fromEntries(Object.keys(BEST).map((id) => [`best-${id}`, (ctx) => best(ctx, id)])),
+  'hockey-dark': (ctx) => hockeyDark(ctx), 'calm-home': calmHome, 'sumo-dark': (ctx) => hockeyDark(ctx, 'sumo', ['players=2', 'rounds=3']), 'dark-extra': darkExtra, 'yoko-hayatoki': yoko, 'ousama-faces': ousama, gets, ...Object.fromEntries(Object.keys(BEST).map((id) => [`best-${id}`, (ctx) => best(ctx, id)])),
 };
 // 小さい確かめを1つのブラウザの中で同時に流す（U6_IN=<名前,…>。1本ずつ流すと、部屋を作る待ちが本数分かかるため）
 async function matomete(ctx) {
@@ -234,7 +247,7 @@ async function contrastOf(p, calc) {
   await p.clock.pauseAt((await q(p, () => Date.now())) + 900).catch(() => {}); // 混んでいて間に合わなければ、止めずに測る
   const list = await q(p, () => window.__u6.texts());
   await q(p, (css) => { const st = document.createElement('style'); st.id = 'u6-hide'; st.textContent = css; document.head.append(st); }, HIDE);
-  const b64 = (await p.screenshot({ type: 'png', animations: 'allow', caret: 'initial' })).toString('base64');
+  const b64 = (await p.screenshot({ type: 'png', animations: 'allow', caret: 'initial', scale: 'css' })) /* 字の位置は CSS の px なので、dsf 2 の画面でも1倍で撮る */.toString('base64');
   await q(p, () => document.getElementById('u6-hide')?.remove());
   await p.clock.resume();
   return calc.evaluate(CALC, { b64, list });
@@ -253,7 +266,7 @@ async function tour(ctx, ids, part) {
       const box = await newBox(ctx, { ls: { 'bg-view': { big: true, twoTap: false, shapes: false }, 'bg-skin': native === 'hoshi' ? 'yoru' : native } });
       try {
         const p = await newPage(ctx, box, id);
-        const code = await room(ctx, p, id, { cpus: 0 });
+        const code = await room(ctx, p, id, { cpus: 0, rules: process.env.U6_SHORT === '1' ? shortRules(id) : [] });
         await grabState(p, id);
         await p.clock.runFor(600);
         // 1人では始められないゲーム（人が2人・3人要るもの）は、友だちを足す
@@ -262,6 +275,7 @@ async function tour(ctx, ids, part) {
         while (!(await canStartNow()) && pals.length < 2) { const g = await guest(ctx, box, code, ['たろう', 'はなこ'][pals.length]); await grabState(g, id); pals.push(g); await waitFor(p, () => !!document.querySelector('#dock button:not([disabled])')?.textContent.includes('始める'), null, 5000); }
         const canStart = await canStartNow();
         const scene = async (name, dark = true) => {
+          if (process.env.U6_SCENES && !process.env.U6_SCENES.split(',').includes(name)) return;
           await q(p, TOOLS);
           const v = (r.scenes[name] = {});
           if (native === 'hoshi') await setSkin(p, 'hoshi');
@@ -288,8 +302,11 @@ async function tour(ctx, ids, part) {
         await p.click('#dock button:has-text("始める"):not([disabled])');
         await p.clock.runFor(3500);
         await scene('start', process.env.U6_STARTDARK === '1'); // 始めの画面の暗い組は前の点検で測ってある
+        let plies = 0;
         const lim = Math.min(Number(process.env.U6_LIMIT) || 26000, timeLeft() - 12000);
-        const out = await playOut(p, { jump: process.env.U6_JUMP === '1', limit: lim, mid: () => scene('mid'), move: async (x) => { for (const g of pals) { await auto(g); await g.clock.runFor(700); } return auto(x); } });
+        const out = await playOut(p, { jump: process.env.U6_JUMP === '1', limit: lim, mid: () => scene('mid'), move: async (x) => { for (const g of pals) { await auto(g); await g.clock.runFor(700); } 
+          if (process.env.U6_SHORT === '1' && id === 'shogi' && ++plies > 24 && await q(x, () => { const o = window.__o; if (!o?.canMove) return false; o.onMove({ resign: true }); return true; })) return 'sent'; // 9×9 の盤のまま、途中で投了して結果を見る
+          return auto(x); } });
         r.over = out.over; r.steps = out.n;
         if (out.over) { if (process.env.U6_JUMP === '1') for (let i = 0; i < 18; i++) await p.clock.fastForward(500); else await p.clock.runFor(9000); await p.waitForTimeout(400); await scene('end'); }
         else await scene('late');
@@ -319,14 +336,18 @@ async function tour(ctx, ids, part) {
 }
 // 絵で見て問題の無かったもの（理由を1つずつ書く）
 const SAFE_BIG = [];
-const SAFE_DARK = [];
+const SAFE_DARK = [
+  // わざと薄くした札の上の字。薄さが札と字の両方にかかり、測り方が二重に数えるので低く出る。絵では読める（2026-12-29）
+  /^memory｜pc-idx$/, /^poker｜pc-idx$/, /^tamebeam｜cc-tag\.rank$/,
+  /^seesaw｜ss-dist$/, // 落ちたシーソーの端の数字。板ごと絵の下へ切れた所を測っている（板の上の数字は読める）
+];
 
 /* ---------- エアホッケーの暗い色の組 ---------- */
-async function hockeyDark(ctx) {
+async function hockeyDark(ctx, id = 'hockey', rules = ['players=3', 'points=3', 'level=strong', 'time=60']) {
   const { ok, timeLeft } = ctx, box = await newBox(ctx, { dsf: 2, calm: false, ls: { 'bg-skin': 'yoru' } }), out = {};
   const calc = await (await ctx.host.context().browser().newContext()).newPage();
   const p = await newPage(ctx, box, 'ホスト');
-  const code = await room(ctx, p, 'hockey', { rules: ['players=3', 'points=3', 'level=strong'] });
+  const code = await room(ctx, p, id, { rules });
   const g = await guest(ctx, box, code, 'たろう');
   await waitFor(p, () => !!document.querySelector('#dock button:not([disabled])')?.textContent.includes('始める'), null, 6000);
   await p.click('#dock button:has-text("始める"):not([disabled])');
@@ -335,20 +356,41 @@ async function hockeyDark(ctx) {
     for (const sk of DARK) {
       await setSkin(p, sk);
       await p.clock.runFor(120);
-      await p.screenshot({ path: path.join(OUT, `hockey-${name}-${sk}.png`) });
+      await p.screenshot({ path: path.join(OUT, `${id}-${name}-${sk}.png`) });
       const L = await contrastOf(p, calc);
       out[`${name}-${sk}`] = L.sort((a, b) => a.ratio - b.ratio).slice(0, 4).map((x) => `${x.t} ${x.ratio}`);
       ok(`1 ${name}・${sk}: 盤のまわりの字が地に沈まない`, L.length > 3 && L.every((x) => x.ratio >= 2 || x.dis), L.slice(0, 4));
     }
     await setSkin(p, 'yoru');
+    for (const w of [390, 320]) { // 字の大きさ「大きい」
+      await p.setViewportSize({ width: w, height: w === 390 ? 844 : 640 });
+      await p.clock.runFor(400);
+      await q(p, () => document.documentElement.classList.add('big-text'));
+      const v = await q(p, () => window.__u6.both());
+      await p.clock.runFor(200);
+      await p.screenshot({ path: path.join(OUT, `${id}-${name}-big-${w}.png`) });
+      await q(p, () => document.documentElement.classList.remove('big-text'));
+      ok(`2 ${name}・幅${w}: 大きい字で、はみ出し・切れ・重なりが増えない`, v.n > 3 && +v.zoom > 1.1 && !v.big.length, v);
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.clock.runFor(300);
   };
   await p.clock.runFor(5000);
   await see('start');
   const nums = () => q(p, () => document.querySelector('#status')?.innerText.replace(/\s+/g, ' ') ?? '');
   const s0 = await nums();
   let mid = false, end = false;
+  // 人の2人は、盤の自分の側で指を左右に動かし続ける（止まっていると、手前で止まったパックがそのままになる）
+  const sway = async (x, k) => {
+    const b = await x.locator('#board canvas, #screen-play canvas').first().boundingBox().catch(() => null);
+    if (b) await x.mouse.move(b.x + b.width * (0.5 + 0.3 * Math.sin(k * 1.3)), b.y + b.height * (0.8 + 0.12 * Math.cos(k * 2.1)));
+  };
+  for (const x of [p, g]) { await sway(x, 0); await x.mouse.down(); }
+  let turnNo = 0;
   while (timeLeft() > 30000 && !end) {
-    await p.clock.runFor(700); await g.clock.runFor(700);
+    turnNo++;
+    await Promise.all([sway(p, turnNo), sway(g, turnNo + 2)]);
+    await Promise.all([p.clock.runFor(350), g.clock.runFor(350)]);
     if (!mid && (await nums()).replace(/\D/g, '').slice(0, 3) !== s0.replace(/\D/g, '').slice(0, 3)) { mid = true; await see('mid'); }
     end = await q(p, () => !!document.querySelector('.end-stamp') || [...document.querySelectorAll('#dock button, #controls button, #board button')].some((b) => /もう一回/.test(b.textContent) && b.offsetParent));
   }
@@ -357,6 +399,50 @@ async function hockeyDark(ctx) {
   await see('end');
   console.log(`      ${JSON.stringify(out)}`);
   await box.close();
+  return out;
+}
+
+/* ---------- 動きを減らす設定のホーム ---------- */
+async function calmHome(ctx) {
+  const { ok } = ctx, out = {};
+  const POPS = ['#btn-rank', '#btn-zukan', '#btn-skin', '#btn-view', '#btn-about'], FOLDS = { '#mark-now': '#mark-fold-body', '#btn-join-open': '#join-fold-body', '#btn-find-open': '#game-find' };
+  await Promise.all([true, false].map(async (calm) => {
+    const box = await newBox(ctx, { calm }), p = await newPage(ctx, box, calm ? '減らす' : 'ふつう', { clock: false }), res = (out[calm ? '減らす' : 'ふつう'] = {});
+    await p.goto(ctx.base);
+    await p.waitForSelector('#game-list .tile');
+    await p.waitForTimeout(1200);
+    // 押してから0.7秒、描き替えごとに狙いの部品の四角と濃さを書き留める
+    const watch = (btn, sel) => q(p, async ({ btn, sel }) => {
+      const b = document.querySelector(btn);
+      if (!b || !b.getClientRects().length) return { 無い: true };
+      b.click();
+      const seen = new Set(), names = new Set(), t0 = performance.now();
+      while (performance.now() - t0 < 700) {
+        const e = document.querySelector(sel), r = e?.getBoundingClientRect();
+        if (r?.height) seen.add(`${Math.round(r.top)},${Math.round(r.height)},${(+getComputedStyle(e).opacity).toFixed(1)}`);
+        for (const a of document.getAnimations()) if (a.playState === 'running' && !/color|shadow/.test(a.transitionProperty ?? '') /* 色が移るだけのものは動きに数えない */ && a.effect?.getComputedTiming().duration > 20) names.add(`${a.animationName ?? a.transitionProperty}@${String(a.effect.target?.className || a.effect.target?.id || a.effect.target?.tagName).slice(0, 30)}`);
+        await new Promise((f) => requestAnimationFrame(f));
+      }
+      const e = document.querySelector(sel), r = e?.getBoundingClientRect();
+      return { こま: seen.size, 動き: [...names], 出た: !!r?.height, 収まる: !!r && r.top >= 0 && r.bottom <= innerHeight + 1 };
+    }, { btn, sel });
+    for (const b of POPS) {
+      res[b] = await watch(b, '.invite-pop > *');
+      await p.screenshot({ path: path.join(OUT, `calm-home-${b.slice(5)}-${calm ? 'calm' : 'std'}.png`) });
+      await p.keyboard.press('Escape');
+      if (await p.locator('.invite-pop').count()) await p.goBack().catch(() => {});
+      await waitFor(p, () => !document.querySelector('.invite-pop'), null, 3000);
+      res[b].閉じた = !(await p.locator('.invite-pop').count());
+    }
+    for (const [b, sel] of Object.entries(FOLDS)) res[b] = await watch(b, sel);
+    await box.close();
+  }));
+  for (const b of POPS) {
+    ok(`前提 ${b}: ふつうの設定では動いて開く`, out.ふつう[b].こま > 2, out.ふつう[b]);
+    ok(`1 ${b}: 動きを減らす設定では、動かずに開いて画面に収まり、閉じる`, out.減らす[b].出た && out.減らす[b].こま === 1 && !out.減らす[b].動き.length && out.減らす[b].収まる && out.減らす[b].閉じた, out.減らす[b]);
+  }
+  for (const b of Object.keys(FOLDS)) ok(`2 ${b}: 動きを減らす設定では、畳みが動かずに替わる`, out.減らす[b].無い || (out.減らす[b].こま <= 2 && !out.減らす[b].動き.length), out.減らす[b]);
+  console.log(`      ${JSON.stringify(out)}`);
   return out;
 }
 
@@ -372,7 +458,7 @@ async function darkExtra(ctx) {
       await p.screenshot({ path: path.join(OUT, `extra-${name}-${sk}.png`) });
       const L = (await contrastOf(p, calc)).filter((x) => pick.test(`${x.c}｜${x.t}`));
       out[`${name}-${sk}`] = [...new Set(L.map((x) => `${x.c}「${x.t}」${x.ratio}`))].slice(0, 8);
-      ok(`1 ${name}・${sk}: 字が地に沈まない`, L.length > 0 && L.every((x) => x.ratio >= 2), L.slice(0, 6));
+      ok(`1 ${name}・${sk}: 字が地に沈まない`, L.length > 0 && L.every((x) => x.ratio >= 2 || x.dis), L.filter((x) => x.ratio < 2 && !x.dis).slice(0, 6)); // 押せないボタンの薄い字は数えない
     }
   };
   const open = async (id, rules, cpus = 0) => {
@@ -386,10 +472,21 @@ async function darkExtra(ctx) {
   await Promise.all([
     (async () => { // かべ置きレース: 自分の番に CPU の考えで打ち、相手の遠くなった分「+n」が出ているところ
       const [box, p] = await open('kabe', []);
-      let hit = false;
-      for (let i = 0; i < 60 && !hit; i++) { if ((await auto(p)) === 'over') break; for (let k = 0; k < 6 && !hit; k++) { await p.clock.runFor(120); hit = await q(p, () => [...document.querySelectorAll('#screen-play .kw-plus')].some((e) => +getComputedStyle(e).opacity > 0.5)); } }
+      // 相手の丸のすぐ前によこの壁を置く（ゴールまでが必ず1つ遠くなる）。次の手で「+n」が消えないよう、先に CPU の間をのばす
+      let put = false, hit = false;
+      for (let i = 0; i < 40 && !put; i++) {
+        put = await q(p, () => {
+          const s = window.__s, o = window.__o, G = window.__G, N = s.n, M = N - 1;
+          if (!o?.canMove) return false;
+          const q1 = 1 - o.me, r = Math.floor(s.pos[q1] / N), c = s.pos[q1] % N, up = s.sides[q1] === 'B'; // B は下から上へ
+          for (const cc of [c, c - 1]) { const m = N * N + (up ? r - 1 : r) * M + cc; if (cc >= 0 && cc < M && G.apply(s, m)) { G.cpuDelay = () => 1e7; o.onMove(m); return true; } }
+          return false;
+        });
+        if (!put) await p.clock.runFor(500);
+      }
+      for (let k = 0; k < 20 && !hit; k++) { await p.clock.runFor(120); hit = await q(p, () => [...document.querySelectorAll('#screen-play .kw-plus')].some((e) => +getComputedStyle(e).opacity > 0.9)); }
       ok('前提 kabe: 「+n」が出た', hit);
-      await see(p, 'kabe', /kw-|pl/); await box.close();
+      await see(p, 'kabe', /kw-plus/); await box.close();
     })(),
     (async () => { // 傾ける盤: くぎ石を置く
       const [box, p] = await open('katamuki', ['pin=true']);

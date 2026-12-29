@@ -435,6 +435,10 @@ function mount(root, opts) {
       g.fillStyle = 'rgba(0,0,0,.6)';
       g.font = 'bold 28px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
       const txt = game.over ? 'おしまい' : game.last === -1 ? '引き分け' : `${seatName(game.last)} の勝ち！`;
+      g.save(); // 力士と名札に重なっても読めるように、土俵の色の縁を付ける
+      g.strokeStyle = 'rgba(243, 228, 194, .92)'; g.lineWidth = 8; g.lineJoin = 'round';
+      g.strokeText(txt, SIZE / 2, SIZE / 2 - 30);
+      g.restore();
       g.fillText(txt, SIZE / 2, SIZE / 2 - 30);
     }
     // 自分のぐらつき

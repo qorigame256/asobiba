@@ -39,8 +39,8 @@
     {
       "name": "大きい字: 折り返さない大きな字にする",
       "file": "app/css/style.css",
-      "old": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.15; }",
-      "new": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.9; white-space: nowrap; }",
+      "old": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .open-room, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.15; }",
+      "new": ".big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .open-room, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.9; white-space: nowrap; }",
       "expect": [
         "tour-1"
       ]
