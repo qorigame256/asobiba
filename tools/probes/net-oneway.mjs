@@ -1,7 +1,7 @@
 // 中継サーバーの2つの入口の間で、片方の向きだけ知らせが届かない不調をまねて、アプリが自分でつなぎ直して抜け出すかを確かめる（2026-12-28。main.js の renewCheck・renewNet）。
 // 流し方: node tools/run-checks.mjs tools/probes/net-oneway.mjs [名前…]（tools/probe-kit.mjs の形）
 //   ow-join   … 友だちに届かない向き: 名前を入れて入ったあと、何も押さずに待合室へ入れるか
-//   ow-peek   … 名前の小窓を開いたまま: 「だれもいません」が、部屋の様子に変わるか
+//   ow-peek   … 名前の小窓を開いたまま: 「部屋を作った人の返事を待っています」が、部屋の様子に変わるか
 //   ow-host   … 友だちが何度つなぎ直しても同じ入口に当たる: 部屋を作った人の側がつなぎ直して入れるか
 //   ow-ready  … 部屋を作った人に届かない向き: 押した「準備OK」が、つなぎ直したあとに届くか
 //   ow-reload … 部屋にいる友だちが読み込み直してから届かない: つなぎ直して、変わったゲームが届くか
@@ -70,8 +70,8 @@ async function owPeek(ctx) {
   await armHost(ctx, ['US']);
   const g = await openFriend(ctx, ctx.code, ['IE', 'US']);
   const t = Date.now();
-  const none = await waitFor(g, () => /だれもいません/.test(document.querySelector('.room-peek')?.innerText ?? ''), null, 12000);
-  ctx.ok('はじめは「だれもいません」（まねができている）', none, await conns(g));
+  const none = await waitFor(g, () => /返事を待っています/.test(document.querySelector('.room-peek')?.innerText ?? ''), null, 12000);
+  ctx.ok('はじめは「部屋を作った人の返事を待っています」（まねができている）', none, await conns(g));
   const ok = await waitFor(g, () => /待合室にいます/.test(document.querySelector('.room-peek')?.innerText ?? ''), null, 15000);
   ctx.ok('つなぎ直して、部屋の様子に変わる', ok, [await q(g, () => document.querySelector('.room-peek')?.innerText), await conns(g)]);
   clean(ctx, ctx.host, g);
@@ -155,10 +155,12 @@ async function owQuiet(ctx) {
   ctx.ok('残った友だちもつなぎ直さない（小窓と入室の2つだけ）', (await conns(a)).length === 2, await conns(a));
   clean(ctx, ctx.host, a);
 }
+// 2026-12-29 から、招待のリンクで来た人には待つ画面が出て、「部屋コードを直す」で5つの箱に替わる（UI・UX の42回目の3）
+const toBox = async (p) => { await p.click('.wait-fix button', { timeout: 15000 }); return waitFor(p, () => !!document.querySelector('.no-room input'), null, 3000); };
 async function owNobody(ctx) {
   const g = await openFriend(ctx, 'QZ' + Math.random().toString(36).slice(2, 5).toUpperCase().padEnd(3, 'X'), ['IE'], false);
   await enter(g);
-  ctx.ok('5つの箱が出る', await waitFor(g, () => !!document.querySelector('.no-room input'), null, 15000), await status(g));
+  ctx.ok('「部屋コードを直す」で5つの箱が出る', await toBox(g), await status(g));
   await g.click('.no-room input');
   await g.keyboard.type('AB');
   const before = await conns(g);
@@ -171,7 +173,7 @@ async function owNobody(ctx) {
   ctx.ok('2回目からは9秒より長くあける', gaps.every((x) => x > 9000), gaps);
   const p = await openFriend(ctx, 'QY' + Math.random().toString(36).slice(2, 5).toUpperCase().padEnd(3, 'X'), ['IE'], false);
   await enter(p);
-  await p.waitForSelector('.no-room button[type=submit]', { timeout: 15000 });
+  await toBox(p);
   ctx.ok('自動の1回目のつなぎ直しが済む', await waitFor(p, () => window.__conns.length >= 3 && window.__conns.at(-1).up, null, 15000), await conns(p)); // 済んでから押す（途中で押しても重ねてはつながない。次の自動は10秒あと）
   const n = (await conns(p)).length;
   await p.click('.no-room button[type=submit]');

@@ -24,13 +24,144 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <!-- スキン（アプリ全体の色）を画面を描く前に当てる（ちらつかないように）。中身は js/skin-early.js（規約の2枚も読む） -->
-  <script src="js/skin-early.js"></script>
-  <link rel="stylesheet" href="css/style.css">
-  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <!-- 先に出す名前の小窓（2026-12-29 本人の選択。room.md「UI・UX の42回目」の1）: 招待のリンクで来て名前を聞く人にだけ、残りの約200ファイルを読み込んでいる間に、名前の小窓だけを先に出す。
+       - ふつうに開いたときは今までどおり、色の組（js/skin-early.js。規約の2枚も読む）と style.css を画面を描く前に読む（ちらつかないように）。document.write で書くのは、読み終わるまで描かせない読み方のままにするため。
+       - 先に出すときだけ、style.css を画面を描くのを止めない読み方にし、小窓の見た目は #early-css（style.css からの写し）で描く。
+       - 小窓の土台は下の template（main.js の askName も同じものを使う）。main.js の用意ができたら takeEarly が、打ちかけの欄を作り直さずに引き継ぐ。
+       - #early-css と /*early-…*/ の行は tools/make-early.mjs が書く（手で直さない） -->
+  <style id="early-css">:root{--bg:#f7f2e9;--panel:#fffdf8;--ink:#2d2a26;--muted:#7a7167;--line:#e4dccf;--accent:#d9643a;--accent-ink:#fff;--radius:14px;--field:#fff;color-scheme:light}:root[data-skin="sora"]{--bg:#eef4fb;--panel:#fbfdff;--ink:#1f2a37;--muted:#66768a;--line:#d3e0ee;--accent:#2f7fd0}:root[data-skin="wakaba"]{--bg:#eef6ec;--panel:#fbfef9;--ink:#24302a;--muted:#66786b;--line:#d3e4d0;--accent:#3c9a5a}:root[data-skin="sakura"]{--bg:#fbf0f3;--panel:#fffafb;--ink:#3a2a30;--muted:#8a6c76;--line:#efd6de;--accent:#d9577f}:root[data-skin="budou"]{--bg:#f2eff9;--panel:#fcfbff;--ink:#2b2638;--muted:#756d88;--line:#ddd6ec;--accent:#7d58c8}:root[data-skin="lemon"]{--bg:#fbf7e2;--panel:#fffef6;--ink:#33301f;--muted:#7d775a;--line:#ece4bf;--accent:#b7860f}:root[data-skin="robo"]{--bg:#e9edf2;--panel:#fafbfd;--ink:#1e2530;--muted:#67717f;--line:#d2d9e2;--accent:#4a6d8c}:root[data-skin="mono"]{--bg:#f1f1f1;--panel:#fff;--ink:#222;--muted:#707070;--line:#ddd;--accent:#333}:root[data-skin="kin"]{--bg:#fbf6e8;--panel:#fffdf6;--ink:#2e2615;--muted:#80714f;--line:#eadfc0;--accent:#a87b1f}:root[data-skin="matcha"]{--bg:#e6eddc;--panel:#fbfdf7;--ink:#26301f;--muted:#6d7a5f;--line:#d3dec4;--accent:#5d7a32}:root[data-skin="yuyake"]{--bg:#fbe3dc;--panel:#fffaf7;--ink:#36262c;--muted:#86707a;--line:#efd8dd;--accent:#e0603f;--bg-img:linear-gradient(170deg, #ffe3c9, #f6d3e4 55%, #ddd4f3)}:root[data-skin="umi"]{--bg:#d6eff7;--panel:#f7fdff;--ink:#1d2f38;--muted:#5f7c89;--line:#cde6ef;--accent:#1690a8;--bg-img:linear-gradient(180deg, #e3f7fb, #bfe3f2)}:root[data-skin="mokume"]{--bg:#e7d2b0;--panel:#fff8ee;--ink:#3a2a1a;--muted:#80684e;--line:#e2cfae;--accent:#8a5a2b;--bg-img:repeating-linear-gradient(92deg, #e7d2b0 0 14px, #e2cba6 14px 22px, #ead7b7 22px 37px)}:root[data-skin="yoru"]{--bg:#1d2230;--panel:#283044;--ink:#eef1f7;--muted:#a6aec0;--line:#3b455e;--accent:#5b9cf0;--field:#1f2638;color-scheme:dark}:root[data-skin="sumi"]{--bg:#1f1c1a;--panel:#2b2724;--ink:#f2ece4;--muted:#b3a89a;--line:#453e38;--accent:#e0663c;--field:#24211f;color-scheme:dark}:root[data-skin="hoshi"]{--bg:#141a3a;--panel:#232a52;--ink:#f1f0fa;--muted:#a9a7c9;--line:#3a4275;--accent:#f2c14e;--accent-ink:#222;--field:#1b2146;--bg-img:radial-gradient(circle at 20% 30%, #fff8 1px, transparent 2px) 0 0 / 53px 47px, radial-gradient(circle at 70% 60%, #fff6 1px, transparent 2px) 0 0 / 71px 61px, linear-gradient(#141a3a, #2a2457);color-scheme:dark}body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bg-img, none);pointer-events:none}*{box-sizing:border-box}html, body{margin:0}html{touch-action:manipulation}body{background:var(--bg);color:var(--ink);font-family:"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;line-height:1.6;-webkit-tap-highlight-color:transparent;text-wrap:pretty}p{margin:0}.btn{font:inherit;font-weight:700;border:none;border-radius:999px;padding:10px 18px;cursor:pointer;transition:transform .08s, filter .15s}.btn.primary{background:var(--accent);color:var(--accent-ink)}.btn.secondary{background:var(--panel);color:var(--ink);border:1.5px solid var(--line)}.mark-btn{min-width:40px;height:40px;padding:0 6px;font-size:1.25rem;border:1.5px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);cursor:pointer}.mark-btn:first-child{font-size:.85rem}.mark-btn.on{border-color:var(--accent, #d9643a);box-shadow:0 0 0 2px var(--accent, #d9643a) inset}.invite-pop{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + var(--ad-h, 0px) + env(safe-area-inset-bottom));background:rgba(0, 0, 0, .45);overflow-y:auto;overscroll-behavior:contain}.invite-pop > *{margin:auto;flex-shrink:0}.invite-box{background:var(--panel);border-radius:var(--radius);padding:18px 16px;width:100%;max-width:340px;text-align:center;box-shadow:0 10px 30px rgba(0, 0, 0, .25)}.invite-title{font-weight:700;font-size:1.1rem;margin-bottom:10px}.invite-note{color:var(--muted);font-size:.85rem;margin:10px 0 6px}.invite-actions{display:flex;gap:8px;margin-top:14px}.invite-actions .btn{flex:1}.name-ask input{display:block;width:100%;margin-top:10px;font:inherit;font-size:1.1rem;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}.name-ask .invite-title{display:block}.btn:disabled{cursor:default;opacity:.45}.btn.primary:disabled{opacity:1;background:color-mix(in srgb, var(--accent) 22%, var(--panel));color:color-mix(in srgb, var(--accent) 50%, var(--ink))}.room-peek{display:grid;gap:2px;margin:8px 0 6px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:left;font-size:.85rem;min-height:calc(3.2em + 18px);align-content:center}.mark-row{display:flex;gap:6px;overflow-x:auto;margin-top:10px;padding-bottom:4px;scrollbar-width:none;touch-action:pan-x}.mark-row::-webkit-scrollbar{display:none}.mark-row .mark-btn{flex:none}.big-text .invite-box{zoom:1.15}</style>
+  <style>
+    html.early main { visibility: hidden; }
+    .invite-pop.early-pop, .invite-pop.early-pop > * { animation: none; }
+    .early-bar i { display: block; height: 6px; margin-top: 3px; border-radius: 99px; background: var(--line); overflow: hidden; }
+    .early-bar i::before { content: ""; display: block; height: 100%; width: var(--w, 4%); border-radius: 99px; background: var(--accent); transition: width .3s; }
+    .early-bar span { color: var(--muted); }
+    .early-bar .btn { justify-self: start; padding: 4px 14px; }
+  </style>
+  <script>
+    (function () {
+      var E = null;
+      try {
+        var q = new URLSearchParams(location.search);
+        var code = (q.get('room') || '').normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        var last = JSON.parse(localStorage.getItem('bg-last-room') || 'null');
+        // 名前を聞かずに前の席へ戻る人と、入れない人（締め出し・アプリの部屋）には出さない（main.js の joinRoom・savedRoom と同じ見分け）
+        if (code.length === 5 && q.get('app') !== '1' && localStorage.getItem('bg-kicked-' + code) !== '1'
+          && !sessionStorage.getItem('bg2-room-' + code) && !(last && last.code === code && last.data && last.data.isHost)) E = {};
+      } catch (e) { E = null; }
+      if (!E) { document.write('<script src="js/skin-early.js"><\/script><link rel="stylesheet" href="css/style.css">'); return; }
+      window.earlyAsk = E;
+      document.documentElement.classList.add('early');
+      /*early-skin*/ try { var sk = localStorage.getItem('bg-skin'), dm = localStorage.getItem('bg-dark'); if (dm === 'on' || (dm === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) sk = localStorage.getItem('bg-skin-dark') || 'yoru'; if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}
+      try { if (JSON.parse(localStorage.getItem('bg-view') || '{}').big) document.documentElement.classList.add('big-text'); } catch (e) {}
+      if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(800); // 進み具合の帯は読み終えた数で伸ばす（覚えは既定で250件まで）
+      E.css = new Promise(function (ok) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.media = 'print'; // 読み終わるまで画面を描くのを止めない
+        l.onload = l.onerror = function () { l.media = 'all'; ok(); };
+        l.href = 'css/style.css';
+        document.head.appendChild(l);
+      });
+    })();
+  </script>
+  <script defer src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
+  <!-- 名前を聞く小窓の土台（main.js の askName と、すぐ下の「先に出す名前の小窓」が使う） -->
+  <template id="name-ask"><form class="invite-box name-ask">
+    <label class="invite-title" for="ask-name">あなたの名前</label>
+    <input id="ask-name" maxlength="10" autocomplete="nickname" placeholder="例: たろう">
+    <div class="mark-row" role="radiogroup" aria-label="マーク"></div>
+    <p class="invite-note">部屋の人の画面に出ます（10文字まで）。</p>
+    <div class="invite-actions"></div>
+  </form></template>
+  <script>
+    (function () {
+      var E = window.earlyAsk;
+      if (!E) return;
+      /*early-data*/ var MARKS = ['', '🐱', '🐶', '🐰', '🐻', '🐼', '🦊', '🐸', '🐧', '🦁', '🐯', '🐨', '🐙', '🦄', '🐢', '🚀', '⭐', '🌸', '🍙', '⚽'], FILES = 203;
+      var store = function (k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) {} return ''; };
+      var clean = function (t) { return String(t).replace(/\s+/g, ' ').trim().slice(0, 10); };
+      var pop = document.createElement('div');
+      pop.className = 'invite-pop early-pop';
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-modal', 'true');
+      pop.setAttribute('aria-label', 'あなたの名前');
+      pop.appendChild(document.getElementById('name-ask').content.cloneNode(true));
+      var form = pop.querySelector('form'), input = pop.querySelector('input'), row = pop.querySelector('.mark-row'), acts = pop.querySelector('.invite-actions');
+      var bar = document.createElement('div');
+      bar.className = 'room-peek early-bar'; // あとで同じ場所に「部屋の様子」（main.js の peekRoom）が入る
+      bar.setAttribute('role', 'status');
+      bar.innerHTML = '<span></span><i></i>';
+      var say = function (t) { bar.firstChild.textContent = t; };
+      say('準備しています…');
+      form.insertBefore(bar, input);
+      var mine = store('bg-mark');
+      MARKS.forEach(function (m) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mark-btn' + (m === mine ? ' on' : '');
+        b.textContent = m || 'なし';
+        b.onclick = function () { store('bg-mark', m); [].forEach.call(row.children, function (x) { x.classList.toggle('on', x === b); }); };
+        row.appendChild(b);
+      });
+      var button = function (text, cls, type) {
+        var b = document.createElement('button');
+        b.type = type;
+        b.className = 'btn ' + cls;
+        b.textContent = text;
+        return b;
+      };
+      var ok = acts.appendChild(button('入る', 'primary', 'submit')), no = acts.appendChild(button('やめる', 'secondary', 'button'));
+      var check = function () { ok.disabled = !clean(input.value) || !!E.bad; };
+      input.value = clean(store('bg-name'));
+      check();
+      // E.taken = main.js が引き継いだ（ここの受け口は何もしない）・E.go = 「入る」を押してある・E.off = 「やめる」を押した・E.bad = 読み込めなかった
+      input.addEventListener('input', function () { if (E.taken || E.off) return; check(); if (E.go) { E.go = false; say('準備しています…'); } });
+      form.addEventListener('submit', function (e) {
+        if (E.taken) return;
+        e.preventDefault();
+        if (E.off || E.bad || !clean(input.value)) return;
+        E.go = true;
+        ok.disabled = true;
+        input.blur();
+        say('準備ができたら、このまま入ります');
+      });
+      no.onclick = function () { // 残りは読み込みを続け、済んだらホームが出る
+        E.off = true;
+        E.go = false;
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+        form.innerHTML = '';
+        form.appendChild(bar);
+        if (!E.bad) say('準備しています…');
+      };
+      // 1つでも読み込めないと動かないので、読み込み直すボタンを出す（打った名前は残す）
+      window.addEventListener('error', function (e) {
+        if (E.taken || E.bad || !e.target || e.target.tagName !== 'SCRIPT') return;
+        E.bad = true;
+        E.go = false;
+        clearInterval(E.timer);
+        check();
+        say('読み込めませんでした');
+        var b = button('↻ もう一度', 'secondary', 'button');
+        b.onclick = function () { if (clean(input.value)) store('bg-name', clean(input.value)); location.reload(); };
+        bar.replaceChild(b, bar.lastChild);
+      }, true);
+      E.timer = setInterval(function () { bar.style.setProperty('--w', Math.max(4, Math.min(97, Math.round(performance.getEntriesByType('resource').length / FILES * 100))) + '%'); }, 200);
+      document.body.appendChild(pop);
+      var on = row.querySelector('.on');
+      if (on) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
+      input.focus();
+      input.select();
+      E.pop = pop;
+      E.input = input;
+      E.bar = bar;
+      E.ok = ok;
+      E.no = no;
+    })();
+  </script>
   <main>
     <section id="screen-home" class="screen">
       <!-- PC の広い画面では左の列に留める頭（2026-12-17。UI・UX の34回目の10。style.css の .home-side。スマホでは display: contents で今までどおり） -->
@@ -49,6 +180,7 @@
 
       <div id="last-room" class="last-room" hidden></div>
 
+      <button id="btn-open-room" class="btn primary open-room" type="button" hidden>＋ 部屋を開いて招待</button>
       <div class="home-tools"><button id="btn-join-open" class="btn secondary small join-open" type="button" aria-expanded="false" aria-controls="join-fold-body">🔑 コードで入る</button><div class="tool-ics"><button id="btn-rank" class="btn secondary small tool-ic" type="button" data-label="ランキング" aria-label="ランキング" title="ランキング">🏆</button><button id="btn-zukan" class="btn secondary small tool-ic" type="button" data-label="図鑑" aria-label="図鑑" title="図鑑">📖</button><button id="btn-skin" class="btn secondary small tool-ic" type="button" data-label="色" aria-label="色" title="色">🎨</button><button id="btn-view" class="btn secondary small tool-ic" type="button" data-label="見やすさ" aria-label="見やすさ" title="見やすさ">👓</button></div></div>
 
       <div id="join-fold" class="join-fold">

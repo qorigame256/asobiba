@@ -1,7 +1,8 @@
-// アプリならではの良さ（App Store 版だけ。2026-10-22 本人の決定。審査 4.2。.claude/rules/appstore.md）。ウェブ版では何もしない。
+// アプリならではの良さ（App Store 版だけ。2026-10-22 本人の決定。審査 4.2。.claude/rules/appstore.md）。ウェブ版では、実績を数えるところ（メダルの棚）だけが動く。
 // - 振動: 番が来たとき・決着したとき（勝ちは強め・負けは弱め）・自分の手が受け付けられたとき（軽く）。部品は @capacitor/haptics。
 //   👓 見やすさの小窓の「振動」で付け外しする（端末ごとに覚える。最初はオン。本人の決定）。
 // - 実績（Game Center）: 下の ACHIEVEMENTS の10個。数は端末ごとに数え、ログインしていれば Game Center へ送る。
+//   2026-12-29 からウェブ版でも数え、🏆 ランキングの小窓の「メダル」の棚（medals。main.js の medalShelf）で見せる（本人の選択。room.md「UI・UX の42回目」の9）。
 //   ログインの画面を出すのは、初めて実績を取ったときと、🏆 ランキングの小窓の「🏅 実績」を押したときと、順位を見るときだけ（初めて開いたときは追跡の許可の画面が出るので重ねない）。
 //   一度ログインできた端末は、次の起動からは画面を出さずにつなぐ（iPhone が「おかえりなさい」の帯を出すだけ）。
 // - ランキング（Game Center）: records.js が決めた記録を送り、ランキングの画面で順位を読む（ログインの画面を出すのは、ランキングの画面で順位を見るときだけ）。
@@ -15,18 +16,18 @@ const ACH_KEY = 'bg-achv';
 const GC_KEY = 'bg-gc'; // 一度 Game Center にログインできた端末
 // 実績の番号は App Store Connect の Game Center にも同じ番号で登録する（本人の作業。登録したら変えられない。Claude の判断）
 const ACH_PREFIX = 'io.github.qorigame256.asobiba.ach.';
-// [番号の後ろ, 名前（登録するときの目安）, 進み具合 0〜1]。kinds は遊んだゲームの種類の数、total は全部のゲームの数
+// [番号の後ろ, 名前（登録するときの目安）, メダルの棚の短い名前, いまの数, いくつで取れるか（0 = 全部のゲームの数）]。棚にはこの順で5個ずつ並ぶ
 const ACHIEVEMENTS = [
-  ['firstwin', '初めて勝った', (a) => a.wins / 1],
-  ['win10', '10勝', (a) => a.wins / 10],
-  ['win50', '50勝', (a) => a.wins / 50],
-  ['streak3', '3連勝', (a) => a.best / 3],
-  ['kinds5', '5種類のゲームで遊んだ', (a) => a.played.length / 5],
-  ['kinds20', '20種類のゲームで遊んだ', (a) => a.played.length / 20],
-  ['kindsall', 'すべてのゲームで遊んだ', (a, total) => a.played.length / total],
-  ['cpuhard', 'CPU の「つよい」に勝った', (a) => (a.cpuhard ? 1 : 0)],
-  ['human', '人と対局した', (a) => (a.human ? 1 : 0)],
-  ['room5', '部屋に5人そろった', (a) => (a.room5 ? 1 : 0)],
+  ['firstwin', '初めて勝った', '初勝利', (a) => a.wins, 1],
+  ['win10', '10勝', '10勝', (a) => a.wins, 10],
+  ['win50', '50勝', '50勝', (a) => a.wins, 50],
+  ['streak3', '3連勝', '3連勝', (a) => a.best, 3],
+  ['human', '人と対局した', '人と対局', (a) => Number(a.human), 1],
+  ['kinds5', '5種類のゲームで遊んだ', '5種類', (a) => a.played.length, 5],
+  ['kinds20', '20種類のゲームで遊んだ', '20種類', (a) => a.played.length, 20],
+  ['kindsall', 'すべてのゲームで遊んだ', '全種類', (a) => a.played.length, 0],
+  ['cpuhard', 'CPU の「つよい」に勝った', 'つよい CPU', (a) => Number(a.cpuhard), 1],
+  ['room5', '部屋に5人そろった', '5人部屋', (a) => Number(a.room5), 1],
 ];
 
 const cap = () => (IS_APP ? window.Capacitor : null);
@@ -74,21 +75,23 @@ function readAch() {
     seen: Array.isArray(a?.seen) ? a.seen.slice(-20) : [], // 数えた対局（描き直しで2回数えない）
   };
 }
-const done = (a) => ACHIEVEMENTS.filter(([, , f]) => f(a, total) >= 1).length;
+const goal = (n) => n || total;
+const done = (a) => ACHIEVEMENTS.filter(([, , , f, n]) => f(a) >= goal(n)).map(([id]) => id);
 
-// 数を変えて覚える。新しく取った実績があれば、まだログインしていない端末ではここで初めてログインの画面を出す
+// 数を変えて覚え、新しく取った実績の番号を返す。アプリ版では、新しく取った実績があれば、まだログインしていない端末ではここで初めてログインの画面を出す
 function update(fn) {
-  if (!IS_APP) return;
   const a = readAch();
   const before = done(a);
   fn(a);
   store(ACH_KEY, JSON.stringify(a));
-  if (signedIn) report(a);
-  else if (done(a) > before) signIn().then((ok) => { if (ok) report(readAch()); });
+  const fresh = done(a).filter((id) => !before.includes(id));
+  if (IS_APP && signedIn) report(a);
+  else if (IS_APP && fresh.length) signIn().then((ok) => { if (ok) report(readAch()); });
+  return fresh;
 }
 
 function report(a) {
-  const list = ACHIEVEMENTS.map(([id, , f]) => ({ id: ACH_PREFIX + id, percent: Math.round(Math.min(1, f(a, total)) * 1000) / 10 })).filter((x) => x.percent > 0);
+  const list = ACHIEVEMENTS.map(([id, , , f, n]) => ({ id: ACH_PREFIX + id, percent: Math.round(Math.min(1, f(a) / goal(n)) * 1000) / 10 })).filter((x) => x.percent > 0);
   getGc()?.reportAchievements({ list })?.catch?.(() => {});
 }
 
@@ -114,6 +117,17 @@ export function initNative({ games }) {
   signIn().then((ok) => { if (ok) report(readAch()); });
 }
 
+// メダルの棚（main.js の medalShelf）。left = まだのときに出す字（「21/50」か「まだ」）
+export function medals() {
+  const a = readAch();
+  return ACHIEVEMENTS.map(([id, , name, f, n]) => ({ id, name, ok: f(a) >= goal(n), left: n === 1 ? 'まだ' : `${f(a)}/${goal(n)}` }));
+}
+// まだ一度も実績を数えていない端末（ウェブ版は 2026-12-29 から数え始めた）: 前からある自分の記録（records.js）で分かる分だけを、最初に1回埋める。もう取れていた分があれば true
+export function seedMedals({ wins, played, human, cpuhard }) {
+  if (load(ACH_KEY) !== null) return false;
+  return update((a) => { Object.assign(a, { wins, best: Math.min(1, wins), played, human, cpuhard }); }).length > 0;
+}
+
 export const canAchieve = () => !!getGc();
 
 // 🏆 ランキングの小窓の「🏅 実績」: ログインして（まだなら画面を出して）Game Center の実績の画面を開く。開けなければ false
@@ -124,17 +138,17 @@ export async function openAchievements() {
   return !!r?.ok;
 }
 
-// 対局者として対局を始めた（同じ画面の対局も。遊んだゲームの種類を数える）
+// 対局者として対局を始めた（同じ画面の対局も。遊んだゲームの種類を数える）。下の2つと同じく、新しく取った実績の番号の一覧を返す
 export function notePlayed(gameId) {
-  if (!IS_APP || readAch().played.includes(gameId)) return;
-  update((a) => { if (!a.played.includes(gameId)) a.played.push(gameId); });
+  if (readAch().played.includes(gameId)) return [];
+  return update((a) => { if (!a.played.includes(gameId)) a.played.push(gameId); });
 }
 
 // オンラインで対局者として決着を見た。key は対局ごとに1つ（同じ対局を2回数えない）
 // won: 自分が勝った（同点の1位も）・beatHardCpu: CPU の「つよい」がいる対局で勝った・withHuman: ほかの人と対局した
 export function noteResult(key, { won, beatHardCpu, withHuman }) {
-  if (!IS_APP || readAch().seen.includes(key)) return;
-  update((a) => {
+  if (readAch().seen.includes(key)) return [];
+  return update((a) => {
     a.seen = [...a.seen, key].slice(-20);
     if (won) { a.wins++; a.streak++; a.best = Math.max(a.best, a.streak); } else a.streak = 0;
     if (beatHardCpu) a.cpuhard = true;
@@ -144,8 +158,8 @@ export function noteResult(key, { won, beatHardCpu, withHuman }) {
 
 // 部屋に5人以上そろった
 export function noteRoomSize(n) {
-  if (!IS_APP || n < 5 || readAch().room5) return;
-  update((a) => { a.room5 = true; });
+  if (n < 5 || readAch().room5) return [];
+  return update((a) => { a.room5 = true; });
 }
 
 /* ---------- ランキング（Game Center。2026-10-22 本人の決定。何を送るかは records.js） ---------- */

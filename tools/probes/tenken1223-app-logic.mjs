@@ -156,7 +156,8 @@ assert.ok(!GAMES.kioku.howto.some((t) => t.includes('3回まで間違え')), '�
     'bg-cat-fold': '畳んだゲームの仲間', 'bg-view': '見やすさの設定', 'bg-df-order': '大富豪の手札の並べ方', 'bg-hold-see': '役やお題の札を隠しておく設定', 'bg-open-day': '最後にホームを開いた日',
     'bg-records': '遊んだ日ごとの対局の数', 'bg-len': '最近の対局の長さ', 'bg-rank-seen': '前に見た自己ベスト', 'bg-new': 'ホームのボタンに点', 'bg-last-room': 'いま入っている部屋の様子', 'bg-last-room-at': '最後に部屋にいた時刻',
     'bg-dev': '前の席を引き継ぐための、無作為の番号', 'bg-kicked-': '退出させられたかどうか', 'bg-owner': '持ち主の端末', 'bg-open-ad': '広告を見て開けた遊び', 'bg-picks': '券」で選んだ遊び',
-    'bg-haptics': '振動', 'bg-achv': '実績のための数', 'bg-gc': 'ログインできたかどうか', 'bg2-room-': 'いま入っている部屋の様子',
+    'bg-last-tally': '友だちと遊んだ部屋の成績', 'bg-upd': '「新しくなりました」を押したときの画面の版',
+    'bg-haptics': '振動', 'bg-achv': 'メダル（実績）のための数', 'bg-gc': 'ログインできたかどうか', 'bg2-room-': 'いま入っている部屋の様子',
   };
   // 鍵の決まり文字（◯_KEY = 'bg-…'・頭に付ける文字）と、getItem・setItem・removeItem に直に書いた文字（こちらは頭の形を問わない）。`bg-x-${id}` は ${ の前まで
   const storeKeys = (t) => [

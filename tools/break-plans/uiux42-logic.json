@@ -1,0 +1,91 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/make-early.mjs",
+  "tools/probes/uiux42-logic.mjs"
+ ],
+ "cwd": "copy",
+ "test": [
+  "node",
+  "tools/probes/uiux42-logic.mjs"
+ ],
+ "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+ "timeoutSec": 60,
+ "breaks": [
+  {
+   "name": "小窓の題の大きさを変えたのに、写しを直さない",
+   "file": "app/css/style.css",
+   "old": ".invite-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 10px; }",
+   "new": ".invite-title { font-weight: 700; font-size: 1.1rem; margin-bottom: 10px;  letter-spacing: 1px; }",
+   "expect": [
+    "先に出す小窓: index.html の写しが古い（style.css の小窓・色の組・MARKS を変えたら、node tools/make-early.mjs を流す）"
+   ]
+  },
+  {
+   "name": "マークを足したのに、写しを直さない",
+   "file": "app/js/main.js",
+   "old": "const MARKS = ['', '🐱',",
+   "new": "const MARKS = ['', '🐔', '🐱',",
+   "expect": [
+    "先に出す小窓: index.html の写しが古い（style.css の小窓・色の組・MARKS を変えたら、node tools/make-early.mjs を流す）"
+   ]
+  },
+  {
+   "name": "色の組の当て方を変えたのに、写しを直さない",
+   "file": "app/js/skin-early.js",
+   "old": "|| 'yoru'",
+   "new": "|| 'sumi'",
+   "expect": [
+    "先に出す小窓: index.html の写しが古い（style.css の小窓・色の組・MARKS を変えたら、node tools/make-early.mjs を流す）"
+   ]
+  },
+  {
+   "name": "前からある記録で、何度でも埋める",
+   "file": "app/js/native.js",
+   "old": "if (load(ACH_KEY) !== null) return false;",
+   "new": "",
+   "expect": [
+    "メダル: 2回目からは埋めない"
+   ]
+  },
+  {
+   "name": "前からある勝ちの数を、そのまま連勝にする",
+   "file": "app/js/native.js",
+   "old": "best: Math.min(1, wins)",
+   "new": "best: wins",
+   "expect": [
+    "メダル: 前からある記録で埋まる"
+   ]
+  },
+  {
+   "name": "もう取ってあるメダルも、毎回取ったことにする",
+   "file": "app/js/native.js",
+   "old": "const fresh = done(a).filter((id) => !before.includes(id));",
+   "new": "const fresh = done(a);",
+   "expect": [
+    "メダル: 5種類目"
+   ]
+  },
+  {
+   "name": "同じ対局を2回数える",
+   "file": "app/js/native.js",
+   "old": "if (readAch().seen.includes(key)) return [];",
+   "new": "",
+   "expect": [
+    "メダル: 同じ対局は2回数えない"
+   ]
+  },
+  {
+   "name": "1つで取れるメダルにも 0/1 と出す",
+   "file": "app/js/native.js",
+   "old": "left: n === 1 ? 'まだ' :",
+   "new": "left: n === 1 ? '0/1' :",
+   "expect": [
+    "メダル: 棚の並びと、まだのときの字"
+   ]
+  }
+ ]
+}

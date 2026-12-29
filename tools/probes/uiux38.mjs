@@ -93,7 +93,8 @@ async function enter(ctx) {
   await Promise.all([goRoom(a, base, 'ZZZZ7', 'たろう'), goRoom(b, base, 'ZZZZ6', 'じろう'), goRoom(c, base, 'ZZZZ5', 'さぶろう')]);
   await a.waitForSelector('#status .cs-step'); const s0 = await st(a); await shot(a, 'enter-conn');
   ok('4 つなぐ間は、部屋の帯を出さず、2つの丸だけ（文は読み上げに残す）', !s0.bar && s0.steps === 2 && s0.said && !s0.box, s0);
-  await Promise.all([a, b].map((p) => p.waitForSelector('.no-room', { timeout: 20000 })));
+  // 2026-12-29 から、招待のリンクで来た人には待つ画面が出て、「部屋コードを直す」で箱に替わる（UI・UX の42回目の3。手で打った人の箱は uiux42.mjs の typed）
+  await Promise.all([a, b].map(async (p) => { await p.click('.wait-fix button', { timeout: 20000 }); await p.waitForSelector('.no-room'); }));
   const s1 = await st(a); await shot(a, 'enter-none');
   ok('4 だれの返事も無いと「この部屋には、だれもいません」と5つの箱が出る', s1.box && s1.status.includes('この部屋には、だれもいません') && await a.inputValue('.no-room input') === 'ZZZZ7', s1);
   // 足りないコード・打っている途中。5文字そろった箱に続けて打つと、消さなくてもはじめから

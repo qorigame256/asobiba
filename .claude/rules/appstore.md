@@ -129,6 +129,7 @@ CLAUDE.md が目安の大きさを超えたため（Claude の推奨を本人が
   自前の部品は `native/package.json` に `file:plugins/asobiba-native` で入れ、`npx cap sync ios` が `CapApp-SPM/Package.swift` に足す（Xcode のプロジェクトを手で書き換えない）。**Swift は Windows で組み立てられないので、直したら Mac で確かめる。**
   - 振動: 番が来たとき（`turn`）・決着（勝ち `win` は強め、負け `lose` は弱め。勝ちの音と同じ見方）・自分の手が受け付けられたとき（`tap`。`onBoardMove`）。👓 見やすさの小窓の「振動」の行で付け外し（2026-12-18 までホームの下の段。localStorage の `bg-haptics`。最初はオン）。エアホッケーは `hockey.js` が自分で音を鳴らすので振動しない。
   - 実績: `native.js` の `ACHIEVEMENTS`（10個。番号は `io.github.qorigame256.asobiba.ach.<語>`。App Store Connect に同じ番号で登録する）。数は localStorage の `bg-achv`（端末ごと。送るのは Game Center へだけ）。
+    2026-12-29 からウェブ版でも数え、🏆 ランキングの小窓の「メダル」の棚に出す（`room.md`「UI・UX の42回目」の9。Game Center へ送るのとログインはアプリ版だけ）。**実績を足したら、`tools/achievement-art.html` の `ACH` に絵を足して `tools/make-achievement-art.mjs` を流す**（棚の絵 `app/img/medal/` も書く）。
     数え方は `main.js` の `noteAchievements` の上のコメント。ログインの画面は初めて実績を取ったときと「🏅 実績」（2026-12-18 から 🏆 ランキングの小窓の頭）を押したときだけ出し、一度ログインできた端末（`bg-gc`）は起動のときに画面を出さずにつなぐ。
     **Xcode で「Game Center」の Capability を付けるのは有料の登録のあと**（無料の Apple ID では付けられない見込み。付いていなくても signIn が失敗するだけでアプリは動く）。
   - 画像で保存・共有: 結果の画面と、お絵描き当ての答えの場面（`phase === 'show'`）の下の段に「📷 画像で保存・共有」。画面の画像は殻の WKWebView の `takeSnapshot` で作る（外の道具で画面を描き直さない）。

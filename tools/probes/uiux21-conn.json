@@ -9,6 +9,8 @@
   {"eval": "[...document.querySelectorAll('.cs-step')].map(e => e.className + '|' + e.textContent.trim())", "as": "stepsRoom"},
   {"wait": 10000},
   {"shot": "room-late"},
+  {"click": ".wait-fix button"},
+  {"wait": 300},
   {"eval": "[document.querySelector('#status').innerText, document.querySelector('.no-room input')?.value ?? null, [...document.querySelectorAll('#controls button')].map(b => b.textContent)]", "as": "lateRoom"},
   {"click": ".no-room button"},
   {"wait": 300},

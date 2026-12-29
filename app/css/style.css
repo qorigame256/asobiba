@@ -361,6 +361,13 @@ p { margin: 0; }
 .card-actions .btn { flex: 1; padding: 10px 10px; font-size: .95rem; white-space: nowrap; }
 .fav-btn { flex: none; width: 44px; height: 44px; border: 0; background: none; font-size: 1.6rem; line-height: 1; color: #c9a227; cursor: pointer; border-radius: 10px; }
 .fav-btn:hover { background: var(--line); }
+/* 「🏆 前回の続きから数える」の札（2026-12-29。UI・UX の42回目の8。main.js の contCard） */
+.board button.cont-card { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0 4px; padding: 9px 14px; border: 1.5px dashed var(--accent); border-radius: 12px; background: var(--field); color: var(--ink); font: inherit; line-height: 1.4; text-align: left; cursor: pointer; }
+.cont-card i { font-style: normal; font-size: 1.5rem; line-height: 1; }
+.cont-card b { display: block; font-size: .95rem; }
+.cont-card small { color: var(--muted); font-size: .8rem; }
+.cont-card small span { display: inline-block; } /* 名前の途中で折り返さない */
+.cont-card em { margin-left: auto; font-style: normal; font-size: 1.4rem; font-weight: 700; line-height: 1; color: var(--accent); }
 .lobby-history { margin-top: 8px; font-size: .9rem; }
 .lobby-history summary { cursor: pointer; color: var(--muted); }
 /* 「📜 この部屋の対局」の絵の札の帯（2026-12-04。main.js の historyStrip）: 左が古い。角に勝った人の印。新しい札は上から落ちる */
@@ -1315,6 +1322,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 @media (prefers-reduced-motion: reduce) { .face-look { animation: none; } }
 /* このゲームがはじめて（2026-12-03。main.js の isNewTo）。若葉の緑は字も地も直に書く（どの色の組でも同じ見た目） */
 .face-new { margin-left: 6px; font-size: .72rem; font-weight: 700; color: #1e6b37; background: #dff3e5; border: 1px solid #9fd4ae; border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+.face-old { margin-left: 6px; font-size: .72rem; font-weight: 700; color: var(--chip-ink); background: var(--chip); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 .lobby-total { font-weight: 700; text-align: center; margin-top: 8px; }
 /* 画面をまたいでゲームの絵がつながる（2026-12-10。main.js の flyIcon）: 飛ぶ絵の写しは小窓（.qr-full の 90）より上。元と行き先の絵は飛ぶ間だけ隠す */
 .ic-fly { position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none; line-height: 1; white-space: nowrap; will-change: transform; }
@@ -1333,6 +1341,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .lobby-vote { margin: 8px 0 0; font-size: .9rem; } /* 次のゲームの投票 */
 /* 待合室の「いま選んでいるゲーム」（2026-11-03）。ゲームが替わったら2秒光る */
 .lobby-game { margin: -2px 0 12px; padding: 12px 14px; border: 2px solid var(--accent); border-radius: var(--radius); background: var(--soft, #fff6ef); }
+.lobby-game.und { border-style: dashed; } /* 遊びを決めずに開いた部屋（2026-12-29。UI・UX の42回目の5。main.js の undCard） */
 .lobby-game-head { display: flex; gap: 12px; align-items: center; }
 .lobby-game-icon { font-size: 2.8rem; line-height: 1; flex: none; }
 .lobby-game-head small { display: block; color: var(--muted); font-size: .78rem; }
@@ -1951,10 +1960,11 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 @keyframes toast-out { to { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .toast-it, .toast-it.out { animation-duration: .01s; } }
 /* 自己ベスト・CPU 図鑑・新しい色の札（2026-12-01。main.js の showGets）: 画面の下に出て、押すか約5秒で消える。字の色も地の色も札の中で決めて、どの色の組でも同じ見た目 */
-.get-pop { position: fixed; left: 50%; bottom: calc(80px + var(--ad-h, 0px) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); cursor: pointer; animation: get-in .3s cubic-bezier(.2, .9, .3, 1.2); max-width: calc(100vw - 24px); }
+.get-pop { position: fixed; left: 50%; bottom: calc(80px + var(--ad-h, 0px) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); cursor: pointer; animation: get-in .3s cubic-bezier(.2, .9, .3, 1.2); max-width: calc(100vw - 24px); --cw: min(92px, 27vw); }
+.get-pop:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; width: max-content; }
 .get-pop.closing { opacity: 0; transform: translate(-50%, 10px); transition: opacity .2s, transform .2s; }
 @keyframes get-in { from { opacity: 0; transform: translate(-50%, 20px); } }
-.get-card { min-width: 92px; display: grid; justify-items: center; gap: 3px; padding: 8px 10px; border-radius: 12px; background: #fffdf8; color: #2d2a26; text-align: center; perspective: 400px; }
+.get-card { min-width: var(--cw); display: grid; justify-items: center; gap: 3px; padding: 8px 10px; border-radius: 12px; background: #fffdf8; color: #2d2a26; text-align: center; perspective: 400px; }
 .get-card small { font-size: .72rem; color: #7a7167; }
 .get-card .get-sub { color: #2d2a26; font-weight: 700; max-width: 9rem; overflow-wrap: anywhere; }
 .get-num { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
@@ -1966,6 +1976,10 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .get-flip > span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; backface-visibility: hidden; }
 .get-back { background: #e4dccf; color: #7a7167; font-size: .78rem; font-weight: 800; }
 .get-front { background: #e9edf2; font-size: 1.5rem; transform: rotateY(180deg); }
+.get-medals { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.get-medals img { width: 54px; height: 54px; border-radius: 50%; }
+.get-card:not(:only-child) > .get-medals:has(> :nth-child(2)) { width: calc(var(--cw) - 20px); } /* ほかの札と並ぶときの2つ以上は、小さく2列（札が縦に伸びないように） */
+.get-card:not(:only-child) > .get-medals > img:not(:only-child) { width: calc((var(--cw) - 24px) / 2); height: auto; }
 .get-swatch { width: 48px; height: 48px; border-radius: 50%; background: conic-gradient(var(--sw-ac) 0 50%, var(--sw-bg) 0); border: 1px solid #e4dccf; transform: scale(.2); opacity: 0; }
 .get-card.opened .get-swatch { animation: get-open .5s cubic-bezier(.2, .9, .3, 1.3) forwards; }
 @keyframes get-open { to { transform: none; opacity: 1; } }
@@ -3124,6 +3138,8 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 
 /* ---------- ランキング・色を選ぶ（2026-10-22。main.js の openRanking・openSkins） ---------- */
 /* ホームの頭を短く（2026-12-10。UI・UX の30回目の1）: 「🔑 コードで入る」と、絵だけの丸い道具のボタン4つを1行に。前は字のボタン4つを2つずつ2段 */
+/* 遊びを決めずに部屋を開く（2026-12-29。UI・UX の42回目の5。main.js の createOpenRoom） */
+.open-room { display: block; width: 100%; margin: 12px 0 -4px; padding: 12px 18px; font-size: 1.05rem; }
 .home-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
 .tool-ics { display: flex; gap: 8px; } /* 丸い4つは1つのまとまり。狭い画面・字の大きさ「大きい」で1行に入らないときは、まとまりごと次の行へ回る（ばらけて2つずつにならないように） */
 .home-tools .join-open { flex: 1 1 auto; min-height: 44px; white-space: nowrap; }
@@ -3137,6 +3153,14 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 .rank-box, .skin-box { max-width: 420px; text-align: left; }
 .rank-box .invite-title, .skin-box .invite-title { text-align: center; }
 .rank-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* メダルの棚（2026-12-29。UI・UX の42回目の9。main.js の medalShelf）。まだのものは色を抜いて薄く */
+.medal-shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(max(54px, (100% - 17px) / 5), 1fr)); gap: 10px 4px; } /* 5列。1つが絵の幅（54px）を割る幅（小さい画面・大きい字）では列を減らす */
+.medal-shelf li { display: grid; justify-items: center; align-content: start; gap: 1px; text-align: center; }
+.medal-shelf img { width: 54px; height: 54px; border-radius: 50%; filter: grayscale(1) contrast(.5) brightness(1.35); opacity: .45; }
+.medal-shelf .ok img { filter: none; opacity: 1; box-shadow: 0 2px 5px rgba(0, 0, 0, .28); }
+.medal-shelf b { margin-top: 3px; font-size: .72rem; font-weight: 400; color: var(--muted); }
+.medal-shelf .ok b { font-weight: 700; color: var(--ink); }
+.medal-shelf small { min-height: 1.1em; font-size: .68rem; color: var(--muted); }
 .rank-sum div { background: var(--field); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; text-align: center; }
 .rank-sum span { display: block; font-size: .78rem; color: var(--muted); }
 .rank-sum b { font-size: 1.2rem; }
@@ -4263,6 +4287,21 @@ cpu-n { white-space: nowrap; } /* 顔と名前を、行の折り返しで分け�
 .no-room .btn { flex: none; }
 .nr-wait { display: flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
 .nr-wait i { width: 8px; height: 8px; border-radius: 50%; background: #e0a82e; animation: cs-ping 1.4s ease-in-out infinite; }
+/* 「↻ 新しくなりました」の帯（2026-12-29。UI・UX の42回目の4。main.js の verBand）。読み込んでいる間は、下の端の線が伸びる */
+:is(.board, .controls) button.ver-band { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 12px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--chip); color: var(--chip-ink); font: inherit; line-height: 1.4; text-align: left; cursor: pointer; }
+.ver-band i { font-style: normal; font-size: 1.7rem; line-height: 1; }
+.ver-band b { display: block; font-size: 1rem; }
+.ver-band small { display: block; font-size: .8rem; opacity: .85; word-break: keep-all; overflow-wrap: anywhere; } /* 読点で折る */
+.ver-band::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: var(--w, 0%); background: var(--accent); transition: width .2s; }
+.ver-band.busy { cursor: default; }
+.ver-band.busy i { animation: ver-turn 1s linear infinite; }
+@keyframes ver-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ver-band.busy i { animation: none; } }
+/* 招待のリンクから来た人の待つ画面（2026-12-29。UI・UX の42回目の3。main.js の showWaitHost） */
+.wait-host { text-align: center; }
+.wait-host b { font-size: 1.05rem; }
+.wait-host p { margin: 4px 0 0; color: var(--muted); font-size: .9rem; }
+.wait-fix { margin-top: 18px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .cs-step.now i, .nr-wait i { animation: none; } }
 .conn-late { margin: 6px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
 /* 前の対局の勝者に王冠（2026-11-10。main.js の addCrown）: 決着のあとの帯で、勝った人の札の左上の角に落ちてくる（炎は右上なので重ならない） */
@@ -4485,7 +4524,7 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 
 /* 字の大きさ「大きい」（2026-11-11。main.js の setView・html の .big-text）: 状態の欄・ボタンの段・部屋の帯・遊び方・小窓・知らせ・ホームの一覧を zoom でひと回り大きくする。
    盤そのもの（マスの大きさが決まっている）と上の段（ゲームの名前がスマホで縦に折れる）は大きくしない。zoom は幅を詰めて折り返すので、横にはみ出さない */
-.big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.15; }
+.big-text :is(#status, #controls, #room-bar, #howto, .invite-box, #toast, .home-header, .join-form, .mark-fold, .open-room, .home-tools, .home-find, .game-list, #game-hits, #game-maybe, .home-foot) { zoom: 1.15; }
 .big-text .home-find { margin-inline: calc(-16px / 1.15); padding-inline: calc(16px / 1.15); } /* zoom で左右の -16px も 1.15 倍になり、main の余白（16px）より 2.4px はみ出して、ページが横に動いていた（2026-12-06） */
 
 /* 見やすさの小窓（2026-11-11。main.js の openView） */
@@ -5642,7 +5681,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 
 /* ---------- UI・UX の19回目（2026-12-02。main.js の「UI・UX の19回目」の節） ---------- */
 /* 入る前に部屋の様子（名前の小窓） */
-.room-peek { display: grid; gap: 2px; margin: 8px 0 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: left; font-size: .85rem; min-height: 2.6em; align-content: center; }
+.room-peek { display: grid; gap: 2px; margin: 8px 0 6px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: left; font-size: .85rem; min-height: calc(3.2em + 18px); align-content: center; } /* 高さは2行ぶん（字 1.6em × 2・すき間 2px・上下の余白と枠 16px）。返事が届いて1行から2行になっても、打っている欄が動かない（2026-12-29） */
 .room-peek b { font-weight: 700; }
 .room-peek.gone { border-color: var(--red-ink, #c8412b); color: var(--red-ink, #c8412b); } /* 暗い色の組では明るい赤（--red-ink）。前は #c8412b のままで夜・墨と朱・星空で読みにくかった（2026-12-02 の Codex の点検） */
 .room-peek .peek-wait { color: var(--muted); }

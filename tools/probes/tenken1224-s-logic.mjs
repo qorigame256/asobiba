@@ -164,7 +164,7 @@ const reload = (w, away) => { w.saveRoom(); const data = JSON.parse(w.sessionSto
   assert.ok(!('ck' in hello()), '時計: 画面を開いたまま通信だけ切れた人は、時計をもらわない');
   g.sent.length = 0; g.S.clkAsk = true; g.onConn('ready');
   assert.equal(hello().ck, true, '時計: 開いたばかりの画面は、時計がほしいと送る');
-  const reply = (ck) => { const h = page({ isHost: true, myId: 'h', members: ['h', 'g'], names: {}, banned: [], order: ['h', 'g'], gameId: 'iro' }); h.acceptMember({ from: 'g', ck }); return h.sent.map((m) => m.type); };
+  const reply = (ck) => { const h = page({ isHost: true, myId: 'h', members: ['h', 'g'], names: {}, vers: {}, banned: [], order: ['h', 'g'], gameId: 'iro' }); h.acceptMember({ from: 'g', ck }); return h.sent.map((m) => m.type); };
   assert.deepEqual(reply(true), ['clocks', 'state'], '時計: ほしい人には state より先に渡す');
   assert.deepEqual(reply(undefined), ['state'], '時計: 印の無い人には渡さない（つなぎ直しで送りすぎない）');
   assert.match(pick(/^function enterPlay\([\s\S]*?^}$/m, 'enterPlay'), /clkAsk: S\.mode === 'online' && !S\.isHost/, '時計: 開いたばかりのゲストに印が付く');

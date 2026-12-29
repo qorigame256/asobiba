@@ -4,6 +4,7 @@
 // 書き出すもの: <out>/<実績の番号の後ろ>.png（firstwin・win10 など10枚。既定の <out> は Git に入れない tools/out/achievement-art）。
 //   大きさは 1024 x 1024（App Store Connect のヘルプ「Achievements」の決まり。PNG か JPEG・72ppi 以上・RGB）。透明の欄の無い RGB の PNG に 72ppi の欄を足して書く。
 //   丸の外の四隅は Game Center が切り抜く。透明にはせず、金属の暗い色で塗ってある（achievement-art.html の先頭）。
+//   同じ絵を幅160の WebP に縮めて app/img/medal/<番号の後ろ>.webp にも書く（🏆 ランキングの小窓のメダルの棚。main.js の medalShelf）。
 // 実績の番号は app/js/native.js の ACHIEVEMENTS から読み、絵の無い番号があれば止まる（実績を足したら achievement-art.html にも絵を足す）。
 
 import fs from 'node:fs';
@@ -46,7 +47,9 @@ function withPpi(png) {
 }
 
 const page = pathToFileURL(path.join(ROOT, 'tools', 'achievement-art.html')).href;
+const medalDir = path.join(ROOT, 'app', 'img', 'medal');
 fs.mkdirSync(opt.out, { recursive: true });
+fs.mkdirSync(medalDir, { recursive: true });
 let browser = null;
 for (const channel of ['chrome', 'msedge']) {
   try { browser = await pw.chromium.launch({ channel, headless: true, args: ['--mute-audio'] }); break; } catch { /* 次を試す */ }
@@ -62,8 +65,20 @@ try {
     const el = await tab.$('#one svg');
     if (!el) { errors.push(`${id} の絵がありません（achievement-art.html の ACH に足す）`); continue; }
     const file = path.join(opt.out, `${id}.png`);
-    fs.writeFileSync(file, withPpi(await el.screenshot()));
-    console.log(`書きました: ${path.relative(ROOT, file)}`);
+    const png = await el.screenshot();
+    fs.writeFileSync(file, withPpi(png));
+    const webp = await tab.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: 160, height: 160 });
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(img, 0, 0, 160, 160);
+      return c.toDataURL('image/webp', 0.82).split(',')[1];
+    }, png.toString('base64'));
+    fs.writeFileSync(path.join(medalDir, `${id}.webp`), Buffer.from(webp, 'base64'));
+    console.log(`書きました: ${path.relative(ROOT, file)}（と app/img/medal/${id}.webp ${Math.round(webp.length * 0.75)} バイト）`);
   }
 } finally {
   await browser.close();

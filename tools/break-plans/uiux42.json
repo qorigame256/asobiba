@@ -1,0 +1,560 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/uiux42.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "2",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/uiux42.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "1 先に出した小窓を引き継がず、作り直す",
+   "file": "app/js/main.js",
+   "old": "const took = takeEarly();",
+   "new": "const took = takeEarly() && null;",
+   "expect": [
+    "early"
+   ],
+   "env": {
+    "CHECK_ONLY": "early"
+   }
+  },
+  {
+   "name": "1 引き継いでも、後ろの画面を出さない",
+   "file": "app/js/main.js",
+   "old": "document.documentElement.classList.remove('early');",
+   "new": "",
+   "expect": [
+    "early"
+   ],
+   "env": {
+    "CHECK_ONLY": "early"
+   }
+  },
+  {
+   "name": "1 部屋の人の読み込み直しでも、先に出す",
+   "file": "app/index.html",
+   "old": "&& !sessionStorage.getItem('bg2-room-' + code) ",
+   "new": "",
+   "expect": [
+    "early"
+   ],
+   "env": {
+    "CHECK_ONLY": "early"
+   }
+  },
+  {
+   "name": "1 早く押した「入る」を、用意ができても入らない",
+   "file": "app/js/main.js",
+   "old": "if (took.go) submit();",
+   "new": "",
+   "expect": [
+    "enter"
+   ],
+   "env": {
+    "CHECK_ONLY": "enter"
+   }
+  },
+  {
+   "name": "1 読み込めなかったときに知らせない",
+   "file": "app/index.html",
+   "old": "if (E.taken || E.bad || !e.target || e.target.tagName !== 'SCRIPT') return;",
+   "new": "return;",
+   "expect": [
+    "enter"
+   ],
+   "env": {
+    "CHECK_ONLY": "enter"
+   }
+  },
+  {
+   "name": "1 「やめる」を押しても、部屋へ入ろうとする",
+   "file": "app/index.html",
+   "old": "try { history.replaceState(null, '', location.pathname); } catch (e) {}",
+   "new": "",
+   "expect": [
+    "enter"
+   ],
+   "env": {
+    "CHECK_ONLY": "enter"
+   }
+  },
+  {
+   "name": "2 LINE への目印を付けない",
+   "file": "app/js/main.js",
+   "old": "'&openExternalBrowser=1'",
+   "new": "''",
+   "expect": [
+    "enter"
+   ],
+   "env": {
+    "CHECK_ONLY": "enter"
+   }
+  },
+  {
+   "name": "2 目印が住所に残る",
+   "file": "app/js/main.js",
+   "old": "url.searchParams.delete('openExternalBrowser');",
+   "new": "",
+   "expect": [
+    "enter"
+   ],
+   "env": {
+    "CHECK_ONLY": "enter"
+   }
+  },
+  {
+   "name": "3 リンクから来た人にも「だれもいません」と出す",
+   "file": "app/js/main.js",
+   "old": "if (S.viaLink && !S.fixCode) showWaitHost",
+   "new": "if (false) showWaitHost",
+   "expect": [
+    "wait"
+   ],
+   "env": {
+    "CHECK_ONLY": "wait"
+   }
+  },
+  {
+   "name": "3 読み込み直すと、リンクから来たことを忘れる",
+   "file": "app/js/main.js",
+   "old": "'viaLink', 'und', 'past'",
+   "new": "'und', 'past'",
+   "expect": [
+    "wait"
+   ],
+   "env": {
+    "CHECK_ONLY": "wait"
+   }
+  },
+  {
+   "name": "3 名前の小窓で「だれもいません」と言う",
+   "file": "app/js/main.js",
+   "old": "early?.go ? null : peekRoom(code, link);",
+   "new": "early?.go ? null : peekRoom(code);",
+   "expect": [
+    "wait"
+   ],
+   "env": {
+    "CHECK_ONLY": "wait"
+   }
+  },
+  {
+   "name": "3 手で打った人にも、待つ画面を出す",
+   "file": "app/js/main.js",
+   "old": "if (S.viaLink && !S.fixCode) showWaitHost",
+   "new": "if (!S.fixCode) showWaitHost",
+   "expect": [
+    "typed"
+   ],
+   "env": {
+    "CHECK_ONLY": "typed"
+   }
+  },
+  {
+   "name": "3 貼ったリンクを、手で打ったのと同じに見る",
+   "file": "app/js/main.js",
+   "old": "if (was !== code) { otherRoom(was, link); return; }",
+   "new": "if (was !== code) { otherRoom(was); return; }",
+   "expect": [
+    "typed"
+   ],
+   "env": {
+    "CHECK_ONLY": "typed"
+   }
+  },
+  {
+   "name": "4 部屋を作った人が、画面の版を送らない",
+   "file": "app/js/main.js",
+   "old": "send({ type: 'state', v: MY_VER, gameId,",
+   "new": "send({ type: 'state', gameId,",
+   "expect": [
+    "old"
+   ],
+   "env": {
+    "CHECK_ONLY": "old"
+   }
+  },
+  {
+   "name": "4 対局の途中でも帯を出す",
+   "file": "app/js/main.js",
+   "old": "  if (res) {\n    const vb = verBand();",
+   "new": "  if (verBand()) controls.append(verBand());\n  if (res) {\n    const vb = null;",
+   "expect": [
+    "old"
+   ],
+   "env": {
+    "CHECK_ONLY": "old"
+   }
+  },
+  {
+   "name": "4 控えを使って取り直す",
+   "file": "app/js/main.js",
+   "old": "await fetch(u, { cache: 'reload' })",
+   "new": "await fetch(u)",
+   "expect": [
+    "old"
+   ],
+   "env": {
+    "CHECK_ONLY": "old"
+   }
+  },
+  {
+   "name": "4 版を送らない前の版の人に、札を付けない",
+   "file": "app/js/main.js",
+   "old": "(v === undefined ? -1 :",
+   "new": "(v === undefined ? 0 :",
+   "expect": [
+    "old"
+   ],
+   "env": {
+    "CHECK_ONLY": "old"
+   }
+  },
+  {
+   "name": "4 読み込み直しても直らないとき、何度も出す",
+   "file": "app/js/main.js",
+   "old": "tried !== String(to))) return null;",
+   "new": "tried !== 'x')) return null;",
+   "expect": [
+    "old"
+   ],
+   "env": {
+    "CHECK_ONLY": "old"
+   }
+  },
+  {
+   "name": "5 決まる前でも「始める」を押せる",
+   "file": "app/js/main.js",
+   "old": "const start = makeButton('始める', () => {});\n  start.disabled = true;",
+   "new": "const start = makeButton('始める', () => {});\n  start.disabled = false;",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "5 仮と同じ遊びを選ぶと、決まらない",
+   "file": "app/js/main.js",
+   "old": "if (!S || id === gameNow()) return;",
+   "new": "if (!S || id === S.gameId) return;",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "5 読み込み直すと、決まっていないことを忘れる",
+   "file": "app/js/main.js",
+   "old": "'viaLink', 'und', 'past'",
+   "new": "'viaLink', 'past'",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "5 部屋の様子の返事に、仮の遊びの名前を出す",
+   "file": "app/js/main.js",
+   "old": "return { g: gameNow() ?? undefined, u: S.und || undefined,",
+   "new": "return { g: S.gameId ?? undefined, u: undefined,",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "5 友だちの画面へ、決まっていないことを送らない",
+   "file": "app/js/main.js",
+   "old": "und: S.und ? true : undefined }",
+   "new": "und: undefined }",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "5 帯が「に変わりました」と言う",
+   "file": "app/js/main.js",
+   "old": "prev.id ? 'に変わりました' : 'に決まりました';",
+   "new": "'に変わりました';",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "5 招待の文に仮の遊びの名前が出る",
+   "file": "app/js/main.js",
+   "old": "`${S.und ? 'いっしょに遊ぼう！' :",
+   "new": "`${false ? 'いっしょに遊ぼう！' :",
+   "expect": [
+    "und"
+   ],
+   "env": {
+    "CHECK_ONLY": "und"
+   }
+  },
+  {
+   "name": "6 票を見ずに、くじで引く",
+   "file": "app/js/main.js",
+   "old": ".slice(0, DRAW_VOTED).map(([id]) => id);",
+   "new": ".slice(0, 0).map(([id]) => id);",
+   "expect": [
+    "vote"
+   ],
+   "env": {
+    "CHECK_ONLY": "vote"
+   }
+  },
+  {
+   "name": "6 直近に遊んだ遊びは、票があっても出さない",
+   "file": "app/js/main.js",
+   "old": "filter((id) => can(id) && !skip.includes(id)).map((id) => [id, votes[id]",
+   "new": "filter((id) => can(id) && !recent.includes(id) && !skip.includes(id)).map((id) => [id, votes[id]",
+   "expect": [
+    "vote"
+   ],
+   "env": {
+    "CHECK_ONLY": "vote"
+   }
+  },
+  {
+   "name": "6 引き直しでも、前に出た遊びをまた入れる",
+   "file": "app/js/main.js",
+   "old": "filter((id) => can(id) && !skip.includes(id)).map((id) => [id, votes[id]",
+   "new": "filter((id) => can(id)).map((id) => [id, votes[id]",
+   "expect": [
+    "vote"
+   ],
+   "env": {
+    "CHECK_ONLY": "vote"
+   }
+  },
+  {
+   "name": "6 5枚とも票のある遊びにする",
+   "file": "app/js/main.js",
+   "old": "const DRAW_VOTED = 3;",
+   "new": "const DRAW_VOTED = 5;",
+   "expect": [
+    "vote"
+   ],
+   "env": {
+    "CHECK_ONLY": "vote"
+   }
+  },
+  {
+   "name": "6 票の少ない順にする",
+   "file": "app/js/main.js",
+   "old": ".sort((a, b) => b[1] - a[1]).slice(0, DRAW_VOTED)",
+   "new": ".sort((a, b) => a[1] - b[1]).slice(0, DRAW_VOTED)",
+   "expect": [
+    "vote"
+   ],
+   "env": {
+    "CHECK_ONLY": "vote"
+   }
+  },
+  {
+   "name": "6 札に票の数を出さない",
+   "file": "app/js/main.js",
+   "old": "if (!other && asked[c]) t.insert",
+   "new": "if (false) t.insert",
+   "expect": [
+    "vote"
+   ],
+   "env": {
+    "CHECK_ONLY": "vote"
+   }
+  },
+  {
+   "name": "8 CPU だけの対局でも残す",
+   "file": "app/js/main.js",
+   "old": "if (!ids.some((id) => id !== S.myId)) return;",
+   "new": "",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 名前を変えた同じ端末を、別の人と見る",
+   "file": "app/js/main.js",
+   "old": "(o, id) => !!r.devs?.[o] && r.devs[o] === S.devs?.[id], ",
+   "new": "",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 あとから来た人を、前回の人の分につなげない",
+   "file": "app/js/main.js",
+   "old": "joinPast(msg.from, dev);",
+   "new": "",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 もとの部屋の分を残したままにする",
+   "file": "app/js/main.js",
+   "old": " && r.code !== S.pastCode)",
+   "new": ")",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 0に戻しても、端末に残した分を消さない",
+   "file": "app/js/main.js",
+   "old": "storeTallies(lastTallies().filter((r) => r.code !== S.code));",
+   "new": "",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 まだ来ていない人の名前を失くす",
+   "file": "app/js/main.js",
+   "old": "S.names = { ...Object.fromEntries(Object.keys(S.past).map((id) => [id, r.names[id]])), ...S.names };",
+   "new": "",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 対局の履歴の人の印を付け替えない",
+   "file": "app/js/main.js",
+   "old": "S.history = swapHistory(Array.isArray(r.history) ? r.history : [], swap);",
+   "new": "S.history = r.history;",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "8 前回の友だちがいなくても札を出す",
+   "file": "app/js/main.js",
+   "old": ".find((x) => x.code !== S.code && Object.keys(samePeople(x)).length)",
+   "new": ".find((x) => x.code !== S.code)",
+   "expect": [
+    "again"
+   ],
+   "env": {
+    "CHECK_ONLY": "again"
+   }
+  },
+  {
+   "name": "9 対局が始まったときに、すぐ札を出す",
+   "file": "app/js/main.js",
+   "old": "gotMedals(notePlayed(S.gameId));",
+   "new": "gotMedals(notePlayed(S.gameId), true);",
+   "expect": [
+    "medal"
+   ],
+   "env": {
+    "CHECK_ONLY": "medal"
+   }
+  },
+  {
+   "name": "9 前からある記録で埋めない",
+   "file": "app/js/main.js",
+   "old": "if (seedMedals({",
+   "new": "if (false && seedMedals({",
+   "expect": [
+    "medal"
+   ],
+   "env": {
+    "CHECK_ONLY": "medal"
+   }
+  },
+  {
+   "name": "9 取っても 🏆 に印を付けない",
+   "file": "app/js/main.js",
+   "old": "if (ids.length) { markNew('rank'); medalWait.push(...ids); }",
+   "new": "if (ids.length) medalWait.push(...ids);",
+   "expect": [
+    "medal"
+   ],
+   "env": {
+    "CHECK_ONLY": "medal"
+   }
+  },
+  {
+   "name": "9 ランキングの小窓に棚を出さない",
+   "file": "app/js/main.js",
+   "old": "    ${medalShelf()}\n",
+   "new": "",
+   "expect": [
+    "medal"
+   ],
+   "env": {
+    "CHECK_ONLY": "medal"
+   }
+  },
+  {
+   "name": "9 結果のあとの札に絵を出さない",
+   "file": "app/js/main.js",
+   "old": "${x.got.map((m) => `<img src=\"img/medal/${m.id}.webp\" alt=\"\" width=\"54\" height=\"54\">`).join('')}",
+   "new": "",
+   "expect": [
+    "medal"
+   ],
+   "env": {
+    "CHECK_ONLY": "medal"
+   }
+  }
+ ]
+}

@@ -161,7 +161,7 @@
 - `app/js/platform.js` … App Store 版かどうかの切り替え（`IS_APP`）。
 - `app/js/ads.js` … App Store 版の広告と追跡の許可と「広告を消す」の課金（ウェブ版では何もしない。作りは `.claude/rules/appstore.md`）。
 - `app/js/unlock.js` … App Store 版の日替わりの遊び（今日の組・広告と券で開けた遊び・開いているか。ウェブ版ではいつも全部開いている。決定は `.claude/rules/appstore.md`）。
-- `app/js/native.js` … App Store 版の振動・実績（Game Center）・画像で保存と共有（ウェブ版では何もしない。iPhone 側は `native/plugins/asobiba-native`。作りは `.claude/rules/appstore.md`）。
+- `app/js/native.js` … App Store 版の振動・実績（Game Center）・画像で保存と共有（ウェブ版では、実績を数えて「メダル」の棚に渡すだけ。絵は `app/img/medal/`。iPhone 側は `native/plugins/asobiba-native`。作りは `.claude/rules/appstore.md`）。
 - `app/privacy.html` … プライバシーポリシー（ウェブ版・アプリ版で共通。https://qorigame256.github.io/asobiba/privacy.html を App Store Connect にも登録する）。
   端末に残す鍵を足すと `tools/probes/tenken1223-app-logic.mjs` が落ちるので、規約とその台本の言葉の表の両方に足す。
 - `app/tokushoho.html` … 特定商取引法に基づく表記（アプリ版の課金。決定は `.claude/rules/appstore.md` の「本人が決めたことの細部」）。
@@ -209,7 +209,8 @@
 - `tools/iap-shots.mjs` … App Store Connect の課金に添える審査用の画面写真を撮る（値段の字は台本の `PRICES`。書き出し先の `tools/out/` は Git に入れない）。
 - `tools/store-shots.mjs` … App Store の画面写真（見出し＋実際の画面。iPhone 用と iPad 用）を `tools/store-shots.html` の見た目で組んで `tools/out/store-shots/` に書き出す（撮る画面と見出しは台本の `SHOTS`）。
 - `tools/make-og.mjs` … 招待のリンクを LINE などに送ると出るカードの絵 `app/img/og.png` を `tools/og-card.html` から書き出す（アプリの名前やカードの見た目を変えたら流す）。
-- `tools/make-achievement-art.mjs` … Game Center の実績の絵を `tools/achievement-art.html` から書き出す（実績を足したら、そのページの `ACH` に絵を足す）。
+- `tools/make-early.mjs` … 招待のリンクを開いた人に先に出す名前の小窓の写し（`app/index.html` の頭の見た目・色の組・マーク）を書き直す（1秒。流す時は `room.md` の「壊しやすい所」）。
+- `tools/make-achievement-art.mjs` … Game Center の実績の絵と、メダルの棚の小さい絵 `app/img/medal/` を `tools/achievement-art.html` から書き出す（実績を足したら、そのページの `ACH` に絵を足す）。
 - `tools/net-rate.mjs` … 中継サーバーが1つの接続からの送りを1秒に何通まで配るかを測る（1分ほど）。`tools/trace-probe.mjs` … 通信の中身を時刻つきで記録し、「送ったのに届かない」がどこで消えたかを見分ける `play-two.mjs` 用の台本。
 - `tools/send-rate.mjs` … 位置を続けて送るゲームで、端末ごとに1秒に何通送ろうとし、`net.js` の見張りが何通捨てたかを測る（1回30秒ほど）。**送る間隔・送る中身を変えたら、そのゲームで流す。**
 - `.gitattributes` … 改行を LF にそろえる（2026-11-19 本人の決定。CRLF が混ざると置き換えが空振りするため）。CRLF に戻さない。
