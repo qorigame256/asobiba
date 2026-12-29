@@ -5370,6 +5370,11 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .tsu-grp { flex: 1 1 auto; display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; }
 .tsu-col { display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; width: min(40px, calc((100% - (var(--nc) - 1) * 3px) / var(--nc))); padding: 2px; border-radius: 999px; box-sizing: border-box; transition: box-shadow .3s; }
 .tsu-col .tsu-slot { width: 100%; }
+.tsu-grp.many { gap: 2px; }
+.tsu-grp.many .tsu-col { width: calc((100% - (var(--nc) - 1) * 2px) / var(--nc)); max-width: 40px; padding: 2px 0; gap: 3px; }
+.tsu-grp.many .tsu-slot { border: 0; }
+.tsu-grp.many .tsu-stone.big { box-shadow: 0 0 0 1px #fff, 0 0 0 2px var(--pc); }
+.tsu-grp.many .tsu-stone.big::after { right: -3px; bottom: -4px; width: 11px; height: 11px; font-size: 8px; }
 .tsu-col.lead { box-shadow: 0 0 0 2px var(--pc), 0 0 10px 2px color-mix(in srgb, var(--pc) 55%, transparent); }
 .board .tsu-zone.tie .tsu-col.lead { box-shadow: none; }
 /* 一斉に置く（同じ14回目）: この回に入った石は上に浮かんで一呼吸おいてから落ちる。はじかれた石は浮かんで寄り、ぶつかって弾け飛ぶ */

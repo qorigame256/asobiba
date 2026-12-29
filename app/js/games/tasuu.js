@@ -99,8 +99,8 @@ export function scoresOf(s) {
 // stones: 置いた順の石の要素（無ければ作る）。bigK: 大きな石の、置いた順の番号の Set（作るときに大きく描く）。返すのは入れ物
 function groupEl(n, z, w, stones, bigK = null) {
   const grp = document.createElement('div');
-  grp.className = 'tsu-grp';
   const seats = [...new Set(z)].sort((a, b) => a - b);
+  grp.className = 'tsu-grp' + (seats.length > 2 ? ' many' : ''); // many: 3列・4列では列の余白と枠を無くして石に幅を回す（前は4人のスマホで石が 4px ほどに縮んでいた。2026-12-29）
   grp.style.setProperty('--nc', seats.length);
   const cols = new Map(seats.map((p) => {
     const c = document.createElement('div');

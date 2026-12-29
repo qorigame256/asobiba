@@ -80,6 +80,8 @@ function slide(P) {
   return { D: Math.round(D), mid: d.filter((v) => v > 4 && v < D - 2).length, back: d.slice(1).filter((v, i) => v > d[i] + 3).length, t0, at, ms: Math.round(at - t0) };
 }
 
+export { who, near, from, play, record, take, group, slide }; // unverified-1229c.mjs も使う
+
 /* ---------- 三すくみの駒 ---------- */
 async function sukumiHit(ctx) {
   const { ok, sleep, shot, pages } = ctx, b = Array(36).fill(null);

@@ -1,0 +1,188 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-1229c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229c.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 200,
+  "breaks": [
+    {
+      "name": "つまんだ駒が盤の外でも動く",
+      "file": "app/js/games/sukumi.js",
+      "old": "drop: (t) => { if (t !== null && ui.from === i) {",
+      "new": "drop: (t) => { if (ui.from === i) { t ??= legal.find((m) => Math.floor(m / CELLS) === i) % CELLS;",
+      "expect": [
+        "sukumi-finger"
+      ]
+    },
+    {
+      "name": "同じ駒を続けて動かすと滑らない",
+      "file": "app/js/games/omosa.js",
+      "old": "piece.dataset.fly = `sq:${i}:${v}`;",
+      "new": "piece.dataset.fly = moved ? `mv:${s.ply}` : `sq:${i}:${v}`;",
+      "expect": [
+        "omosa-again"
+      ]
+    },
+    {
+      "name": "1手目で盤がずれる",
+      "file": "app/js/games/omosa.js",
+      "old": "if (s.hist) {",
+      "new": "if (s.hist?.length) {",
+      "expect": [
+        "omosa-again"
+      ]
+    },
+    {
+      "name": "3・4列の石が縮む",
+      "file": "app/css/style.css",
+      "old": ".tsu-grp.many .tsu-slot { border: 0; }",
+      "new": ".tsu-grp.many .tsu-slot { border-width: 4px; }",
+      "expect": [
+        "tasuu-three",
+        "tasuu-four"
+      ]
+    },
+    {
+      "name": "3人将棋で裏返らない",
+      "file": "app/js/games/shogi3.js",
+      "old": "face.append(text);\n      if (promo) {",
+      "new": "face.append(text);\n      if (promo) grp.append(face);\n      if (false) {",
+      "expect": [
+        "shogi3-nari"
+      ]
+    },
+    {
+      "name": "4人将棋で裏返らない",
+      "file": "app/js/games/shogi4.js",
+      "old": "face.append(text);\n      if (promo) {",
+      "new": "face.append(text);\n      if (promo) grp.append(face);\n      if (false) {",
+      "expect": [
+        "shogi4-nari"
+      ]
+    },
+    {
+      "name": "待ったのあと裏返らない",
+      "file": "app/js/games/util.js",
+      "old": "if (fresh && (!promoAt.has(key) || Date.now() - promoAt.get(key) >= wait + PROMO_MS)) {",
+      "new": "if (fresh && !promoAt.has(key)) {",
+      "expect": [
+        "shogi-undo"
+      ]
+    },
+    {
+      "name": "「もう1本！」が出ない",
+      "file": "app/js/games/dots.js",
+      "old": "if (b === againBox) {",
+      "new": "if (false) {",
+      "expect": [
+        "dots-end"
+      ]
+    },
+    {
+      "name": "点と線の判子が数え上げを待たない",
+      "file": "app/js/games/dots.js",
+      "old": "if (dot) dot.dataset.endHold",
+      "new": "if (false) dot.dataset.endHold",
+      "expect": [
+        "dots-end"
+      ]
+    },
+    {
+      "name": "ホイの前に点が増える",
+      "file": "app/js/games/acchi.js",
+      "old": "const sc = done ? s.scores :",
+      "new": "const sc = true ? s.scores :",
+      "expect": [
+        "acchi-hoi"
+      ]
+    },
+    {
+      "name": "顔が指より遅れて向く",
+      "file": "app/js/games/acchi.js",
+      "old": "arrow.classList.toggle('on', k > 0);",
+      "new": "arrow.classList.toggle('on', k > 1);",
+      "expect": [
+        "acchi-hoi"
+      ]
+    },
+    {
+      "name": "段の数が先に進む",
+      "file": "app/js/games/kaidan.js",
+      "old": "rows[p][1].textContent = `${v}/${goal}段`;",
+      "new": "rows[p][1].textContent = `${s.pos[p]}/${goal}段`;",
+      "expect": [
+        "kaidan-climb"
+      ]
+    },
+    {
+      "name": "選ぶとタッチが流れ直す",
+      "file": "app/js/games/sensou.js",
+      "old": "const draw = () => this.render(root, s, { ...o, fresh: false });",
+      "new": "const draw = () => this.render(root, s, { ...o, fresh: true });",
+      "expect": [
+        "sensou-pick"
+      ]
+    },
+    {
+      "name": "選ぶと数え上げが流れ直す",
+      "file": "app/js/games/yubisuma.js",
+      "old": "const draw = () => this.render(root, last.s, { ...last.o, fresh: false });",
+      "new": "const draw = () => this.render(root, last.s, { ...last.o, fresh: true });",
+      "expect": [
+        "yubisuma-pick"
+      ]
+    },
+    {
+      "name": "観戦の人にもためを隠す",
+      "file": "app/js/games/tamebeam.js",
+      "old": "me !== null && !o.watching && p !== me && !res",
+      "new": "p !== me && !res",
+      "expect": [
+        "tame-watch"
+      ]
+    },
+    {
+      "name": "親の札が一緒に返る",
+      "file": "app/css/style.css",
+      "old": ".ishin .flip-card.oya-card .fc-face { animation-delay: var(--fo, 0ms); }",
+      "new": "",
+      "expect": [
+        "ishin-oya"
+      ]
+    },
+    {
+      "name": "ふりかえりでも判子が出る",
+      "file": "app/js/main.js",
+      "old": "!(S.lobbyView && !S.isHost) && !reviewing();",
+      "new": "!(S.lobbyView && !S.isHost);",
+      "expect": [
+        "akari-review"
+      ]
+    }
+  ]
+}

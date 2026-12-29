@@ -385,8 +385,9 @@ export default {
       clock.append(w);
     }
     // 動いた順の帯（同じ14回目）: これまで動いた順を、動かした駒の字の丸で並べる（待つは ⏳）。同じ人が続けて動いた所は1本の帯にまとめる。
-    // 長くなったら新しい方の HIST だけ（古い方は「…」）。hist の無い古い局面（この版より前の手の一覧）では出さない
-    if (s.hist?.length) {
+    // 長くなったら新しい方の HIST だけ（古い方は「…」）。hist の無い古い局面（この版より前の手の一覧）では出さない。
+    // 1手目の前も空の帯を置く（前は1手目で帯が現れ、盤が下へ約32pxずれた。2026-12-29）
+    if (s.hist) {
       const strip = document.createElement('div');
       strip.className = 'om-hist';
       strip.setAttribute('aria-label', '動いた順');
