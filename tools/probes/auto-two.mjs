@@ -70,11 +70,15 @@ const lossy = (p, rate) => q(p, (rate) => {
   const jp = JSON.parse, js = JSON.stringify, isMsg = (v) => v && typeof v === 'object' && typeof v.from === 'string' && typeof v.type === 'string';
   window.__lost = 0;
   JSON.stringify = function (...a) { if (isMsg(a[0])) window.__myId = a[0].from; return js.apply(this, a); };
+  const fate = new Map();
   let last = false; // 続けて2通は捨てない（送り直しまで続けて捨てると、運で15秒を超えるため）
   JSON.parse = function (...a) {
     const v = jp.apply(this, a);
     if (!isMsg(v) || v.type !== 'move' || !window.__myId || v.from === window.__myId) return v;
+    const id = String(v._n); // 2つの中継サーバーから同じ知らせが届くので、捨てるかどうかは1通に1回だけ決める（2026-12-29）
+    if (fate.has(id)) return fate.get(id) ? null : v;
     last = !last && Math.random() < rate;
+    fate.set(id, last);
     if (last) { window.__lost++; return null; }
     return v;
   };

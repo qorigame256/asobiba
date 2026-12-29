@@ -357,7 +357,7 @@ async function rejoinDrop({ guests, sleep, shot, ok }) {
       const c = globalThis.__clients[globalThis.__clients.length - 1];
       if (globalThis.__clients.length > n0) {
         c.once('close', () => { window.__cut++; });
-        setTimeout(() => c.stream.destroy(), 20);
+        setTimeout(() => globalThis.__clients.slice(n0).forEach((x) => x.stream.destroy()), 20);
       }
       return true;
     };

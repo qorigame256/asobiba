@@ -18,6 +18,7 @@ export default kit({ 'lost-host': (c) => lost(c, 0), 'lost-guest': (c) => lost(c
 const arm = (p) => q(p, () => {
   const jp = JSON.parse, js = JSON.stringify;
   const isMsg = (v) => v && typeof v === 'object' && typeof v.from === 'string' && typeof v.type === 'string';
+  const gone = new Set();
   window.__log = [];
   window.__drop = null;
   window.__dropped = 0;
@@ -27,7 +28,8 @@ const arm = (p) => q(p, () => {
     const v = jp.apply(this, a);
     if (!isMsg(v)) return v;
     note(v.from === window.__me ? 'back' : 'in', v);
-    if (v.from !== window.__me && window.__drop?.(v)) { window.__dropped++; window.__drop = null; return null; }
+    if (gone.has(String(v._n))) return null; // もう1つの中継サーバーから届いた同じ知らせも捨てる（2026-12-29）
+    if (v.from !== window.__me && window.__drop?.(v)) { gone.add(String(v._n)); window.__dropped++; window.__drop = null; return null; }
     return v;
   };
 });

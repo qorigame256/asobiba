@@ -180,12 +180,12 @@ if (direct) {
     fs.cpSync(path.join(ROOT, 'app'), app, { recursive: true });
     const netFile = path.join(app, 'js', 'net.js');
     const src = fs.readFileSync(netFile, 'utf8');
-    const from = 'send(msg, qos = 1) { if (allow(qos)) client.publish(';
+    const from = 'send(msg, qos = 1) { if (allow(qos)) publish(';
     const hits = src.split(from).length - 1;
     if (hits !== 1) throw new Error(`net.js の send の行が ${hits} 件見つかった（1件のはず）。net.js が変わったら、この台本の from を合わせる`);
     // 種類の名前: live はゲームの中の種類（k）、stream は中身の鍵（雪合戦の a・t など）まで付ける
     const kind = '(msg.type === \'live\' ? \'live:\' + (msg.d?.k ?? \'?\') : msg.type === \'stream\' ? \'stream:\' + Object.keys(msg.d ?? {}).join(\',\') : String(msg.type))';
-    const to = `send(msg, qos = 1) { const ok = allow(qos); (globalThis.__sendLog ||= []).push([performance.now(), qos, ok ? 1 : 0, ${kind}]); if (ok) client.publish(`;
+    const to = `send(msg, qos = 1) { const ok = allow(qos); (globalThis.__sendLog ||= []).push([performance.now(), qos, ok ? 1 : 0, ${kind}]); if (ok) publish(`;
     // 受け取った分も数える（ほかの人から届いた数。送った側の数より少なければ、中継サーバーか通信で消えている）
     const recvFrom = 'if (msg.from === myId) { onSelf?.(msg); return; }';
     const recvHits = src.split(recvFrom).length - 1;

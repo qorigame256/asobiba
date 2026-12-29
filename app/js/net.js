@@ -5,7 +5,10 @@
 
 import { IS_APP } from './platform.js';
 
-export const BROKER_URL = 'wss://broker.emqx.io:8084/mqtt'; // tools/net-rate.mjs もここから読む（中継サーバーを替えたら、測る先も一緒に替わるように）
+// 2つの中継サーバーへ同時につなぎ、同じ知らせを両方へ送って、先に届いた方を使う（2026-12-29 本人の決定）。emqx は入口が2つに割れて、別の入口に当たった端末どうしに1通も届かないことがあり、
+// 友だちが部屋に入れなかった（tools/probes/net-pairs.mjs で測る）。片方が割れても落ちても、もう片方で届く。替える・増やすときは app/privacy.html の第5条も直す。
+export const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+export const BROKER_URL = BROKERS[0]; // tools/net-rate.mjs もここから読む（中継サーバーを替えたら、測る先も一緒に替わるように）
 // アプリはアプリ同士・ウェブはウェブ同士で遊ぶ（2026-12-04 本人の決定。appstore.md の「本人が決めたこと」の 5）。部屋の中継の宛先を分け、同じ部屋コードでも別の部屋にする。
 // ウェブ版の宛先は前のまま（変えると、開いたままの古い版の端末と部屋が分かれる）。
 const TOPIC_PREFIX = IS_APP ? 'asobiba-q7m/app1/room/' : 'asobiba-q7m/v1/room/';
@@ -31,6 +34,36 @@ export function sendBudget(now = () => Date.now()) {
   };
 }
 
+// 知らせに付ける札（_n = [つなぎの印, 何通目か, qos 0 なら 1]）を見て、受け取ってよいかを返す。札の無い知らせ（古い版の端末）はそのまま通す。
+//   - 2つの中継サーバーから届いた同じ知らせは、2つ目を捨てる。
+//   - 片方だけが取りこぼすと、古い知らせが新しい知らせのあとに届く。いまの様子をまるごと送る種類（LATEST）と qos 0 は、同じ種類のもっと新しい知らせが届いていれば捨てる（捨てないと、部屋の様子が前へ戻る）。
+const LATEST = new Set(['state', 'move', 'ping', 'look', 'clocks', 'ready', 'away', 'rest', 'vote', 'again', 'review', 'drawVote']);
+const SEEN_MAX = 300; // 1つのつなぎについて覚えておく数
+export function makeSieve() {
+  const conns = new Map(); // つなぎの印 → { got: 届いた番号, top: 種類 → いちばん新しい番号 }
+  return (msg) => {
+    const n = msg._n;
+    if (!Array.isArray(n) || typeof n[0] !== 'string' || n[0].length > 40 || !Number.isInteger(n[1])) return true;
+    const id = `${msg.from}|${n[0]}`;
+    let c = conns.get(id);
+    if (!c) {
+      conns.set(id, c = { got: new Set(), top: new Map() });
+      if (conns.size > 60) conns.delete(conns.keys().next().value);
+    }
+    if (c.got.has(n[1])) return false;
+    c.got.add(n[1]);
+    if (c.got.size > SEEN_MAX) c.got.delete(c.got.values().next().value);
+    if (n[2] !== 1 && !LATEST.has(msg.type)) return true;
+    const kind = `${msg.type}|${msg.to ?? ''}|${n[2]}`;
+    if (n[1] < (c.top.get(kind) ?? -1)) return false;
+    c.top.set(kind, n[1]);
+    return true;
+  };
+}
+
+const KEEP_MS = 8000; // あとからつながった中継サーバーへ送り直す、送ったばかりの知らせ（qos 1）の長さ
+const KEEP_MAX = 6; // 送り直す数の上限（つながった瞬間に固めて送り、1秒10通の上限を超えないように）
+
 // onSelf（任意）: 自分が送ったものが中継サーバーから戻ってきたとき（通信の遅れを測るのに使う）
 export function connectRoom(code, myId, onMessage, onStatus, onSelf) {
   if (typeof mqtt === 'undefined') throw new Error('mqtt.js が読み込めていません');
@@ -41,35 +74,72 @@ export function connectRoom(code, myId, onMessage, onStatus, onSelf) {
   onMessage = guard(onMessage);
   onStatus = guard(onStatus);
   onSelf = guard(onSelf);
-  const client = mqtt.connect(BROKER_URL, {
-    clientId: 'bg_' + myId + '_' + Math.random().toString(36).slice(2, 8),
-    clean: true,
-    keepalive: 30,
-    reconnectPeriod: 2000,
-    connectTimeout: 10000,
-    // 切れている間の qos 0 はためない（既定はためて、つながった瞬間にまとめて送る。その束が上の上限を超え、つなぎ直しの hello・state まで捨てられる）
-    queueQoSZero: false,
-  });
+  const tag = Math.random().toString(36).slice(2, 10);
   const allow = sendBudget();
+  const fresh = makeSieve();
+  let seq = 0, closed = false, told = null;
+  let kept = []; // 送った qos 1 の知らせ { body, at, on: 送った中継サーバー }。どこにもつながっていない間の分は、つながるまで残す
 
-  client.on('connect', () => {
-    client.subscribe(topic, { qos: 1 }, (err) => onStatus(err ? 'error' : 'ready'));
+  // どれか1つでもつながっていれば 'ready'。初めの 'connecting' は、全部がつながらないと分かってから。つながったあとは、使えるものが無くなったらすぐ（片方だけの不調では知らせない）
+  const tell = () => {
+    const at = links.map((l) => l.state);
+    const st = at.includes('ready') ? 'ready' : told === null && at.includes(null) ? null : at.every((x) => x === 'error') ? 'error' : 'connecting';
+    if (closed || !st || st === told) return;
+    told = st;
+    onStatus(st);
+  };
+  const put = (l, k) => { k.on.add(l); l.client.publish(topic, k.body, { qos: 1 }); };
+  const flush = (l) => {
+    kept = kept.filter((k) => !k.on.size || Date.now() - k.at < KEEP_MS);
+    const late = kept.filter((k) => k.on.size && !k.on.has(l)).slice(-KEEP_MAX);
+    for (const k of kept) if (!k.on.size || late.includes(k)) put(l, k);
+  };
+  const links = BROKERS.map(() => ({ state: null, client: null }));
+  links.forEach((l, i) => {
+    const client = l.client = mqtt.connect(BROKERS[i], {
+      clientId: 'bg_' + myId + '_' + Math.random().toString(36).slice(2, 8),
+      clean: true,
+      keepalive: 30,
+      reconnectPeriod: 2000,
+      connectTimeout: 10000,
+      // 切れている間の qos 0 はためない（既定はためて、つながった瞬間にまとめて送る。その束が上の上限を超え、つなぎ直しの hello・state まで捨てられる）
+      queueQoSZero: false,
+    });
+    const down = () => { l.state = 'down'; tell(); };
+    client.on('connect', () => {
+      client.subscribe(topic, { qos: 1 }, (err) => {
+        l.state = err ? 'error' : 'ready';
+        if (!err) flush(l);
+        tell();
+      });
+    });
+    client.on('reconnect', down);
+    client.on('offline', down);
+    client.on('error', () => {}); // 再接続は mqtt.js が自動で行う
+    client.on('message', (t, payload) => {
+      if (t !== topic) return;
+      let msg;
+      try { msg = JSON.parse(payload.toString()); } catch { return; }
+      if (!msg || typeof msg !== 'object' || closed || !fresh(msg)) return;
+      delete msg._n;
+      if (msg.from === myId) { onSelf?.(msg); return; } // 自分が送ったものも届くので、ふつうの受け取りには回さない
+      onMessage(msg);
+    });
   });
-  client.on('reconnect', () => onStatus('connecting'));
-  client.on('offline', () => onStatus('connecting'));
-  client.on('error', () => {}); // 再接続は mqtt.js が自動で行う
-  client.on('message', (t, payload) => {
-    if (t !== topic) return;
-    let msg;
-    try { msg = JSON.parse(payload.toString()); } catch { return; }
-    if (!msg) return;
-    if (msg.from === myId) { onSelf?.(msg); return; } // 自分が送ったものも届くので、ふつうの受け取りには回さない
-    onMessage(msg);
-  });
+
+  const publish = (msg, qos) => {
+    const up = links.filter((l) => l.state === 'ready');
+    const body = JSON.stringify({ ...msg, from: myId, _n: [tag, seq++, qos === 0 ? 1 : 0] });
+    if (qos === 0) { for (const l of up) l.client.publish(topic, body, { qos }); return; }
+    const now = Date.now(), k = { body, at: now, on: new Set() };
+    kept = kept.filter((x) => !x.on.size || now - x.at < KEEP_MS);
+    kept.push(k);
+    for (const l of up) put(l, k);
+  };
 
   return {
     // qos 0 = 届いたか確かめない（エアホッケーの位置のように何度も送るもの）。ふだんは 1（届くまで送り直す）
-    send(msg, qos = 1) { if (allow(qos)) client.publish(topic, JSON.stringify({ ...msg, from: myId }), { qos }); },
-    close() { client.end(true); },
+    send(msg, qos = 1) { if (allow(qos)) publish(msg, qos); }, // この行の形は tools/ の台本が差し替えに使う（send-rate.mjs など）
+    close() { closed = true; for (const l of links) l.client.end(true); },
   };
 }

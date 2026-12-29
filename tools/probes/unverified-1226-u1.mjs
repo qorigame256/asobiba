@@ -234,7 +234,7 @@ async function subQuiz(ctx) {
 /* ---------- まだ届いていません ---------- */
 async function notSent(ctx) {
   const { host, guests: [g], ok, sleep, shot, code } = ctx;
-  await q(g, () => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (...a) { window.__ws = this; return send.apply(this, a); }; });
+  await q(g, () => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (...a) { window.__ws = this; (window.__wss ??= new Set()).add(this); return send.apply(this, a); }; });
   await begin(ctx);
   await sleep(3000);
   if (await q(host, () => window.__o.canMove)) await autoMove(host);
@@ -244,7 +244,7 @@ async function notSent(ctx) {
   const look = () => q(g, () => ({ chip: document.querySelector('.send-chip')?.innerText ?? null, dots: document.getElementById('board').classList.contains('sending'), bar: (() => { const b = document.getElementById('net-banner'); return b && !b.hidden ? b.textContent : null; })() }));
   const before = await look();
   await g.context().setOffline(true);
-  await q(g, () => window.__ws.close());
+  await q(g, () => window.__wss.forEach((w) => w.close()));
   ok('前提: 通信が切れた帯が出る', await waitFor(g, () => { const b = document.getElementById('net-banner'); return !!b && !b.hidden; }, null, 12000));
   ok('前提: 切れていても打てる', await autoMove(g));
   const shown = await waitFor(g, () => !!document.querySelector('.send-chip')?.innerText.includes('まだ届いていません'), null, 3000), cut = await look();

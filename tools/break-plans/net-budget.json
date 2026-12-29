@@ -59,8 +59,8 @@
     {
       "name": "本物の送り口（send）から見張りを外す",
       "file": "app/js/net.js",
-      "old": "send(msg, qos = 1) { if (allow(qos)) client.publish(",
-      "new": "send(msg, qos = 1) { if (allow(qos) || true) client.publish(",
+      "old": "send(msg, qos = 1) { if (allow(qos)) publish(",
+      "new": "send(msg, qos = 1) { if (allow(qos) || true) publish(",
       "expect": ["見張り: send で続けて送った qos 0 は8通だけ中継サーバーへ出す"]
     },
     {

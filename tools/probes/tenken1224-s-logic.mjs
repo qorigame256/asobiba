@@ -189,14 +189,15 @@ const reload = (w, away) => { w.saveRoom(); const data = JSON.parse(w.sessionSto
   const document = { visibilityState: 'hidden', addEventListener: (_, f) => { on = f; } };
   const body = pick(/^document\.addEventListener\('visibilitychange', \(\) => \{\n  if \(document\.visibilityState === 'hidden'\)[\s\S]*?^\}\);$/m, '裏に回ったときの受け口');
   const S = { mode: 'online', isHost: false, clkAsk: false, net: { close() {} } };
-  let asked = null;
-  new Function('document', 'S', 'Date', 'saveRoom', 'openNet', 'notInYet', 'takenByOther', 'readJson', 'noteSeen', `const HIDDEN_RECONNECT_MS = 3000, LAST_AT_KEY = ''; let hiddenAt = null; ${body}`)(document, S, { now: () => T.t }, () => { saves++; }, () => { asked = S.clkAsk; }, () => false, () => false, () => null, () => {});
+  let asked = null, behind = 0;
+  new Function('document', 'S', 'Date', 'saveRoom', 'openNet', 'notInYet', 'takenByOther', 'readJson', 'noteSeen', 'fallBehind', `const HIDDEN_RECONNECT_MS = 3000, LAST_AT_KEY = ''; let hiddenAt = null; ${body}`)(document, S, { now: () => T.t }, () => { saves++; }, () => { asked = S.clkAsk; }, () => false, () => false, () => null, () => {}, () => { behind++; });
   on();
   assert.equal(saves, 1, '裏へ回ったとき: 時計と締め切りを覚える');
   go(8000);
   document.visibilityState = 'visible';
   on();
   assert.equal(asked, true, '裏から戻ったとき: 時計をもらい直す');
+  assert.equal(behind, 1, '裏から戻ったとき: 部屋を作った人の一覧が届くまで打たせない');
 }
 
 /* ---------- 入り直した人・もう一回 ---------- */

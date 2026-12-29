@@ -149,7 +149,7 @@ async function lookHid(ctx) {
   // ゲストの画面: 使っている WebSocket をつかむ
   await q(g, () => {
     const send0 = WebSocket.prototype.send;
-    WebSocket.prototype.send = function (...a) { window.__ws = this; return send0.apply(this, a); };
+    WebSocket.prototype.send = function (...a) { window.__ws = this; (window.__wss ??= new Set()).add(this); return send0.apply(this, a); };
   });
   await hide(g, true);
   ok('前提: ゲストを裏に回すと、部屋を作った人の画面に 💤 が付く', await waitFor(host, () => document.querySelectorAll('.turn-off').length === 1, null, 5000));
@@ -157,7 +157,7 @@ async function lookHid(ctx) {
   await shot(host, 'look-hid-off');
   // A つなぎ直し
   await q(host, () => { window.__holdPing = true; window.__mark = Date.now(); });
-  await q(g, () => window.__ws.close());
+  await q(g, () => window.__wss.forEach((w) => w.close()));
   const hello = await waitFor(host, () => window.__log.some((x) => x.type === 'hello' && x.t > window.__mark), null, 15000);
   ok('前提: つなぎ直したゲストのあいさつ（hello）が届いた', hello);
   const sampleOff = async (ms) => {

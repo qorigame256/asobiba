@@ -10,6 +10,7 @@
 //   ow-nobody … ほんとうにだれもいない部屋: つなぎ直しは間をあける・打っている途中の欄が消えない・「入る」でつなぎ直す
 // まね方: 読み込む net.js に page.route で何行か足し、つなぎ方ごとに入口の名前（US・IE）を割り当てる（window.__entries の順。最後の名前を使い続ける）。知らせに送り手の入口を載せ、
 //   US から IE への知らせだけを受け取った側で捨てる（window.__cutOn の間）。自分の知らせは自分に戻る。本物の不調（2026-12-24 の測り）と同じ形。
+//   中継サーバーは2つになったので（2026-12-29）、まねるのは「両方とも同じ向きに届かない」とき。片方だけの不調は net-two-logic.mjs。
 import { kit, q, waitFor } from '../probe-kit.mjs';
 
 const G0 = { game: 'tictactoe', args: ['--guests', '0'], max: 150 };
@@ -28,8 +29,8 @@ async function wire(p, entries, cutOn) {
     put('  const topic = TOPIC_PREFIX + code;\n', "  const topic = TOPIC_PREFIX + code;\n  const __e = window.__entries.length > 1 ? window.__entries.shift() : window.__entries[0]; window.__conns.push({ e: __e, at: Date.now() });\n");
     put('if (msg.from === myId) {', "if (msg.from !== myId && window.__cutOn && msg._e === 'US' && __e === 'IE') return; if (msg.from === myId) {");
     put('  onStatus = guard(onStatus);\n', "  onStatus = guard(onStatus);\n  const __c = window.__conns.at(-1), __s = onStatus; onStatus = (x) => { __c.up = x === 'ready'; __s(x); };\n");
-    put('  return {\n    // qos 0', '  const __pub = client.publish.bind(client); client.publish = (...a) => { if (!window.__mute) __pub(...a); };\n  return {\n    // qos 0');
-    put('{ ...msg, from: myId }', '{ ...msg, from: myId, _e: __e }');
+    put('  return {\n    // qos 0', '  for (const { client: c } of links) { const pub = c.publish.bind(c); c.publish = (...a) => { if (!window.__mute) pub(...a); }; }\n  return {\n    // qos 0');
+    put('{ ...msg, from: myId, ', '{ ...msg, from: myId, _e: __e, ');
     await r.fulfill({ response: res, body: t });
   });
 }

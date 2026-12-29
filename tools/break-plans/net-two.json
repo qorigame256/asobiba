@@ -1,0 +1,131 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/probes/net-two-logic.mjs"
+  ],
+  "cwd": "copy",
+  "build": [
+    "node",
+    "--check",
+    "app/js/net.js"
+  ],
+  "test": [
+    "node",
+    "tools/probes/net-two-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "2つ目の中継サーバーにつながない",
+      "file": "app/js/net.js",
+      "old": ", 'wss://broker.hivemq.com:8884/mqtt'];",
+      "new": "];",
+      "expect": [
+        "片方が割れて届かなくても、もう片方で届く（位置の知らせも）"
+      ]
+    },
+    {
+      "name": "重なった知らせを捨てない",
+      "file": "app/js/net.js",
+      "old": "if (c.got.has(n[1])) return false;",
+      "new": "",
+      "expect": [
+        "両方が動いていれば、同じ知らせは1回だけ届く（自分へ戻る分も）"
+      ]
+    },
+    {
+      "name": "古い知らせを捨てない",
+      "file": "app/js/net.js",
+      "old": "if (n[1] < (c.top.get(kind) ?? -1)) return false;",
+      "new": "",
+      "expect": [
+        "片方だけ取りこぼしても、古い部屋の様子と位置があとから上書きしない"
+      ]
+    },
+    {
+      "name": "古ければ何でも捨てる",
+      "file": "app/js/net.js",
+      "old": "if (n[2] !== 1 && !LATEST.has(msg.type)) return true;",
+      "new": "",
+      "expect": [
+        "古くても、一言のような知らせは捨てない"
+      ]
+    },
+    {
+      "name": "札を外さずゲームへ渡す",
+      "file": "app/js/net.js",
+      "old": "      delete msg._n;\n",
+      "new": "",
+      "expect": [
+        "重なりを見分ける札は、ゲームの側へ渡さない"
+      ]
+    },
+    {
+      "name": "あとからつながった方へ送り直さない",
+      "file": "app/js/net.js",
+      "old": "if (!err) flush(l);",
+      "new": "",
+      "expect": [
+        "割れている間に送ったあいさつが、あとからつながった方で届く"
+      ]
+    },
+    {
+      "name": "送り直す数に上限が無い",
+      "file": "app/js/net.js",
+      "old": ".slice(-KEEP_MAX)",
+      "new": "",
+      "expect": [
+        "あとからつながった方へ送り直すのは、8秒以内の新しい6通まで"
+      ]
+    },
+    {
+      "name": "片方だけ切れても知らせる",
+      "file": "app/js/net.js",
+      "old": "at.includes('ready') ? 'ready'",
+      "new": "at.every((x) => x === 'ready') ? 'ready'",
+      "expect": [
+        "hivemq につながらなくても遊べて、切れた知らせは出ない"
+      ]
+    },
+    {
+      "name": "同じ知らせを何度も言う",
+      "file": "app/js/net.js",
+      "old": "|| st === told",
+      "new": "",
+      "expect": [
+        "つながった知らせは1回だけ"
+      ]
+    },
+    {
+      "name": "つながる前の2つ目を待って、切れたと知らせない",
+      "file": "app/js/net.js",
+      "old": "told === null && at.includes(null)",
+      "new": "at.includes(null)",
+      "expect": [
+        "2つ目がつながる前に1つ目が切れたら、待たずに「切れた」と知らせる"
+      ]
+    },
+    {
+      "name": "片方だけ閉じる",
+      "file": "app/js/net.js",
+      "old": "for (const l of links) l.client.end(true);",
+      "new": "links[0].client.end(true);",
+      "expect": [
+        "閉じたら、どちらからも受け取らない"
+      ]
+    },
+    {
+      "name": "札の無い知らせを捨てる",
+      "file": "app/js/net.js",
+      "old": "|| !Number.isInteger(n[1])) return true;",
+      "new": "|| !Number.isInteger(n[1])) return false;",
+      "expect": [
+        "札の無い知らせ（古い版の端末）も受け取る"
+      ]
+    }
+  ]
+}

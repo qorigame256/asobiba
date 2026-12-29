@@ -61,7 +61,7 @@ const makeHook = (kind) => {
   if (kind === 'net' || kind === 'hk') {
     const from = 'if (msg.from === myId) { onSelf?.(msg); return; }';
     patch(path.join(dir, 'js', 'net.js'), from, 'if (msg.from !== myId && globalThis.__drop?.(msg, onMessage)) return; ' + from);
-    const budget = '  const allow = sendBudget();';
+    const budget = "    const down = () => { l.state = 'down'; tell(); };"; // 2つの中継サーバーのつなぎが1つずつ入る（2026-12-29）
     patch(path.join(dir, 'js', 'net.js'), budget, budget + '\n  (globalThis.__clients ??= []).push(client);');
   }
   if (kind === 'hk') {
@@ -70,8 +70,8 @@ const makeHook = (kind) => {
   }
   if (kind === 'yuki') patch(path.join(dir, 'js', 'games', 'yuki.js'), '\nlet ui = null;\n', '\nlet ui = null;\nglobalThis.__yui = () => ui;\n');
   if (kind === 'sumo') {
-    const sub = "client.subscribe(topic, { qos: 1 }, (err) => onStatus(err ? 'error' : 'ready'));";
-    patch(path.join(dir, 'js', 'net.js'), sub, `setTimeout(() => ${sub.slice(0, -1)}, Number(sessionStorage.getItem('__netDelay')) || 0);`);
+    const sub = "    const down = () => { l.state = 'down'; tell(); };";
+    patch(path.join(dir, 'js', 'net.js'), sub, `${sub}\n    const subscribe0 = client.subscribe.bind(client); client.subscribe = (...a) => setTimeout(() => subscribe0(...a), Number(sessionStorage.getItem('__netDelay')) || 0);`);
     const sm = path.join(dir, 'js', 'games', 'sumo.js');
     patch(sm, '  let heardPT = 0;\n', '  let heardPT = 0;\n  globalThis.__sm = { get game() { return game; }, get ring() { return ring; }, get heardPT() { return heardPT; } };\n');
     const snap = '{ ...game, phaseT: +game.phaseT.toFixed(3), w: ring.w.map((w) => [+w.x.toFixed(3), +w.y.toFixed(3), +w.vx.toFixed(3), +w.vy.toFixed(3)]), at: performance.now() }';
