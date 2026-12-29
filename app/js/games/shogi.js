@@ -445,7 +445,20 @@ function gaveCheck(s) {
   return !!s.last.check;
 }
 
+const outeWon = (s) => s.result?.reason === OUTE_WON; // 王手将棋で、王手をかけて決着した
+const END_CALL_MS = 1000; // 決着の「王手！」を出してから判子まで
 const FLASH_MS = 1500;
+// 盤の上に大きく「王手！」。ms = 出している長さ、t = もう過ぎた長さ
+function showFlash(root, ms, t = 0) {
+  const e = document.createElement('div');
+  e.className = 'sg-oute';
+  e.setAttribute('aria-hidden', 'true'); // 状態の欄にも「王手！」が出る
+  e.textContent = '王手！';
+  e.style.animationDuration = `${ms}ms`;
+  e.style.animationDelay = `-${t}ms`;
+  root.append(e);
+  setTimeout(() => e.remove(), ms - t);
+}
 let flash = { key: null, at: 0 }; // いま出している「王手！」（どの局面か・出し始めた時刻）。描き直しても続きから出す
 // 新しく届いた手（fresh）で王手になったら、盤の上に大きく「王手！」を出す。駒を選ぶなどの描き直しでは出し直さない
 function checkFlash(root, s, fresh) {
@@ -455,13 +468,7 @@ function checkFlash(root, s, fresh) {
   if (fresh && (flash.key !== key || Date.now() - flash.at >= FLASH_MS)) flash = { key, at: Date.now() };
   const t = Date.now() - flash.at;
   if (flash.key !== key || t >= FLASH_MS) return;
-  const e = document.createElement('div');
-  e.className = 'sg-oute';
-  e.setAttribute('aria-hidden', 'true'); // 状態の欄にも「王手！」が出る
-  e.textContent = '王手！';
-  e.style.animationDelay = `-${t}ms`;
-  root.append(e);
-  setTimeout(() => e.remove(), FLASH_MS - t);
+  showFlash(root, FLASH_MS, t);
 }
 
 /* ---------- 画面 ---------- */
@@ -564,7 +571,10 @@ export default {
 
   // CPU: 駒の損得で何手先まで読むか（よわい1・ふつう2・つよい3）。読みは1.5秒で打ち切る。弱いほど適当に指すことがある
   // 効果音: 王手の知らせが「あり」で王手をかけた手は読み上げの「王手！」、ほかはいつもの駒の音
-  sound(a, b) { return !b.quiet && gaveCheck(b) ? 'oute' : 'place'; },
+  sound(a, b) { return !b.quiet && (gaveCheck(b) || outeWon(b)) ? 'oute' : 'place'; },
+  // 王手将棋の決まり手（2026-12-29 の UI・UX の41回目。本人の選択）: 「王手！」を大きく出して声を鳴らしてから、勝ち負けの判子（main.js の tellEnd）
+  endCallMs(s) { return !s.quiet && outeWon(s) ? END_CALL_MS : 0; },
+  endCall(root) { showFlash(root, END_CALL_MS); },
 
   cpu(s, p, rules) { return multiOf(s) ? multiOf(s).cpuMove(s, rules) : s.zoo ? zoo.cpuMove(s, rules) : cpuMove(s, rules); },
 

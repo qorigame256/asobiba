@@ -83,6 +83,18 @@ async function drive(game, page, stopAt, tapHz) {
       await page.mouse.up();
       await sleep(300);
     }
+  } else if (game === 'billiards') {
+    // 自分の番が来たら、台を押したまま 3秒ゆらし続けてから離す（ねらいの送り（billiards.js の sendAim）を起こす。2026-12-29）
+    while (Date.now() < stopAt) {
+      if (!await page.evaluate(() => document.getElementById('status').textContent.includes('あなたのターン'))) { await sleep(100); continue; }
+      await page.mouse.move(cx, (box.y + box.height * 0.4));
+      await page.mouse.down();
+      const until = Math.min(stopAt, Date.now() + 3000);
+      let a = 0;
+      while (Date.now() < until) { a += 0.3; await page.mouse.move(cx - Math.cos(a) * 30, (box.y + box.height * 0.4) + 70 + Math.sin(a) * 30); await sleep(33); }
+      await page.mouse.up();
+      await sleep(300);
+    }
   } else if (game === 'slotcar') {
     // 押す・離すを TAP_HZ の速さでくり返す（いちばん細かく刻む人。押した・離したは 0.25秒ごとにまとめて送る（slotcar.js の sendHold）。2026-12-10）
     while (Date.now() < stopAt) { await page.mouse.move(cx, box.y + box.height / 2); await page.mouse.down(); await sleep(500 / tapHz); await page.mouse.up(); await sleep(500 / tapHz); }

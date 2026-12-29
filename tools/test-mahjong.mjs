@@ -113,7 +113,7 @@ if (!TESTDATA || !fs.existsSync(TESTDATA)) {
 
 // 2. 進行の決まり（mahjong.js）。局面を手で組んで確かめる
 {
-  const { default: mj, _test: T } = await import('../app/js/games/mahjong.js');
+  const { default: mj, _test: T, diceMs } = await import('../app/js/games/mahjong.js');
   // "34m55s" → 牌の番号。赤ドラ（各種類の0枚目）は最後に使う
   const ids = (str, used = new Set()) => {
     const c = E.parseCounts(str);
@@ -253,6 +253,14 @@ if (!TESTDATA || !fs.existsSync(TESTDATA)) {
     for (const [ware, who] of [[1, '和了った人'], [0, '放銃した人']]) {
       const e = ron(ware);
       check(`割れ目が${who}なら和了の点だけ2倍（本場・供託はそのまま）`, plain > 0 && e.deltas[0] === -(plain * 2 + 600) && e.deltas[1] === plain * 2 + 600 + 1000 && e.ware === ware, JSON.stringify(e.deltas));
+      check(`割れ目が${who}: 結果の矢印に出す元の点`, JSON.stringify(e.plain) === JSON.stringify({ 0: plain + 600 }), JSON.stringify(e.plain));
+    }
+    check('割れ目が関係ない和了には元の点を持たない', !('plain' in ron(3)));
+    {
+      // サイコロを見せている間、CPU は待つ（UI・UX の41回目）
+      const a = mj.init(4, 5, { rules: { wareme: true } }), b = mj.init(4, 5, { rules: {} });
+      const later = mj.apply(a, { ...mj.cpu(a, 0), p: 0 });
+      check('割れ目のサイコロ: 局の始めだけ CPU が待つ', mj.cpuDelay(a) - mj.cpuDelay(b) >= diceMs(a.h) && diceMs(a.h) > 1500 && diceMs(a.h) < 2700 && mj.cpuDelay(later) <= 450, [mj.cpuDelay(a), diceMs(a.h), mj.cpuDelay(later)].join());
     }
     const tsumo = (ware) => {
       const s = table(['19m19p19s1234567z9m', '19m19p19s1234567z', '19m19p19s1234567z'], 3);

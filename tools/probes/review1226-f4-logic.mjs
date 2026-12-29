@@ -192,26 +192,30 @@ const BL = GAMES.billiards, blRules = { balls: 6, guide: 'normal' };
 // CPU どうしで打って、席 who が決着を付けた対局の手の一覧
 const blGame = (who) => { for (let seed = 1; seed < 400; seed++) { let s = BL.init(2, seed, { rules: blRules }); const mv = []; while (s.winner === null && mv.length < 60) { const m = { ...BL.cpu(s, s.turn), p: s.turn }; const nx = BL.apply(s, m); if (!nx) break; s = nx; mv.push(m); } if (s.winner === who && s.last.pot.length) return { seed, mv, s }; } throw new Error('決着しない'); };
 const rollMs = (s) => (s.last.d * 1000) / 30;
+// 決着の1打をもう一度見せ終わるまで（2026-12-29 の UI・UX の41回目。判子・文・勝ちの色はそのあと）
+const { framesOf, replayRange } = await import('../../app/js/games/billiards.js');
+const repMs = (s) => { const [a, b] = replayRange(framesOf(s.last), 6); return 300 + ((b - a + 1) * 1000) / 15; }, holdMs = (s) => rollMs(s) + repMs(s);
 {
   const { seed, mv, s } = blGame(1), r = new Room('billiards', { n: 2, seed, rules: blRules });
   const wins = () => $$('.cc-opp').map((x) => x.classList.contains('won')).join(), pts = () => $$('.pt-score').map((x) => parseInt(x.textContent, 10)).join();
   for (const m of mv.slice(0, -1)) { r.put(m); clock.t += rollMs(r.s) + 300; advance(40, { frames: true }); }
   const before = pts(); r.put(mv.at(-1)); const wrap = $('.ac-field'), hold = Number(wrap.dataset.endHold); let early = '', msg = 0;
-  const end = clock.t + rollMs(s); while (clock.t < end - 60) { const x = shot(); if (wins() !== 'false,false' || pts() !== before) early ||= `${Math.round(end - clock.t)}ms前に ${wins()} ${pts()}`; if (/落ちた/.test(x.text)) msg += 1; if (!early && Math.random() < 0.05) r.draw(); }
-  ok('ビリヤード: 決着の玉が転がっている間は、勝ちの色も点も一言も出ない（途中の描き直しでも）', !early && !msg, `${early} 一言 ${msg}`);
+  const end = clock.t + holdMs(s); while (clock.t < end - 60) { const x = shot(); if (wins() !== 'false,false' || pts() !== before) early ||= `${Math.round(end - clock.t)}ms前に ${wins()} ${pts()}`; if (/落ちた/.test(x.text)) msg += 1; if (!early && Math.random() < 0.05) r.draw(); }
+  ok('ビリヤード: 決着の玉が転がっている間も、もう一度見せている間も、勝ちの色も点も一言も出ない（途中の描き直しでも）', !early && !msg, `${early} 一言 ${msg}`);
   advance(200, { frames: true }); const tail = shot(); advance(900, { frames: true }); // 点の数字は回って増える
-  ok('ビリヤード: 玉が止まったら、描き直しが来なくても勝ちの色と点と一言が出る', wins() === 'false,true' && pts() === s.got.join() && /6番が落ちた/.test(tail.text), `${wins()} ${pts()} ${tail.text}`);
-  ok('ビリヤード: 判子を待たせる長さは、玉が止まるまでと同じくらい', hold >= rollMs(s) && hold <= rollMs(s) + 400, `${hold} / ${rollMs(s)}`);
+  ok('ビリヤード: もう一度見せ終わったら、描き直しが来なくても勝ちの色と点と一言が出る', wins() === 'false,true' && pts() === s.got.join() && /6番が落ちた/.test(tail.text), `${wins()} ${pts()} ${tail.text}`);
+  ok('ビリヤード: 判子を待たせる長さは、もう一度見せ終わるまでと同じくらい', hold >= holdMs(s) && hold <= holdMs(s) + 400, `${hold} / ${holdMs(s)}`);
   mq.reduce = true; const c = new Room('billiards', { n: 2, seed: seed, rules: blRules }); for (const m of mv.slice(0, -1)) { c.put(m); clock.t += rollMs(c.s) + 300; advance(40, { frames: true }); }
   c.put(mv.at(-1)); ok('ビリヤード: 動きひかえめでは、決着の1打は止まった所から出す', wins() === 'false,true' && !$('.ac-field').dataset.endHold, `${wins()} ${$('.ac-field').dataset.endHold}`); mq.reduce = false;
 }
-{ // 自分が決着を付けた: 転がりを見てから手が送られるので、待たせない
+{ // 自分が決着を付けた: 転がりを見てから手が送られるので、もう一度見せる分だけ待たせる
   const r = new Room('billiards', { n: 2, me: 0, rules: blRules }), U = 10000;
   r.s.balls = [[0, 0.3 * U, 0.4 * U], [6, 0.13 * U, 0.16 * U]].map((b) => b.map(Math.round)); Object.assign(r.s, { hand: false, turn: 0, shots: 3 }); r.draw(); advance(40, { frames: true });
   const cv = r.root.querySelector('canvas'), dx = 0.07 - 0.3, dy = 0.07 - 0.4, l = Math.hypot(dx, dy), at = (k) => ({ pointerType: 'touch', pointerId: 3, clientX: 150 - (dx / l) * k, clientY: 150 - (dy / l) * k });
   fire(cv, 'pointerdown', at(0)); fire(cv, 'pointermove', at(45)); fire(cv, 'pointerup', at(45)); let n = 0; while (!r.sent.length && n++ < 900) advance(20, { frames: true });
-  const put = r.sent[0] && r.put({ ...r.sent[0], p: 0 });
-  ok('ビリヤード: 自分が落とした決着は、転がりを見終えてから出て、もう一度は待たせない', !!put && r.s.winner === 0 && n > 20 && $$('.cc-opp')[0].classList.contains('won') && !$('.ac-field').dataset.endHold, `手=${!!r.sent[0]} 勝ち=${r.s.winner} ${n} ${JSON.stringify(r.sent[0] ?? null).slice(0, 160)}`);
+  const put = r.sent[0] && r.put({ ...r.sent[0], p: 0 }), won = () => $$('.cc-opp')[0].classList.contains('won'), hold = Number($('.ac-field').dataset.endHold), soon = won();
+  advance(hold, { frames: true });
+  ok('ビリヤード: 自分が落とした決着は、転がりを見終えたあと、もう一度見せる分だけ待って出る', !!put && r.s.winner === 0 && n > 20 && !soon && won() && hold >= repMs(r.s) && hold <= repMs(r.s) + 400, `手=${!!r.sent[0]} 勝ち=${r.s.winner} ${n} ${JSON.stringify(r.sent[0] ?? null).slice(0, 160)}`);
 }
 { // 本物の main.js: 友だちの決着の1打で、判子・文・王冠の帯がいつ出るか
   clearTimers(); const D = await boot(); const tile = $$('#game-list .tile').find((x) => x.querySelector('.tile-nm')?.textContent === 'ビリヤード');
@@ -225,15 +229,15 @@ const rollMs = (s) => (s.last.d * 1000) / 30;
   Object.assign(S, { seed, moves: mv.slice(0, -1), round: S.round + 1, shownKey: null }); D.render(); await tick(300, 50, true); from({ type: 'ping' }); await tick(200, 50, true);
   from({ type: 'move', gameId: 'billiards', round: S.round, u: S.undo ?? 0, moves: mv }); const t0 = clock.t, seen = {};
   const vis = (e) => !!e && e.style.visibility !== 'hidden';
-  while (clock.t - t0 < rollMs(s) + 3000) {
+  while (clock.t - t0 < holdMs(s) + 3000) {
     const now = clock.t - t0;
     if (seen.stamp === undefined && $('.end-stamp')) seen.stamp = now;
     if (seen.text === undefined && vis($('#status .status-main')) && /勝ち/.test($('#status .status-main').textContent)) seen.text = now;
     if (seen.won === undefined && $('#board .cc-opp.won')) seen.won = now;
     await tick(40, 20, true); if (now > 900 && now < 960) D.render();
   }
-  const near = (v) => v >= rollMs(s) - 40 && v <= rollMs(s) + 1200;
-  ok('ビリヤード: 友だちの決着の1打で、判子と文は玉が止まってから出る（本物の main.js）', rollMs(s) > 800 && near(seen.stamp) && near(seen.text) && near(seen.won), `転がり ${Math.round(rollMs(s))}ms ${JSON.stringify(seen)}`);
+  const near = (v) => v >= holdMs(s) - 40 && v <= holdMs(s) + 1200;
+  ok('ビリヤード: 友だちの決着の1打で、判子と文はもう一度見せ終わってから出る（本物の main.js）', rollMs(s) > 800 && near(seen.stamp) && near(seen.text) && near(seen.won), `転がり ${Math.round(rollMs(s))}ms ${JSON.stringify(seen)}`);
 }
 const errs = stat.errs.map((e) => e.message + ' @ ' + (e.stack?.split('\n')[1] ?? '').slice(-90));
 ok('途中で例外が出ない', !errs.length, [...new Set(errs)].slice(0, 4).join(' ／ '));

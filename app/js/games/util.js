@@ -2,6 +2,9 @@
 // シャッフルは「種（seed）」から毎回同じ並びを作る。全員の端末が同じ種から同じ山札を作るので、山札そのものは送らなくてよい。
 // ルール（init / apply）の中では Math.random を使わないこと。CPU の考え（cpu）はホストだけが動かすので使ってよい。
 
+// 始まりの顔合わせが消える時刻（main.js の introFx が入れる）。局の始めの演出（麻雀の割れ目のサイコロ）は、これを過ぎてから始める
+export const introClock = { until: 0 };
+
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {

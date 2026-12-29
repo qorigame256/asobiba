@@ -611,6 +611,9 @@ function perft(board, hands, side, d) {
   const won = shogi.apply(p, { f: sq(5, 0), t: sq(5, 4), pr: false });
   check('王手将棋: 王手をかけたら勝ち', won?.result?.winner === 0 && /王手/.test(won.result.reason), JSON.stringify(won?.result));
   const quiet = shogi.apply(p, { f: sq(5, 0), t: sq(5, 3), pr: false });
+  check('王手将棋: 決まり手で「王手！」の声と一声の間', shogi.sound(p, won) === 'oute' && shogi.endCallMs(won) === 1000);
+  check('王手の知らせ「なし」なら、決まり手でも出さない', shogi.sound(p, { ...won, quiet: true }) === 'place' && shogi.endCallMs({ ...won, quiet: true }) === 0);
+  check('王手でない決着では一声を出さない', shogi.endCallMs({ ...won, result: { winner: 0, reason: '詰み' } }) === 0);
   check('王手将棋: 王手でない手では続き、次の局面にも設定が残る', quiet && !quiet.result && quiet.oute === true);
   check('なしなら王手をかけても続く', !shogi.apply({ ...p, oute: undefined }, { f: sq(5, 0), t: sq(5, 4), pr: false }).result);
   const open = at([[8, 8, 8], [0, 4, -8], [5, 4, 5], [7, 4, 7]]); // 金がどくと飛が利く

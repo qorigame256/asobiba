@@ -36,7 +36,7 @@ import { setCalm } from './calm.js'; // 動き: ひかえめ。いちばん先�
 import { GAMES, GAME_ORDER, winnersOf, seatPoints, CATEGORIES, categoryOf } from './games/index.js';
 import { SEAT_COLORS, clocksOut, lendClocks } from './games/party.js';
 import { connectRoom } from './net.js';
-import { esc, lineHold, finishLine, col, setSeatColors, phraseHtml, setAsker, upAgain } from './games/util.js';
+import { esc, introClock, lineHold, finishLine, col, setSeatColors, phraseHtml, setAsker, upAgain } from './games/util.js';
 import { isOwner, unlockOwner, forgetOwner } from './owner.js';
 import { IS_APP, WEB_URL } from './platform.js';
 import { isBad, mask, BAD_TEXT_NOTE } from './filter.js';
@@ -3743,6 +3743,7 @@ function finalMark(text) {
 // 待つ間に描き直されても隠したままにするため、いつまで隠すかを対局ごとに覚える。隠すのは見えなくするだけで、欄の高さは変えない
 // 連勝の行（.streak）も隠す（今の対局の勝ちを数えた「2連勝中」が判子より先に読めた。2026-12-04 の Codex の点検）。点の移り変わりの線（.trail）も、右端に最後の点が出るので隠す（2026-12-25）
 let endText = null;
+let endCallMs = 0; // いまの決着で、判子の前に出す一声の長さ（ゲームの endCallMs）
 const endLeft = () => (S && endText?.key === resultKey() ? Math.max(0, endText.until - Date.now()) : 0); // 判子まであと何 ms（待っていなければ 0）
 function holdEndText(status, res, endHold) {
   if (!res) return;
@@ -3759,8 +3760,9 @@ function holdEndText(status, res, endHold) {
 
 // 決め手のスローを押して飛ばしたとき（slowSkip）: 隠していた文をすぐ出す
 function showEndText() {
-  endText = null;
   clearTimeout(holdEndText.timer);
+  if (endCallMs && endText) { endText.until = Date.now() + endCallMs; holdEndText.timer = setTimeout(() => { endCallMs = 0; showEndText(); }, endCallMs); return; } // 飛ばしても、一声の間は隠しておく
+  endText = null;
   for (const x of el('status').children) x.style.removeProperty('visibility');
 }
 
@@ -4349,7 +4351,9 @@ function renderPage() {
   // 決着の演出を盤が見せている間（灯りの陣取りの数え上げ。2026-11-27 の UI・UX の14回目）: ゲームが盤の中の要素に data-end-hold（ms）を付けたら、勝ち負けの音・判子をその分待たせる
   const endHold = fresh && res && !hold && !lessMotion() ? Number(board.querySelector('[data-end-hold]')?.dataset.endHold) || 0 : 0;
   if (hold || endHold) { sceneMemo.hold = hold || endHold; status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', (hold || endHold) + 'ms'); } // 名場面は判子のあと（決め手のスローでは判子が遅れるので、その分待つ。2026-11-12 の Codex の点検）
-  holdEndText(status, res, hold || endHold);
+  const callMs = fresh && res ? game.endCallMs?.(st) ?? 0 : 0; // 判子の前の一声（将棋の王手将棋の「王手！」）。結果の文もその分待たせる
+  endCallMs = callMs;
+  holdEndText(status, res, (hold || endHold) + callMs);
   if (endHold) { crownLater(endHold); trailLater(endHold); } // 帯と点の線も、見えるようになってから動かす（決め手のスローの王冠は slowFinish が遅らせる）
   rollNums(status); // 点の数字が回る（2026-11-10）
   rollNums(board);
@@ -6289,12 +6293,12 @@ function introFx(game) {
   }
   const t1 = (ids.length === 2 ? 1000 : 1000 + ids.length * 40) + (swap?.note ? 900 : swap ? 300 : 0); // 一言を読む間だけ長く
   showFx(box, t1 + 550);
-  introUntil = Date.now() + t1 + 550; // 札を配るのは顔合わせが消えるころから（flyPlay）
+  introUntil = introClock.until = Date.now() + t1 + 550; // 札を配るのは顔合わせが消えるころから（flyPlay）
   // 顔合わせ・配っている間にどこかを押したら、配る動きもすぐ終える（待っている間の手札の札は山札の所に重なっていて、山札を押すつもりで札を押してしまうため）。
   // 押した指の pointerdown の当たり先はもう決まっていて、指を離す所（本来の山札）と違うので、その1回の押しで札が出ることはない
   const skipDeal = () => {
     document.removeEventListener('pointerdown', skipDeal, true);
-    introUntil = 0;
+    introUntil = introClock.until = 0;
     flights.clear(); // 描き直された札が、配る動きの続きを始めないように
     for (const g of document.querySelectorAll('.fly-ghost')) g.remove(); // ほかの人の席へ飛ぶ札の写し（dealToOthers）も消す
     for (const e of el('board')?.querySelectorAll('[data-fly-deal]') ?? []) {
@@ -6508,13 +6512,17 @@ function tellEnd(game, gap = endLeft(), hold = 0, said = null) {
       const st = still() ? replay(S) : null, res = st && game.result(st);
       if (!res) return;
       const me = myPlayer(), end = endSound(res, me);
-      const voice = isVoice(said) && JSON.stringify(S.moves.at(-1)) === last ? 700 : 0;
+      const call = game.endCallMs?.(st) ?? 0;
+      const voice = isVoice(said) && JSON.stringify(S.moves.at(-1)) === last ? call || 700 : 0;
       e.me = me;
       e.out = endSig(game, res, me);
       if (voice) play(said);
+      if (voice && call) { const b = el('board'); if (b) game.endCall(b); }
       later(voice, () => play(end));
-      if (end === 'win' || end === 'lose') haptic(end);
-      if (end === 'win') confetti(); // 勝ちの音を鳴らす画面には紙吹雪
+      later(voice && call, () => { // 判子の前の一声（将棋の「王手！」）の間は、勝ち負けが分かるものを出さない
+        if (end === 'win' || end === 'lose') haptic(end);
+        if (end === 'win') confetti(); // 勝ちの音を鳴らす画面には紙吹雪
+      });
       endStamp(game, res, me, end, voice, e); // 決着の判子（勝ち負けの音と一緒に）
       setTimeout(() => { if (S?.endFx === e) greet('end'); }, voice + 1200);
     });
@@ -6561,7 +6569,7 @@ function moveSound(game, st, res, prevLen, mine, hold = 0) {
     }
     if (cut) cutInFx(cut);
     // 盤の決着の演出（data-end-hold）が終わって、隠した結果の文が出るころまで待つ。決め手のスローの分は slowAt が待つ
-    tellEnd(game, Math.max(cut && !lessMotion() ? END_AFTER_CUT : 0, hold ? 0 : endLeft()), hold, said);
+    tellEnd(game, Math.max(cut && !lessMotion() ? END_AFTER_CUT : 0, hold ? 0 : Math.max(0, endLeft() - endCallMs)), hold, said); // 一声の長さは tellEnd の中で待つ
     return;
   }
   // 手が2つ以上まとめて届いたとき、前は最後の1手の音だけ鳴らしていたので、最後がほかの人の「鳴らさない」手だと無音になった（2026-10-26 本人の声「効果音がならないゲームがある」）。

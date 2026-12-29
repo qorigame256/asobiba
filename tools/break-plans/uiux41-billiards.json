@@ -1,0 +1,68 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-block.mjs",
+    "tools/test-logic.mjs",
+    "tools/test-shogi.mjs",
+    "tools/test-mahjong.mjs"
+  ],
+  "cwd": "copy",
+  "ranPattern": ".",
+  "timeoutSec": 120,
+  "test": [
+    "node",
+    "tools/test-block.mjs",
+    "logic",
+    "ビリヤード:"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "breaks": [
+    {
+      "name": "全部落としても8番を出さない",
+      "file": "app/js/games/billiards.js",
+      "old": "if (row.every((v) => v === 0) && ids.includes(8)) row[3] = 8;",
+      "new": "",
+      "expect": [
+        "残りの玉: 全部落としたら8番"
+      ]
+    },
+    {
+      "name": "相手の組を並べる",
+      "file": "app/js/games/billiards.js",
+      "old": "own = s.group[p] === 0 ?",
+      "new": "own = s.group[p] === 1 ?",
+      "expect": [
+        "残りの玉: 自分の組だけを並べ、落とした玉は空く"
+      ]
+    },
+    {
+      "name": "ふつうの決着でも赤い輪",
+      "file": "app/js/games/billiards.js",
+      "old": "(s.last?.bust && s.group ?",
+      "new": "(s.last && s.group ?",
+      "expect": [
+        "決着の1打: ふつうの決着では囲まない"
+      ]
+    },
+    {
+      "name": "流し直しを落ちた所から始める",
+      "file": "app/js/games/billiards.js",
+      "old": "Math.max(0, at - REP_BEFORE)",
+      "new": "at",
+      "expect": [
+        "決着の1打: 落ちる 0.7秒前から"
+      ]
+    },
+    {
+      "name": "最初の1打を弱く戻す",
+      "file": "app/js/games/billiards.js",
+      "old": "const brk = s.shots === 0;",
+      "new": "const brk = false;",
+      "expect": [
+        "CPU の最初の1打は強い"
+      ]
+    }
+  ]
+}

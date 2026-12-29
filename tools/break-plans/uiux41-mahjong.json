@@ -1,0 +1,39 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-block.mjs",
+    "tools/test-logic.mjs",
+    "tools/test-shogi.mjs",
+    "tools/test-mahjong.mjs"
+  ],
+  "cwd": "copy",
+  "ranPattern": ".",
+  "timeoutSec": 120,
+  "test": [
+    "node",
+    "tools/test-mahjong.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: [\\[\\-{].*| \\d+,.*)?$",
+  "breaks": [
+    {
+      "name": "元の点を2倍で持つ",
+      "file": "app/js/games/mahjong.js",
+      "old": "if (pay !== one) plain[from] = one;",
+      "new": "if (pay !== one) plain[from] = pay;",
+      "expect": [
+        "割れ目が放銃した人: 結果の矢印に出す元の点"
+      ]
+    },
+    {
+      "name": "CPU がサイコロを待たない",
+      "file": "app/js/games/mahjong.js",
+      "old": "(s.h.dice && freshHand(s.h) ?",
+      "new": "(false ?",
+      "expect": [
+        "割れ目のサイコロ: 局の始めだけ CPU が待つ"
+      ]
+    }
+  ]
+}

@@ -403,10 +403,10 @@ const T = {
 
     const host = mount();
     host.status.innerHTML = '<div class="status-main">赤の勝ち！</div><div class="tally">2勝</div><div class="streak">2連勝中</div>';
-    const run = Function('el', 'resultKey', `let endText = null; ${fn('holdEndText')} ${fn('showEndText')} return { holdEndText, showEndText };`)((id) => host[id], () => 'k');
+    const run = Function('el', 'resultKey', `let endText = null, endCallMs = 0; ${fn('holdEndText')} ${fn('showEndText')} return { holdEndText, showEndText };`)((id) => host[id], () => 'k');
     const hid = () => host.status.children.filter((e) => e.style.visibility === 'hidden').length;
     run.holdEndText(host.status, {}, 1250);
-    ok('決め手のスロー: 結果の文も隠す', hid() === 3 && /holdEndText\(status, res, hold \|\| endHold\)/.test(src), hid());
+    ok('決め手のスロー: 結果の文も隠す', hid() === 3 && /holdEndText\(status, res, \(hold \|\| endHold\) \+ callMs\)/.test(src), hid());
     advance(400);
     run.showEndText();
     ok('決め手のスロー: 飛ばしたら文をすぐ出す', hid() === 0 && /showEndText\(\);/.test(fn('slowSkip')), hid());

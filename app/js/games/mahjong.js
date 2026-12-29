@@ -43,6 +43,8 @@
 
 import { mulberry32, shuffle } from './util.js';
 import * as E from './mahjong-engine.js';
+import { introClock } from './util.js';
+import { play } from '../sound.js';
 
 const RED_IDS = new Set([16, 52, 88]);
 const isRed = (s, id) => s.rules.red !== false && RED_IDS.has(id);
@@ -53,6 +55,10 @@ const AUTO_MS = 1000;
 
 /* ---------- 局の始まりと山 ---------- */
 
+// 2026-12-29 の UI・UX の41回目（本人が選んだ。分かれ目は Claude の判断）:
+//   - 割れ目をサイコロで決めて見せる: 局の始め（まだだれも切っていない所を初めて描いたとき）に、サイコロ2つを振り、親から数えて席が順に光り、止まった席に「割」を大きく置く（約2秒。diceMs）。
+//     見せるだけで、手の一覧と局面は変えない。どこかを押すか、だれかが切ると消える。CPU はその間待つ（cpuDelay）。動きを減らす設定では出さない。
+//   - 「×2」を矢印の上に: 2倍になった矢印の点を元の点から2倍へ替え、「×2」を押す（赤い字の行はやめた）。元の点は e.plain（割れ目がかかわる和了だけ）。
 // 割れ目の席: 親を1と数えて、サイコロの目の合計だけ進んだ人
 const wareOf = (dealer, dice, n) => (dealer + dice[0] + dice[1] - 1) % n;
 
@@ -459,11 +465,13 @@ function settleWin(s, w, from, r) {
   const tsumo = from === null;
   // 割れ目: 和了った人か払う人が割れ目なら、本場の分を除いた和了の点が2倍
   const pays = (pay, noHonba, q) => (w === h.ware || q === h.ware ? pay + noHonba : pay);
+  const plain = {}; // 割れ目で2倍になった人の、2倍にする前の払う点（結果の矢印に出す）
   if (tsumo) {
     const [fd, fo] = E.tsumoPayment(r, w === dealer, s.honba), [bd, bo] = E.tsumoPayment(r, w === dealer, 0);
-    for (let q = 0; q < s.n; q++) if (q !== w) { const pay = q === dealer ? pays(fd, bd, q) : pays(fo, bo, q); deltas[q] -= pay; deltas[w] += pay; }
+    for (let q = 0; q < s.n; q++) if (q !== w) { const one = q === dealer ? fd : fo, pay = pays(one, q === dealer ? bd : bo, q); if (pay !== one) plain[q] = one; deltas[q] -= pay; deltas[w] += pay; }
   } else {
-    const pay = pays(E.ronPayment(r, w === dealer, s.honba, s.n), E.ronPayment(r, w === dealer, 0, s.n), from);
+    const one = E.ronPayment(r, w === dealer, s.honba, s.n), pay = pays(one, E.ronPayment(r, w === dealer, 0, s.n), from);
+    if (pay !== one) plain[from] = one;
     deltas[from] -= pay;
     deltas[w] += pay;
   }
@@ -478,7 +486,7 @@ function settleWin(s, w, from, r) {
   finishHand(s, {
     type: tsumo ? 'tsumo' : 'ron', winner: w, from, deltas, yaku, han: r.han, fu: r.fu, limit: E.limitName(r),
     hand: h.hands[w].slice(), melds: h.melds[w].map((m) => m.tiles.slice()), win: tsumo ? h.drawn : h.claim.id,
-    ura: r.ura.slice(), points: deltas[w], ...(h.ware !== undefined && (w === h.ware || tsumo || from === h.ware) ? { ware: h.ware } : {}),
+    ura: r.ura.slice(), points: deltas[w], ...(h.ware !== undefined && (w === h.ware || tsumo || from === h.ware) ? { ware: h.ware, plain } : {}),
   }, w === dealer, w);
 }
 
@@ -758,6 +766,63 @@ function riverEl(h, p, tg) {
   return box;
 }
 
+// 割れ目をサイコロで決めて見せる（ファイルの先頭）。描き直しのたびに卓は作り直されるので、時刻から今の形を決めて塗る
+const DICE_ROLL = 700, DICE_REST = 750, FIRST_WAIT = 2200; // 転がる長さ・止まった席を見せる長さ・対局の1局目に CPU が足して待つ長さ（始まりの顔合わせの分）
+const diceStep = (h) => Math.min(160, 1100 / (h.dice[0] + h.dice[1])); // 席を1つ数える長さ
+export const diceMs = (h) => (h.dice ? DICE_ROLL + diceStep(h) * (h.dice[0] + h.dice[1]) + DICE_REST : 0);
+const freshHand = (h) => h.phase === 'turn' && h.discards.every((v) => v === 0) && h.noCalls;
+let dice = { key: null, at: 0, off: true };
+function diceOn(s) {
+  if (s.h.ware === undefined) return false;
+  const key = `${s.seed}:${s.handNo}`;
+  if (dice.key !== key) {
+    const d = dice = { key, at: Date.now(), off: !freshHand(s.h) || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) };
+    if (!d.off) {
+      const skip = () => { d.off = true; document.removeEventListener('pointerdown', skip, true); };
+      document.addEventListener('pointerdown', skip, true);
+      const tick = () => {
+        if (introClock.until > d.at) d.at = introClock.until; // 始まりの顔合わせが消えてから振る
+        const root = document.querySelector('.board.mj'), el = Date.now() - d.at;
+        if (dice !== d || !root) d.off = true;
+        if (el >= diceMs(s.h)) d.off = true;
+        if (el >= 0 && !d.off && !d.rung) { d.rung = true; play('dice'); }
+        if (root) paintDice(root, s, d, el);
+        if (d.off) skip(); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+  }
+  if (!freshHand(s.h)) dice.off = true; // だれかが切った
+  return !dice.off;
+}
+function paintDice(root, s, d, el) {
+  root.classList.toggle('rolling', !d.off);
+  const box = root.querySelector('.mj-dice');
+  if (!box) return;
+  if (d.off) { root.querySelectorAll('.mj-dice, .mj-lit').forEach((x) => x.remove()); return; }
+  const h = s.h, sum = h.dice[0] + h.dice[1], n = Math.min(sum, Math.floor((el - DICE_ROLL) / diceStep(h)) + 1), done = el >= DICE_ROLL + diceStep(h) * sum;
+  box.style.visibility = el < 0 || done ? 'hidden' : '';
+  box.querySelectorAll('.mj-die').forEach((x, i) => { x.style.transform = el < DICE_ROLL ? `rotate(${Math.round(Math.max(0, el) * 0.9 + i * 70)}deg)` : ''; });
+  box.lastChild.textContent = n > 0 ? n : '';
+  const at = done ? h.ware : n > 0 ? (dealerOf(s) + n - 1) % s.n : -1;
+  root.querySelectorAll('.mj-lit').forEach((x) => { x.classList.toggle('on', Number(x.dataset.p) === at); x.classList.toggle('set', done && Number(x.dataset.p) === at); });
+}
+function diceEl(h) {
+  const box = document.createElement('div');
+  box.className = 'mj-dice';
+  box.setAttribute('aria-hidden', 'true'); // だれが割れ目かは、上の場の情報に字で出ている
+  const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+  for (const v of h.dice) {
+    const d = document.createElement('div');
+    d.className = 'mj-die' + (v === 1 ? ' one' : '');
+    for (let i = 0; i < 9; i++) { const c = document.createElement('i'); if (PIPS[v - 1].includes(i)) c.className = 'o'; d.append(c); }
+    box.append(d);
+  }
+  box.append(document.createElement('b'));
+  box.style.visibility = 'hidden'; // 出すのは paintDice
+  return box;
+}
+
 // 卓。真ん中に場の情報と各人の風・点数、そのまわりに4人の河、いちばん外に手牌（自分以外は裏向き）と副露。
 // 各人の席は「自分の席（下）」と同じ形に作り、正方形ごと回して置く（下家は右・対面は上・上家は左）。
 // 自分の手牌は卓の下に大きく出すので、卓の中の自分の席には副露だけを置く
@@ -765,6 +830,7 @@ function tableEl(s, o, me, watching) {
   const h = s.h;
   const table = document.createElement('div');
   table.className = 'mj-table' + (s.n === 5 ? ' five' : '');
+  const rolls = diceOn(s);
   const turns = s.n === 3 ? [0, -90, 90] : s.n === 5 ? [0, -72, -144, 144, 72] : [0, -90, 180, 90];
   const center = document.createElement('div');
   center.className = 'mj-center';
@@ -802,6 +868,13 @@ function tableEl(s, o, me, watching) {
     }
     edge.append(meldsEl(h, p, false));
     seat.append(edge);
+    if (rolls) {
+      const lit = document.createElement('div');
+      lit.className = 'mj-lit';
+      lit.dataset.p = p;
+      lit.innerHTML = `<b style="rotate: ${-turns[i]}deg">割</b>`;
+      seat.append(lit);
+    }
     table.append(seat);
     // 名前は回さずに、その人に近い卓の角へ（逆さや縦の文字にしない）
     // 5人は 右下・右上・左上・左下 の角へ順に。観戦で自分の席の名前も左下に出すときは、左の人を少し上へずらす
@@ -821,6 +894,7 @@ function tableEl(s, o, me, watching) {
     center.append(side);
   }
   table.append(center);
+  if (rolls) table.append(diceEl(h));
   return table;
 }
 
@@ -1130,14 +1204,6 @@ function endPanel(s, o, me) {
     revealPart(sum, 'rise', next, t);
     countUp(pts, e.points, next, t);
     next += 800;
-    if (e.ware !== undefined) {
-      const w = document.createElement('p');
-      w.className = 'mj-note mj-wnote';
-      w.textContent = `割れ目: ${name(e.ware)}の${e.ware === e.winner ? '受け取る' : '払う'}点が2倍`;
-      box.append(w);
-      revealPart(w, 'rise', next, t);
-      next += 350;
-    }
     if (e.limit) {
       const lim = document.createElement('span');
       lim.className = 'mj-limit';
@@ -1154,7 +1220,7 @@ function endPanel(s, o, me) {
   }
   if (e.type !== 'draw') {
     box.append(flowPanel(s, e, me, name, next, t));
-    next += 1300;
+    next += 1300 + (e.ware !== undefined ? WARE_MS : 0);
   } else {
     const table = document.createElement('ul');
     table.className = 'mj-deltas';
@@ -1185,13 +1251,16 @@ function endPanel(s, o, me) {
 // 矢印は払った分（ロンは放銃した人1本、ツモはほかの全員）。供託（リーチ棒）は和了した人の増減に入るだけで矢印にしない。流局は今までどおり表（だれがだれに払うかが決まらないため）。
 // 時刻の決め方は和了を一つずつ見せるのと同じ（start ms から。描き直しで途中から続け、押せば飛ばす）
 const FLOW_W = 100, FLOW_H = 64;
+const FLOW_TOP = 15; // 上の席の真ん中をこれより上に置かない（増減の点が卓のふちに重なっていた。2026-12-29）
+const WARE_MS = 700; // 「×2」を押して点を2倍に替える分、増減を待たせる長さ
 function flowPanel(s, e, me, name, start, t) {
   const box = document.createElement('div');
   box.className = 'mj-flow';
   const base = me >= 0 ? me : 0;
+  const late = e.ware !== undefined ? WARE_MS : 0;
   const at = (p) => {
     const a = Math.PI / 2 - (((p - base + s.n) % s.n) * 2 * Math.PI) / s.n; // 下から反時計回り（右が次の人）
-    return [FLOW_W / 2 + 36 * Math.cos(a), FLOW_H / 2 + 22 * Math.sin(a)];
+    return [FLOW_W / 2 + 36 * Math.cos(a), Math.max(FLOW_TOP, FLOW_H / 2 + 22 * Math.sin(a))];
   };
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
@@ -1207,14 +1276,23 @@ function flowPanel(s, e, me, name, start, t) {
     g.innerHTML = `<path class="mj-arrow" pathLength="1" d="M${f1(sx)},${f1(sy)} Q${f1(mx)},${f1(my)} ${f1(ex)},${f1(ey)}" marker-end="url(#mj-ah)"/>`
       + `<text class="mj-alab" x="${f1(mx)}" y="${f1(my + 1.4)}" text-anchor="middle">${(-e.deltas[q]).toLocaleString()}</text>`;
     flowPart(g.firstChild, 'mj-arrow', 550, start, t);
-    flowPart(g.lastChild, 'mj-alab', 250, start + 350, t);
+    const lab = g.lastChild;
+    if (e.plain?.[q]) { // 割れ目: 元の点 → 「×2」→ 2倍の点
+      const x2 = mx + (mx < FLOW_W / 2 ? -12 : 12);
+      lab.classList.add('ware2');
+      lab.insertAdjacentHTML('beforebegin', `<text class="mj-alab pre" x="${f1(mx)}" y="${f1(my + 1.4)}" text-anchor="middle">${e.plain[q].toLocaleString()}</text>`);
+      g.insertAdjacentHTML('beforeend', `<g class="mj-x2"><circle cx="${f1(x2)}" cy="${f1(my)}" r="4.6"/><text x="${f1(x2)}" y="${f1(my + 1.7)}" text-anchor="middle">×2</text></g>`);
+      flowPart(g.querySelector('.pre'), 'mj-was', late + 150, start + 350, t);
+      flowPart(g.querySelector('.mj-x2'), 'mj-x2', 300, start + 800, t);
+      flowPart(lab, 'mj-alab', 200, start + 350 + late, t);
+    } else flowPart(lab, 'mj-alab', 250, start + 350, t);
     svg.append(g);
   }
   box.append(svg);
   for (let p = 0; p < s.n; p++) {
     const [x, y] = at(p);
     const seat = document.createElement('div');
-    seat.className = 'mj-fseat' + (p === e.winner ? ' win' : '');
+    seat.className = 'mj-fseat' + (p === e.winner ? ' win' : '') + (p === e.ware ? ' ware' : '');
     seat.style.left = `${(x / FLOW_W) * 100}%`;
     seat.style.top = `${(y / FLOW_H) * 100}%`;
     const nm = document.createElement('span');
@@ -1229,9 +1307,9 @@ function flowPanel(s, e, me, name, start, t) {
       const dl = document.createElement('i');
       dl.className = 'mj-fdelta ' + (d > 0 ? 'plus' : 'minus');
       dl.textContent = (d > 0 ? '+' : '−') + Math.abs(d).toLocaleString();
-      flowPart(dl, 'mj-fdelta', 400, start + 600, t);
+      flowPart(dl, 'mj-fdelta', 400, start + 600 + late, t);
       seat.append(dl);
-      rollPts(pts, s.scores[p] - d, s.scores[p], start + 600, t);
+      rollPts(pts, s.scores[p] - d, s.scores[p], start + 600 + late, t);
     }
     box.append(seat);
   }
@@ -1306,7 +1384,13 @@ function render(root, s, o) {
   const info = document.createElement('div');
   info.className = 'mj-info';
   const title = document.createElement('span');
-  title.textContent = `${handTitle(s)}${s.kyotaku ? `・供託${s.kyotaku}` : ''}・残り${Math.max(0, liveLeft(h))}枚${h.ware !== undefined ? `・割れ目 ${h.ware === me && !watching ? 'あなた' : o.names[h.ware]}` : ''}`;
+  title.textContent = `${handTitle(s)}${s.kyotaku ? `・供託${s.kyotaku}` : ''}・残り${Math.max(0, liveLeft(h))}枚`;
+  if (h.ware !== undefined) {
+    const w = document.createElement('span');
+    w.className = 'mj-wname';
+    w.textContent = `・割れ目 ${h.ware === me && !watching ? 'あなた' : o.names[h.ware]}`;
+    title.append(w);
+  }
   const dora = document.createElement('span');
   dora.className = 'mj-dora';
   dora.append('ドラ表示 ');
@@ -1325,6 +1409,7 @@ function render(root, s, o) {
   root.append(info);
 
   root.append(tableEl(s, o, me, watching));
+  root.classList.toggle('rolling', !dice.off && h.ware !== undefined); // サイコロを見せている間は、だれが割れ目かを先に出さない
 
   if (h.phase === 'end') { info.after(endPanel(s, o, watching ? -1 : me)); return; } // 結果はスマホでもすぐ見えるよう上に出す
 
@@ -1505,7 +1590,7 @@ export default {
     if (h.phase === 'claim') return cpuClaim(s, p);
     return cpuTurn(s);
   },
-  cpuDelay(s) { return s.h.phase === 'claim' ? 350 : s.h.phase === 'end' ? 1000 : 450; },
+  cpuDelay(s) { return s.h.phase === 'claim' ? 350 : s.h.phase === 'end' ? 1000 : 450 + (s.h.dice && freshHand(s.h) ? diceMs(s.h) + (s.handNo === 0 ? FIRST_WAIT : 0) : 0); },
   referee(s) {
     if (s.over) return null;
     const h = s.h;

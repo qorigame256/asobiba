@@ -1,0 +1,41 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/test-block.mjs",
+    "tools/test-logic.mjs",
+    "tools/test-shogi.mjs",
+    "tools/test-mahjong.mjs"
+  ],
+  "cwd": "copy",
+  "ranPattern": ".",
+  "timeoutSec": 120,
+  "test": [
+    "node",
+    "tools/test-block.mjs",
+    "shogi",
+    "王手将棋（"
+  ],
+  "failPattern": "^NG  (.*?)(?: null| 防げる=.*| \\d+/30| \\{.*)?$",
+  "breaks": [
+    {
+      "name": "決まり手で声を返さない",
+      "file": "app/js/games/shogi.js",
+      "old": "(gaveCheck(b) || outeWon(b))",
+      "new": "gaveCheck(b)",
+      "expect": [
+        "王手将棋: 決まり手で「王手！」の声と一声の間"
+      ]
+    },
+    {
+      "name": "知らせなしでも一声を出す",
+      "file": "app/js/games/shogi.js",
+      "old": "return !s.quiet && outeWon(s) ? END_CALL_MS : 0;",
+      "new": "return outeWon(s) ? END_CALL_MS : 0;",
+      "expect": [
+        "王手の知らせ「なし」なら、決まり手でも出さない"
+      ]
+    }
+  ]
+}

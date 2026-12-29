@@ -9753,6 +9753,25 @@ await heavy('ミニゴルフ', 1.7, async () => {
     assert.ok(ms.every((m) => Bl.apply(st, { ...m, p: 0 })), 'ビリヤード: 手玉を置ける CPU の手が弾かれない');
     assert.ok(ms.some((m) => !m.pot.includes(0)), 'ビリヤード: 手玉を置ける CPU はポケットをかすめる筋を選ばない');
   }
+  // UI・UX の41回目（2026-12-29）: 残りの玉の札・決着の1打の流し直し・CPU の最初の1打
+  {
+    const { trayOf, leftOwn, replayRange } = await import('../app/js/games/billiards.js');
+    const st = (ids, group, more = {}) => ({ rules: { balls: 15 }, balls: ids.map((id) => [id, 5000, 5000]), group, ...more });
+    assert.deepEqual(trayOf(st([0, 1, 8, 9], null), 0), Array(7).fill(null), '残りの玉: 組が決まるまでは番号を出さない');
+    assert.deepEqual(trayOf(st([0, 1, 4, 8, 9, 15], [1, 0]), 0), [9, 0, 0, 0, 0, 0, 15], '残りの玉: 自分の組だけを並べ、落とした玉は空く');
+    assert.deepEqual(trayOf(st([0, 8, 9], [0, 1]), 0), [0, 0, 0, 8, 0, 0, 0], '残りの玉: 全部落としたら8番');
+    const bust = st([0, 2, 5, 9], [0, 1], { last: { p: 0, bust: true } });
+    assert.deepEqual(leftOwn(bust).map(([id]) => id), [2, 5], '決着の1打: 早かった負けで残っていた自分の玉');
+    assert.deepEqual(leftOwn({ ...bust, last: { p: 0 } }), [], '決着の1打: ふつうの決着では囲まない');
+    const fr = Array.from({ length: 60 }, (_, i) => (i < 40 ? [[0, 0, 0], [8, 0, 0]] : [[0, 0, 0]]));
+    assert.deepEqual(replayRange(fr, 8), [19, 46], '決着の1打: 落ちる 0.7秒前から');
+    assert.equal(replayRange(fr, 0), null, '決着の1打: 勝ちの玉が落ちていなければ流さない');
+    for (const balls of [15, 9, 6]) for (let seed = 1; seed <= 20; seed++) {
+      const x = Bl.init(2, seed, { rules: { balls } }), m = Bl.cpu(x, 0), v = Math.hypot(m.vx, m.vy) / 10000;
+      assert.ok(v > 3.29 && v < 3.71, 'CPU の最初の1打は強い');
+      assert.ok(Bl.apply(x, { ...m, p: 0 }), 'CPU の最初の1打が弾かれない');
+    }
+  }
   console.log('billiards OK');
 }
 
