@@ -1,0 +1,241 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-1230.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1230.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "描き直しで「隠して置く」が外れる",
+      "file": "app/js/games/akari.js",
+      "old": "if (o.canMove && ui.key !== key) ui =",
+      "new": "if (ui.key !== key || !o.canMove) ui =",
+      "expect": [
+        "akari-hide"
+      ]
+    },
+    {
+      "name": "印が物差しの外から滑る",
+      "file": "app/js/games/omosa.js",
+      "old": "-Math.min(s.last.wait ? 1 : WEIGHT[kindOf(s.board[s.last.d])], Math.min(s.t[p] - base, span - 1))",
+      "new": "-(s.last.wait ? 1 : WEIGHT[kindOf(s.board[s.last.d])])",
+      "expect": [
+        "omosa-edge"
+      ]
+    },
+    {
+      "name": "「取ればもう1手」が1行",
+      "file": "app/js/games/omosa.js",
+      "old": "tag.classList.add('two'); tag.innerHTML = '取れば<br>もう1手';",
+      "new": "",
+      "expect": [
+        "omosa-cap"
+      ]
+    },
+    {
+      "name": "2行の札で行が伸びる",
+      "file": "app/css/style.css",
+      "old": ".om-tag.two { line-height: 13px; }",
+      "new": ".om-tag.two { line-height: 18px; }",
+      "expect": [
+        "omosa-cap"
+      ]
+    },
+    {
+      "name": "動きを減らす設定でも弾む",
+      "file": "app/css/style.css",
+      "old": "@media (prefers-reduced-motion: reduce) { .tb-last.pop, .tb-act.pop { animation: none; } }",
+      "new": "@media (prefers-reduced-motion: reduce) { .tb-none { animation: none; } }",
+      "expect": [
+        "tame-still"
+      ]
+    },
+    {
+      "name": "同じ手だとタッチが流れない",
+      "file": "app/js/games/sensou.js",
+      "old": "if (tkey && o.fresh) restartReplay(tkey);",
+      "new": "",
+      "expect": [
+        "sensou-again"
+      ]
+    },
+    {
+      "name": "帯が0になったあとも送る",
+      "file": "app/js/games/mannaka.js",
+      "old": "if (ms >= LIMIT || afterOver(key, AFTER_MS)) return;",
+      "new": "if (ms >= LIMIT) return;",
+      "expect": [
+        "after-late"
+      ]
+    },
+    {
+      "name": "開き直すとはじめの幅に戻る",
+      "file": "app/js/games/tower.js",
+      "old": "if (s.ten) top.w = (s.w[me] / 1000) * BASE;",
+      "new": "",
+      "expect": [
+        "tower-ten"
+      ]
+    },
+    {
+      "name": "まだの目盛りが地に沈む",
+      "file": "app/css/style.css",
+      "old": ".sio-seg i { width: 14px; height: 12px; border-radius: 3px; background: color-mix(in srgb, currentColor 16%, transparent); }",
+      "new": ".sio-seg i { width: 14px; height: 12px; border-radius: 3px; background: color-mix(in srgb, currentColor 3%, transparent); }",
+      "expect": [
+        "shio-dark"
+      ]
+    },
+    {
+      "name": "早送りせず最後の形だけ（slide）",
+      "file": "app/js/games/party.js",
+      "old": "const k = quiet() || n <= 0 ? n :",
+      "new": "const k = true ? n :",
+      "expect": [
+        "shown-slide"
+      ]
+    },
+    {
+      "name": "早送りせず最後の形だけ（meiro）",
+      "file": "app/js/games/party.js",
+      "old": "const k = quiet() || n <= 0 ? n :",
+      "new": "const k = true ? n :",
+      "expect": [
+        "shown-meiro"
+      ]
+    },
+    {
+      "name": "早送りせず最後の形だけ（hitofude）",
+      "file": "app/js/games/party.js",
+      "old": "const k = quiet() || n <= 0 ? n :",
+      "new": "const k = true ? n :",
+      "expect": [
+        "shown-hitofude"
+      ]
+    },
+    {
+      "name": "早送りせず最後の形だけ（make10）",
+      "file": "app/js/games/party.js",
+      "old": "const k = quiet() || n <= 0 ? n :",
+      "new": "const k = true ? n :",
+      "expect": [
+        "shown-make10"
+      ]
+    },
+    {
+      "name": "早送りせず最後の形だけ（mizu）",
+      "file": "app/js/games/party.js",
+      "old": "const k = quiet() || n <= 0 ? n :",
+      "new": "const k = true ? n :",
+      "expect": [
+        "shown-mizu"
+      ]
+    },
+    {
+      "name": "ルールが変わっても帯に出ない",
+      "file": "app/js/main.js",
+      "old": "if (n) parts.push(`ルールが${n}つ変わった`);",
+      "new": "",
+      "expect": [
+        "lobby-rules"
+      ]
+    },
+    {
+      "name": "変わった札が光らない",
+      "file": "app/js/main.js",
+      "old": "if (lit[x.key] !== undefined) litRule(c, lit[x.key]);",
+      "new": "",
+      "expect": [
+        "lobby-rules"
+      ]
+    },
+    {
+      "name": "畳んだ見出しが光らない",
+      "file": "app/js/main.js",
+      "old": "if (first.length && !det.open) litRule(sum, Math.max(...first));",
+      "new": "",
+      "expect": [
+        "lobby-rules"
+      ]
+    },
+    {
+      "name": "鍵のかかった部屋で名前が出る",
+      "file": "app/js/main.js",
+      "old": "h: locked ? undefined : S.names?.[S.members[0]] ?? undefined",
+      "new": "h: S.names?.[S.members[0]] ?? undefined",
+      "expect": [
+        "lobby-lock"
+      ]
+    },
+    {
+      "name": "遅くても3本のまま",
+      "file": "app/js/main.js",
+      "old": "return r == null ? 0 : r > SLOW_MS ? 2 : 3;",
+      "new": "return r == null ? 0 : 3;",
+      "expect": [
+        "lobby-sig"
+      ]
+    },
+    {
+      "name": "連勝の札が付かない",
+      "file": "app/js/main.js",
+      "old": "if (Number.isInteger(n) && n >= 2) {\n      const f = document.createElement('span');\n      f.className = 'face-flame';",
+      "new": "if (Number.isInteger(n) && n >= 3) {\n      const f = document.createElement('span');\n      f.className = 'face-flame';",
+      "expect": [
+        "lobby-crown"
+      ]
+    },
+    {
+      "name": "まとめの札に1位が出ない",
+      "file": "app/js/main.js",
+      "old": "  if (sum.best) {\n    const row = document.createElement('div');",
+      "new": "  if (false) {\n    const row = document.createElement('div');",
+      "expect": [
+        "lobby-crown"
+      ]
+    },
+    {
+      "name": "前の絵が描きかけのまま",
+      "file": "app/js/games/oekaki.js",
+      "old": "if (replayOf.get(canvas) === tok) for (;",
+      "new": "if (false) for (;",
+      "expect": [
+        "oekaki-replay"
+      ]
+    },
+    {
+      "name": "取り替える前の札が出ない",
+      "file": "app/js/games/hitai.js",
+      "old": "shown ? `取り替える前 ${cardLabel(s.swapped[p])}` : '取り替えた'",
+      "new": "'取り替えた'",
+      "expect": [
+        "hitai-swap"
+      ]
+    }
+  ]
+}

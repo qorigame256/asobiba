@@ -371,6 +371,8 @@ export default {
         const tag = document.createElement('span');
         tag.className = 'om-tag';
         tag.textContent = nextTurn(after, p) === p ? 'もう1手' : (selTurns(after) ?? '相手へ');
+        // 「取ればもう1手」は右の列（約67px）に1行で入らず、かなの幅が広い字体では時計の枠の外へ出ていた。物差しを狭めないよう2行にする（2026-12-30）
+        if (tag.textContent === '取ればもう1手') { tag.classList.add('two'); tag.innerHTML = '取れば<br>もう1手'; }
         row.append(tag);
       }
       clock.append(row);

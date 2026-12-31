@@ -5302,6 +5302,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .om-tok.step { animation: om-step .45s ease-out; }
 @keyframes om-step { from { transform: translateX(calc(var(--dx) * 100%)); } }
 .om-tag { font-size: .78rem; font-weight: 700; white-space: nowrap; color: var(--accent); }
+.om-tag.two { line-height: 13px; } /* 2行で物差しの高さ（26px）ちょうど。行が伸びて盤がずれないように */
 .om-clock .om-wait { justify-self: center; margin-top: 2px; padding: 4px 14px; font-size: .85rem; } /* 待つ（詳細設定 wait） */
 /* 続けて動けるときの「もう1手！」・動いた順の帯（2026-11-27 の UI・UX の14回目。omosa.js） */
 .om-again { justify-self: start; font-size: .78rem; font-weight: 900; white-space: nowrap; color: #fff; background: #2a241c; border-radius: 999px; padding: 0 7px; animation: om-again .5s cubic-bezier(.3, 1.6, .5, 1) both; }
