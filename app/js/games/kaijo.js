@@ -4,7 +4,7 @@
 //   - まちがえると自分の残り時間だけが減り、0になると爆発してその回は0点。
 //   - 解除したときに残っていた秒数が、そのまま点。
 // Claude の判断:
-//   - 1回のまちがいで10秒減る。まちがえたあと0.6秒は押せない（二度押しで20秒減らないように）。
+//   - 1回のまちがいで10秒減る。まちがえたあと0.6秒は押せない（二度押しで20秒減らないように）。解けて次の仕掛けに替わった直後の0.4秒も押せない（二度押しの2回目が、次の仕掛けのまちがいにならないように）。
 //   - 仕掛けは4種類: 線（1本だけ切る）・ボタン（決まった回数押して決定）・記号（決まった順に押す）・スイッチ（上下をそろえて決定）。1つずつ出し、解けたら次へ。
 //   - 説明書は爆弾ごとに種から作る（決まりを覚えて、読まずに解けないように）。線とボタンは「上から見て、最初に当てはまる行」に従うので、答えはいつも1つ。
 //   - むずかしさ: やさしい（仕掛け2つ・60秒）・ふつう（最初。3つ・90秒）・むずかしい（4つ・120秒。線・記号・説明書の行も増える）。回数は 3（最初）・5・8回。
@@ -16,7 +16,7 @@
 //   - 相手がもう解除か爆発をしていたら、うばえない（自分にも足されない）。うばわれて0になった人は爆発する。
 //   - 解除の手とうばう手が行き違って残りが0以下になっても、解除した人には1点は付ける（その人の画面では間に合っていたため）。
 //   - だれがだれをねらったかは結果で見せる。解いている間は、うばわれた人の時計の横に、うばった人の名前が出る。
-//   - ありのときだけ場面 aim と、局面の aim（席ごとの相手）・adj（席ごとの増えた・減ったミリ秒）・hit（最後にうばった { p, to, ms }）を持つ。手: { p, t: 'aim', q, to } / { p: -1, t: 'go' }
+//   - ありのときだけ場面 aim と、局面の aim（席ごとの相手）・adj（席ごとの増えた・減ったミリ秒）を持つ。手: { p, t: 'aim', q, to } / { p: -1, t: 'go' }
 // UI・UX の39回目（2026-12-28。本人の答え「おすすめ6つを作る」のうちの3つ。分かれ目は Claude の判断）:
 //   - 解除か爆発をした人の画面（観戦の人も）に、ほかの人の小さな爆弾を並べる（minis）。残り秒は各自の画面で数える目安で、まちがい・うばった秒は届いた局面から引く。
 //     自分が解いている間は出さない（画面が長くなり、気も散るため）。
@@ -24,7 +24,7 @@
 //     結果の見出しは「いちばん秒数を残したのは」にそろえた（まちがえると、いちばん早く解いた人が1位とは限らないため）。
 //   - 説明書の線とボタンの行は、押すと線を引いて薄くできる（もう一度押すと戻る）。自分の画面だけで、送らない。印は loc.st.off が覚える。
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（時計あわせと同じ）
-// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'at', q, k: 解いた仕掛けの数, x: まちがえた回数 } / { p, t: 'done', q, ms, x } / { p, t: 'boom', q }
+// 手: { p: -1, t: 'next' | 'close' } / { p, t: 'at', q, k: 解いた仕掛けの数, x: まちがえた回数 } / { p, t: 'done', q, ms, x } / { p, t: 'boom', q, x }
 //   at の k と x は通算の数で送る（同じ手が2回届いても2回目は弾ける）。ms は問題が出てから解除までの時間で、まちがいの分は入れない。
 
 import { mulberry32, esc } from './util.js';
@@ -36,6 +36,7 @@ const SHOWN_MS = 6500;
 const GRACE_MS = 1500;
 const MIN_MS = 800; // これより速い手は弾く
 const LOCK_MS = 600;
+const NEXT_MS = 400; // 解けて次の仕掛けに替わった直後に押せない間（二度押しの2回目が、次の仕掛けの線を切らないように）
 export const MISS_MS = 10000;
 const ROUNDS = [[3, '3回'], [5, '5回'], [8, '8回']];
 const LEVELS = [['easy', 'やさしい（仕掛け2つ・60秒）'], ['normal', 'ふつう（仕掛け3つ・90秒）'], ['hard', 'むずかしい（仕掛け4つ・120秒）']];
@@ -58,7 +59,6 @@ function stealTime(s, p, d) {
   if (!s.adj || d <= 0 || doneOf(s, to)) return;
   const ms = STEAL_MS * d;
   s.adj = s.adj.map((v, q) => (q === p ? v + ms : q === to ? v - ms : v));
-  s.hit = { p, to, ms };
 }
 const doneOf = (s, p) => s.left[p] !== null; // 解除した（残り秒数）か爆発した（0）
 // 残り秒数 ＝ 点
@@ -92,8 +92,8 @@ const wireActText = (a) => (a.t === 'nth' ? `上から${a.n + 1}本目` : `${a.t
 export const btnCond = {
   color: { ok: (b, c) => b.c === c.c, text: (c) => `ボタンが${BTN[c.c][2]}` },
   word: { ok: (b, c) => b.w === c.w, text: (c) => `「${c.w}」と書いてある` },
-  lamps: { ok: (b, c) => b.l >= c.n, text: (c) => `ランプが${c.n}つ以上光る` },
-  dark: { ok: (b, c) => b.l <= c.n, text: (c) => `光るランプが${c.n}つ以下` },
+  lamps: { ok: (b, c) => b.l >= c.n, text: (c) => `ボタンの上のランプが${c.n}つ以上光る` },
+  dark: { ok: (b, c) => b.l <= c.n, text: (c) => `ボタンの上の光るランプが${c.n}つ以下` },
   both: { ok: (b, c) => b.c === c.c && b.w === c.w, text: (c) => `${BTN[c.c][2]}ボタンで「${c.w}」` },
 };
 const ELSE = 'どれでもない';
@@ -206,6 +206,7 @@ export function cpuPlan(s, q, p) {
 
 let loc = null; // この端末の進み { key, k, x, sent, lock, st: いまの仕掛けの途中（切った線・押した数 など） }
 let ui = null;
+let aimFit = null; // 低い画面で、ねらう相手のボタンまでページを送った回（1回に1度だけ）
 
 export default {
   id: 'kaijo',
@@ -226,7 +227,7 @@ export default {
   init(n, seed, { rules = {} } = {}) {
     const level = levelOf(rules);
     const qs = Array.from({ length: roundsOf(rules) }, (_, i) => makeBomb((seed * 31 + i * 7919 + 101) >>> 0, level));
-    return { n, seed, rules, level, qs, q: -1, phase: 'ready', at: Array(n).fill(0), miss: Array(n).fill(0), left: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0, ...(rules.steal && { aim: Array(n).fill(null), adj: Array(n).fill(0), hit: null }) };
+    return { n, seed, rules, level, qs, q: -1, phase: 'ready', at: Array(n).fill(0), miss: Array(n).fill(0), left: Array(n).fill(null), scores: Array(n).fill(0), last: null, log: [], step: 0, ...(rules.steal && { aim: Array(n).fill(null), adj: Array(n).fill(0) }) };
   },
 
   turn() { return null; },
@@ -270,7 +271,6 @@ export default {
         s.left = Array(s.n).fill(null);
         if (s.adj) {
           s.adj = Array(s.n).fill(0);
-          s.hit = null;
           s.aim = s.n === 2 ? [1, 0] : Array(s.n).fill(null);
           if (s.n > 2) s.phase = 'aim';
         }
@@ -330,13 +330,14 @@ export default {
       const s = clone(s0);
       s.step += 1;
       s.left[p] = 0;
+      if (Number.isInteger(m.x) && m.x > s.miss[p] && (m.x - 1) * MISS_MS < most) s.miss[p] = m.x; // 爆発のもとになったまちがい（at では送っていない）。持ち時間を超えるのは最後の1回だけ
       return s;
     }
     return null;
   },
 
   cpuDelay(s) { return s.phase === 'open' || s.phase === 'aim' ? 250 : 500; },
-  cpu(s, p, rules, took) {
+  cpu(s, p, rules, took, own) {
     if (s.phase === 'aim' && s.aim[p] === null) { // 半分は点のいちばん多い人、ほかはくじ
       const key = `${qKey(s)}:aim`, k = `${key}:${p}`;
       if (!aimPlan.has(k)) {
@@ -351,11 +352,11 @@ export default {
     }
     if (s.phase !== 'open' || doneOf(s, p)) return null;
     const plan = cpuPlan(s, s.q, p), n = s.qs[s.q].length;
-    const x = Math.max(plan.miss, s.miss[p]); // 人の席を途中から代わったときは、その人のまちがいを引き継ぐ
+    const x = own === false ? s.miss[p] : Math.max(plan.miss, s.miss[p]); // 人の席を途中から代わったときは、その人のまちがいだけを引き継ぐ（予定のまちがいを足すと、代わった瞬間に爆発したり、戻った人の解除が弾かれたりする）
     const lim = limitOf(s) + adjOf(s, p) - x * MISS_MS;
     const end = Math.round(cpuAt(qKey(s), took, Math.min(plan.at, lim - 1500), lim));
     const t = since(qKey(s));
-    if (t >= lim) return { t: 'boom', q: s.q };
+    if (t >= lim) return { t: 'boom', q: s.q, x };
     if (t >= end) return { t: 'done', q: s.q, ms: Math.max(MIN_MS, Math.round(t)), x };
     const from = cpuFrom(qKey(s), took); // 途中から代わったら、代わった所から進める（始めから数えると、代わった瞬間に何個も解けたことになる）
     const k = Math.min(n - 1, Math.floor(((t - from) / (end - from)) * n));
@@ -381,11 +382,11 @@ export default {
     if (ui?.mount === mount && root.contains(ui.wrap)) {
       ui.chips.replaceWith(chips);
       ui.chips = chips;
-      const was = ui.s;
       ui.s = s;
       ui.o = o;
       ui.minis?.();
-      if (s.adj && me !== null && s.hit !== was.hit && s.adj[me] !== was.adj[me]) ui.moved?.(s.adj[me] - was.adj[me], s.hit.to === me ? o.names[s.hit.p] : '');
+      ui.sync?.();
+      if (s.adj) ui.moved?.();
       return;
     }
 
@@ -451,27 +452,44 @@ export default {
       }
       if (ms <= 0 && !watching && o.canMove && !loc.sent) {
         loc.sent = true;
-        o.onMove({ t: 'boom', q: s.q });
+        o.onMove({ t: 'boom', q: s.q, x: loc.x });
       }
     };
     const timer = setInterval(tick, 100);
-    const float = (text, plus) => {
+    const float = (text, plus, who) => {
+      clock.parentElement.querySelector('.kjo-minus')?.remove(); // 続けて出るときは重ねない
       const f = document.createElement('span');
       f.className = `kjo-minus${plus ? ' plus' : ''}`;
       f.textContent = text;
+      if (who) f.append(' ', Object.assign(document.createElement('small'), { textContent: who })); // 幅が足りなければ名前だけ下の行へ
       clock.parentElement.append(f);
       setTimeout(() => f.remove(), 1100);
     };
-    my.moved = (ms, who) => {
-      float(`${ms > 0 ? '+' : '−'}${Math.abs(ms) / 1000}秒${who ? ` ${cutName(who, 6)}` : ''}`, ms > 0);
-      if (ms < 0) play('pop');
-      tick();
+    // うばった・うばわれた秒の字。2人が同時に動くと、手の一覧がいったんホストの形に戻ってから足し直されるので、
+    // 前の局面との差でなく「どこまで字にしたか」（seen）で決める（差で出すと、同じ3秒が2回出たり、−6秒 と出たりした）
+    if (s.adj && !watching) {
+      const got = (x) => x.adj[me] + STEAL_MS * x.aim.reduce((v, to, p) => v + (to === me ? x.at[p] : 0), 0); // 自分がうばった分だけ（うばわれた分を戻して数える）
+      const seen = { at: s.at.slice(), got: got(s) };
+      my.moved = () => {
+        const x = my.s, by = x.at.map((_, p) => p).filter((p) => x.aim[p] === me && x.at[p] > seen.at[p]);
+        const lost = by.reduce((v, p) => v + (x.at[p] - seen.at[p]) * STEAL_MS, 0), plus = got(x) - seen.got;
+        if (lost) { float(`−${lost / 1000}秒`, false, by.map((p) => cutName(my.o.names[p], 6)).join('・')); play('pop'); } else if (plus > 0) float(`+${plus / 1000}秒`, true);
+        seen.at = seen.at.map((v, p) => Math.max(v, x.at[p]));
+        seen.got = Math.max(seen.got, got(x));
+      };
+    }
+
+    // 合図が途切れている間に CPU が代わりに進めた分へ追いつく（ここは描き直さないので、上の「続ける」を通らない）。進んだときだけ作り直す（押している途中のボタンを消さない）
+    if (!watching) my.sync = () => {
+      loc.x = Math.max(loc.x, my.s.miss[me]);
+      if (my.s.at[me] > loc.k) { loc.k = my.s.at[me]; loc.st = null; paint(); }
     };
 
     const next = () => {
       play('correct');
       loc.k += 1;
       loc.st = null;
+      loc.lock = performance.now() + NEXT_MS;
       if (loc.k >= mods.length) {
         loc.sent = true;
         o.onMove({ t: 'done', q: s.q, ms: Math.max(MIN_MS, Math.round(since(key))), x: loc.x });
@@ -583,7 +601,9 @@ export default {
     note.className = 'cc-log';
     note.textContent = s.aim[me] === null ? '決めなければ、次の席の人をねらいます' : `${o.names[s.aim[me]]} をねらいます。みんなを待っています…`;
     wrap.append(list, note);
-    if (can) timeUp(list, note, AIM_MS - since(key));
+    if (!can) return;
+    if (aimFit !== key) { aimFit = key; fitInView(card, list); }
+    timeUp(list, note, AIM_MS - since(key));
   },
 
   // 答えを見せる

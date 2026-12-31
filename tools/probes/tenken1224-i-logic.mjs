@@ -255,7 +255,7 @@ for (const [id, sel] of [['narabe', '#board button'], ['mizu', '#board button'],
     await tick(100, 50); const st = D.replay(S); if (g.result(st)) { await go('doubt'); continue; }
     const b = $$('#board button').find((x) => x.textContent === 'ダウト！' && !x.disabled);
     if (!b) { if (g.canAct(st, me()) && st.phase !== 'doubt') { const m = g.cpu(st, me(), S.rules?.doubt ?? {}); if (m) D.onBoardMove(m); } continue; }
-    const type = got.length ? 'touch' : 'mouse', n0 = mine(); fire(b, 'pointerdown', { pointerType: type }); const n1 = mine(); fire(b, 'click', { detail: 1 }); got.push(`${type}:${n1 - n0},${mine() - n0}`); await tick(500, 50);
+    const type = got.length ? 'touch' : 'mouse', n0 = mine(); fire(b, 'pointerdown', { pointerType: type }); const n1 = mine(); fire(b, 'pointerup', { pointerType: type }); fire(b, 'click', { detail: 1 }); got.push(`${type}:${n1 - n0},${mine() - n0}`); await tick(500, 50);
   }
   ok('ダウト: マウスは押した瞬間・指は離したときに、1回だけ効く', got.join() === 'mouse:1,1,touch:0,1', got.join());
 }

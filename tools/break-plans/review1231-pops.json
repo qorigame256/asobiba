@@ -1,0 +1,338 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/css/style.css",
+    "app/index.html",
+    "tools/probes/review1231-pops-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1231-pops-logic.mjs"
+  ],
+  "failPattern": "^NG  (.+?)(?:  .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 180,
+  "stopEarly": true,
+  "breaks": [
+    { "name": "小窓: 待合室を挟まない「もう一回」では閉じない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "if (began || (mine && !sameRound)) dropForRound();",
+      "new": "if (began) dropForRound();",
+      "expect": [
+        "小窓: もう一回で始まったら、友だちのお開きの小窓を閉じる"
+      ] },
+    { "name": "小窓: 部屋の知らせのたびに閉じる",
+      "file": "app/js/main.js",
+      "old": "if (began || (mine && !sameRound)) dropForRound();",
+      "new": "if (mine) dropForRound();",
+      "expect": [
+        "小窓: 同じ対局の間に人が入った知らせでは、投票の小窓を閉じない"
+      ] },
+    { "name": "小窓: 席にいない人の分も閉じる",
+      "file": "app/js/main.js",
+      "old": "if (began || (mine && !sameRound)) dropForRound();",
+      "new": "if (began || !sameRound) dropForRound();",
+      "expect": [
+        "小窓: 次の対局の席にいない観戦の人の小窓は、今までどおり残す"
+      ] },
+    { "name": "小窓: 作った人の画面では閉じない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (S.und) return;\n  dropForRound();",
+      "new": "  if (S.und) return;",
+      "expect": [
+        "小窓: もう一回で始まったら、作った人のお開き付きの「部屋を出ますか？」を閉じる（部屋には残る）"
+      ] },
+    { "name": "小窓: ふつうの「部屋を出ますか？」も閉じる",
+      "file": "app/js/main.js",
+      "old": "body > :is(.picker-pop, .award-pop, .leave-pop.party):not(.closing)",
+      "new": "body > :is(.picker-pop, .award-pop, .leave-pop):not(.closing)",
+      "expect": [
+        "小窓: 友だちのふつうの「部屋を出ますか？」は閉じない"
+      ] },
+    { "name": "抽選: 小窓をいつもいちばん上に出す（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "document.body.insertBefore(drawPopEl, document.querySelector('body > .award-pop:not(.closing)'));",
+      "new": "document.body.append(drawPopEl);",
+      "expect": [
+        "抽選: お開き・表彰が出ている間は、抽選の小窓をその下に出す"
+      ] },
+    { "name": "抽選: 部屋を作った人が出ても続ける（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "        S.draw = null; // 決める人がいなくなったので",
+      "new": "        // 決める人がいなくなったので",
+      "expect": [
+        "抽選: 部屋を作った人が出たら、抽選をやめて知らせだけを出す",
+        "抽選: お開きのあと部屋を作った人が出たら、抽選だけが消える（お開きは残り、閉じると知らせが出る）"
+      ] },
+    { "name": "王手将棋: 王冠を一声の分だけ待たせない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "if (endHold || callMs) { crownLater(wait); trailLater(wait); }",
+      "new": "if (endHold) { crownLater(endHold); trailLater(endHold); }",
+      "expect": [
+        "王手将棋: 王冠も判子のころに落ち始める"
+      ] },
+    { "name": "王手将棋: 名場面を一声の分だけ待たせない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "if (wait) { sceneMemo.hold = wait; status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', wait + 'ms'); }",
+      "new": "if (hold || endHold) { sceneMemo.hold = hold || endHold; status.querySelector('.scenes:not(.still)')?.style.setProperty('--hold', (hold || endHold) + 'ms'); }",
+      "expect": [
+        "王手将棋: 名場面も判子のあとに出す"
+      ] },
+    { "name": "王手将棋: 飛ばしたら、王冠を一声の前に落とす（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "crownLater(endCallMs, true);",
+      "new": "crownLater(0, true);",
+      "expect": [
+        "王手将棋: 友だちの画面で、飛ばしたときの王冠は判子のころに落ち始める",
+        "王手将棋: 観戦の人の画面で、飛ばしたときの王冠は判子のころに落ち始める"
+      ] },
+    { "name": "王手将棋: 描き直しで一声の長さを忘れる（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "if (fresh || !res) endCallMs = callMs;",
+      "new": "endCallMs = callMs;",
+      "expect": [
+        "王手将棋: 友だちの画面で、成績の知らせのあとにスローを飛ばしても、一声の間は文が読めない",
+        "王手将棋: 観戦の人の画面で、成績の知らせのあとにスローを飛ばしても、一声の間は文が読めない"
+      ] },
+    { "name": "形勢の帯: 判子を待たせない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail, :scope > .judge-bar');\n  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail, :scope > .judge-bar')",
+      "new": "const parts = () => el('status').querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail');\n  status.querySelectorAll(':scope > .status-main, :scope > .tally, :scope > .streak, :scope > .turn-band, :scope > .trail')",
+      "expect": [
+        "形勢の帯: 観戦の画面でも、判子より先に「勝ちそう」と読めない"
+      ] },
+    { "name": "スロー: 飛ばしたとき、王冠の動きの過ぎた分を足さない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "ms + (skip ? Number(",
+      "new": "ms + (skip && ms ? Number(",
+      "expect": [
+        "スロー: 押して飛ばしたとき、王冠が押した時から落ちる（いきなり乗っていない）"
+      ] },
+    { "name": "段: 判子を待たせない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (dock) dock.style.visibility = 'hidden';",
+      "new": "",
+      "expect": [
+        "段: 判子を待たせる遊びでは、判子と一緒に出る",
+        "段: 決め手のスローでは、判子と一緒に出る"
+      ] },
+    { "name": "段: 時間が来ても見せない",
+      "file": "app/js/main.js",
+      "old": "[...parts(), dock].forEach",
+      "new": "[...parts()].forEach",
+      "expect": [
+        "段: 判子を待たせる遊びでは、判子と一緒に出る",
+        "段: 決め手のスローでは、判子と一緒に出る"
+      ] },
+    { "name": "段: 画面が替わっても、見えないままにする",
+      "file": "app/js/main.js",
+      "old": "  el('dock').style.removeProperty('visibility'); // 判子を待つ間は holdEndText が隠す",
+      "new": "",
+      "expect": [
+        "段: 待つ間にみんなで待合室へ戻ったら、「始める」の段が見える",
+        "段: 待つ間に次の対局へ進み、待たせない決着になったら、すぐ見える",
+        "段: 決着が消えたあと、次の決着で見えないまま残らない"
+      ] },
+    { "name": "段: スローを飛ばしても見せない",
+      "file": "app/js/main.js",
+      "old": "for (const x of [...el('status').children, el('dock')])",
+      "new": "for (const x of el('status').children)",
+      "expect": [
+        "スロー: 押して飛ばしたら、結果の文も段もすぐ出る"
+      ] },
+    { "name": "20秒: 決着から数える（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "S.againStart = againFrom();",
+      "new": "S.againStart = Date.now();",
+      "expect": [
+        "20秒: 部屋を作った人の端末は、判子から20秒で待合室へ戻す"
+      ] },
+    { "name": "20秒: 予約だけ決着から数える",
+      "file": "app/js/main.js",
+      "old": "S.againStart + AGAIN_MS + 50 - Date.now());",
+      "new": "AGAIN_MS + 50);",
+      "expect": [
+        "20秒: 部屋を作った人の端末は、判子から20秒で待合室へ戻す"
+      ] },
+    { "name": "20秒: 帯と字を決着から減らす（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "S.againSeen[key] ??= againFrom();",
+      "new": "S.againSeen[key] ??= Date.now();",
+      "expect": [
+        "段: 判子を待たせる遊びの残り時間の帯は、判子のときに満タン",
+        "段: 決め手のスローの残り時間の帯は、判子のときに満タン",
+        "段: 観戦の人の「残り ◯秒」は 20 から始まり、判子から減る"
+      ] },
+    { "name": "20秒: 待つ間の字が20を超える",
+      "file": "app/js/main.js",
+      "old": "(AGAIN_MS - Math.max(0, Date.now() - (S?.againSeen?.[key] ?? Date.now()))) / 1000",
+      "new": "(AGAIN_MS - (Date.now() - (S?.againSeen?.[key] ?? Date.now()))) / 1000",
+      "expect": [
+        "段: 観戦の人の「残り ◯秒」は 20 から始まり、判子から減る"
+      ] },
+    { "name": "room-1: 判子を待つ長さを部屋へ知らせない（前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (ms) send({ type: 'hold'",
+      "new": "  if (false) send({ type: 'hold'",
+      "expect": [
+        "20秒のずれ: ふつうの端末は、判子を待つ長さを1回だけ部屋へ知らせる"
+      ] },
+    { "name": "room-1: 届いた長さを使わない（前の形）",
+      "file": "app/js/main.js",
+      "old": "      onHold(msg);\n",
+      "new": "",
+      "expect": [
+        "20秒のずれ: 作った人だけ「動きを減らす」でも、友だちの判子から20秒で待合室へ戻す",
+        "20秒のずれ: 作った人の判子の方が早いとき（ビリヤードで最後に打った など）も、いちばん遅い人の判子から20秒",
+        "20秒のずれ: 「動きを減らす」友だちの「残り ◯秒」も、作った人の判子から減る"
+      ] },
+    { "name": "room-1: 予約を直さない",
+      "file": "app/js/main.js",
+      "old": "{ S.againStart = from; againTimeout(); }",
+      "new": "{ S.againStart = from; }",
+      "expect": [
+        "20秒のずれ: 作った人だけ「動きを減らす」でも、友だちの判子から20秒で待合室へ戻す"
+      ] },
+    { "name": "room-1: 出ている帯を直さない",
+      "file": "app/js/main.js",
+      "old": "    for (const d of document.querySelectorAll('.again-drain')) {",
+      "new": "    for (const d of []) {",
+      "expect": [
+        "20秒のずれ: 作った人の残り時間の帯も、その判子から減り始める"
+      ] },
+    { "name": "room-1: 帯を作り直さず、数え始めだけ替える（届くまでに過ぎた分だけ、帯が早まる）",
+      "file": "app/js/main.js",
+      "old": "      const n = d.cloneNode();\n",
+      "new": "      const n = d;\n",
+      "expect": [
+        "20秒のずれ: 作った人の残り時間の帯も、その判子から減り始める"
+      ] },
+    { "name": "room-1: 途切れていた人から届いても描き直さない",
+      "file": "app/js/main.js",
+      "old": "      onHold(msg);\n      if (!wasAlive) render();\n",
+      "new": "      onHold(msg);\n",
+      "expect": [
+        "20秒のずれ: 知らせが届いても描き直さない（途切れていた人からのときだけ描き直す）"
+      ] },
+    { "name": "room-1: 届くたびに描き直す",
+      "file": "app/js/main.js",
+      "old": "      onHold(msg);\n      if (!wasAlive) render();\n",
+      "new": "      onHold(msg);\n      render();\n",
+      "expect": [
+        "20秒のずれ: 知らせが届いても描き直さない（途切れていた人からのときだけ描き直す）"
+      ] },
+    { "name": "room-1: 部屋にいない人の知らせでも延ばす",
+      "file": "app/js/main.js",
+      "old": "msg.round !== S.round || !S.members.includes(msg.from) || !Number.isInteger(msg.ms)",
+      "new": "msg.round !== S.round || !Number.isInteger(msg.ms)",
+      "expect": [
+        "20秒のずれ: 別の対局・部屋にいない人・形の違う知らせでは延ばさない"
+      ] },
+    { "name": "room-1: 上限が無い",
+      "file": "app/js/main.js",
+      "old": "w.ms = Math.min(msg.ms, HOLD_MAX);",
+      "new": "w.ms = msg.ms;",
+      "expect": [
+        "20秒のずれ: 大きすぎる知らせでも、延ばすのは12秒まで"
+      ] },
+    { "name": "room-4: スローを飛ばしても、名場面は前の時刻のまま（前の形）",
+      "file": "app/js/main.js",
+      "old": "  sceneLater(endCallMs);\n",
+      "new": "",
+      "expect": [
+        "スロー: 押して飛ばしたら、名場面も判子の0.9秒あとから出る",
+        "王手将棋: 友だちの画面で、飛ばしたときの名場面は判子の0.9秒あとから"
+      ] },
+    { "name": "room-4: 判子の前の一声を待たずに名場面を出す",
+      "file": "app/js/main.js",
+      "old": "  sceneLater(endCallMs);",
+      "new": "  sceneLater(0);",
+      "expect": [
+        "王手将棋: 友だちの画面で、飛ばしたときの名場面は判子の0.9秒あとから",
+        "王手将棋: 観戦の人の画面で、飛ばしたときの名場面は判子の0.9秒あとから"
+      ] },
+    { "name": "app-3: 広告を見ている人がいても20秒を止めない（前の形）",
+      "file": "app/js/main.js",
+      "old": "againNeed().some((id) => adIds().includes(id)) || (",
+      "new": "(",
+      "expect": [
+        "広告: 友だちが見ている間は、20秒を過ぎても待合室へ戻さない",
+        "広告: 部屋のみんなへ知らせ、残り時間の帯も出さない",
+        "広告: 友だちの画面でも、見ている間は残り時間を出さず、見終わったら20秒から"
+      ] },
+    { "name": "app-3: 閉じた知らせの来ない広告を、いつまでも待つ",
+      "file": "app/js/main.js",
+      "old": "  setTimeout(() => { if (S === session && resultKey() === rk && adOver(id)) tellAgain(); }, SHOW_WAIT_MS);\n",
+      "new": "",
+      "expect": [
+        "広告: 閉じた知らせが来ないまま120秒たったら、待つのをやめて20秒を数え直す"
+      ] },
+    { "name": "app-3: 広告の途中でアプリを閉じた人を待ち続ける",
+      "file": "app/js/main.js",
+      "old": "    adsGone();\n",
+      "new": "",
+      "expect": [
+        "広告: 途中でアプリを閉じた人（合図が途切れた人）は、途切れたと分かったら待たない"
+      ] },
+    { "name": "app-3: だれからの知らせでも止める",
+      "file": "app/js/main.js",
+      "old": "  if (round === S.round && adOn(id)) tellAgain();\n}\nfunction adOn(id) {\n  if (!againNeed().includes(id) || againIds().includes(id) || adIds().includes(id)) return false;\n",
+      "new": "  if (adOn(id)) tellAgain();\n}\nfunction adOn(id) {\n",
+      "expect": [
+        "広告: 前の対局・部屋にいない人・もう OK した人の知らせでは止めない"
+      ] },
+    { "name": "app-3: 前の版の OK のとき、見終わったことを数えない",
+      "file": "app/js/main.js",
+      "old": "if (saw) tellAgain(); return;",
+      "new": "return;",
+      "expect": [
+        "広告: 見ている間にルールが変わったら、押したときの版の OK は数えず、20秒を数え直す"
+      ] },
+    { "name": "app-3: 広告を見ている人を、部屋の覚えに残す",
+      "file": "app/js/main.js",
+      "old": "  if (data.again?.ads) data.again = { ...data.again, ads: undefined };",
+      "new": "",
+      "expect": [
+        "広告: 部屋の覚えには残さない（読み込み直すと、待つ上限の予約が無くなるため）"
+      ] },
+    { "name": "app-3: 友だちの画面で、見ている人の印を捨てる",
+      "file": "app/js/main.js",
+      "old": "...(Array.isArray(ag.ads) ? { ads: ag.ads.filter((id) => typeof id === 'string') } : {})",
+      "new": "",
+      "expect": [
+        "広告: 友だちの画面でも、見ている間は残り時間を出さず、見終わったら20秒から"
+      ] },
+    { "name": "app-3: OK が届いた人を、見ている人から外さない",
+      "file": "app/js/main.js",
+      "old": "  const on = ads.filter((id) => !ids.includes(id));",
+      "new": "  const on = ads;",
+      "expect": [
+        "広告: 友だちが見終わって OK を送ったら、返事を待たずに自分の画面でも残り時間が動く"
+      ] },
+    { "name": "app-3: あいさつに載った「見ている」を数えない（room2-2 の前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (S.order && msg.ad === S.round) adOn(msg.from); else adOver(msg.from);\n",
+      "new": "  if (!(S.order && msg.ad === S.round)) adOver(msg.from);\n",
+      "expect": [
+        "広告: 見始めた知らせを逃しても、戻ったあいさつに載っていれば止める"
+      ] },
+    { "name": "app-3: あいさつに載っていない人を、見終わったと見ない（room2-3 の前の形）",
+      "file": "app/js/main.js",
+      "old": "adOn(msg.from); else adOver(msg.from);\n",
+      "new": "adOn(msg.from);\n",
+      "expect": [
+        "広告: 途中で読み込み直した人（あいさつに載っていない人）は、もう見ていないと見て、20秒を数え直す"
+      ] },
+    { "name": "app-3: 見終わったときのルールの版で OK を送る（前の形）",
+      "file": "app/js/main.js",
+      "old": "afterAd(() => sayAgain(true, false, v), sayAd)",
+      "new": "afterAd(() => sayAgain(true), sayAd)",
+      "expect": [
+        "広告: 押してから見終わるまでにルールが変わったら、押したときの版で送り、もう一度押せる"
+      ] }
+  ]
+}

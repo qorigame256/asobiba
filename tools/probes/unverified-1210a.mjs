@@ -175,7 +175,7 @@ async function againVer({ host, guests, sleep, shot, ok }) {
   await sleep(500);
   // ゲストは変わる前の画面のまま「✅ もう一回」を押す
   const pressed = await q(g, () => {
-    const b = [...document.querySelectorAll('.again-box button, #dock button')].find((x) => x.textContent.includes('もう一回') && !x.disabled);
+    const b = [...document.querySelectorAll('.again-box button, #dock button')].find((x) => x.textContent.includes('もう一回') && !x.disabled && x.checkVisibility({ visibilityProperty: true }));
     if (!b) return false;
     b.click();
     return true;
@@ -193,7 +193,7 @@ async function againVer({ host, guests, sleep, shot, ok }) {
   await shot(g, 'again-ver-guest');
   ok('2 知らせが届いたあと、ゲストの画面でも OK が外れている', guestSelf === false, guestSelf);
   // 押し直すと数えられる（全員そろうと次の対局が始まるので、部屋を作った人は押さない）
-  await q(g, () => [...document.querySelectorAll('.again-box button, #dock button')].find((x) => x.textContent.includes('もう一回') && !x.disabled)?.click());
+  await q(g, () => [...document.querySelectorAll('.again-box button, #dock button')].find((x) => x.textContent.includes('もう一回') && !x.disabled && x.checkVisibility({ visibilityProperty: true }))?.click());
   ok('3 押し直した OK は数えられる', await waitFor(host, () => [...document.querySelectorAll('.again-who')].find((x) => x.textContent.includes('ゲスト1'))?.classList.contains('ok'), null, 6000));
   return { hostSees, guestSelf, held };
 }
@@ -302,7 +302,7 @@ async function gainReset({ host, guests, sleep, shot, ok, readyAll }) {
         window.__plus.length = 0;
         window.__freshAt = null;
         const t = setInterval(() => {
-          const b = [...document.querySelectorAll('.again-box button, #dock button')].find((x) => x.textContent.includes('もう一回') && !x.disabled);
+          const b = [...document.querySelectorAll('.again-box button, #dock button')].find((x) => x.textContent.includes('もう一回') && !x.disabled && x.checkVisibility({ visibilityProperty: true }));
           if (b) b.click();
           const s = window.__s;
           if (s && s.pl?.every((P) => P.frames.length === 0 && P.f === 0)) { window.__freshAt = performance.now(); clearInterval(t); }

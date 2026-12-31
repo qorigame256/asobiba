@@ -437,9 +437,9 @@ function mount(root, opts) {
       const txt = game.over ? 'おしまい' : game.last === -1 ? '引き分け' : `${seatName(game.last)} の勝ち！`;
       g.save(); // 力士と名札に重なっても読めるように、土俵の色の縁を付ける
       g.strokeStyle = 'rgba(243, 228, 194, .92)'; g.lineWidth = 8; g.lineJoin = 'round';
-      g.strokeText(txt, SIZE / 2, SIZE / 2 - 30);
+      g.strokeText(txt, SIZE / 2, SIZE / 2 - 30, SIZE * 0.94);
       g.restore();
-      g.fillText(txt, SIZE / 2, SIZE / 2 - 30);
+      g.fillText(txt, SIZE / 2, SIZE / 2 - 30, SIZE * 0.94); // 名前が長いときは縮めて収める（縁と同じ幅を渡す）
     }
     // 自分のぐらつき
     if (me >= 0) {

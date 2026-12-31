@@ -27,8 +27,8 @@
     {
       "name": "同時に動くときの手の足し直しで、ゲストの手を捨てる",
       "file": "app/js/main.js",
-      "old": "    st = next;\n    S.moves.push(m);\n  }\n  saveRoom();\n  sendMoves();",
-      "new": "    st = next;\n  }\n  saveRoom();\n  sendMoves();",
+      "old": "    st = next;\n    S.moves.push(m);\n  }\n  saveRoom();\n  sendMovesSoon();",
+      "new": "    st = next;\n  }\n  saveRoom();\n  sendMovesSoon();",
       "expect": [
         "jinro-same",
         "poker-ok"

@@ -1,0 +1,83 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/probes/kaijo-two.mjs",
+  "tools/probes/review1231-kaijo.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "PROBE_CHECK": "one-kaijo"
+ },
+ "test": [
+  "node",
+  "tools/play-two.mjs",
+  "kaijo",
+  "--script",
+  "tools/probes/review1231-kaijo.mjs",
+  "--no-start",
+  "--guests",
+  "0",
+  "--cpus",
+  "1",
+  "--timeout",
+  "150"
+ ],
+ "failPattern": "^NG  (\\S+)",
+ "ranPattern": "^(OK|NG)  ",
+ "timeoutSec": 200,
+ "breaks": [
+  {
+   "name": "代打の CPU が進めた分に追いつかない（直す前の形）",
+   "file": "app/js/games/kaijo.js",
+   "old": "      ui.sync?.();\n",
+   "new": "",
+   "expect": [
+    "1"
+   ]
+  },
+  {
+   "name": "うばった秒の字を、前の局面との差で出す（直す前の形）",
+   "file": "app/js/games/kaijo.js",
+   "old": "seen.got = Math.max(seen.got, got(x));",
+   "new": "seen.got = got(x);",
+   "expect": [
+    "3"
+   ]
+  },
+  {
+   "name": "爆発の手に、最後のまちがいを載せない（直す前の形）",
+   "file": "app/js/games/kaijo.js",
+   "old": "o.onMove({ t: 'boom', q: s.q, x: loc.x });",
+   "new": "o.onMove({ t: 'boom', q: s.q });",
+   "expect": [
+    "4"
+   ]
+  },
+  {
+   "name": "解けた直後にすぐ押せる（直す前の形）",
+   "file": "app/js/games/kaijo.js",
+   "old": "const NEXT_MS = 400;",
+   "new": "const NEXT_MS = 0;",
+   "expect": [
+    "5"
+   ]
+  },
+  {
+   "name": "「−3秒 名前」の幅に上限が無い（直す前の形）",
+   "file": "app/css/style.css",
+   "old": "max-width: calc(100% - 5.6rem - 92px)",
+   "new": "max-width: none",
+   "expect": [
+    "6"
+   ]
+  }
+ ]
+}

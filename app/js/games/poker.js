@@ -21,7 +21,7 @@
 //   ホストの端末で NEXT_MS（10秒）たつ（{ p: -1, t: 'next' }。referee）と次の勝負へ。OK した人は h.ok。CPU は1.5秒で OK する。
 //   全員が同時に押すので、この間だけホストが手を足し直す（concurrent。main.js の rebase）。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { SUITS, JOKER, suitOf, rankOf, makeDeck, cardEl, backEl, turnUp, fanHand, dragSort, ownOrder, setOwnOrder, peekBox } from './cards.js';
 import { since } from './party.js';
 
@@ -796,7 +796,7 @@ export default {
         b.type = 'button';
         b.className = 'btn primary';
         b.textContent = 'OK（次の勝負へ）';
-        b.onclick = () => o.onMove({ t: 'next' });
+        tapUp(b, () => o.onMove({ t: 'next' })); // 押している間にほかの人が OK すると作り直される
         actions.append(b);
         root.append(actions);
       }

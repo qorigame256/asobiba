@@ -129,7 +129,7 @@ for (let seed = 0; seed < (QUICK ? 3 : 8); seed++) {
     assert.equal(q.st, 2, 'ビーチ: CPU は旗に着いてから飛びこむ');
     assert.ok(Math.hypot(q.x - pl.x1, q.y - pl.y1) < 1e-6);
   }
-  const c = runCpus(4, seed, { mode: 'count', rounds: '3' });
+  const c = runCpus(4, seed + 1000, { mode: 'count', rounds: '3' }); // 種を変える（同じ種だと、CPU の道の覚え cpuPlans が上の6人の対局のまま使われ、4人の旗の並びと合わない。種 7002 で旗が5本しか取られなかった）
   assert.ok(G.result(c.st) && c.st.r === 3 && c.st.pts.reduce((a, b) => a + b, 0) >= 6, `ビーチ: 回数の形でも CPU どうしで最後まで（種 ${seed}）`);
 }
 // CPU の速さの目安: 着くまでの時間は 反応＋起き上がり＋距離/速さ。いちばん近い旗でも2秒はかかる

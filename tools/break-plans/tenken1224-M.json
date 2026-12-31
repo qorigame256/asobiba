@@ -36,7 +36,7 @@
     {"name":"煙を覚えない（描き直しで消える）","file":"app/js/main.js","old":"} else if (ago < SMOKE_MS && flameFx.smoke.has(id)) {","new":"} else if (was >= 2) {","expect":["数え上げの間: 途中で描き直しても続きから"]},
     {"name":"煙を何度も出す","file":"app/js/main.js","old":"ago < SMOKE_MS && flameFx.smoke.has(id)","new":"flameFx.smoke.has(id)","expect":["数え上げの間: 終わったあとの描き直しでは、もう煙を出さない"]},
     {"name":"点の線を遅らせない","file":"app/js/main.js","old":"trailMemo.at = Date.now() + ms;","new":"","expect":["数え上げの間: 点の線も"]},
-    {"name":"点の線を隠さない","file":"app/js/main.js","old":".turn-band, :scope > .trail').forEach","new":".turn-band').forEach","expect":["数え上げの間: 点の線も隠す"]},
+    {"name":"点の線を隠さない","file":"app/js/main.js","old":".turn-band, :scope > .trail, :scope > .judge-bar').forEach","new":".turn-band, :scope > .judge-bar').forEach","expect":["数え上げの間: 点の線・順番の帯・形勢の帯も隠す"]},
     {"name":"すごろく: 札を振った人のままにする","file":"app/js/games/sugoroku.js","old":"(s.phase === 'end' ? !done && L.p : s.turn) === p","new":"(done ? s.phase !== 'end' && s.turn : L.p) === p","expect":["すごろく: 動いている間も、盤の名前の札は上の帯と同じ人"]},
     {"name":"すごろく: 決着で札を消す","file":"app/js/games/sugoroku.js","old":"(s.phase === 'end' ? !done && L.p : s.turn) === p","new":"(s.phase === 'end' ? false : s.turn) === p","expect":["すごろく: 決着の動きの間は振った人のまま"]},
     {"name":"数字タッチ: 行を隠して置かない","file":"app/js/games/numtouch.js","old":"${someone ? '' : ' style=\"visibility:hidden\"'}","new":"","expect":["数字タッチ: 締め切りの行の場所をいつも空けておく"]},

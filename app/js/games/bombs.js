@@ -33,7 +33,7 @@
 // 進行: ready →(3秒)→ go → play → 生き残りが1人以下で end
 // 手: { p: -1, t: 'go' } / { p, t: 'boom', n: その人の何回目の爆発か } / { p, t: 'send', n: 何回目の送りか, k: 5 | 10, to?: ねらった席（送る相手が「選べる」のときだけ） }
 
-import { mulberry32 } from './util.js';
+import { mulberry32, tapUp } from './util.js';
 import { since, scoreChips, leftFlash } from './party.js';
 import { fitCanvas, toBoard, clamp, centerInView } from './action.js';
 
@@ -332,11 +332,13 @@ function aimChips(chips, s, me) {
     chip.setAttribute('aria-pressed', String(on));
     chip.tabIndex = 0;
     chip.title = on ? 'この人をねらっています（押すとくじに戻る）' : '押すと、この人へ爆弾を送る';
+    const was = ui;
     const pick = () => {
+      if (ui !== was) return; // 次の対局に替わった
       ui.aim = ui.aim === p ? null : p;
       aimChips(ui.chips, ui.cur.s, ui.me);
     };
-    chip.onclick = pick;
+    tapUp(chip, pick); // 押している間にほかの人が爆発・発射すると作り直される
     chip.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
   });
 }

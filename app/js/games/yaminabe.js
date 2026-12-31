@@ -36,7 +36,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: put → lid → pull → took →（eat → close → pull …）→ shown → next → put … → end
 // 手: { p, t: 'put', r: 何回目, i: 手元の何番目 } / { p, t: 'eat', r, k: 何口目, go: もう1口か, to?: あーんの相手 } / { p: -1, t: 'lid' | 'took' | 'close' | 'next' }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, fitInView, landCap, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 import { drawItem, drawPot, PULL_MS, REVEAL_MS, SCENE_W, SCENE_H } from './yaminabe-draw.js';
@@ -152,6 +152,8 @@ function cpuBite(s, p) {
 const picked = new Map(); // 入れる前に選んでいる具（描き直しても残す）。鍵 → 手元の何番目
 let aanOpen = ''; // あーんの相手を選んでいる場面の鍵
 let fitKey = ''; // 横向きで、鍋とボタンの位置へページを送った場面の鍵
+let putNow = null; // いま画面にある、入れる具を選ぶ段の { paint, send }
+let actNow = null; // いま画面にある、皿とボタンの段の描き直し
 const heard = new Set(); // 鳴らした音（描き直しで2回鳴らさない）
 const once = (key, f) => { if (heard.has(key)) return; heard.add(key); if (heard.size > 200) heard.delete(heard.values().next().value); f(); };
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -271,10 +273,8 @@ export default {
     s.step += 1;
     if (m.t === 'put' && s0.phase === 'put' && [0, 1, 2].includes(m.i)) { s.puts[m.p] = m.i; return s; }
     if (m.t === 'smell' && m.k === s0.bite && canSmell(s0, m.p)) {
-      let i = s.taken.length;
-      while (s.hold.includes(i)) i += 1; // まだだれも取り置いていない、いちばん先の具
       s.nosed[m.p] = true;
-      s.hold[m.p] = i;
+      s.hold[m.p] = s.taken.length + activeOf(s).indexOf(m.p); // 届いた順でなく席で決める（ほぼ同時に2人がかぐと、手の足し直しで一度見せた結果が変わった）
       return s;
     }
     if (m.t === 'eat' && s0.phase === 'eat' && m.k === s0.bite && typeof m.go === 'boolean') {
@@ -404,7 +404,7 @@ export default {
       const b = mk('button', `ynb-card${isWeird(k) ? ' weird' : ''}`);
       b.type = 'button';
       b.append(itemPic(k, 64), mk('b', '', labelOf(k)), mk('span', '', isWeird(k) ? 'アウト' : `${valueOf(k)}点`));
-      b.onclick = () => { picked.set(pk, i); if (picked.size > 30) picked.delete(picked.keys().next().value); paint(); };
+      tapUp(b, () => { picked.set(pk, i); if (picked.size > 30) picked.delete(picked.keys().next().value); putNow.paint(); });
       row.append(b);
       return b;
     });
@@ -416,7 +416,7 @@ export default {
       o.onMove({ t: 'put', r: s.round, i });
       paint();
     };
-    go.onclick = send;
+    tapUp(go, () => putNow.send());
     const paint = () => {
       const now = !sent && o.canMove;
       const sel = mine ?? picked.get(pk);
@@ -424,6 +424,7 @@ export default {
       go.disabled = !now || sel === undefined;
       go.textContent = sent ? 'みんなを待っています…' : '鍋に入れる';
     };
+    putNow = { paint, send };
     wrap.append(row, mk('p', 'ynb-hint', `変な物は、ほかの人が引いたら +${PRIZE}点・鍋に残ったら −${LEFT}点`), go);
     paint();
     if (!sent) setTimeout(send, Math.max(0, PUT_MS - since(key)));
@@ -439,7 +440,7 @@ export default {
 
   // 皿とボタン（あーんの相手を選ぶときは名前のボタンに替わる）
   fillEat(box, s, o, me, view, key) {
-    const again = () => { box.replaceChildren(); this.fillEat(box, s, o, me, view, key); };
+    actNow = () => { box.replaceChildren(); this.fillEat(box, s, o, me, view, key); };
     const targets = me === null ? [] : aanTargets(s, me);
     const open = targets.length > 0 && aanOpen === `${key}:${me}` && s.picks[me] === null;
     if (view !== null && !open) {
@@ -460,7 +461,7 @@ export default {
       b.append(mk('b', '', text), mk('small', '', sub));
       b.disabled = !can;
       if (s.phase === 'eat' && s.picks[me] === go && (s.feeds?.[me] ?? undefined) === to) b.classList.add('chosen');
-      b.onclick = () => { if (b.disabled) return; row.querySelectorAll('button').forEach((x) => { x.disabled = true; }); b.classList.add('chosen'); o.onMove({ t: 'eat', r: s.round, k: s.bite, go, ...(to !== undefined && { to }) }); };
+      tapUp(b, () => { row.querySelectorAll('button').forEach((x) => { x.disabled = true; }); b.classList.add('chosen'); o.onMove({ t: 'eat', r: s.round, k: s.bite, go, ...(to !== undefined && { to }) }); });
       return b;
     };
     if (open) {
@@ -472,7 +473,7 @@ export default {
       }
       const back = mk('button', 'btn secondary ynb-back', 'やめる');
       back.type = 'button';
-      back.onclick = () => { aanOpen = ''; again(); };
+      tapUp(back, () => { aanOpen = ''; actNow(); });
       row.append(back);
     } else if (s.out[me] === null) {
       const smell = s.phase === 'eat' && s.nosed ? smellOf(s, me) : null; // かいだ結果（自分の画面にだけ出す）
@@ -483,7 +484,7 @@ export default {
         b.type = 'button';
         b.append(mk('b', '', '🥢あーん'), mk('small', '', to !== null ? `${o.names[to]}へ` : '1局に1回'));
         b.disabled = !can;
-        b.onclick = () => { aanOpen = `${key}:${me}`; again(); };
+        tapUp(b, () => { aanOpen = `${key}:${me}`; actNow(); });
         row.append(b);
         row.classList.add('three');
       }
@@ -496,7 +497,7 @@ export default {
       const b = mk('button', 'btn secondary ynb-nose', '👃 においをかぐ（1局に1回）');
       b.type = 'button';
       b.disabled = !can;
-      b.onclick = () => { if (b.disabled) return; b.disabled = true; o.onMove({ t: 'smell', r: s.round, k: s.bite }); };
+      tapUp(b, () => { b.disabled = true; o.onMove({ t: 'smell', r: s.round, k: s.bite }); });
       box.append(b);
     }
   },

@@ -34,7 +34,7 @@ export const SET_ID = 'io.github.qorigame256.asobiba.allgamesnoads';
 const AD_EVERY = 3;
 const AD_GAP_MS = 3 * 60 * 1000;
 const BANNER_WAIT_MS = 30 * 1000; // 出ている帯の読み込みに失敗したら、次に頼むまでこの時間をあける（待合室は描き直すたびに setBanner を呼ぶので、続けて頼まないように。Claude の判断）
-const SHOW_WAIT_MS = 120 * 1000; // 全画面広告が閉じた知らせが来なくても、この時間がたったら先へ進める（止まったままにしない）
+export const SHOW_WAIT_MS = 120 * 1000; // 全画面広告が閉じた知らせが来なくても、この時間がたったら先へ進める（止まったままにしない）
 
 let admob = null; // 部品（使えないときは null のまま。ウェブ版・部品の無い殻）
 let shop = null; // 課金の部品（使えないときは null）
@@ -222,8 +222,8 @@ export function countFinished(key) {
 
 let showing = false;
 // 結果の画面のボタン（もう一回など）を押したとき、押した動きの前に呼ぶ。出すときは広告が閉じるまで待つ。
-// 出している間にもう一度押されたら、その押した分は捨てる（false を返す）。
-export async function beforeLeaveResult() {
+// 出している間にもう一度押されたら、その押した分は捨てる（false を返す）。onShow = 出すと決まったときに1回だけ呼ぶ。
+export async function beforeLeaveResult(onShow) {
   if (showing) return false;
   if (!ready || noAds || !loaded || counted < AD_EVERY || performance.now() - lastShown < AD_GAP_MS) {
     prepare();
@@ -231,6 +231,7 @@ export async function beforeLeaveResult() {
   }
   showing = true;
   loaded = false;
+  onShow?.();
   try {
     await new Promise((resolve) => {
       const done = () => { clearTimeout(timer); handles.forEach((h) => h.then((x) => x.remove()).catch(() => {})); resolve(); };

@@ -1,0 +1,109 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-net.mjs",
+    "tools/probes/fake-broker.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "PROBE_ROOT": "{root}",
+    "JOBS": "1",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": ["node", "tools/run-checks.mjs", "tools/probes/review1231-net.mjs"],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "net-1: もう1つの中継サーバーがつながっても合わせ直さない（前の形）",
+      "file": "app/js/net.js",
+      "old": "        if (more && !closed) onStatus('ready', true);\n",
+      "new": "",
+      "env": { "CHECK_ONLY": "split" },
+      "expect": ["split"]
+    },
+    {
+      "name": "room-1: ホストの一覧に無い自分の手を送り直さない（前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (lost) send({ type: 'move', gameId: S.gameId, round: S.round, moves: lost, u: mu });\n",
+      "new": "",
+      "env": { "CHECK_ONLY": "cpufirst" },
+      "expect": ["cpufirst"]
+    },
+    {
+      "name": "net-4: 切れて戻った中継サーバーでは合わせ直さない（前の形）",
+      "file": "app/js/net.js",
+      "old": "const more = !err && told === 'ready';",
+      "new": "const more = !err && told === 'ready' && l.state === null;",
+      "env": { "CHECK_ONLY": "relink" },
+      "expect": ["relink"]
+    },
+    {
+      "name": "net-2: 裏から戻った時刻を覚えない（前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (S.isHost) S.backAt = Date.now(); // 離れている間に送られた答えが届くまで、締め切らない（scheduleReferee）\n",
+      "new": "",
+      "env": { "CHECK_ONLY": "deadline" },
+      "expect": ["deadline"]
+    },
+    {
+      "name": "net-3: 割れた日も3秒で締め切る（前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (Date.now() - at < BACK_MAX_MS) for (const id of S.order ?? []) {",
+      "new": "  if (false) for (const id of S.order ?? []) {",
+      "env": { "CHECK_ONLY": "deadline" },
+      "expect": ["deadline"]
+    },
+    {
+      "name": "net-5: あいさつの「押した印」を数えない（前の形）",
+      "file": "app/js/main.js",
+      "old": "  takePressed(msg);\n",
+      "new": "",
+      "env": { "CHECK_ONLY": "pressed" },
+      "expect": ["pressed"]
+    },
+    {
+      "name": "追加a: 20秒を過ぎて戻ったとたんに待合室へ（前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (wait > 0) {\n",
+      "new": "    if (false) {\n",
+      "env": { "CHECK_ONLY": "pressed" },
+      "expect": ["pressed"]
+    },
+    {
+      "name": "ideas64-5: 足し直しと返事を、そのたびに送る（前の形）",
+      "file": "app/js/main.js",
+      "old": "const MOVES_GAP_MS = 200;",
+      "new": "const MOVES_GAP_MS = 0;",
+      "env": { "CHECK_ONLY": "burst" },
+      "expect": ["burst"]
+    },
+    {
+      "name": "追加b: あいさつのたびに state を返す（前の形）",
+      "file": "app/js/main.js",
+      "old": "（描く前に控えておくため）\n  sendStateSoon();\n}",
+      "new": "（描く前に控えておくため）\n  sendState();\n}",
+      "env": { "CHECK_ONLY": "crowd" },
+      "expect": ["crowd"]
+    },
+    { "name": "room2-1: 作った人の一覧に替わる前の一覧を控えない（前の形）",
+      "file": "app/js/main.js",
+      "old": "      const lost = unheardMoves(msg.moves);\n      if (lost) S.unsaid = { round: S.round, u: mu, n: msg.moves.length, moves: lost };\n",
+      "new": "",
+      "env": {"CHECK_ONLY":"hostfirst"},
+      "expect": [
+        "hostfirst"
+      ] }
+  ]
+}

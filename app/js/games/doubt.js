@@ -30,7 +30,7 @@
 //   決着したら結果の画面に、伏せて出された札を最初から全部開いて並べる。うそには朱の印（通ったうそは塗り、ダウトでばれたうそは枠だけ）、ダウトされた本当の札には緑の枠。
 //   1行ずつ順に開く（全部で2.5秒ほどに収める。手が届いた端末だけで、読み込み直したときは開いたまま出す）。log の無い前の版の局面では出さない（Claude の判断）。
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, tapUp } from './util.js';
 import { makeDeck, rankOf, rankLabel, cardEl, backEl, cardLabel, fanHand, dragSort, ownOrder, setOwnOrder, turnUp, peekBox } from './cards.js';
 import { since, timeBar } from './party.js';
 
@@ -505,7 +505,7 @@ export default {
         if (picked.has(c)) e.classList.add('selected');
         if (tossing) {
           e.setAttribute('aria-label', `${cardLabel(c)}を捨てる`);
-          e.onclick = () => o.onMove({ t: 'toss', w: s.plays, c });
+          tapUp(e, () => { if (!e.classList.contains('sorting')) o.onMove({ t: 'toss', w: s.plays, c }); }); // ほかの人が先に捨てると手札が作り直される。並べ替えでつまんだ札は捨てない
         }
         if (can) {
           e.onclick = () => {
@@ -668,9 +668,11 @@ function settle(s) {
 const picked = new Set(); // 出す札としてえらんでいる札（この端末だけ）
 const pick = { num: 0 }; // 前後どれでもよい、で言う数字としてえらんでいる数字（この端末だけ。0 はまだ）
 
-// マウスは押した瞬間に受ける（受付の4秒の間に、ほかの人の「通す」で作り直されると click が消えた）。指は離したとき（押した瞬間だと、ページを送ろうとしただけで「ダウト！」になる）
+// マウスは押した瞬間に受ける（受付の4秒の間に、ほかの人の「通す」で作り直されると click が消えた）。指は離したとき（押した瞬間だと、ページを送ろうとしただけで「ダウト！」になる。
+// click を待つと、押している間に作り直されたとき消える端末があるので tapUp で受ける）
 function quick(text, cls, f) {
-  const b = button(text, cls, f);
+  const b = button(text, cls);
+  tapUp(b, (e) => { if (e.type === 'click' || e.pointerType !== 'mouse') f(); });
   b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) f(); });
   return b;
 }

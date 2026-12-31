@@ -16,6 +16,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'throw', q, d, x, y, s }
 
+import { finger } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
@@ -237,6 +238,8 @@ export default {
     wrap.append(cv, note);
 
     let aim = null; // 指の位置（mm）。押している間だけ
+    let quick = null; // 滑っているページを止めただけかもしれない指が触れた時刻（util.js の finger）
+    let late = null; // その指をすぐ離したときの狙い。click が来たら投げる（来なければ、滑りを止めただけ）
     let pid = null; // 狙っている指。2本目の指は見ない（2026-12-22 の点検。前は2本目を離すとその場で投げた）
     let lift = 0; // 指で隠れないよう印を上にずらす量（mm）
     const t0 = performance.now();
@@ -288,6 +291,8 @@ export default {
         e.preventDefault();
         if (aim) return;
         pid = e.pointerId;
+        late = null;
+        quick = finger().byClick ? performance.now() : null;
         cv.setPointerCapture?.(e.pointerId);
         lift = e.pointerType === 'touch' ? 40 : 0; // 指のときは 40mm 上に出す
         aim = toMm(e);
@@ -298,6 +303,10 @@ export default {
         if (!aim || e.pointerId !== pid) return;
         const [mx, my] = markOf();
         aim = null;
+        if (quick !== null && performance.now() - quick < 300) { late = [mx, my]; draw(); return; } // 長く狙ってから離したら、いつもどおり投げる
+        throwAt(mx, my);
+      };
+      const throwAt = (mx, my) => {
         if (loc.key !== key || loc.darts.length > mine.length || since(key) >= LIMIT) { draw(); return; }
         const x = Math.round(mx * 10), y = Math.round(my * 10);
         const sc = scoreAt(x, y);
@@ -306,6 +315,7 @@ export default {
         o.onMove({ t: 'throw', q: s.q, d: mine.length, x, y, s: sc.s });
       };
       cv.addEventListener('pointerup', release);
+      cv.addEventListener('click', () => { const m = late; late = null; if (m) throwAt(...m); });
       cv.addEventListener('pointercancel', (e) => { if (e.pointerId !== pid) return; aim = null; draw(); });
     }
     // 投げた矢がまだ局面に入っていなければ、0.5秒ごとに送り直す（手の一覧とすれ違って消えたときのため。羽根つきと同じわけ。同じ手が2回届いても2回目は弾かれる）

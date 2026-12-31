@@ -1,0 +1,94 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-behind.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "4",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "ousama-try,ousama-king,colors-pick,koori-pick"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-behind.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "打てない間に、挑戦と選びかけの命令を捨てる",
+      "file": "app/js/games/ousama.js",
+      "old": "  const mine = o.canMove || o.behind;",
+      "new": "  const mine = o.canMove;",
+      "env": {
+        "CHECK_ONLY": "ousama-try,ousama-king"
+      },
+      "expect": [
+        "ousama-try",
+        "ousama-king"
+      ]
+    },
+    {
+      "name": "打てない間も「命令する！」を押せる形にする",
+      "file": "app/js/games/ousama.js",
+      "old": " || sel.lv === null || !!ui.cur.o.behind;",
+      "new": " || sel.lv === null;",
+      "env": {
+        "CHECK_ONLY": "ousama-try,ousama-king"
+      },
+      "expect": [
+        "ousama-king"
+      ]
+    },
+    {
+      "name": "打てない間に終えた結果を、待たずに送って捨てられる",
+      "file": "app/js/games/ousama.js",
+      "old": "        const tell = () => {",
+      "new": "        o.onMove({ t: 'done', i, ok: !!ok, v: Math.round(v) }); return;\n        const tell = () => {",
+      "env": {
+        "CHECK_ONLY": "ousama-try,ousama-king"
+      },
+      "expect": [
+        "ousama-try"
+      ]
+    },
+    {
+      "name": "押せない色が薄くならない",
+      "file": "app/css/style.css",
+      "old": ".board .cc-pick:disabled { opacity: .4; cursor: default; }",
+      "new": ".board .cc-pick:disabled { cursor: default; }",
+      "env": {
+        "CHECK_ONLY": "colors-pick,koori-pick"
+      },
+      "expect": [
+        "colors-pick"
+      ]
+    },
+    {
+      "name": "打てない間は、選んだ氷の印が消える",
+      "file": "app/css/style.css",
+      "old": ".board .koori-cell.sel {",
+      "new": ".board button.koori-cell.sel {",
+      "env": {
+        "CHECK_ONLY": "colors-pick,koori-pick"
+      },
+      "expect": [
+        "koori-pick"
+      ]
+    }
+  ]
+}

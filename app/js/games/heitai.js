@@ -32,8 +32,8 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pick', r: 何回目（0 から）, a: [5つの戦場の人数], d: 決戦場（決戦場ありのときだけ。0〜4） }
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { flipTimes, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar, cpuAt } from './party.js';
-import { mulberry32 } from './util.js';
+import { flipTimes, FLIP_AFTER, since, scoreChips, leaders, winnersText, timeBar, timeUp, cpuAt } from './party.js';
+import { mulberry32, tapUp } from './util.js';
 
 export const FIELDS = 5;
 export const TROOPS = 100;
@@ -100,6 +100,8 @@ export function cpuDbl(a, rnd = Math.random) {
 const cpuPlan = new Map();
 const drafts = new Map(); // この端末で作っている（まだ決めていない）配り方。描き直しても消えないように回ごとに覚える
 const draftDbl = new Map(); // 同じく、選んでいる決戦場
+let paintNow = null; // 最後に描いた箱を塗る（押している間にほかの人が決めると箱ごと作り直されるので、押した物の中からはこれで塗る）
+let prevOpen = true; // 「前の回の配り方」を開いているか（閉じても、ほかの人が決めるたびに開いていた）
 
 // CPU の配り方。点の高い戦場を選びやすく、3〜4か所に寄せる。3割は適当
 export function cpuAlloc(values, rnd = Math.random, troops = TROOPS) {
@@ -283,7 +285,8 @@ export default {
     since(key);
     wrap.append(timeBar(key, LIMIT, { secs: true }));
     const mine = me !== null ? s.picks[me] : null;
-    const can = me !== null && o.canMove && mine === null && since(key) < LIMIT;
+    const todo = me !== null && o.canMove && mine === null;
+    const can = () => todo && since(key) < LIMIT; // 押したときにも見る（時間切れのあとも押せる形のまま残っていた）
     const dk = key + ':' + me;
     if (!drafts.has(dk)) { drafts.set(dk, Array(FIELDS).fill(0)); if (drafts.size > 50) drafts.delete(drafts.keys().next().value); }
     const draft = mine ?? drafts.get(dk);
@@ -313,14 +316,14 @@ export default {
       rows.forEach(({ row, num, bar, btns }, f) => {
         num.textContent = String(draft[f]) + (dsel === f ? '×2' : '');
         bar.style.width = (cap > 0 ? Math.min(100, (draft[f] / cap) * 100) : 0) + '%';
-        btns.forEach(([b, d]) => { b.disabled = !can || draft[f] + d < 0 || (d > 0 && rest <= 0); });
+        btns.forEach(([b, d]) => { b.disabled = !can() || draft[f] + d < 0 || (d > 0 && rest <= 0); });
         row.classList.toggle('kessen', dsel === f);
       });
       if (s.pool) {
-        go.disabled = !can;
+        go.disabled = !can();
         go.textContent = mine !== null ? 'これで決めた' : used === 0 ? '0人で決める（この回は休む）' : `${used}人で決める`;
       } else {
-        go.disabled = !can || rest !== 0;
+        go.disabled = !can() || rest !== 0;
         go.textContent = mine !== null ? 'これで決めた' : rest === 0 ? 'これで決める' : `あと ${rest}人 配ろう`;
       }
       if (s.kessen && mine === null && dsel === null && !go.disabled) { go.disabled = true; go.textContent = '⚔ 決戦場（戦場の名前）を選ぼう'; }
@@ -329,14 +332,14 @@ export default {
       const row = document.createElement('div');
       row.className = 'ht-row';
       // 決戦場ありでは、戦場の名前を押して決戦場を選ぶ（もう一度押すと外す）
-      const lab = document.createElement(s.kessen && can ? 'button' : 'div');
+      const lab = document.createElement(s.kessen && can() ? 'button' : 'div');
       lab.className = 'ht-lab';
       const bonus = s.bonus?.[f] ?? 0; // 前の回から持ち越した点（並んだ戦場は持ち越し）
       lab.innerHTML = `<span class="ht-name">${s.kessen ? '<i class="ht-kchip" aria-hidden="true">⚔</i>' : ''}${FIELD_NAMES[f]}</span><span class="ht-val">${'★'.repeat(v - bonus)}${bonus ? `<b class="ht-carry">+${bonus}</b>` : ''}<small>${v}点</small></span>`;
-      if (s.kessen && can) {
+      if (s.kessen && can()) {
         lab.type = 'button';
         lab.setAttribute('aria-label', `${FIELD_NAMES[f]}を決戦場にする`);
-        lab.onclick = () => { draftDbl.set(dk, dblNow() === f ? null : f); if (draftDbl.size > 50) draftDbl.delete(draftDbl.keys().next().value); paint(); };
+        tapUp(lab, () => { if (!can()) return; draftDbl.set(dk, dblNow() === f ? null : f); if (draftDbl.size > 50) draftDbl.delete(draftDbl.keys().next().value); paintNow(); });
       }
       const meter = document.createElement('div');
       meter.className = 'ht-meter';
@@ -353,12 +356,12 @@ export default {
         b.type = 'button';
         b.className = 'ht-step';
         b.textContent = d > 0 ? `+${d}` : String(d).replace('-', '−');
-        b.onclick = () => {
-          if (!can) return;
+        tapUp(b, () => {
+          if (!can()) return;
           const rest = cap - sum(draft);
           draft[f] = Math.max(0, draft[f] + (d > 0 ? Math.min(d, rest) : d));
-          paint();
-        };
+          paintNow();
+        });
         btns.push([b, d]);
         ctl.append(b);
       }
@@ -373,24 +376,25 @@ export default {
       b.type = 'button';
       b.className = 'btn secondary small'; // 種類を付ける（2026-11-17 見た目の点検。種類の無い btn は .board button に負けて枠も地も出なかった）
       b.textContent = text;
-      b.disabled = !can;
-      b.onclick = () => { if (can) { fn(); paint(); } };
+      b.disabled = !can();
+      tapUp(b, () => { if (can()) { fn(); paintNow(); } });
       return b;
     };
     tools.append(
       s.pool ? mk('1回分を均等に', () => evenSpend(cap, s.total - s.r).forEach((v, f) => { draft[f] = v; })) : mk('20人ずつ', () => draft.fill(TROOPS / FIELDS)),
       mk('はじめから', () => draft.fill(0)),
     );
-    go.onclick = () => {
-      if (!can || go.dataset.sent || since(key) >= LIMIT || !okPick(s, me, draft)) return;
+    tapUp(go, () => {
+      if (!can() || go.dataset.sent || !okPick(s, me, draft)) return;
       if (s.kessen && !okField(dblNow())) return;
-      go.dataset.sent = '1';
+      go.dataset.sent = box.dataset.sent = '1';
       go.disabled = true;
       o.onMove({ t: 'pick', r: s.r, a: draft.slice(), ...(s.kessen ? { d: dblNow() } : {}) });
-    };
+    });
     wrap.append(left, box);
     if (mine === null && me !== null) wrap.append(tools);
     wrap.append(go);
+    paintNow = paint;
     paint();
     const note = document.createElement('p');
     note.className = 'cc-log';
@@ -399,10 +403,12 @@ export default {
     else note.textContent = (s.pool ? '時間内に決めないと、のこりを残りの回の数で割った人数を均等に配ったことになります' : '時間内に決めないと、20人ずつ配ったことになります')
       + (s.kessen ? '（決戦場はいちばん点の高い戦場）' : '');
     wrap.append(note);
+    if (todo) timeUp(box, note, LIMIT - since(key), () => { [go, ...tools.children].forEach((b) => { b.disabled = true; }); });
     if (s.log.length) {
       const prev = document.createElement('details');
       prev.className = 'ht-prev';
-      prev.open = true;
+      prev.open = prevOpen;
+      prev.ontoggle = () => { prevOpen = prev.open; };
       const sum = document.createElement('summary');
       sum.textContent = `前の回（${s.r}回目）の配り方`;
       prev.append(sum, this.table(s.log[s.log.length - 1], me, o, false));

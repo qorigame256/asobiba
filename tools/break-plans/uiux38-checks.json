@@ -21,7 +21,7 @@
     {"name": "lobby: 席の丸を縮めない", "file": "app/css/style.css", "old": ".seat { flex: 0 1 26px;", "new": ".seat { flex: 0 0 26px;", "expect": ["7 幅 320px でも丸は1列で、ボタンの字が切れない"]},
     {"name": "lobby: 🏷 の札に最小の幅を持たせない", "file": "app/css/style.css", "old": "order: 2; flex: 1 1 32px; min-width: 32px; max-width: max-content;", "new": "order: 2; flex: 0 1 auto; min-width: 0; max-width: max-content;", "expect": ["7 幅 320px でも丸は1列で、ボタンの字が切れない"]},
     {"name": "lobby: せまい画面でボタンの幅をゆずり合わない", "file": "app/css/style.css", "old": "  .board .lg-acts .btn { flex-basis: auto; padding-inline: 8px; }", "new": "  .board .lg-acts .btn { flex-basis: 0; padding-inline: 18px; }", "expect": ["7 幅 320px でも丸は1列で、ボタンの字が切れない"]},
-    {"name": "draw: 帯で決まったと言わない", "file": "app/js/main.js", "old": "said.textContent = drawn ? drawnText(lastDrawn) : 'に変わりました';", "new": "said.textContent = 'に変わりました';", "expect": ["11 すぐ決めるも、上の帯だけ"]},
+    {"name": "draw: 帯で決まったと言わない", "file": "app/js/main.js", "old": "said.textContent = drawn ? drawnText(lastDrawn) : prev.id", "new": "said.textContent = prev.id", "expect": ["11 すぐ決めるも、上の帯だけ"]},
     {"name": "draw: 残り時間の帯を描き直すたびに初めから縮める", "file": "app/js/main.js", "old": "animation-delay:-${Date.now() - S.drawSeen[d.n]}ms", "new": "animation-delay:0ms", "expect": ["9 残り時間の帯は、選び直しても続きから縮む"]},
     {"name": "draw: 図を札に合わせて縮めない", "file": "app/js/main.js", "old": "if (k < 1) g.style.zoom", "new": "if (k < 0) g.style.zoom", "expect": ["9 どのゲームの図も札のマスに収まる"]},
     {"name": "pops: 閉じるの段を留めない", "file": "app/css/style.css", "old": ".pop-foot { position: sticky; bottom: 0;", "new": ".pop-foot { position: relative; bottom: 0;", "expect": ["12 ゲームを変える: 白い枠の「閉じる」が小窓の下の端に留まる"]},

@@ -19,7 +19,7 @@
 //   - 詳細設定「はずれ」（鍵は minus）: なし（最初）・あり。当たりの 0点を −3点にする（合計が0より下になることもある）。CPU の考え方は同じ。
 // 手: { p, t: 'line', r, c } / { p, t: 'hide', r, c } / { p: -1, t: 'reveal' | 'next' }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { scoreChips, leaders, winnersText, SEAT_COLORS } from './party.js';
 
 export const COLS = 5;
@@ -312,7 +312,7 @@ export default {
       for (const [r, c] of slots([...s.lines, ...mine])) {
         mk('line', { x1: X(c) + 14, y1: Y(r), x2: X(c + 1) - 14, y2: Y(r), class: 'am-slot' });
         const hit = mk('rect', { x: X(c) + 6, y: Y(r) - 17, width: 88, height: 34, class: 'am-hit' });
-        hit.addEventListener('click', () => o.onMove({ t, r, c }));
+        tapUp(hit, () => o.onMove({ t, r, c })); // 隠し線は、押している間にほかの人が引くと作り直される
       }
     }
     const box = document.createElement('div');

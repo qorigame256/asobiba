@@ -6399,7 +6399,7 @@ assert.ok(sonarUsed >= 40, 'CPU もソナーを使う: ' + sonarUsed);
       }
       st = KS.apply(st, m);
       assert.ok(st, 'サルボで CPU が反則を出した');
-      assert.ok(++guard < 120);
+      assert.ok(++guard < 220, 'サルボで CPU どうしの対局が終わらない'); // 1人100マスずつ＋船を並べる手とソナー（長いときは127手かかる）
     }
   }
   assert.ok(salvoMoves > 300, 'サルボの手を数えた: ' + salvoMoves);
@@ -7566,12 +7566,16 @@ await heavy('10を作れ', 1.6, async () => {
 
 // 2026-10-28 の5つ（ことわざかるた・あっち向いてホイ・だるまさんがころんだ・15パズル早解き・ナンプレ早解き）
 // CPU どうしで最後まで: CPU の時計（performance.now）を進め、ホストと同じく鍵ごとに ms たってから進行の手を足す
+// 種は呼ぶたびにずらす。早押し・早解きのゲームは、問題が出てからの時間と CPU の答える時刻を「種＋何問目」を鍵にして覚えているので、
+// 同じ種で設定だけを変えて続けて流すと、2回目からは前の対局の覚えで動く（CPU が前の対局の札を選んで弾かれ、種 91640667 では展開図の「仲間はずれ」が最後まで進まなかった。2027-01-01）
+var runCpusNo = 0;
 function runCpus(G, n, seed, rules, stepMs, guardMax = 3000) {
   const realNow = performance.now.bind(performance);
   let fake = 0;
   performance.now = () => fake;
   try {
     let st = G.init(n, seed, { rules });
+    if (typeof st.seed === 'number') st = { ...st, seed: st.seed + ++runCpusNo * 1000000 };
     let rk = null, rAt = 0;
     for (let guard = 0; guard < guardMax && !G.result(st); guard++) {
       fake += stepMs;
@@ -9692,6 +9696,8 @@ await heavy('ミニゴルフ', 1.7, async () => {
     assert.ok(fouled.group === null && fouled.turn === 1 && fouled.hand, 'エイトボール: 反則で落とした玉では組が決まらない');
     x = shot(x, 0, 12, [12, 4]);
     assert.deepEqual([x.group, x.turn, x.got], [[1, 0], 0, [1, 2]], 'エイトボール: 先に落ちた玉の組になり、ブレイクで落ちた玉も数える');
+    const second = shot(shot(s0, 0, 3, []), 1, 12, [12]);
+    assert.deepEqual([second.group, second.turn, second.got], [[0, 1], 1, [0, 1]], 'エイトボール: 後の席の人が先に落としても、その人が落とした玉の組になる');
     const theirs = shot(x, 0, 9, [5]);
     assert.deepEqual([theirs.turn, theirs.hand, theirs.last.foul, theirs.got], [1, false, '', [1, 3]], 'エイトボール: 相手の組だけ落としたら交代で、相手の数が増える');
     const wrong = shot(x, 0, 5, [9]);
@@ -9705,7 +9711,17 @@ await heavy('ミニゴルフ', 1.7, async () => {
     assert.deepEqual([targetsOf(x, 0), x.got[0], x.turn], [[8], 7, 0], 'エイトボール: 全部落としたら8番を狙う');
     assert.ok(shot(x, 0, 1, []).last.foul, 'エイトボール: 8番の番に相手の玉へ先に当てたら反則');
     assert.deepEqual(Bl.result(shot(x, 0, 8, [8])), { winner: 0, top: 8 }, 'エイトボール: 最後に8番を落としたら勝ち');
-    assert.equal(shot(x, 0, 8, [8, 0]).winner, 1, 'エイトボール: 8番と一緒に手玉を落としたら負け');
+    const both = Bl.result(shot(x, 0, 8, [8, 0])), pn = (p) => ['ぼく', 'さくら'][p];
+    assert.deepEqual(both, { winner: 1, top: 8, bust: true, foul: true }, 'エイトボール: 8番と一緒に手玉を落としたら負け');
+    assert.deepEqual([both, Bl.result(early)].map((r) => Bl.resultText(r, 0, pn)), ['さくらの勝ち！（ぼくが反則で8番を落とした）', 'さくらの勝ち！（ぼくが8番を先に落とした）'], 'エイトボール: 負けの文に、だれがどう8番を落としたかが出る');
+    assert.equal(Bl.resultText(both, 1, pn), 'あなたの勝ち！🎉 相手が8番を落としてしまった', 'エイトボール: 勝った人の文は前と同じ');
+    const { HOWTO } = await import('../app/js/games/howto.js');
+    assert.ok(/最初の1打のあと、反則なしで先に落とした玉で/.test(HOWTO.billiards.join('')) && /8番を先に、または反則と一緒に落とすと負け/.test(HOWTO.billiards.join('')), 'エイトボール: 遊び方の文が、組の決まり方と負けの形（上で確かめたルール）と同じ');
+    { // CPU は自分の組の玉をねらう（相手の玉がポケットの前にあっても、先に当てない）
+      const st = { ...Bl.init(2, 9, { rules }), balls: [[0, 5000, 10000], [3, 7000, 4000], [8, 5000, 1500], [9, 1500, 10000]], group: [0, 1], got: [6, 6], shots: 20, turn: 0 };
+      const own = Array.from({ length: 40 }, () => Bl.cpu(st, 0)).filter((m) => m.first === 3).length;
+      assert.ok(own >= 24, `エイトボール: CPU は自分の組の玉をねらう（40回のうち ${own}）`);
+    }
     for (let g = 0; g < 6; g++) {
       let st = Bl.init(2, 300 + g, { rules });
       for (let k = 0; k < 600 && !Bl.result(st); k++) {
@@ -16593,10 +16609,16 @@ const apart = async (names) => {
 await heavy('2026-12-24 の網羅点検の直し（押す所）', 13, () => apart(['tenken1224-i-logic']));
 await heavy('2026-12-24 の網羅点検の直し（時計・動き・判子・観戦 など）', 15, () => apart(['s', 't', 'h', 'w', 'q', 'm', 'n', 'b', 'o'].map((k) => `tenken1224-${k}-logic`)));
 await heavy('2026-12-26 の見直しの直し（部屋と判子）', 15, () => apart(['review1226-f2-logic']));
+await heavy('2026-12-31 の見直しの直し（小窓・決着の見せる順・下に留めた段）', 7, () => apart(['review1231-pops-logic']));
 await heavy('2026-12-26 の見直しの直し（ゲームごと）', 15, () => apart(['review1226-f3-logic', 'review1226-f4-logic', 'review1226-f5-logic', 'review1226-f6-logic', 'review1226-x-logic']));
 await heavy('2026-12-29 の小さな直し・2つの中継サーバー', 11, () => apart(['fix1229-logic', 'net-two-logic']));
+await heavy('2026-12-31 の見直しの直し（裏から戻った直後・七並べ・風船・かるた・兵・名前の字）', 10, () => apart(['review1231-behind-logic']));
 await heavy('2026-12-29 の UI・UX の42回目（先に出す名前の小窓の写し・メダル）', 1, () => apart(['uiux42-logic']));
+await heavy('2026-12-31 の見直しの直し（部屋を出て戻った人の成績・続きから・お開き・メダル）', 5, () => apart(['review1231-score-logic']));
+await heavy('2026-12-31 の見直しの直し（麻雀の割れ目と矢印・滑りを止めた指・答え合わせ）', 6, () => apart(['review1231-mahjong-logic']));
 await heavy('「見る画面」の欄の入れ忘れ', 9, () => apart(['watch-seat']));
+await heavy('2026-12-31 の見直しの直し（ビリヤード・輪投げ）', 3, () => apart(['review1231-billiards-logic']));
+await heavy('2026-12-31 の見直しの直し（押している間の描き直し・においの番号・長い名前の幅・帯の数）', 13, () => apart(['review1231-press-logic']));
 
 if (PART) console.log('PART-REPORT ' + JSON.stringify({ seen: heavySeen, sec: heavySec, ran: heavyRan, plan: [...heavyPlan.keys()] })); // 親が読む（分けて同時に流す）
 else console.log(QUICK ? 'QUICK OK（軽い流し方。コミットの前は QUICK を付けずに全部を流す）' : 'ALL OK');

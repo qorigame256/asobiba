@@ -23,7 +23,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, keyForGame, tapUp, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, fitLand, secText, speedLine, cpuAt } from './party.js';
 
 export const LEVELS = {
   easy: { label: 'やさしい', lo: 1, hi: 9, k: 5, gap: 1000, cpu: 0.85 },
@@ -273,7 +273,9 @@ export default {
         }).join('') + `<span>= ${right}</span>`;
       } else t.textContent = s.qs[s.q].join(' + ') + ' = ' + right;
       card.append(t);
-      wrap.append(speedLine(o, s.ans.map((a) => (a && a.v === right ? a.ms : null)), key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+      const fast = speedLine(o, s.ans.map((a) => (a && a.v === right ? a.ms : null)), key); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+      wrap.append(fast);
+      fitLand(`${key}:shown`, card, fast); // 横向きの低い画面では、問題の下に出る線が画面の外になる（2027-01-01）
       return;
     }
     since(key);

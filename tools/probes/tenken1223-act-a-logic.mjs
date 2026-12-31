@@ -52,6 +52,7 @@ globalThis.document = { createElement: (t) => new El(t), createElementNS: (_, t)
 const docFire = (k, e) => docOn[k].forEach((f) => f(e));
 globalThis.window = { innerHeight: 800, scrollY: 0, scrollTo() {}, devicePixelRatio: 1, addEventListener() {}, matchMedia: () => ({ matches: false }) };
 globalThis.matchMedia = window.matchMedia;
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' }); // party.js の adHigh（App Store 版の帯広告の高さ。ここではいつも無い）
 const tick = (ms, step = 16) => { for (let t = 0; t < ms; t += step) { clock += step; const f = frames; frames = []; f.forEach((x) => x(clock)); } };
 const stage = () => { const r = new El('div'); body.children = []; body.append(r); frames = []; return r; };
 const N4 = ['P0', 'P1', 'P2', 'P3'];

@@ -79,13 +79,13 @@
   {
    "name": "1 読み込めなかったときに知らせない",
    "file": "app/index.html",
-   "old": "if (E.taken || E.bad || !e.target || e.target.tagName !== 'SCRIPT') return;",
-   "new": "return;",
+   "old": "if (E.taken || E.bad) return; E.bad = mix",
+   "new": "return; E.bad = mix",
    "expect": [
-    "enter"
+    "bad"
    ],
    "env": {
-    "CHECK_ONLY": "enter"
+    "CHECK_ONLY": "bad"
    }
   },
   {
@@ -235,8 +235,8 @@
   {
    "name": "4 読み込み直しても直らないとき、何度も出す",
    "file": "app/js/main.js",
-   "old": "tried !== String(to))) return null;",
-   "new": "tried !== 'x')) return null;",
+   "old": " && to > Number(tried) + VER_GAP)) return null;",
+   "new": ")) return null;",
    "expect": [
     "old"
    ],
@@ -487,8 +487,8 @@
   {
    "name": "8 前回の友だちがいなくても札を出す",
    "file": "app/js/main.js",
-   "old": ".find((x) => x.code !== S.code && Object.keys(samePeople(x)).length)",
-   "new": ".find((x) => x.code !== S.code)",
+   "old": ".filter((x) => x.code !== S.code && here0(x))",
+   "new": ".filter((x) => x.code !== S.code)",
    "expect": [
     "again"
    ],

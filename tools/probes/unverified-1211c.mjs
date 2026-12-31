@@ -123,7 +123,7 @@ async function jinroSame(ctx) {
     const st = await q(host, () => ({ phase: window.__s.phase, vote: window.__s.vote, cands: window.__s.cands }));
     if (st.phase !== 'vote') break;
     const to = st.cands.includes(target) ? target : st.cands.find((p) => !humans.includes(p)) ?? st.cands[0];
-    const nm = await q(host, (t) => window.__o.names[t], to);
+    const nm = await q(host, (t) => window.__o.names[t].replace('🤖', '').trim(), to); // CPU のボタンは 🤖 の字の代わりに顔の絵（2026-12-17 から）
     const at = Date.now() + 700;
     const res = await Promise.all(pages.map((p) => q(p, ({ at, nm }) => new Promise((res) => {
       setTimeout(() => {
@@ -161,7 +161,7 @@ async function jinroSame(ctx) {
     const s = window.__s;
     return s.alive.map((a, p) => p).filter((p) => s.alive[p] && !humans.includes(p) && s.roles[p] !== 'wolf');
   }, humans);
-  const nm2 = await q(host, (t) => window.__o.names[t], tgt[0]);
+  const nm2 = await q(host, (t) => window.__o.names[t].replace('🤖', '').trim(), tgt[0]);
   const at = Date.now() + 700;
   const res = await Promise.all(pages.map((p) => q(p, ({ at, nm }) => new Promise((res) => {
     setTimeout(() => {

@@ -176,7 +176,7 @@ export default {
     const k = s.placed.length;
     const key = `${s.seed}:${s.game}:${k}:${s.passed.filter(Boolean).length}`;
     const can = o.canMove && s.phase === 'play';
-    if (picked?.key !== key || !can) picked = null;
+    if (picked?.key !== key || (!can && !o.behind)) picked = null;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const w = s.phase === 'play' ? wOf(s) : null;
     const L = s.phase === 'play' ? limitIn(s) : null;
@@ -309,7 +309,7 @@ export default {
     if (over) {
       msg.textContent = fallen ? `${nameP(s.last.p)}が重さ${s.last.w}を${s.last.x < 0 ? '左' : '右'}の${Math.abs(s.last.x)}にのせて落ちた！` : 'ぴったり釣り合いました！';
     } else if (picked) {
-      msg.textContent = willFall ? `💥 ここにのせると落ちる！（傾き ${Math.abs(preview)}・限界 ${L}）` : `ここなら大丈夫（傾き ${Math.abs(preview)}・限界 ${L}）。もう一度押すとのせる`;
+      msg.textContent = willFall ? `💥 ここにのせると落ちる！（傾き ${Math.abs(preview)}・限界 ${L}）` : `ここなら大丈夫（傾き ${Math.abs(preview)}・限界 ${L}）。${can ? 'もう一度押すとのせる' : ''}`; // 裏から戻って打てない間（o.behind）は、押してものらない
     } else {
       // 限界は「次にのせたあと」の値なので、いまの傾きが限界より大きいこともある（緑の外。のせて戻せば落ちない）
       msg.textContent = `${lastText()}いまの傾き ${Math.abs(s.T)}。のせたあと ${L} を超えたら落ちる`;

@@ -241,6 +241,15 @@ if (!TESTDATA || !fs.existsSync(TESTDATA)) {
       if (!a.h.dice.every((v) => v >= 1 && v <= 6) || a.h.ware !== T.wareOf(0, a.h.dice, 4)) same = false;
     }
     check('割れ目ありでも山と配牌は同じ・割れ目は4人のだれにもなる', same && seen.size === 4, [...seen].join());
+    {
+      let s = mj.init(4, 3, { rules: { wareme: true } });
+      const rolls = [];
+      for (let k = 0; k < 12; k++) {
+        rolls.push(s.h.dice.join());
+        s = mj.apply({ ...s, h: { ...s.h, phase: 'end', acks: [], end: { over: false, next: { kyoku: k % 4, honba: 0 } } } }, { p: -1, a: 'next', n: s.seq });
+      }
+      check('割れ目のサイコロは毎局ふり直す', new Set(rolls).size >= 6, rolls.join(' '));
+    }
     const ron = (ware) => {
       const s = table(['2m1112223334z', tenpai25m, '19m19p19s1234567z', '19m19p19s1234567z']);
       s.honba = 2; s.kyotaku = 1;

@@ -76,7 +76,7 @@ async function view(ctx, p, k, text) {
 // 両方の画面で「もう一回」を押し、次の対局が始まるまで待つ
 async function again(ctx) {
   const seed = await q(ctx.host, () => window.__s.seed);
-  await Promise.all(ctx.pages.map((p) => waitFor(p, () => [...document.querySelectorAll('#dock button')].some((b) => b.textContent.includes('もう一回') && !b.disabled), null, 12000)));
+  await Promise.all(ctx.pages.map((p) => waitFor(p, () => [...document.querySelectorAll('#dock button')].some((b) => b.textContent.includes('もう一回') && !b.disabled && b.checkVisibility({ visibilityProperty: true })), null, 12000)));
   for (const p of ctx.pages) await p.locator('#dock button:visible', { hasText: 'もう一回' }).first().click({ timeout: 3000 }).catch(() => {});
   const got = await Promise.all(ctx.pages.map((p) => waitFor(p, (x) => window.__s.seed !== x, seed, 25000)));
   ctx.ok('前提: もう一回で次の対局が始まる', got.every(Boolean), got);

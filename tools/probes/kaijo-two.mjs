@@ -8,9 +8,9 @@ export const checks = { 'kaijo-play': { game: 'kaijo', args: ['--rule', 'level=h
 export default kit({ 'kaijo-play': play, 'kaijo-size': size });
 
 const sec = (p) => q(p, () => Number(document.querySelector('.kjo-clock')?.textContent));
-const progress = (p) => q(p, () => document.querySelectorAll('.kjo-lamps i.on').length);
-// いまの仕掛けを、画面の部品を押して正しく解く
-async function solve(p) {
+export const progress = (p) => q(p, () => document.querySelectorAll('.kjo-top .kjo-lamps i.on').length);
+// いまの仕掛けを、画面の部品を押して正しく解く（review1231-kaijo.mjs も使う）
+export async function solve(p) {
   const n = await progress(p);
   const m = await q(p, (n) => window.__s.qs[window.__s.q][n], n);
   if (m.t === 'wire') await p.locator('.kjo-wire').nth(m.ans).click();
@@ -19,7 +19,7 @@ async function solve(p) {
   if (m.t === 'sw') { for (let i = 0; i < m.ans.length; i++) if (m.ans[i] !== m.start[i]) await p.locator('.kjo-sw').nth(i).click(); await p.click('.kjo-row .primary'); }
   return m.t;
 }
-async function miss(p) {
+export async function miss(p) {
   const n = await progress(p);
   const m = await q(p, (n) => window.__s.qs[window.__s.q][n], n);
   if (m.t === 'wire') await p.locator('.kjo-wire').nth((m.ans + 1) % m.wires.length).click();
@@ -51,7 +51,7 @@ async function play(ctx) {
     const wide = await q(host, () => document.documentElement.scrollWidth - innerWidth);
     ok(`4-${i + 1} 横にはみ出さない・仕掛けが解ける`, wide <= 0, wide);
     const t = await solve(host);
-    ok(`4-${i + 1} 解けたら次へ（${t}）`, await waitFor(host, (n) => document.querySelectorAll('.kjo-lamps i.on').length === n, i + 1, 4000));
+    ok(`4-${i + 1} 解けたら次へ（${t}）`, await waitFor(host, (n) => document.querySelectorAll('.kjo-top .kjo-lamps i.on').length === n, i + 1, 4000));
     await solve(g);
     await sleep(300);
   }

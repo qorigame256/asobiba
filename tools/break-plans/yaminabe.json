@@ -15,7 +15,7 @@
     { "name": "自分で引いてもごほうび", "file": "app/js/games/yaminabe.js", "old": "x.by >= 0 && x.by !== q) s.prize", "new": "x.by >= 0) s.prize", "expect": ["闇鍋: 自分で入れた変な物を自分で引いても、ごほうびは無い"] },
     { "name": "残っても減点しない", "file": "app/js/games/yaminabe.js", "old": "left[x.by] = LEFT;", "new": "left[x.by] = 0;", "expect": ["闇鍋: 鍋に残った変な物は、入れた人の減点"] },
     { "name": "決めない人がもう1口になる", "file": "app/js/games/yaminabe.js", "old": "s.picks[p] !== true ?", "new": "s.picks[p] === false ?", "expect": ["闇鍋: 決めなかった人は「ごちそうさま」"] },
-    { "name": "決めたあとに変えられる", "file": "app/js/games/yaminabe.js", "old": "s.out[p] === null && s.picks[p] === null;", "new": "s.out[p] === null;", "expect": ["闇鍋: 決めたあとは変えられない"] },
+    { "name": "決めたあとに変えられる", "file": "app/js/games/yaminabe.js", "old": "return s.phase === 'eat' && s.out[p] === null && s.picks[p] === null;", "new": "return s.phase === 'eat' && s.out[p] === null;", "expect": ["闇鍋: 決めたあとは変えられない"] },
     { "name": "CPU が食べすぎる", "file": "app/js/games/yaminabe.js", "old": "return (1 - bad) * 2.6 >", "new": "return (1 - bad) * 260 >", "expect": ["闇鍋: CPU は1口でやめず、食べすぎもしない"] }
   ]
 }

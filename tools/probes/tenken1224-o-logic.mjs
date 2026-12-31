@@ -177,12 +177,14 @@ check(!/合っていますか/.test(GAMES.wordwolf.phaseText({ ...start('wordwol
 
 // ---- 隠した人が部屋を出て入り直す
 {
+  globalThis.sendStateSoon = () => {}; // 入った人への返事（acceptMember の最後）。ここでは送らない
   const D = { a: 'aaaaaaaaaaaa', b: 'bbbbbbbbbbbb' };
   const swaps = pick(/if \(msg\.swaps && typeof msg\.swaps === 'object'\) \{[\s\S]*?\n {2}\}/, 'swaps');
   const screen = (S) => new Function('S', `
-    const MAX_MEMBERS = 10, GAMES = {}, HIDDEN_NAME = '${HID}', send = () => {}, saveRoom = () => {}, render = () => {}, toast = () => {}, tabNotice = () => {}, mask = (t) => t, lobbyChime = () => {}, joinPast = () => {}, cleanVer = () => 0, setBeg = () => {}, setMark = () => {}, sendState = () => {}, lockedOut = () => false, refuseLocked = () => {}, clocksOut = () => [], cleanName = (t) => t, alive = () => true, isCpu = () => false, realName = (id) => S.names[id];
+    const MAX_MEMBERS = 10, GAMES = {}, HIDDEN_NAME = '${HID}', send = () => {}, saveRoom = () => {}, render = () => {}, toast = () => {}, tabNotice = () => {}, mask = (t) => t, lobbyChime = () => {}, joinPast = () => {}, takePressed = () => {}, cleanVer = () => 0, setBeg = () => {}, setMark = () => {}, sendState = () => {}, lockedOut = () => false, refuseLocked = () => {}, clocksOut = () => [], cleanName = (t) => t, alive = () => true, isCpu = () => false, realName = (id) => S.names[id];
     let boardStale = false;
-    ${['linkPast', 'acceptMember', 'replaceMember', 'toggleHidden', 'nameOf'].map(fn).join('\n')}
+    ${pick(/^const sameName = .*$/m, 'sameName')}
+    ${['pastIds', 'joinBack', 'linkPast', 'acceptMember', 'replaceMember', 'toggleHidden', 'nameOf'].map(fn).join('\n')}
     return { S, acceptMember, toggleHidden, nameOf, state(msg) { S.members = msg.members.slice(); S.names = { ...msg.names }; S.order = msg.order; ${swaps} } };`)(S);
   const make = () => {
     const base = { mode: 'online', gameId: 'x', order: ['h', 'a', 'b'], members: ['h', 'a', 'b'], names: { h: 'ホスト', a: 'あき', b: 'びん' }, vers: {}, banned: [], seen: {} };

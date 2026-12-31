@@ -310,7 +310,7 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
-    if (!can || picked?.step !== s.step || pickedOf !== s.seed) picked = null;
+    if ((!can && !o.behind) || picked?.step !== s.step || pickedOf !== s.seed) picked = null; // o.behind: 裏から戻って打てない間も選んだ石を残す（取る・分けるは押せない形にする）
     pickedOf = s.seed;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
 
@@ -424,6 +424,7 @@ export default {
         split.type = 'button';
         split.className = 'btn secondary';
         split.textContent = `${picked.k}個を別の山に分ける`;
+        split.disabled = !can;
         split.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'split', pile, k }); };
         actions.append(split);
       }
@@ -432,6 +433,7 @@ export default {
         take.type = 'button';
         take.className = 'btn primary';
         take.textContent = `${picked.k}個取る`;
+        take.disabled = !can;
         take.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'take', pile, k }); };
         actions.append(take);
       }
@@ -488,6 +490,7 @@ export default {
       take.type = 'button';
       take.className = 'btn primary';
       take.textContent = `${picked.k}個取る`;
+      take.disabled = !can;
       take.onclick = () => { const { pile: p0, k } = picked; picked = null; o.onMove({ t: 'take', pile: p0, k }); };
       actions.append(cancel, take);
     } else if (can) {
@@ -566,6 +569,7 @@ export default {
         take.type = 'button';
         take.className = 'btn primary';
         take.textContent = `${picked.k}個取る`;
+        take.disabled = !can;
         take.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'take', pile, k }); };
         actions.append(take);
       } else {

@@ -1,0 +1,93 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "native/www",
+    "tools/probes/app-ad-again.mjs",
+    "tools/play-common.mjs",
+    "tools/serve.js",
+    "tools/probes/fake-broker.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "PROBE_ROOT": "{root}"
+  },
+  "test": [
+    "node",
+    "tools/probes/app-ad-again.mjs",
+    "--no-build",
+    "--out",
+    "{copy}/out"
+  ],
+  "failPattern": "^NG (.+?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG) ",
+  "timeoutSec": 150,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "「もう一回」の広告を、部屋へ知らせない（前の形）",
+      "file": "native/www/js/main.js",
+      "old": "afterAd(() => sayAgain(true, false, v), sayAd)",
+      "new": "afterAd(() => sayAgain(true, false, v))",
+      "expect": [
+        "作った人が広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない",
+        "友だちが広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない"
+      ]
+    },
+    {
+      "name": "「ほかの遊び」の広告を、部屋へ知らせない（前の形）",
+      "file": "native/www/js/main.js",
+      "old": "afterAd(() => sayAgain(false, true), sayAd)",
+      "new": "afterAd(() => sayAgain(false, true))",
+      "expect": [
+        "友だちが「ほかの遊び」で広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない"
+      ]
+    },
+    {
+      "name": "広告を出すときに知らせを呼ばない",
+      "file": "native/www/js/ads.js",
+      "old": "  onShow?.();\n",
+      "new": "",
+      "expect": [
+        "作った人が広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない",
+        "友だちが広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない",
+        "友だちが「ほかの遊び」で広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない"
+      ]
+    },
+    {
+      "name": "友だちの知らせを受け取らない",
+      "file": "native/www/js/main.js",
+      "old": "    case 'ad': // アプリ版で「もう一回」を押して、広告を見始めた\n      if (S.isHost && msg.from !== S.myId) onAd(msg.from, msg.round);\n",
+      "new": "    case 'ad':\n",
+      "expect": [
+        "友だちが広告を見る: 20秒を過ぎても、見ている間は待合室へ戻らない"
+      ]
+    },
+    {
+      "name": "広告を見ている印を、あいさつに載せない（前の形）",
+      "file": "native/www/js/main.js",
+      "old": ", ad: S.order && adNow === resultKey() ? S.round : undefined });",
+      "new": " });",
+      "env": {
+        "CHECK_ONLY": "away"
+      },
+      "expect": [
+        "作った人がいない間に、友だちが広告を見始める: 戻ったあとは、残り時間が止まる"
+      ]
+    },
+    {
+      "name": "あいさつに印の無い人を、見終わったと見ない（前の形）",
+      "file": "native/www/js/main.js",
+      "old": "adOn(msg.from); else adOver(msg.from);\n",
+      "new": "adOn(msg.from);\n",
+      "env": {
+        "CHECK_ONLY": "reload"
+      },
+      "expect": [
+        "友だちが広告の途中で読み込み直す: 残り時間が、2人の画面でまた動く"
+      ]
+    }
+  ]
+}

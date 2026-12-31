@@ -21,8 +21,8 @@
 //   / { p, t: 'bite' | 'see' | 'guard', to, d } / { p: -1, t: 'tovote' | 'votetime' | 'dawn', d }（ホストの時間切れ）。
 //   k・v・d で、同じ手が2回届いても2回目は反則になる（realtime。main.js の rebase）。
 
-import { mulberry32, shuffle, esc, askSure } from './util.js';
-import { timeBar, voteArrows, pointTalk, pointStream, holdToSee } from './party.js';
+import { mulberry32, shuffle, esc, askSure, tapUp } from './util.js';
+import { timeBar, voteArrows, pointTalk, pointStream, holdToSee, renameEls } from './party.js';
 import { shown, isBad } from '../filter.js';
 
 const MAX_TEXT = 60;
@@ -361,6 +361,7 @@ export default {
     const chips = document.createElement('div');
     chips.className = 'cc-opps';
     const chipOf = [];
+    ui.memo = []; // 席ごとの、いま出ているメモの字を替える（押している間にだれかが話すと、札ごと作り直される）
     for (const p of range(s.n)) {
       const chip = document.createElement('div');
       chipOf[p] = chip;
@@ -383,7 +384,8 @@ export default {
           t.textContent = MEMO_TEXT[v];
           t.setAttribute('aria-label', `${nameP(p)}のメモ: ${v ? MEMO_TEXT[v] : 'なし'}（押すと変わる。自分の画面だけ）`);
         };
-        t.onclick = () => { memo.m[p] = MEMO_NEXT[memo.m[p] ?? '']; show(); };
+        tapUp(t, () => { if (memo.seed !== s.seed) return; memo.m[p] = MEMO_NEXT[memo.m[p] ?? '']; ui.memo[p]?.(); });
+        ui.memo[p] = show;
         show();
         chip.append(t);
       }
@@ -460,33 +462,37 @@ export default {
     /* 下: 投票・夜の行動（場面が変わったときだけ作り直す） */
     const chose = me !== null && (s.phase === 'vote' ? me in s.votes : s.phase === 'night' && acted(s, me)); // 選び終えたか（観戦の人がこの席の画面を見ているときは、canMove では分からない）
     const actKey = `${s.phase}:${s.day}:${s.vote}:${me}:${o.canMove}:${!!o.watching}:${chose}:${s.cands.join()}`;
-    if (ui.actKey === actKey) return;
+    const tieText = () => `票が並んだので、${s.cands.map((q) => nameP(q)).join('・')}の中からもう一度投票します`;
+    const role = me !== null ? s.roles[me] : null;
+    const waitText = () => { // 投票・夜の行動を終えた人が待つ間の文（観戦なら、見ている人の名前を頭に付ける）
+      const who = o.watching ? `${o.names[me]}は ` : '';
+      if (s.phase === 'vote') return who + (chose ? `${nameP(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…');
+      const done = role === 'wolf' ? s.night.bite[me] : role === 'seer' ? s.night.see : s.night.guard;
+      return who + (chose ? `${nameP(done)}を${{ wolf: '襲う', seer: '占った', knight: '守る' }[role]}ことにしました。朝を待っています…` : `${{ wolf: '襲う', seer: '占う', knight: '守る' }[role]}人を選んでいます…`);
+    };
+    if (ui.actKey === actKey) { renameEls(ui.names, nameP); if (ui.tie) renameEls([[0, ui.tie]], tieText); if (ui.wait) renameEls([[0, ui.wait]], waitText); return; } // 「この人を隠す」・席の交代
     ui.actKey = actKey;
+    ui.names = []; ui.tie = null; ui.wait = null;
+    const pickBtn = (q, fn) => { const b = button(nameP(q), 'primary', fn); ui.names.push([q, b]); return b; };
     const act = document.createElement('div');
     act.className = 'jr-act';
     const note = (text) => { const p = document.createElement('p'); p.className = 'cc-log'; p.textContent = text; act.append(p); };
-    const who = o.watching ? `${o.names[me]}は ` : ''; // 観戦で見ている人の名前
     const row = (els) => { const d = document.createElement('div'); d.className = 'cc-actions um-buttons'; d.append(...els); act.append(d); };
     if (s.phase === 'day' && me !== null && o.canMove) {
       row([button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote', d: s.day }); }); })]);
     } else if (s.phase === 'vote') {
-      if (s.vote === 2) note(`票が並んだので、${s.cands.map((q) => nameP(q)).join('・')}の中からもう一度投票します`);
+      if (s.vote === 2) { note(tieText()); ui.tie = act.lastElementChild; }
       if (me !== null && o.canMove) {
         note('追放する人に投票してください');
-        row(s.cands.filter((q) => q !== me).map((q) => button(nameP(q), 'primary', () => o.onMove({ t: 'vote', to: q, v: s.vote, d: s.day }))));
-      } else if (me !== null && s.alive[me]) note(who + (chose ? `${nameP(s.votes[me])}に投票しました。みんなを待っています…` : '投票する人を選んでいます…'));
+        row(s.cands.filter((q) => q !== me).map((q) => pickBtn(q, () => o.onMove({ t: 'vote', to: q, v: s.vote, d: s.day }))));
+      } else if (me !== null && s.alive[me]) { note(waitText()); ui.wait = act.lastElementChild; }
     } else if (s.phase === 'night') {
-      const role = me !== null ? s.roles[me] : null;
       if (me !== null && o.canMove) {
         const others = aliveList(s).filter((q) => q !== me && (role !== 'wolf' || s.roles[q] !== 'wolf'));
         const t = { wolf: 'bite', seer: 'see', knight: 'guard' }[role];
         note({ wolf: '襲う人を選んでください', seer: '占う人を選んでください', knight: '守る人を選んでください' }[role]);
-        row(others.map((q) => button(nameP(q), 'primary', () => o.onMove({ t, to: q, d: s.day }))));
-      } else if (me !== null && s.alive[me] && NIGHT_ROLES.has(role)) {
-        const done = role === 'wolf' ? s.night.bite[me] : role === 'seer' ? s.night.see : s.night.guard;
-        note(who + (chose ? `${nameP(done)}を${{ wolf: '襲う', seer: '占った', knight: '守る' }[role]}ことにしました。朝を待っています…`
-          : `${{ wolf: '襲う', seer: '占う', knight: '守る' }[role]}人を選んでいます…`));
-      } else note('夜です。朝になるのを待っています…');
+        row(others.map((q) => pickBtn(q, () => o.onMove({ t, to: q, d: s.day }))));
+      } else if (me !== null && s.alive[me] && NIGHT_ROLES.has(role)) { note(waitText()); ui.wait = act.lastElementChild; } else note('夜です。朝になるのを待っています…');
     }
     ui.act.replaceWith(act);
     ui.act = act;

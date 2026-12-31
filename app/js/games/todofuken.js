@@ -21,7 +21,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open →（全員押した / 10秒）→ close → shown → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'tap', q: 何問目, x, y, ms }（x, y は地図の座標の整数。ms は問題が出てから押すまで）
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, finger } from './util.js';
 import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt } from './party.js';
 import { PREFS, BOX, OKI_BOX } from './todofuken-data.js';
 
@@ -324,8 +324,11 @@ export default {
     let down = null;
     let sent = false;
     map.classList.add('live');
-    map.onpointerdown = (e) => { down = [e.clientX, e.clientY]; };
-    map.onpointerup = (e) => {
+    let late = false; // 滑っているページを止めただけかもしれない指。click が来たら効かせる（util.js の finger）
+    map.onpointerdown = (e) => { down = [e.clientX, e.clientY, finger()]; late = false; };
+    map.onpointerup = (e) => { if (down?.[2].byClick) late = true; else put(e); };
+    map.onclick = (e) => { if (late) { late = false; put(e); } };
+    const put = (e) => {
       if (!down || sent || !o.canMove || left() <= 0) return;
       const moved = Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]);
       down = null;

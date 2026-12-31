@@ -1,0 +1,69 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-billiards.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_ONLY": "auto-kaburi",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-billiards.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "7 せまい画面でも、札の玉を縮めない",
+      "file": "app/css/style.css",
+      "old": "@media (max-width: 349px) { /* 幅320では札2枚が",
+      "new": "@media (max-width: 34px) { /* 幅320では札2枚が",
+      "expect": [
+        "bl-eight"
+      ],
+      "env": {
+        "CHECK_ONLY": "bl-eight"
+      }
+    },
+    {
+      "name": "1 裏へ回る瞬間に、打った手を送らない（本物の部屋）",
+      "file": "app/js/games/billiards.js",
+      "old": "if (document.visibilityState === 'hidden') sendNow(); });",
+      "new": "void 0; });",
+      "expect": [
+        "bl-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "bl-hide"
+      }
+    },
+    {
+      "name": "1 裏へ回る瞬間に、投げた手を送らない（本物の部屋）",
+      "file": "app/js/games/wanage.js",
+      "old": "if (document.visibilityState === 'hidden') sendNow(); });",
+      "new": "void 0; });",
+      "expect": [
+        "wn-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "wn-hide"
+      }
+    }
+  ]
+}

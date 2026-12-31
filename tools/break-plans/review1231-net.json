@@ -1,0 +1,218 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": ["app/js","tools/probes/tenken1224-s-logic.mjs","tools/probes/tenken1223-main-logic.mjs"],
+  "cwd": "copy",
+  "env": {"LOGIC":"tenken1224-s-logic"},
+  "test": ["node","-e","import('./tools/probes/' + process.env.LOGIC + '.mjs')"],
+  "failPattern": "^AssertionError \\[ERR_ASSERTION\\]: (.*?)(?:（.*)?$",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "net-1: openNet が合わせ直しの印を渡さない",
+      "file": "app/js/main.js",
+      "old": "      (status, more) => { if (S === session) onConn(status, more, more); },",
+      "new": "      (status) => { if (S === session) onConn(status); },",
+      "expect": ["合わせ直し: つなぎ方を作る2か所とも、合わせ直しの印を渡す"]
+    },
+    {
+      "name": "net-1: renewNet が合わせ直しの印を渡さない",
+      "file": "app/js/main.js",
+      "old": "        if (on) { if (S === session) onConn(status, more, more); return; }",
+      "new": "        if (on) { if (S === session) onConn(status); return; }",
+      "expect": ["合わせ直し: つなぎ方を作る2か所とも、合わせ直しの印を渡す"]
+    },
+    {
+      "name": "net-1: 合わせ直しで、部屋を作った人もあいさつを送る",
+      "file": "app/js/main.js",
+      "old": "    if (!renewed || !S.isHost) send({ type: 'hello',",
+      "new": "    if (true) send({ type: 'hello',",
+      "expect": ["合わせ直し: 部屋を作った人は state だけを送る"]
+    },
+    {
+      "name": "net-1: 合わせ直しのたびに画面を描き直す",
+      "file": "app/js/main.js",
+      "old": "  if (!more) render();\n",
+      "new": "  render();\n",
+      "expect": ["合わせ直し: 部屋を作った人は state だけを送る"]
+    },
+    {
+      "name": "net-2: 戻ったばかりでも時刻どおり締め切る（前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (backLeft() > 0) { hold(Math.min(backLeft(), 250)); return; }",
+      "new": "    if (false) return;",
+      "expect": ["裏から戻る: 締め切りの直前に戻っても3秒待つ"]
+    },
+    {
+      "name": "net-2: 戻った知らせより先に動いた予約で締め切る（前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (!looked && !S.refAt.again && longHidden()) {",
+      "new": "    if (false) {",
+      "expect": ["裏から戻る: 戻った瞬間に締め切らない"]
+    },
+    {
+      "name": "net-2: 裏で動き続けるタブでも、丸ごと待ち直す",
+      "file": "app/js/main.js",
+      "old": "const HIDE_LOOK_MS = 300;",
+      "new": "const HIDE_LOOK_MS = 3000;",
+      "expect": ["裏から戻る: 裏で動き続ける画面"]
+    },
+    {
+      "name": "net-2: 裏から戻った時刻を覚えない（前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (S.isHost) S.backAt = Date.now(); // 離れている間に送られた答えが届くまで、締め切らない（scheduleReferee）\n",
+      "new": "",
+      "expect": ["裏から戻ったとき: 部屋を作った人は、3秒より長く離れていたら締め切りを待つ"]
+    },
+    {
+      "name": "net-3: いつも3秒で締め切る（前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (Date.now() - at < BACK_MAX_MS) for (const id of S.order ?? []) {",
+      "new": "  if (false) for (const id of S.order ?? []) {",
+      "expect": ["割れた日: 返事がまだなら、もう1つの中継サーバーがつながってから1秒待つ"]
+    },
+    {
+      "name": "net-3: 遅れて来た返事のすぐあとに締め切る",
+      "file": "app/js/main.js",
+      "old": "ans >= at ? ans + ANSWER_WAIT_MS :",
+      "new": "ans >= at ? 0 :",
+      "expect": ["割れた日: 遅れて来た返事のあと0.5秒待つ"]
+    },
+    {
+      "name": "net-3: 返事の無い人を長く待つ（6秒を9秒に）",
+      "file": "app/js/main.js",
+      "old": "const BACK_MAX_MS = 6000;",
+      "new": "const BACK_MAX_MS = 9000;",
+      "expect": ["割れた日: 返事が無くても6秒で締め切る"]
+    },
+    {
+      "name": "net-3: 抜けた人・裏にいる人の返事も待つ",
+      "file": "app/js/main.js",
+      "old": "!S.members.includes(id) || gone(id) || lookOff[id]) continue;",
+      "new": "!S.members.includes(id)) continue;",
+      "expect": ["割れた日: 抜けた人・裏にいる人・CPU の返事は待たない"]
+    },
+    {
+      "name": "net-5: 届いた「押した印」を数えない（前の形）",
+      "file": "app/js/main.js",
+      "old": "  takePressed(msg);\n",
+      "new": "",
+      "expect": ["押した印: 届いた準備OK を数え、その数を返す"]
+    },
+    {
+      "name": "net-5: 前の待合室の準備OK も数える",
+      "file": "app/js/main.js",
+      "old": "msg.rd === S.round &&",
+      "new": "msg.rd &&",
+      "expect": ["押した印: 前の待合室の準備OK は数えない"]
+    },
+    {
+      "name": "net-5: ルールを変える前のもう一回も数える",
+      "file": "app/js/main.js",
+      "old": " && msg.ag[1] === againVer()",
+      "new": "",
+      "expect": ["押した印: ルールを変える前のもう一回は数えない"]
+    },
+    {
+      "name": "net-5: 聞かれて返すあいさつに「押した印」を載せない（前の形）",
+      "file": "app/js/main.js",
+      "old": "function askState() { send({ type: 'hello', v: MY_VER, ck: S.clkAsk ? true : undefined, isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined, ...pressed() }); }",
+      "new": "function askState() { send({ type: 'hello', v: MY_VER, ck: S.clkAsk ? true : undefined, isHost: false, name: myName(), beg: beginner, mark: myMark(), dev: myDev(), pw: S.pw || undefined, hid: isHidden(), w: lookSent || undefined, nw: nwSent || undefined }); }",
+      "expect": ["押した印: つながったときのあいさつにも載せる"]
+    },
+    {
+      "name": "ideas64-5: 間をあけずに送る",
+      "file": "app/js/main.js",
+      "old": "const MOVES_GAP_MS = 200;",
+      "new": "const MOVES_GAP_MS = 0;",
+      "expect": ["手のまとめ: 続けて来ても1秒に6通まで"]
+    },
+    {
+      "name": "ideas64-5: 足し直すたびに送る（前の形）",
+      "file": "app/js/main.js",
+      "old": "    S.moves.push(m);\n  }\n  saveRoom();\n  sendMovesSoon();\n}",
+      "new": "    S.moves.push(m);\n  }\n  saveRoom();\n  sendMoves();\n}",
+      "expect": ["手のまとめ: みんなが続けて押しても足し直しは1秒に6通まで。手は1つも落とさない"]
+    },
+    {
+      "name": "ideas64-5: 遅れている人へ、そのたびに返す（前の形）",
+      "file": "app/js/main.js",
+      "old": "!GAMES[S.gameId].realtime) sendMovesSoon();",
+      "new": "!GAMES[S.gameId].realtime) sendMoves();",
+      "expect": ["手のまとめ: 遅れている人への返事も1秒に6通まで"]
+    },
+    {
+      "name": "ideas64-5: 同時に動く遊びでも、友だちどうしで教え合う（前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (S.isHost || msg.from === S.members[0] || !GAMES[S.gameId].realtime) sendMovesSoon();",
+      "new": "    sendMovesSoon();",
+      "expect": ["手のまとめ: 同時に動く遊びでは、友だちどうしは教え合わない"]
+    },
+    {
+      "name": "ideas64-5: 自分の手を送っても、待っていた分をもう1通送る",
+      "file": "app/js/main.js",
+      "old": "movesAt = Date.now(); clearTimeout(soonTimer); soonTimer = 0; }",
+      "new": "movesAt = Date.now(); }",
+      "expect": ["手のまとめ: 自分の手を送ったら、待っていた分は送らない"]
+    },
+    {
+      "name": "ideas64-5: 部屋が替わっても、待っていた分を送る",
+      "file": "app/js/main.js",
+      "old": "soonTimer = 0; if (S === session) sendMoves(); }",
+      "new": "soonTimer = 0; sendMoves(); }",
+      "expect": ["手のまとめ: 部屋が替わったら、待っていた分は送らない"]
+    },
+    {
+      "name": "追加a: 20秒を過ぎて戻ったとたんに待合室へ（前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (wait > 0) {\n",
+      "new": "    if (false) {\n",
+      "env": {"LOGIC":"tenken1223-main-logic"},
+      "expect": ["もう一回の時間切れ: 20秒より長く離れて戻っても、友だちも押していれば次の対局が始まる"]
+    },
+    {
+      "name": "追加a: 戻った知らせより先に動いた予約で決める",
+      "file": "app/js/main.js",
+      "old": "longHidden() ? S.againDue.at + HIDE_LOOK_MS - Date.now() : 0",
+      "new": "0",
+      "env": {"LOGIC":"tenken1223-main-logic"},
+      "expect": ["もう一回の時間切れ: 20秒を少し過ぎて戻っても、友だちの OK が届くまで待つ"]
+    },
+    {
+      "name": "追加a: PC ごと眠っていたのを見ない",
+      "file": "app/js/main.js",
+      "old": "    if (Date.now() - S.againStart - AGAIN_MS > LATE_TIMER_MS) S.backAt = Date.now();\n",
+      "new": "",
+      "env": {"LOGIC":"tenken1223-main-logic"},
+      "expect": ["もう一回の時間切れ: PC ごと眠っていたときも、友だちの OK が届くまで待つ"]
+    },
+    {
+      "name": "追加b: あいさつのたびに state を返す（前の形）",
+      "file": "app/js/main.js",
+      "old": "（描く前に控えておくため）\n  sendStateSoon();\n}",
+      "new": "（描く前に控えておくため）\n  sendState();\n}",
+      "expect": ["返事のまとめ: 9人がいっせいに送ってきても、返事の state は3通。最初はすぐ返し、最後の1通に全員の分が入る"]
+    },
+    {
+      "name": "追加b: 準備OK のたびに state を返す（前の形）",
+      "file": "app/js/main.js",
+      "old": "        setReady(msg.from, msg.on === true);\n        sendStateSoon();",
+      "new": "        setReady(msg.from, msg.on === true);\n        sendState();",
+      "expect": ["返事のまとめ: 9人がいっせいに送ってきても、返事の state は3通。最初はすぐ返し、最後の1通に全員の分が入る"]
+    },
+    {
+      "name": "追加b: 間に state を送っても、待っていた分をもう1通送る",
+      "file": "app/js/main.js",
+      "old": "  stateAt = Date.now();\n  clearTimeout(stateTimer);\n  stateTimer = 0;\n",
+      "new": "  stateAt = Date.now();\n",
+      "expect": ["返事のまとめ: 間に state を送ったら、待っていた分は送らない"]
+    },
+    {
+      "name": "追加b: 部屋が替わっても、待っていた state を送る",
+      "file": "app/js/main.js",
+      "old": "stateTimer = 0; if (S === session) sendState(); }",
+      "new": "stateTimer = 0; sendState(); }",
+      "expect": ["返事のまとめ: 部屋が替わったら、待っていた分は送らない"]
+    }
+  ]
+}

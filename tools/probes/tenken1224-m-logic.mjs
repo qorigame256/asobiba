@@ -170,7 +170,7 @@ ok('顔合わせ: 盤の遊びの1手目は顔合わせが消えてから', cpuA
   go(3000); draw();
   ok('数え上げの間: 終わったあとの描き直しでは、もう煙を出さない', !find(['turn-smoke']).length && !find(['grow']).length);
   const lists = [...take('holdEndText').matchAll(/querySelectorAll\('([^']+)'\)/g)].map((m) => m[1]);
-  ok('数え上げの間: 点の線も隠す', lists.length === 2 && lists.every((x) => x.includes(':scope > .trail') && x.includes(':scope > .turn-band')), lists);
+  ok('数え上げの間: 点の線・順番の帯・形勢の帯も隠す', lists.length === 2 && lists.every((x) => ['.trail', '.turn-band', '.judge-bar'].every((c) => x.includes(':scope > ' + c))), lists);
 }
 
 /* ---------- すごろく: 帯と盤の名前の札が同じ人を指す ---------- */

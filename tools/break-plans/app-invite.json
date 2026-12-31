@@ -12,7 +12,13 @@
   "env": {
     "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules"
   },
-  "test": ["node", "tools/probes/app-invite.mjs", "--no-build", "--out", "{copy}/out"],
+  "test": [
+    "node",
+    "tools/probes/app-invite.mjs",
+    "--no-build",
+    "--out",
+    "{copy}/out"
+  ],
   "failPattern": "^NG (\\S+)",
   "ranPattern": "^(OK|NG) ",
   "timeoutSec": 150,
@@ -20,37 +26,159 @@
     {
       "name": "アプリ版の招待リンクに印を付けない（native/www を壊す。先に tools/build-native.mjs で作っておく）",
       "file": "native/www/js/main.js",
-      "old": "url.search = '?room=' + S.code + (IS_APP ? '&app=1' : '');",
+      "old": "url.search = '?room=' + S.code + (IS_APP ? '&app=1' : '&openExternalBrowser=1');",
       "new": "url.search = '?room=' + S.code;",
-      "expect": ["アプリ版のリンクに"]
+      "expect": [
+        "アプリ版のリンクに"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
     },
     {
       "name": "ウェブ版で印付きのリンクを開いても知らせを出さない",
       "file": "app/js/main.js",
       "old": "  if (appRoom) appRoomNotice(appRoom);",
       "new": "",
-      "expect": ["ウェブ版で「アプリの部屋です」"]
+      "expect": [
+        "ウェブ版で「アプリの部屋です」"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
     },
     {
       "name": "ウェブ版で印付きのリンクを開くとそのまま入る",
       "file": "app/js/main.js",
       "old": "const appRoom = !IS_APP && roomParam",
       "new": "const appRoom = false && roomParam",
-      "expect": ["ウェブ版で「アプリの部屋です」", "ウェブ版で名前の小窓は出ない"]
+      "expect": [
+        "ウェブ版で「アプリの部屋です」",
+        "ウェブ版で名前の小窓は出ない"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
     },
     {
       "name": "知らせのあと URL に印が残る",
       "file": "app/js/main.js",
       "old": "  url.searchParams.delete('app');",
       "new": "",
-      "expect": ["ウェブ版で"]
+      "expect": [
+        "ウェブ版で"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
     },
     {
       "name": "ウェブ版にアプリの招待リンクを貼ると、同じコードのウェブの部屋へ入る",
       "file": "app/js/main.js",
-      "old": "if (!IS_APP && v && /[?&]room=/.test(raw)",
-      "new": "if (false && !IS_APP && v && /[?&]room=/.test(raw)",
-      "expect": ["ウェブ版でアプリのリンクを貼ると「アプリの部屋です」"]
+      "old": "if (v && otherLink(raw)) { box.value = '';",
+      "new": "if (IS_APP && v && otherLink(raw)) { box.value = '';",
+      "expect": [
+        "ウェブ版でアプリのリンクを貼ると「アプリの部屋です」"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
+    },
+    {
+      "name": "アプリ版のホームの欄に、ウェブ版の招待リンクを貼ると待ち続ける（アプリ版。native/www を壊す）",
+      "file": "native/www/js/main.js",
+      "old": "if (v && otherLink(raw)) { box.value = '';",
+      "new": "if (!IS_APP && v && otherLink(raw)) { box.value = '';",
+      "expect": [
+        "アプリ版でウェブのリンクを貼ると「ブラウザ版の部屋です」"
+      ],
+      "env": {
+        "CHECK_ONLY": "paste"
+      }
+    },
+    {
+      "name": "アプリ版の直す欄に、ウェブ版の招待リンクを貼ると待ち続ける（アプリ版。native/www を壊す）",
+      "file": "native/www/js/main.js",
+      "old": "const other = v && otherLink(raw);",
+      "new": "const other = !IS_APP && v && otherLink(raw);",
+      "expect": [
+        "アプリ版の直す欄でもウェブのリンクは「ブラウザ版の部屋です」"
+      ],
+      "env": {
+        "CHECK_ONLY": "paste"
+      }
+    },
+    {
+      "name": "アプリ版でも「アプリの部屋です」と言う（アプリ版。native/www を壊す）",
+      "file": "native/www/js/main.js",
+      "old": "const title = IS_APP ? 'ブラウザ版の部屋です' : 'アプリの部屋です';",
+      "new": "const title = 'アプリの部屋です';",
+      "expect": [
+        "アプリ版でウェブのリンクを貼ると「ブラウザ版の部屋です」"
+      ],
+      "env": {
+        "CHECK_ONLY": "paste"
+      }
+    },
+    {
+      "name": "QR の全画面で、広告の帯の分をあけない（アプリ版。native/www を壊す）",
+      "file": "native/www/css/style.css",
+      "old": "16px calc(max(16px, env(safe-area-inset-bottom)) + var(--ad-h, 0px)); cursor: zoom-out;",
+      "new": "16px max(16px, env(safe-area-inset-bottom)); cursor: zoom-out;",
+      "expect": [
+        "QRの全画面（844x390・1人）で上も下も切れない"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
+    },
+    {
+      "name": "QR の全画面で、低い画面でも QR が縮まない（アプリ版。native/www を壊す）",
+      "file": "native/www/css/style.css",
+      "old": ".qr-full > svg { flex: 0 1 auto; min-height: 0;",
+      "new": ".qr-full > svg { flex: none;",
+      "expect": [
+        "QRの全画面（844x390・1人）で上も下も切れない"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
+    },
+    {
+      "name": "QR の全画面で、人の札が横向きでも細い列に積まれる（アプリ版。native/www を壊す）",
+      "file": "native/www/css/style.css",
+      "old": "max-width: min(92vw, 780px); }",
+      "new": "max-width: min(92vw, 520px); }",
+      "expect": [
+        "QRの全画面（844x390・10人）でQRが読める大きさ"
+      ],
+      "env": {
+        "CHECK_ONLY": "link"
+      }
+    },
+    {
+      "name": "古いアプリの友だちに、押しても進まない帯が出る（アプリ版。native/www を壊す）",
+      "file": "native/www/js/main.js",
+      "old": "if (S?.mode !== 'online' || IS_APP) return null;",
+      "new": "if (S?.mode !== 'online') return null;",
+      "expect": [
+        "古いアプリの友だちに、押しても進まない帯は出ない"
+      ],
+      "env": {
+        "CHECK_ONLY": "old"
+      }
+    },
+    {
+      "name": "古いアプリの友だちに「画面を新しくすると入れます」と言う（アプリ版。native/www を壊す）",
+      "file": "native/www/js/main.js",
+      "old": "${IS_APP ? '<br>App&nbsp;Store でアプリ' : '画面'}を",
+      "new": "画面を",
+      "expect": [
+        "古いアプリの友だちに「アプリを新しくすると入れます」"
+      ],
+      "env": {
+        "CHECK_ONLY": "old"
+      }
     }
   ]
 }

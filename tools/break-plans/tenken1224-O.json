@@ -258,7 +258,7 @@
   {
    "name": "答えている間も空にする",
    "file": "app/js/main.js",
-   "old": "boardStale && game.multi && !opts.canMove;",
+   "old": "boardStale && game.multi && !opts.canMove && !opts.behind;",
    "new": "boardStale && game.multi;",
    "expect": [
     "隠したあと: 見ているだけなら盤を空にして描き直し、答えている間は空にしない"

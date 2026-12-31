@@ -50,7 +50,7 @@ async function kaijo(ctx) {
       await shot(a, 'kaijo-off');
     }
     await solve(a);
-    if (i === 0) { await sleep(300); ok('3 次の仕掛けの説明書には、前の印が残らない', await q(a, () => !document.querySelector('.kjo-man li.off'))); }
+    if (i === 0) { await sleep(500); ok('3 次の仕掛けの説明書には、前の印が残らない', await q(a, () => !document.querySelector('.kjo-man li.off'))); }
   }
   if (!rows) ok('1 線かボタンの仕掛けが出なかったので、消し込みは見ていない（流し直す）', false);
   await waitFor(a, () => document.querySelector('.kjo-minis'), null, 5000);
@@ -69,7 +69,7 @@ async function kaijo(ctx) {
   ok('7 1つ解くと灯りが1つ付く', await waitFor(a, (k) => document.querySelectorAll('.kjo-mini')[k].querySelectorAll('.on').length === 1, seat, 4000));
   ok('8 部品は作り直していない・横にはみ出さない', (await q(a, () => document.querySelector('.kjo-mini').__same === 1)) && (await wide(a)));
   await shot(a, 'kaijo-wait');
-  await sleep(300);
+  await sleep(500);
   await solve(b);
   ok('9 解除すると緑の枠と点', await waitFor(a, (k) => { const e = document.querySelectorAll('.kjo-mini')[k]; return e.classList.contains('safe') && Number(e.querySelector('.kjo-clock').textContent) > 0; }, seat, 4000));
   await waitFor(a, () => window.__s.phase === 'shown' && document.querySelector('.kjo-bars'), null, 60000);

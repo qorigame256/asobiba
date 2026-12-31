@@ -74,7 +74,7 @@
     {
       "name": "戻った直後も打たせる",
       "file": "app/js/main.js",
-      "old": "if (S.behindAt && !game.realtime) return false;",
+      "old": "if (S.behindAt && !game.realtime && !late) return false;",
       "new": "if (false) return false;",
       "expect": [
         "裏から戻った直後は、ホストの一覧が届くまで札を出せない"
@@ -101,8 +101,8 @@
     {
       "name": "同時に動くゲームも止める",
       "file": "app/js/main.js",
-      "old": "if (S.behindAt && !game.realtime)",
-      "new": "if (S.behindAt)",
+      "old": "if (S.behindAt && !game.realtime && !late)",
+      "new": "if (S.behindAt && !late)",
       "expect": [
         "同時に動くゲーム（ヒット＆ブロー）は、戻った直後も止めない"
       ]

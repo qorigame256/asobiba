@@ -1,21 +1,28 @@
 // UI・UX の42回目（2026-12-29。対戦の外）の確かめ: 先に出す名前の小窓・LINE の目印・待つ画面・古い画面の知らせ・遊びを決めずに開く部屋・投票した遊びの抽選・成績表の続き・メダルの棚。
-//   node tools/run-checks.mjs tools/probes/uiux42.mjs [early enter wait typed old und vote again medal]   （どれも1分ほど）
-// 壊す確認: node "<共通の道具>/break-check.js" tools/break-plans/uiux42.json --parallel 4（壊し方ごとに env の CHECK_ONLY で組を選んである。5分ほど）
+//   node tools/run-checks.mjs tools/probes/uiux42.mjs [early enter bad mix calm wait typed old gap und vote again medal]   （どれも1分ほど）
+//   bad・mix・calm・gap は、2027-01-01 の見直しの直し（読み込めない・動き出さないときの「↻ もう一度」、控えに残った古いファイル、見た目があとから届いたとき、同じ公開の2〜3秒のずれと電波の無いとき）。
+// 壊す確認: node "<共通の道具>/break-check.js" tools/break-plans/uiux42.json --parallel 4（壊し方ごとに env の CHECK_ONLY で組を選んである。5分ほど）。見直しの直しの分は tools/break-plans/review1231-early-two.json（--parallel 3 で3分半ほど）
+import crypto from 'node:crypto';
+import http from 'node:http';
 import { kit, q, waitFor } from '../probe-kit.mjs';
 
 const ONE = ['--guests', '0', ...(process.env.APP ? ['--app', process.env.APP] : [])]; // APP=<app/ の写し> で写しを見せる（流している間に本体を直せるように）
 export const checks = {
   early: { game: 'nim', args: ONE, max: 150 },
   enter: { game: 'nim', args: ONE, max: 150 },
+  bad: { game: 'nim', args: ONE, max: 150 },
+  mix: { game: 'nim', args: ONE, max: 150 },
+  calm: { game: 'nim', args: ONE, max: 150 },
   wait: { game: 'nim', args: ONE, max: 150 },
   typed: { game: 'nim', args: ONE, max: 150 },
   old: { game: 'tictactoe', args: ONE, max: 150 },
+  gap: { game: 'nim', args: ONE, max: 150 },
   und: { game: 'nim', args: ONE, max: 150 },
   vote: { game: 'nim', args: ONE, max: 150 },
   again: { game: 'tictactoe', args: ONE, max: 150 },
   medal: { game: 'tictactoe', args: ONE, max: 150 },
 };
-export default kit({ early, enter, wait, typed, old, und, vote, again, medal });
+export default kit({ early, enter, bad, mix, calm, wait, typed, old, gap, und, vote, again, medal });
 
 // 別の端末のふり（保存が別々のページ）。store = はじめから入れておく保存の中身
 async function newPhone({ host, errs }, who, store = {}, size = { width: 390, height: 844 }) {
@@ -84,7 +91,7 @@ async function early(ctx) {
   }
 }
 
-// 1 用意ができる前に押す・やめる・使えない名前・読み込めない／2 LINE の目印
+// 1 用意ができる前に押す・やめる・使えない名前／2 LINE の目印
 async function enter(ctx) {
   const { host, base, code, ok, sleep, shot } = ctx;
   const start = async (who, store = {}, file = undefined) => {
@@ -129,19 +136,6 @@ async function enter(ctx) {
   await p3.press('#ask-name', 'Enter');
   ok('1 直せばそのまま入れる', await waitFor(p3, () => !document.querySelector('#screen-play').hidden, null, 5000));
   await p3.context().close();
-  // 読み込めない
-  const p4 = await newPhone(ctx, '電波の悪い人');
-  let bad = true;
-  await p4.route('**/js/near.js', (r) => (bad ? r.abort() : r.continue()));
-  await p4.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
-  await p4.waitForSelector('#ask-name', { state: 'visible' });
-  await p4.fill('#ask-name', 'もういちど');
-  ok('1 読み込めないと、一言と「↻ もう一度」が出る', await waitFor(p4, () => /読み込めませんでした/.test(document.querySelector('.early-bar')?.textContent ?? '') && document.querySelector('.name-ask .btn.primary').disabled, null, 8000));
-  await shot(p4, 'enter-bad');
-  bad = false;
-  await p4.click('.early-bar button');
-  ok('1 押すと読み込み直し、打った名前が残っている', await waitFor(p4, () => document.querySelector('#ask-name')?.value === 'もういちど' && !!document.querySelector('.room-peek') && !document.querySelector('.early-bar'), null, 10000));
-  await p4.context().close();
   // ふつうに開いたとき
   const p5 = await newPhone(ctx, 'ふつう', { 'bg-skin': 'sakura' });
   const open5 = await gate(p5);
@@ -166,6 +160,191 @@ async function enter(ctx) {
   ok('2 目印の付いたリンクで部屋に入れる', await waitFor(host, () => document.querySelector('#board')?.textContent.includes('らいん'), null, 8000));
   ok('2 入ったら住所から目印が外れる', await q(p6, () => location.search) === `?room=${code}`, await q(p6, () => location.search));
   await p6.context().close();
+}
+
+// 1 読み込めない・届いたのに動き出さない（どちらも「↻ もう一度」）・遅いだけ（何も言わずに待つ）
+const NEAR = '**/js/near.js', CSS = '**/css/style.css';
+const failed = (p) => waitFor(p, () => /読み込めませんでした/.test(document.querySelector('.early-bar')?.textContent ?? '') && !!document.querySelector('.early-bar button') && document.querySelector('.name-ask .btn.primary')?.disabled !== false, null, 8000);
+const kept = (p, name) => waitFor(p, (n) => document.querySelector('#ask-name')?.value === n && !!document.querySelector('.room-peek') && !document.querySelector('.early-bar'), name, 10000); // 名前が残ったまま、先へ進んだ
+async function bad(ctx) {
+  const { host, base, code, ok, sleep, shot } = ctx;
+  const halt = async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: `${await res.text()}\nthrow new Error('ため');` }); };
+  const open = async (who) => { const p = await newPhone(ctx, who); p.removeAllListeners('pageerror'); return p; }; // わざと止めるので、例外は数えない
+  for (const [what, file, fail] of [['通信の部品が読み込めない', '**/mqtt.min.js', (r) => r.abort()], ['部品が読み込めない', NEAR, (r) => r.abort()], ['見た目が読み込めない', CSS, (r) => r.abort()], ['部品が途中で止まる', NEAR, halt]]) {
+    const p = await open(what);
+    let broken = true, go;
+    const pressed = new Promise((r) => { go = r; });
+    await p.route(file, async (r) => { await pressed; await (broken ? fail(r) : r.continue()).catch(() => {}); });
+    const rest = fail === halt ? () => {} : await gate(p, '**/js/robo.js'); // 残りがまだ届いていないうちに知らせるかも見る（途中で止まる分は、全部届くまで分からない）
+    await p.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+    await p.fill('#ask-name', 'もういちど');
+    await p.click('.name-ask .btn.primary');
+    go();
+    if (ok(`1 ${what}と、「入る」を押してあっても、一言と「↻ もう一度」が出る`, await failed(p), await flat(p, '.early-bar'))) {
+      await shot(p, `bad-${what}`);
+      broken = false;
+      rest();
+      await p.click('.early-bar button');
+      ok(`1 ${what}: 押すと読み込み直し、打った名前が残っている`, await kept(p, 'もういちど'), await flat(p, '.name-ask'));
+    }
+    await p.context().close();
+  }
+  // 「やめる」を押してから
+  const p1 = await open('やめた人');
+  let broken = true, go1;
+  const quit = new Promise((r) => { go1 = r; });
+  await p1.route(NEAR, async (r) => { await quit; await (broken ? halt(r) : r.continue()).catch(() => {}); });
+  await p1.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+  await p1.click('.name-ask .btn.secondary');
+  go1();
+  if (ok('1 「やめる」を押したあとでも、「↻ もう一度」が出る', await failed(p1) && await q(p1, () => !document.querySelector('#ask-name')), await flat(p1, '.early-pop'))) {
+    broken = false;
+    await p1.click('.early-bar button');
+    ok('1 やめた人は、押すとホームが出る', await waitFor(p1, () => !document.querySelector('.invite-pop') && document.querySelector('#screen-home')?.hidden === false && getComputedStyle(document.querySelector('main')).visibility === 'visible' && !location.search, null, 10000));
+  }
+  await p1.context().close();
+  // 本文が遅れて届き、小窓を作る台本より先に失敗が分かったとき（小窓の前に、0.6秒かかる台本をはさむ）
+  const p2 = await open('本文の遅い人');
+  await p2.route(/\?room=/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()).replace('</head>', '<script src="late.js"></script></head>') }); });
+  await p2.route('**/late.js', async (r) => { await sleep(600); await r.fulfill({ contentType: 'text/javascript', body: '' }); });
+  await p2.route(CSS, (r) => r.abort());
+  await p2.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+  ok('1 小窓より先に読み込めなかったときも、「↻ もう一度」が出る', await failed(p2), await flat(p2, '.early-bar'));
+  await p2.context().close();
+  // 「動き出さない」と知らせたあとで動き出した（ブラウザによって load の順が違ったときの守り。部品の1つを、読めてから2秒待たせて作る）。待つ間に「もう一度」も押してある
+  const p3 = await open('あとから動く人');
+  let nth = 0, late;
+  const held = new Promise((r) => { late = r; });
+  await p3.route('**/js/robo.js', async (r) => { if (nth++) await held; await r.continue().catch(() => {}); });
+  await p3.route(NEAR, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: `${await res.text()}\nawait new Promise((r) => { setTimeout(r, 2000); });` }); });
+  await p3.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+  await p3.fill('#ask-name', 'あとから');
+  await q(p3, () => { window.__in = document.querySelector('#ask-name'); });
+  const told = await failed(p3);
+  await p3.click('.early-bar button');
+  const took = await waitFor(p3, () => !document.documentElement.classList.contains('early') && !document.querySelector('.early-bar'), null, 8000);
+  late();
+  await sleep(1000);
+  ok('1 知らせたあとで動き出したら、読み込み直さずに、そのまま引き継ぐ', told && took && await q(p3, () => !!window.__in && window.__in === document.querySelector('#ask-name') && window.__in.value === 'あとから' && !document.querySelector('.name-ask .btn.primary').disabled), [told, took, await flat(p3, '.name-ask')]);
+  await p3.context().close();
+  // 電波の無いまま「もう一度」を押す
+  const p4 = await open('電波の無い人');
+  let cut = true;
+  await p4.route(NEAR, (r) => (cut ? r.abort() : r.continue()).catch(() => {}));
+  await p4.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+  await p4.fill('#ask-name', 'でんぱなし');
+  await failed(p4);
+  await p4.context().setOffline(true);
+  await p4.click('.early-bar button');
+  const stay = await failed(p4).catch(() => false) && await q(p4, () => document.querySelector('#ask-name').value === 'でんぱなし'), t4 = await flat(p4, '.early-bar').catch(() => p4.url());
+  ok('1 電波の無いまま「↻ もう一度」を押しても、小窓と打った名前が残り、また押せる', stay, t4);
+  if (stay) {
+    await shot(p4, 'bad-offline');
+    cut = false;
+    await p4.context().setOffline(false);
+    await p4.click('.early-bar button');
+    ok('1 電波が戻ってから押すと、名前が残ったまま先へ進む', await kept(p4, 'でんぱなし'), await flat(p4, '.name-ask'));
+  }
+  await p4.context().close();
+  // 遅いだけ
+  await Promise.all([['部品', NEAR, 'おそいひと'], ['見た目', CSS, 'おそいいろ']].map(async ([what, file, name]) => {
+    const p = await newPhone(ctx, `${what}の遅い人`);
+    await p.addInitScript(() => { window.__said = []; new MutationObserver(() => { const t = document.querySelector('.early-bar')?.textContent; if (t && !window.__said.includes(t)) window.__said.push(t); }).observe(document, { subtree: true, childList: true, characterData: true }); });
+    const come = await gate(p, file);
+    await p.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+    await p.fill('#ask-name', name);
+    await p.press('#ask-name', 'Enter');
+    await sleep(4000);
+    come();
+    const got = await waitFor(host, (n) => document.querySelector('#board')?.textContent.includes(n), name, 8000), said = await q(p, () => window.__said);
+    ok(`1 ${what}が遅いだけなら、「読み込めませんでした」と言わずに待って、届いたら入る`, got && said.includes('準備ができたら、このまま入ります') && !said.some((t) => /読み込めませんでした/.test(t)), [got, said]);
+    await p.context().close();
+  }));
+}
+
+// 1 前の版のファイルが端末の控えに残っていて、新しい版と混ざったとき。route を使うとブラウザの控えが切れるので、公開サイトと同じ控え（10分）を付けて返すサーバーをはさむ。
+//   swap(道, 何回目に頼まれたか) が返した物を、本物の代わりに送る（null なら本物。約束を返せば、それが済むまで待たせる）。sent = [道, 中身まで送ったか]
+async function cached(base, swap) {
+  const times = {}, sent = [];
+  const s = http.createServer(async (req, res) => {
+    const at = new URL(req.url, base).pathname;
+    times[at] = (times[at] ?? 0) + 1;
+    const own = await swap(at, times[at]), r = await fetch(new URL(at.slice(1), base));
+    const body = own ?? Buffer.from(await r.arrayBuffer()), etag = `"${crypto.createHash('sha1').update(body).digest('hex')}"`, same = req.headers['if-none-match'] === etag;
+    sent.push([at, !same]);
+    res.writeHead(same ? 304 : r.status, { 'content-type': r.headers.get('content-type'), 'cache-control': 'max-age=600', etag });
+    res.end(same ? undefined : body);
+  });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  return { base: `http://localhost:${s.address().port}/`, sent, close: () => { s.closeAllConnections(); s.close(); } };
+}
+async function mix(ctx) {
+  const { host, base, code, ok, shot } = ctx;
+  const before = Buffer.from('export const before = 1;'); // 今の main.js が読むものが無い、前の版の near.js
+  const start = async (who, hold, short = false) => { // 取り直しのとき、robo.js だけは hold が済むまで返さない。short = 30秒の打ち切りを1.5秒に縮めて見る
+    const sv = await cached(base, async (at, nth) => { if (at === '/js/robo.js' && nth === 2) await hold; return at === '/js/near.js' && nth === 1 ? before : null; });
+    const p = await newPhone(ctx, who);
+    p.removeAllListeners('pageerror');
+    if (short) await p.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 30000 ? 1500 : ms, ...a); });
+    await p.goto(`${sv.base}?room=${code}`, { waitUntil: 'commit' });
+    await p.fill('#ask-name', 'まざった');
+    return [p, sv];
+  };
+  let go;
+  const [p, sv] = await start('混ざった人', new Promise((r) => { go = r; }));
+  ok('1 前の版のファイルが混ざって動き出さないときも、「↻ もう一度」が出る', await failed(p), await flat(p, '.early-bar'));
+  const n = sv.sent.length;
+  await p.click('.early-bar button');
+  const width = () => { const e = document.querySelector('.early-bar'); return [e?.textContent, !!e?.querySelector('i'), parseFloat(e?.style.getPropertyValue('--w'))]; };
+  ok('1 押すと「読み込んでいます…」に替わり、済んだ分だけ帯が伸びる', await waitFor(p, () => { const e = document.querySelector('.early-bar'), w = parseFloat(e?.style.getPropertyValue('--w')); return e?.textContent === '読み込んでいます…' && !!e.querySelector('i') && w > 90 && w < 100; }, null, 8000), await q(p, width));
+  await shot(p, 'mix-wait');
+  await p.fill('#ask-name', 'まぜなおし');
+  go();
+  ok('1 取り直したら読み込み直し、名前（待つ間に打ち直した分）が残ったまま先へ進む', await kept(p, 'まぜなおし'), await q(p, () => document.querySelector('#ask-name')?.value));
+  const asked = sv.sent.slice(n).filter(([at]) => /\.(js|css)$/.test(at)), got = asked.filter(([, body]) => body).map(([at]) => at);
+  ok('1 全部のファイルを確かめ、中身を取り直すのは違うファイルだけ', asked.length > 180 && got.join() === '/js/near.js', [asked.length, got]);
+  await p.press('#ask-name', 'Enter');
+  ok('1 そのまま部屋に入れる', await waitFor(host, () => document.querySelector('#board')?.textContent.includes('まぜなおし'), null, 8000), await flat(host, '#board'));
+  await p.context().close();
+  sv.close();
+  // 取り直しが途中で止まったまま
+  const [p2, sv2] = await start('止まった人', new Promise(() => {}), true);
+  await failed(p2);
+  await q(p2, () => { window.__was = true; });
+  await p2.click('.early-bar button');
+  ok('1 取り直しが止まったままなら、そこまでにして読み込み直す', await waitFor(p2, () => !window.__was && document.querySelector('#ask-name')?.value === 'まざった', null, 8000), await q(p2, width));
+  await p2.context().close();
+  sv2.close();
+  // 混ざっていて、電波も無い
+  const [p3, sv3] = await start('電波の無い人', null);
+  await failed(p3);
+  await p3.context().setOffline(true);
+  await p3.click('.early-bar button');
+  const stay = await failed(p3).catch(() => false), left = await q(p3, width).catch(() => p3.url());
+  ok('1 混ざったまま電波が無いときに押しても、小窓が残り、また押せる', stay && await q(p3, () => document.querySelector('#ask-name').value === 'まざった' && !document.querySelector('.early-bar i')), left);
+  if (stay) {
+    await p3.context().setOffline(false);
+    await p3.click('.early-bar button');
+    ok('1 電波が戻ってから押すと、取り直して先へ進む', await kept(p3, 'まざった'), await q(p3, width));
+  }
+  await p3.context().close();
+  sv3.close();
+}
+
+// 1 style.css が main.js より後に届いても、それを読むもの（「動き: ひかえめ」の写し・判子と帯の字体の先読み）が効く
+async function calm(ctx) {
+  const { base, code, ok } = ctx;
+  const p = await newPhone(ctx, 'ひかえめ', { 'bg-view': '{"calm":true}' });
+  const open = await gate(p, CSS);
+  await p.goto(`${base}?room=${code}`, { waitUntil: 'commit' });
+  const first = await waitFor(p, () => document.getElementById('calm-css')?.textContent === '', null, 8000); // main.js は動き出したが、写す物がまだ無い
+  open();
+  await waitFor(p, () => !document.documentElement.classList.contains('early'), null, 8000);
+  const a = await q(p, () => { const t = document.createElement('div'); t.className = 'toast-it'; document.body.append(t); const s = getComputedStyle(t).animationDuration; t.remove(); return [document.getElementById('calm-css')?.textContent.length, s]; });
+  ok('1 見た目があとから届いても、「動き: ひかえめ」が効く', first && a[0] > 1000 && a[1] === '0.01s', [first, a]);
+  const fonts = () => [...document.fonts].filter((f) => /asobi-(fude|goku)/.test(f.family)).map((f) => f.status);
+  ok('1 見た目があとから届いても、判子と帯の字体を先に読む', await waitFor(p, () => { const f = [...document.fonts].filter((x) => /asobi-(fude|goku)/.test(x.family)); return f.length === 2 && f.every((x) => x.status === 'loaded'); }, null, 5000), await q(p, fonts));
+  await p.context().close();
 }
 
 // 3 待つ画面
@@ -215,21 +394,22 @@ async function typed(ctx) {
 // 4 古い画面の知らせ。版（document.lastModified）は、ページごとに差し替えて試す。読み込み直したあと（bg-upd が付いたあと）の版も選べる
 const VER = { old: '12/20/2026 10:00:00', new: '12/21/2026 10:00:00' };
 const setVer = (p, first, then = first) => p.addInitScript(([a, b]) => Object.defineProperty(Document.prototype, 'lastModified', { configurable: true, get: () => (sessionStorage.getItem('bg-upd') ? b : a) }), [first, then]);
+async function enterVer(ctx, who, first, then) { // その版の友だちとして入る
+  const p = await newPhone(ctx, who);
+  if (first) await setVer(p, first, then);
+  if (who === '前の版') await p.route('**/js/main.js', async (r) => { const res = await r.fetch(); const s = await res.text(); if (!s.includes('v: MY_VER, ')) throw new Error('v を外せない'); await r.fulfill({ response: res, body: s.replaceAll('v: MY_VER, ', '') }); });
+  await p.goto(`${ctx.base}?room=${ctx.code}`);
+  await p.fill('#ask-name', who);
+  await p.press('#ask-name', 'Enter');
+  await waitFor(ctx.host, (n) => document.querySelector('#board')?.textContent.includes(n), who, 10000);
+  return p;
+}
 async function old(ctx) {
-  const { host, base, code, ok, sleep, shot } = ctx;
+  const { host, ok, sleep, shot } = ctx;
   await setVer(host, VER.new);
   await host.reload();
   await host.waitForSelector('#dock button:has-text("始める")');
-  const enterAs = async (who, first, then) => {
-    const p = await newPhone(ctx, who);
-    if (first) await setVer(p, first, then);
-    if (who === '前の版') await p.route('**/js/main.js', async (r) => { const res = await r.fetch(); const s = await res.text(); if (!s.includes('v: MY_VER, ')) throw new Error('v を外せない'); await r.fulfill({ response: res, body: s.replaceAll('v: MY_VER, ', '') }); });
-    await p.goto(`${base}?room=${code}`);
-    await p.fill('#ask-name', who);
-    await p.press('#ask-name', 'Enter');
-    await waitFor(host, (n) => document.querySelector('#board')?.textContent.includes(n), who, 10000);
-    return p;
-  };
+  const enterAs = (...a) => enterVer(ctx, ...a);
   const tags = () => q(host, () => Object.fromEntries([...document.querySelectorAll('#board li[data-m]')].map((li) => [li.textContent.replace(/↻.*$/, '').trim(), !!li.querySelector('.face-old')])));
   const band = (p) => q(p, () => document.querySelector('.ver-band')?.innerText.replace(/\s+/g, ' ').trim() ?? null);
   const a = await enterAs('ふるい', VER.old, VER.new);
@@ -267,11 +447,63 @@ async function old(ctx) {
   const d = await enterAs('かわらない', VER.old, VER.old);
   const had = await waitFor(d, () => !!document.querySelector('.ver-band'), null, 5000);
   await d.click('.ver-band');
-  await waitFor(d, () => !!sessionStorage.getItem('bg-upd') && !document.querySelector('.ver-band.busy') && !!document.querySelector('.lobby'), null, 9000);
+  await waitFor(d, () => !!sessionStorage.getItem('bg-upd') && !document.querySelector('.ver-band.busy') && !!document.querySelector('.lobby'), null, 20000);
   await host.click('.room-toggles button:has-text("だれでも変える"), #board button:has-text("だれでも変える")'); // 部屋を作った人の様子が届いたしるし（友だちに「ゲームを変える」が出る）
-  if (!await waitFor(d, () => [...document.querySelectorAll('.lg-acts button')].some((x) => /変える/.test(x.textContent)), null, 9000)) throw new Error('様子が届かない');
+  if (!await waitFor(d, () => [...document.querySelectorAll('.lg-acts button')].some((x) => /変える/.test(x.textContent)), null, 20000)) throw new Error('様子が届かない'); // 中継サーバーへのつなぎ直しが遅れることがある（アプリは10秒でつなぎ方を作り直す）
   ok('4 読み込み直しても古いままなら、もう帯を出さない（札には付く）', had && await band(d) === null && await waitFor(host, () => !!document.querySelector('.face-old'), null, 4000), await band(d));
   await d.context().close();
+  await a.context().close();
+}
+
+// 4 同じ公開でも、公開サイトは返すサーバーによって時刻が2〜3秒ずれる。それでは知らせず、別の公開（いままでのいちばん短い間隔は8分）なら知らせる／電波の無いときに押しても、部屋の画面が消えない
+async function gap(ctx) {
+  const { host, ok, shot } = ctx;
+  const at = (s) => { const d = new Date(Date.parse(VER.new) + s * 1000), z = (n) => String(n).padStart(2, '0'); return `${z(d.getMonth() + 1)}/${z(d.getDate())}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; };
+  await setVer(host, at(0));
+  await host.reload();
+  await host.waitForSelector('#dock button:has-text("始める")');
+  const seen = async (p, who) => [await flat(p, '.ver-band'), await flat(host, '.ver-band'), await q(host, (n) => !![...document.querySelectorAll('#board li[data-m]')].find((x) => x.textContent.includes(n))?.querySelector('.face-old'), who)]; // 友だちの帯・作った人の帯・友だちの札
+  for (const [who, s] of [['2秒早い', -2], ['3秒遅い', 3]]) {
+    const p = await enterVer(ctx, who, at(s));
+    await waitFor(p, () => /ホスト/.test(document.querySelector('.lobby')?.parentElement?.textContent ?? ''), null, 8000); // 作った人の様子（版も入っている）が届いた
+    await p.waitForTimeout(600);
+    const r = await seen(p, who);
+    ok(`4 同じ公開で${who}だけなら、どちらの画面にも何も出さない`, r.join() === ',,false', r);
+    await p.context().close();
+  }
+  const b = await enterVer(ctx, '9分遅い', at(540));
+  ok('4 9分遅い（あとの公開の）人が入ると、作った人の画面に帯が出る', await waitFor(host, () => !!document.querySelector('.ver-band'), null, 5000), await seen(b, '9分遅い'));
+  await b.context().close();
+  const a = await enterVer(ctx, '9分早い', at(-540), at(2)); // 読み込み直したら、同じ公開の別のサーバーの版になる
+  ok('4 9分早い（前の公開の）人には帯が出て、作った人の画面では札が付く', await waitFor(a, () => !!document.querySelector('.ver-band'), null, 5000) && (await seen(a, '9分早い'))[2], await seen(a, '9分早い'));
+  // 招待でない開き方（部屋を作った人）でも、読み込んだファイルの覚えが既定の250件で切れない（取り直すファイルの一覧に使う）
+  const marks = await q(host, async () => { for (let i = 0; i < 10; i++) await Promise.all(Array.from({ length: 30 }, (_, k) => fetch(`manifest.webmanifest?n=${i * 30 + k}`).then((r) => r.text()))); return performance.getEntriesByType('resource').length; });
+  ok('4 ふつうに開いた画面でも、読み込んだファイルを250件より多く覚えている', marks > 400, marks);
+  // 電波の無いとき
+  const left = () => waitFor(a, () => !!document.querySelector('.lobby') && /新しくなりました/.test(document.querySelector('.ver-band:not(.busy)')?.textContent ?? '') && /読み込めませんでした/.test(document.querySelector('#toast')?.textContent ?? ''), null, 14000);
+  const now = () => q(a, () => [document.querySelector('.ver-band')?.textContent, !!document.querySelector('.lobby'), document.querySelector('#toast')?.textContent]).catch(() => a.url());
+  await a.context().setOffline(true);
+  const t0 = Date.now();
+  await a.click('.ver-band');
+  const still = await left(), ms = Date.now() - t0;
+  ok('4 電波の無いときに押しても、部屋の画面が残り、すぐ元の帯に戻る', still && ms < 4000, [ms, await now()]);
+  await shot(a, 'gap-off');
+  if (!still) return;
+  await a.context().setOffline(false);
+  await host.click('.room-toggles button:has-text("だれでも変える"), #board button:has-text("だれでも変える")'); // 作った人の様子が届いて描き直したしるし（友だちに「ゲームを変える」が出る）
+  await waitFor(a, () => [...document.querySelectorAll('.lg-acts button')].some((x) => /変える/.test(x.textContent)), null, 9000);
+  if (!ok('4 電波が戻っても、帯は出たままで、また押せる', await q(a, () => !!document.querySelector('.ver-band:not(.busy)')), await now())) return;
+  await waitFor(a, () => !document.querySelector('#toast')?.textContent, null, 6000);
+  const open = await gate(a);
+  await a.click('.ver-band');
+  await waitFor(a, () => parseFloat(document.querySelector('.ver-band.busy')?.style.getPropertyValue('--w')) >= 90, null, 15000);
+  await a.context().setOffline(true);
+  open();
+  ok('4 取り直している途中で電波が切れても、部屋の画面が残る', await left(), await now());
+  await a.context().setOffline(false);
+  await a.click('.ver-band');
+  ok('4 電波が戻ってから押すと、読み込み直して同じ部屋に戻る（帯は消える）', await waitFor(a, () => !!sessionStorage.getItem('bg-upd') && !!document.querySelector('.lobby') && !document.querySelector('.ver-band'), null, 20000), await now());
+  ok('4 札も消える', await waitFor(host, () => !document.querySelector('.face-old'), null, 8000));
   await a.context().close();
 }
 

@@ -16,7 +16,7 @@ function screen(S) {
   const body = `
     const HEARTBEAT_MS = 5000, TAB_ID = 'tab', isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
     let ownLast = null;
-    const noteSpot = () => {};
+    const noteSpot = () => {}, dropForRound = () => {};
     const clocksOut = () => [['k', 5000]], lendClocks = (t, ago) => w.lent.push([t, ago]);
     const GAMES = { daifugo: { multi: true, result: () => null }, oni: { multi: true, result: () => null }, tictactoe: { result: () => null } };
     const localStorage = w.local, sessionStorage = w.session;
@@ -119,19 +119,21 @@ function clocked(S) {
     tictactoe: { record: null, result: () => ({}) }, plain: { result: () => null }, fuse: { noUndo: (r) => r.fuse === true, result: () => null }, kaisen: { noUndo: true, result: () => null },
     tama: { record: { of: (st, p) => 5 - p }, result: () => ({}) },
   };
-  const names = ['checkAgain', 'setHostReview', 'onReviewMsg', 'onUndo', 'doUndo', 'nameOf', 'realName', 'countResult'];
+  const names = ['checkAgain', 'againTimeout', 'againLate', 'backLeft', 'setHostReview', 'onReviewMsg', 'onUndo', 'doUndo', 'nameOf', 'realName', 'countResult'];
   const body = `
     const Date = { now: () => w.now };
     const setTimeout = (f, ms) => { const t = { f, at: w.now + ms }; w.timers.push(t); return t; }, clearTimeout = (t) => { w.timers = w.timers.filter((x) => x !== t); };
     const GAMES = w.games, MARKS = ['', '🐱'], MAX_MEMBERS = 10, isCpu = (id) => typeof id === 'string' && id.startsWith('cpu');
     const send = (m) => w.sent.push(m), sendState = () => {}, sendMoves = () => {}, saveRoom = () => {}, render = () => {}, toast = (t) => w.toasts.push(t);
+    const gone = () => false, lookOff = {};
+    let hiddenAt = null; // 裏に回った時刻（w.look で変える）
     const newRound = (g, o) => { w.rounds.push(o ?? {}); S.round += 1; };
     const replay = () => ({}), rulesOf = (g, r) => r[g] ?? {}, mask = (t) => t, cpuName = () => '🤖ガジェ丸', cpuControlled = isCpu;
     const winnersOf = () => w.won, seatPoints = (r, n) => Array(n).fill(0), streakKey = () => 'k', recordKey = (g) => 'tama|', roundOrder = () => S.order ?? [], keepTally = () => {};
     let S = w.S;
-    ${['HIDDEN_NAME', 'HISTORY_MAX', 'historyNames', 'AGAIN_MS', 'againNeed', 'againIds', 'againVer', 'againHeld', 'resultKey', 'reviewKey', 'reviewing', 'undoApprovers', 'undoOff', 'undoKey'].map(line).join('\n')}
+    ${['RELOAD_WAIT_MS', 'LATE_TIMER_MS', 'HIDE_LOOK_MS', 'BACK_MAX_MS', 'MORE_WAIT_MS', 'ANSWER_WAIT_MS', 'HIDDEN_RECONNECT_MS', 'longHidden', 'HIDDEN_NAME', 'HISTORY_MAX', 'historyNames', 'AGAIN_MS', 'holdEnd', 'againFrom', 'againNeed', 'againIds', 'againVer', 'adIds', 'againHeld', 'resultKey', 'reviewKey', 'reviewing', 'undoApprovers', 'undoOff', 'undoKey'].map(line).join('\n')}
     ${names.map(fn).join('\n')}
-    return { ${names.join(', ')}, historyNames, againHeld };`;
+    return { ${names.join(', ')}, historyNames, againHeld, look: (at) => { hiddenAt = at; } };`;
   w.games = games;
   w.won = [];
   w.go = (ms) => { // 時計を進め、来た予約を順に動かす
@@ -181,6 +183,34 @@ function clocked(S) {
   assert.deepEqual(g.S.againSeen, {}, 'ふりかえり: ゲストの残り時間も数え直す');
   g.onReviewMsg({ from: 'h', key, k: 3 });
   assert.equal(g.againHeld(), false, 'ふりかえり: ホストが見終わったら動く');
+}
+
+// もう一回の20秒（2026-12-31 の見直し）: 部屋を作った人が別のアプリから戻ったばかりのときは、いない間に友だちが押した OK が届くまで、時間切れと見ない
+{
+  // 作った人が OK を押し、1秒たって別のアプリへ行き、away たって戻る。友だちのあいさつの返事は answer たって届く（ok なら、もう一回の OK も載っている）。戻ってから決まるまでの長さと行き先を返す。
+  // ふつうは止まる画面（スマホ）で、遅れた予約が戻った知らせより先に動く。running: 裏でも動き続ける画面（PC のタブ）・asleep: PC ごと眠っていて、裏に回った知らせも戻った知らせも無い
+  const visit = (away, { answer = 1500, ok = false, running = false, asleep = false } = {}) => {
+    const w = clocked(online({ seed: 1, moves: [1, 2, 3], members: ['h', 'a'], order: ['h', 'a'], enterAt: 0, again: { round: 3, ids: ['h'], v: 0 } }));
+    w.checkAgain();
+    w.go(1000);
+    if (!asleep) w.look(w.now);
+    if (running) w.go(away); else { w.now += away; w.go(20); }
+    if (w.rounds.length) return ['裏にいる間', w.rounds[0].lobby];
+    if (!asleep) { w.look(null); w.S.backAt = w.now; } // visibilitychange
+    if (answer) w.timers.push({ at: w.now + answer, f: () => { w.S.answered = { a: w.now }; if (ok) w.S.again.ids.push('a'); w.checkAgain(); } });
+    let ms = 0;
+    for (; ms < 20000 && !w.rounds.length; ms += 10) w.go(10);
+    return [w.rounds[0]?.lobby ? '待合室' : '次の対局', Math.round(ms / 100) / 10];
+  };
+  assert.deepEqual(visit(25000, { ok: true }), ['次の対局', 1.5], 'もう一回の時間切れ: 20秒より長く離れて戻っても、友だちも押していれば次の対局が始まる');
+  assert.deepEqual(visit(18500, { ok: true }), ['次の対局', 1.5], 'もう一回の時間切れ: 20秒の直前に戻っても、友だちの OK が届くまで待つ');
+  assert.deepEqual(visit(20500, { ok: true }), ['次の対局', 1.5], 'もう一回の時間切れ: 20秒を少し過ぎて戻っても、友だちの OK が届くまで待つ');
+  assert.deepEqual(visit(25000, { ok: true, asleep: true }), ['次の対局', 1.5], 'もう一回の時間切れ: PC ごと眠っていたときも、友だちの OK が届くまで待つ');
+  const no = visit(25000);
+  assert.ok(no[0] === '待合室' && no[1] >= 3 && no[1] <= 3.3, `もう一回の時間切れ: 友だちが押していなければ、戻って3秒で待合室へ（${no}）`);
+  const mute = visit(25000, { answer: 0 });
+  assert.ok(mute[0] === '待合室' && mute[1] >= 6 && mute[1] <= 6.3, `もう一回の時間切れ: 返事が無くても、戻って6秒で待合室へ（${mute}）`);
+  assert.deepEqual(visit(60000, { running: true }), ['裏にいる間', true], 'もう一回の時間切れ: 裏で動き続ける画面（PC のタブ）は、裏にいる間に待合室へ');
 }
 
 // 待った: ゲームの noUndo は true か、詳細設定で決める関数（#22）。ホストは届いた頼みも受けない
@@ -269,6 +299,14 @@ function clocked(S) {
   f.healPeer({ from: 'a', at: [g, 3, 1, 0, 3] });
   f.healPeer({ from: 'x', at: [g, 3, 1, 0, 3] });
   assert.deepEqual(f.sent, ['move'], '行き違い: 2人遅れていても1回');
+}
+
+// 判子を待たせる遊びでは、20秒を判子が出たときから数える
+{
+  const w = clocked(online({ seed: 1, moves: [1, 2, 3], members: ['h', 'a'], order: ['h', 'a'] }));
+  w.S.endWait = { key: 'tictactoe:3:1', at: w.now, ms: 5000 }; w.checkAgain();
+  w.go(24000); assert.deepEqual(w.rounds, [], 'もう一回: 判子を待つ5秒は20秒に数えない');
+  w.go(1200); assert.deepEqual(w.rounds, [{ lobby: true }], 'もう一回: 判子から20秒で待合室へ');
 }
 
 console.log('tenken1223-main-logic OK');

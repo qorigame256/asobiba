@@ -557,7 +557,8 @@ function pickPanel(box, s, o) {
   if (sel.ch !== null) box.append(div('ou-note', chById(s.cands[s.i][sel.ch]).rule(sel.lv ?? 1)));
   if (s.revenge && sel.lv === 2) box.append(div('ou-note ou-warn', '⚠ 仕返しあり: 成功されたら王様の顔に落書き'));
   const go = btn('命令する！');
-  go.disabled = sel.num === null || sel.ch === null || sel.lv === null;
+  ui.lock = () => { go.disabled = sel.num === null || sel.ch === null || sel.lv === null || !!ui.cur.o.behind; }; // 裏から戻って打てない間（o.behind）は押せない
+  ui.lock();
   go.onclick = () => { if (!go.disabled) ui.cur.o.onMove({ t: 'order', i: s.i, num: sel.num, ch: sel.ch, lv: sel.lv }); };
   box.append(go);
 }
@@ -575,28 +576,32 @@ function draw() {
   ui.facesEl.replaceWith((ui.facesEl = faces(s, o, me)));
   // 前の命令の結果（次の命令を選んでいる間に出す）
   ui.lastEl.innerHTML = lastText(s, nameP);
-  const role = s.phase === 'pick' ? (me !== null && kingOf(s) === me && o.canMove ? 'king' : 'wait')
-    : s.phase === 'play' ? (me !== null && s.order.target === me && o.canMove ? 'play' : 'watch') : 'end';
+  const mine = o.canMove || o.behind; // 裏から戻って打てない間（o.behind）も、挑戦の途中・選びかけの命令を捨てない
+  const role = s.phase === 'pick' ? (me !== null && kingOf(s) === me && mine ? 'king' : 'wait')
+    : s.phase === 'play' ? (me !== null && s.order.target === me && mine ? 'play' : 'watch') : 'end';
   const stageKey = `${s.i}:${s.phase}:${role}`;
-  if (ui.stageKey === stageKey) return;
+  if (ui.stageKey === stageKey) { ui.rename?.(nameP); ui.lock?.(); return; } // 挑戦の途中を消さないよう、名前の字だけ今の名前に替える（「この人を隠す」・席の交代）
   ui.stageKey = stageKey;
+  ui.lock = ui.rename = null;
   stopInst();
   const box = ui.stage;
   box.innerHTML = '';
   box.className = 'ou-stage';
   if (role === 'king') { pickPanel(box, s, o); return; }
+  const head = div('ou-head');
   if (role === 'wait') {
-    box.append(div('ou-head', `👑 ${nameP(kingOf(s))}が命令を考えています…`));
+    ui.rename = (name) => { head.textContent = `👑 ${name(kingOf(s))}が命令を考えています…`; };
+    ui.rename(nameP);
+    box.append(head);
     if (me !== null) box.append(div('ou-mynum', `あなたは ${s.nums[s.i][me]}番`));
     return;
   }
   if (role === 'end') { box.append(div('ou-head', '王様ゲームおしまい！')); return; }
   const x = s.order, ch = chById(x.ch);
-  const head = div('ou-head');
-  head.innerHTML = orderText(s, s.i, o, nameP);
-  box.append(head);
-  box.append(div('ou-reveal', `${x.num}番は… ${nameP(x.target)}！`));
-  box.append(div('ou-note', ch.rule(x.lv)));
+  const reveal = div('ou-reveal');
+  ui.rename = (name) => { head.innerHTML = orderText(s, s.i, o, name); reveal.textContent = `${x.num}番は… ${name(x.target)}！`; };
+  ui.rename(nameP);
+  box.append(head, reveal, div('ou-note', ch.rule(x.lv)));
   const area = div('ou-area');
   box.append(area);
   const i = s.i;
@@ -608,7 +613,12 @@ function draw() {
       done: (ok, v) => {
         if (sent) return;
         sent = true;
-        setTimeout(() => { if (area.isConnected && ui.cur.s.i === i && ui.cur.s.phase === 'play') ui.cur.o.onMove({ t: 'done', i, ok: !!ok, v: Math.round(v) }); }, 900); // 結果の数を一瞬見せてから
+        const tell = () => {
+          if (!area.isConnected || ui.cur.s.i !== i || ui.cur.s.phase !== 'play') return;
+          if (ui.cur.o.behind) setTimeout(tell, 200); // 裏から戻ったばかりで送れない間は、送れるまで待つ
+          else ui.cur.o.onMove({ t: 'done', i, ok: !!ok, v: Math.round(v) });
+        };
+        setTimeout(tell, 900); // 結果の数を一瞬見せてから
       },
     });
   } else if (o.cpu?.[x.target] || o.sub?.[x.target]) { // CPU（部屋を出た人の席の代わりを含む）は画面で挑戦しないので、様子は出さない

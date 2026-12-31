@@ -19,7 +19,7 @@
     {
       "name": "tapUp: 滑りを止めた指も押したことにする",
       "file": "app/js/games/util.js",
-      "old": "      if (finger.byClick) { byClick = true; return; }\n",
+      "old": "      if (tap.byClick) { byClick = true; return; }\n",
       "new": "",
       "expect": ["滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（部品だけ）", "滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（じゃんけん階段）", "滑りを止めただけの指では押したことにならず、ふつうの押しは消えない（ブラックジャック）"]
     },

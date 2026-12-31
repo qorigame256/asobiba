@@ -126,6 +126,71 @@
       "expect": [
         "札の無い知らせ（古い版の端末）も受け取る"
       ]
+    },
+    {
+      "name": "net-1・net-4: もう1つの中継サーバーがつながっても知らせない（前の形）",
+      "file": "app/js/net.js",
+      "old": "        if (more && !closed) onStatus('ready', true);\n",
+      "new": "",
+      "expect": [
+        "もう1つがあとからつながったら・切れて戻ったら、そのつど合わせ直しの知らせが1回来る"
+      ]
+    },
+    {
+      "name": "net-4: はじめてつながったときだけ知らせる",
+      "file": "app/js/net.js",
+      "old": "const more = !err && told === 'ready';",
+      "new": "const more = !err && told === 'ready' && l.state === null;",
+      "expect": [
+        "もう1つがあとからつながったら・切れて戻ったら、そのつど合わせ直しの知らせが1回来る"
+      ]
+    },
+    {
+      "name": "net-1: 両方とも切れて1つ目が戻ったときも、合わせ直しと言う",
+      "file": "app/js/net.js",
+      "old": "const more = !err && told === 'ready';",
+      "new": "const more = !err;",
+      "expect": [
+        "両方とも切れて1つ目が戻ったときは、ふつうの「つながった」だけ"
+      ]
+    },
+    {
+      "name": "net-1: 閉じたあとも知らせる",
+      "file": "app/js/net.js",
+      "old": "if (more && !closed)",
+      "new": "if (more)",
+      "expect": [
+        "閉じたあとは、合わせ直しも知らせない"
+      ]
+    },
+    {
+      "name": "room-3: 部屋の様子・手の一覧も、古い順に全部送り直す（前の形）",
+      "file": "app/js/net.js",
+      "old": " && !(kind && x.kind === kind && list.startsWith(x.list))",
+      "new": "",
+      "expect": [
+        "あとからつながった方へ送り直す部屋の様子・手の一覧は、いちばん新しい1通だけ（一言は全部。順番はそのまま）",
+        "つなぎ直したばかりの人にも、古い部屋の様子は届かない",
+        "どこにもつながっていない間の手の一覧も、つながったら新しい1通だけ送る（固めて送って上限を超えない）"
+      ]
+    },
+    {
+      "name": "room-3: 宛先のちがう時計も、1通だけにする",
+      "file": "app/js/net.js",
+      "old": "`${msg.type}|${msg.to ?? ''}` : null;",
+      "new": "msg.type : null;",
+      "expect": [
+        "宛先のちがう時計は、それぞれ送り直す（部屋の様子より先に）"
+      ]
+    },
+    {
+      "name": "room-3: 新しい一覧に入っていない手があっても、古い手の一覧を捨てる",
+      "file": "app/js/net.js",
+      "old": " && list.startsWith(x.list)",
+      "new": "",
+      "expect": [
+        "手の一覧は、新しい一覧に入っていない手があれば、古い分も送り直す"
+      ]
     }
   ]
 }

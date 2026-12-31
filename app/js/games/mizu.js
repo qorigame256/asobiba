@@ -21,7 +21,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ops: ['f0' | 'e1' | 'p01' …], ms }
 //   f = 入れる・e = 捨てる・p = 移す（p01 は 0 番から 1 番へ）。数字は入れ物の番号（左から 0）
 
-import { mulberry32, esc } from './util.js';
+import { mulberry32, esc, tapUp } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, replaySteps, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -129,6 +129,7 @@ const clone = (s) => ({ ...s, scores: s.scores.slice(), solved: s.solved.slice()
 const doneOf = (s, p) => s.solved[p] !== null;
 const cpuPlan = new Map();
 const local = new Map(); // 自分の画面の水の量と操作（qKey + 席 → { a, ops, sel }）。送らない
+let shownRow = { lk: null, draw: null }; // 最後に描いた入れ物の列（押している間にほかの人が作ると列ごと作り直されるので、押した物の中からはこれを描く）
 
 export default {
   id: 'mizu',
@@ -293,14 +294,16 @@ export default {
     const send = () => {
       o.onMove({ t: 'done', q: s.q, ops: st.ops.slice(), ms: Math.round(since(key)) });
     };
+    const live = () => can && st && since(key) < LIMIT; // 押している間に時間切れになったら、もう動かさない
+    const redraw = () => { if (shownRow.lk === lk) shownRow.draw(); };
     const act = (op) => {
-      if (!can || !st || st.a.includes(x.goal)) return;
+      if (!live() || st.a.includes(x.goal)) return;
       const b = stepOf(x.caps, st.a, op);
       st.sel = null;
-      if (!b) { draw(); return; }
+      if (!b) { redraw(); return; }
       st.a = b;
       st.ops.push(op);
-      draw();
+      redraw();
       if (b.includes(x.goal)) send();
     };
     const draw = () => {
@@ -320,12 +323,12 @@ export default {
         jar.disabled = !can || !(pick || canFrom || st.sel === i);
         jar.setAttribute('aria-label', `${cap}Lの入れ物（いま${amounts[i]}L）`);
         jar.innerHTML = `<span class="wq-water" style="height:${(amounts[i] / cap) * 100}%"></span><span class="wq-amt">${amounts[i]}L</span>`;
-        jar.onclick = () => {
-          if (!can || !st) return;
+        tapUp(jar, () => {
+          if (!live()) return;
           if (pick) { act(`p${st.sel}${i}`); return; }
-          if (st.sel === i) { st.sel = null; draw(); return; }
-          if (canFrom) { st.sel = i; draw(); }
-        };
+          if (st.sel === i) { st.sel = null; redraw(); return; }
+          if (canFrom) { st.sel = i; redraw(); }
+        });
         const cap0 = document.createElement('div');
         cap0.className = 'wq-cap';
         cap0.textContent = `${cap}L`;
@@ -337,7 +340,7 @@ export default {
           b.className = 'btn secondary wq-btn';
           b.textContent = label;
           b.disabled = !can || !ok;
-          b.onclick = op;
+          tapUp(b, op);
           return b;
         };
         const a = amounts;
@@ -346,10 +349,11 @@ export default {
           mk('💧 入れる', () => act('f' + i), a[i] < cap),
           mk('🗑️ 捨てる', () => act('e' + i), a[i] > 0),
           mk(st && st.sel === i ? '✖ やめる' : '➡️ 移す', () => {
-            if (st.sel === i) { st.sel = null; draw(); return; }
+            if (!live()) return;
+            if (st.sel === i) { st.sel = null; redraw(); return; }
             if (x.caps.length === 2) { act(`p${i}${1 - i}`); return; }
             st.sel = i;
-            draw();
+            redraw();
           }, canPour),
         );
         col.append(jar, cap0, btns);
@@ -361,6 +365,7 @@ export default {
     const count = document.createElement('div');
     count.className = 'wq-count';
     card.append(row, count);
+    shownRow = { lk, draw };
     draw();
     // 答えを見せる間: いちばん少ない手順を、空の入れ物から1手ずつ動きで見せる（2026-11-26 の UI・UX の13回目。本人が全部採用。puzzle-games.md）。
     // 0.3秒おいて1手0.55秒（全体で3秒まで。party.js の replaySteps）。入れる・捨てる入れ物と移す元は朱、移す先は黄の枠。下の行に「3手目: 3L を捨てる」

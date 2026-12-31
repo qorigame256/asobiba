@@ -41,7 +41,7 @@
 // 牌は 0〜135 の番号（種類 = 番号 ÷ 4。赤ドラは 16・52・88）。手は必ず「いまの手順番号 n」を持ち、古い手は弾く
 // （同時に動くゲームなので、ぶつかった手をホストが後ろに足し直しても2回目は反則になる）。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import * as E from './mahjong-engine.js';
 import { introClock } from './util.js';
 import { play } from '../sound.js';
@@ -712,6 +712,7 @@ const sortHand = (ids) => ids.slice().sort((a, b) => kindOf(a) - kindOf(b) || RE
 const tileText = (k) => (E.isHonor(k) ? HONOR_CHAR[k - E.EAST] : `${E.numberOf(k)}${SUIT_CHAR[E.suitOf(k)]}`);
 
 let ui = { key: null, sel: null, riichi: false };
+let last = null; // 最後に描いた { s, o }（ボタンの中から描き直すときは、作ったときの局面でなくこれを使う）
 let keepH = { key: null, h: 0 }; // 1局の間の盤の一番高いところ（render の先頭のコメント）
 
 // 鳴きなし（2026-10-24。28回目の案）: 付けている間は、ポン・チー・カンを聞かずに自分の端末が「見送る」を送る（ロンは今どおり聞く）。
@@ -776,12 +777,13 @@ function diceOn(s) {
   if (s.h.ware === undefined) return false;
   const key = `${s.seed}:${s.handNo}`;
   if (dice.key !== key) {
-    const d = dice = { key, at: Date.now(), off: !freshHand(s.h) || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) };
+    const d = dice = { key, at: Math.max(Date.now(), introClock.until), wait: introClock.until, off: !freshHand(s.h) || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) };
     if (!d.off) {
-      const skip = () => { d.off = true; document.removeEventListener('pointerdown', skip, true); };
+      const skip = () => { if (!d.off && Date.now() < d.at) return; /* まだ見えていない（顔合わせを飛ばした押し） */ d.off = true; document.removeEventListener('pointerdown', skip, true); };
       document.addEventListener('pointerdown', skip, true);
       const tick = () => {
-        if (introClock.until > d.at) d.at = introClock.until; // 始まりの顔合わせが消えてから振る
+        if (introClock.until > d.at) d.at = d.wait = introClock.until; // 始まりの顔合わせが消えてから振る
+        else if (d.wait > Date.now() && introClock.until < d.wait) d.at = d.wait = Date.now(); // 顔合わせを押して飛ばしたら、すぐ振る
         const root = document.querySelector('.board.mj'), el = Date.now() - d.at;
         if (dice !== d || !root) d.off = true;
         if (el >= diceMs(s.h)) d.off = true;
@@ -1108,7 +1110,7 @@ function button(text, cls, fn) {
   b.type = 'button';
   b.className = 'btn ' + cls;
   b.textContent = text;
-  b.onclick = fn;
+  tapUp(b, fn); // 押している間にほかの人の返事が届くと作り直される
   return b;
 }
 
@@ -1253,6 +1255,83 @@ function endPanel(s, o, me) {
 const FLOW_W = 100, FLOW_H = 64;
 const FLOW_TOP = 15; // 上の席の真ん中をこれより上に置かない（増減の点が卓のふちに重なっていた。2026-12-29）
 const WARE_MS = 700; // 「×2」を押して点を2倍に替える分、増減を待たせる長さ
+// 矢印の形と、点の字・「×2」の置き場所（2026-12-31。決め打ちの場所では、4人・5人で払った点や席の札に重なっていた）
+//   矢印: 席と席を結ぶ線の 24〜72%。席の札や、その上の増減の点に触れるときは、線にそってずらし、足りなければ縮める。ふくらみはいつも上へ（下へふくらませると、下の席の増減の点に触れる）。
+//         4人・5人の斜めの隣どうしは間が狭いので、卓の外側の角を回す（真ん中寄りの席の横と、外の席の増減の点の上か札の下をつなぐ）。
+//   点の字: いつもの所（矢印のふくらみの外）で重ならなければそのまま。重なるときは、線の上か線のすぐ横から選ぶ（線から離すと、どの矢印の点か分からなくなる）。
+//   「×2」: 点の字のすぐ横・上下・斜めの8か所（名前が長くて場所が無いときは12か所）から、点の字と一緒に選ぶ。
+//   よける物: 席の札・増減の点・「割」・矢じり・ほかの字と「×2」（0.5 あける。くっつくと、よその「×2」に見える）。ほかの矢印の線にはいちばん強く触れさせない（触れると、その矢印の点に見える）。
+//   短い矢印から決めて2回まわす（あとから決まった字を、先に決めた字がよけ直すため）。大きさは測らず目安の四角で見る（描き直しの途中で測ると画面が跳ぶ）。同じ局面なら同じ場所になる。
+//   重みは、3〜5人・勝った席・ツモとロン・点の大きさの全部の組で数えて決めた（tools/probes/review1231-mahjong-logic.mjs）
+const X2_R = 4; // 「×2」の丸の半径
+const lap = (a, b) => Math.max(0, a[2] + b[2] - Math.abs(a[0] - b[0])) * Math.max(0, a[3] + b[3] - Math.abs(a[1] - b[1])); // 四角 [真ん中x, y, 半分の幅, 高さ] の重なり
+const ARROW_ROOT = 1.2, ARROW_HEAD = 3; // 矢印の始まり・終わりの点を、札と増減の点から離す長さ（矢じりは、終わりの点から先へ1.6・横へ2.6）
+// 払った人の席 P から和了した人の席 W への矢印の [始まり, ふくらみ, 終わり, 角を回すか]。席は { x, y, boxes: [札, 増減の点] }
+function flowArrow(P, W) {
+  const dx = W.x - P.x || 1e-9, dy = W.y - P.y || 1e-9, mid = FLOW_W / 2;
+  const cuts = (S, gap) => S.boxes.map(([x, y, w, h]) => { // 席と席を結ぶ線が、四角の中にいる間（0 = P の真ん中、1 = W の真ん中）
+    const u = [(x - w - gap - P.x) / dx, (x + w + gap - P.x) / dx], v = [(y - h - gap - P.y) / dy, (y + h + gap - P.y) / dy];
+    return [Math.max(Math.min(...u), Math.min(...v)), Math.min(Math.max(...u), Math.max(...v))];
+  }).filter(([i, o]) => i < o);
+  if (dx * dx + dy * dy < 43 * 43 && Math.abs(dx) > 6 && Math.abs(dy) > 6) { // 4人・5人の斜めの隣どうし（間は 42 まで。1つ飛ばしと3人は 44 から）
+    const [C, D] = Math.abs(P.x - mid) < Math.abs(W.x - mid) ? [P, W] : [W, P]; // 真ん中寄りの席と、外の席
+    const gap = (S) => (S === P ? ARROW_ROOT : ARROW_HEAD), side = D.x < mid ? -1 : 1, up = C.y < D.y;
+    const cx = C.x + side * (C.boxes[0][2] + gap(C)), cy = C.y + (up ? -5 : 2);
+    const kx = mid + side * Math.min(mid - 4.5, Math.max(Math.abs(D.x - mid), Math.abs(cx - mid) + 8));
+    const ends = [[cx, cy], [kx, up ? Math.min(...D.boxes.map((b) => b[1] - b[3])) - gap(D) : D.y + D.boxes[0][3] + gap(D)]];
+    if (P !== C) ends.reverse();
+    return [ends[0], [kx, cy], ends[1], true];
+  }
+  const from = Math.max(...cuts(P, ARROW_ROOT).map((c) => c[1])), to = Math.min(...cuts(W, ARROW_HEAD).map((c) => c[0]));
+  const t0 = Math.max(from, Math.min(0.24, to - 0.48)), t1 = Math.min(to, Math.max(0.72, from + 0.48)), k = dx < 0 ? -0.18 : 0.18;
+  const sx = P.x + dx * t0, sy = P.y + dy * t0, ex = P.x + dx * t1, ey = P.y + dy * t1;
+  return [[sx, sy], [(sx + ex) / 2 + (ey - sy) * k, (sy + ey) / 2 + (sx - ex) * k], [ex, ey], false];
+}
+function flowSpots(s, e, at, name) {
+  const still = [], arcs = [];
+  const seat = (q) => { // 札の幅は、広く見すぎると矢印が短くなるので、下の hw より実物に近く見る
+    const [x, y] = at(q), w = Math.min(17, Math.max(8.8, [...name(q)].reduce((v, c) => v + (c < '\u0100' ? 0.86 : 1.56), 1.6)));
+    return { x, y, boxes: [[x, y, w, 6.6], ...(e.deltas[q] ? [[x, y - 9.4, Math.abs(e.deltas[q]).toLocaleString().length * 1.15 + 3.1, 2.7]] : [])] };
+  };
+  for (let q = 0; q < s.n; q++) {
+    const [x1, y1] = at(q);
+    const hw = Math.min(17, Math.max(10.9, [...name(q)].reduce((v, c) => v + (c < '\u0100' ? 1.1 : 2), 2))); // 席の札の半分の幅（名前の長さから。短い名前は幅320の画面での幅。style.css の .mj-fseat）
+    still.push([x1, y1, hw, 6.6]);
+    if (e.deltas[q]) still.push([x1, y1 - 9.8, 9, 2.3]);
+    if (q === e.ware) still.push([x1 + hw + 0.5, y1 + 6.6, 4, 3.6, 4]); // 「割」は字の上に載って隠すので、4倍に数える
+    if (q === e.winner || e.deltas[q] >= 0) continue;
+    const [[sx, sy], [mx, my], [ex, ey], turn] = flowArrow(seat(q), seat(e.winner)), nx = mx - (sx + ex) / 2, ny = my - (sy + ey) / 2;
+    const on = (t) => [(1 - t) ** 2 * sx + 2 * t * (1 - t) * mx + t * t * ex, (1 - t) ** 2 * sy + 2 * t * (1 - t) * my + t * t * ey]; // 線の上の点
+    const w = (-e.deltas[q]).toLocaleString().length * 1.25 + 0.6, L = Math.sqrt(nx * nx + ny * ny), beside = (Math.abs(nx) * w + Math.abs(ny) * 2.3) / L + 0.6; // beside: 字が線のすぐ横に来るずれ
+    const len = (ex - sx) ** 2 + (ey - sy) ** 2, spots = [[mx, my]];
+    if (len < 100) spots.push([mx, y1 - 9.4]); // 札と札の間に字が入らないとき（上の2人の名前が長い）は、間のすぐ上
+    const edge = turn && Math.abs(mx - FLOW_W / 2) > 45; // 名前が長くて、角が卓のふちまで来ている（外側に字が入らないので、線の端の横も使う）
+    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, ...(turn ? [0.15, 0.85] : []), ...(edge ? [0, 1] : [])]) {
+      const [x, y] = on(t), wide = w + (t > 0.8 || t < 0.1 ? 3 : 1.4);
+      for (const [px, py] of turn ? [[0, 0], [wide, 0], [-wide, 0], [0, 3.1], [0, -3.1]] : [0, beside, -beside].map((d) => [(nx / L) * d, (ny / L) * d])) spots.push([x + px, y + py]);
+    }
+    const hl = Math.sqrt((ex - mx) ** 2 + (ey - my) ** 2) || 1;
+    still.push([ex - (ex - mx) / hl, ey - (ey - my) / hl, 2.6, 2.6]); // 矢じり
+    arcs.push({ q, sx, sy, ex, ey, mx, my, w, spots, line: [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95].map((t) => [...on(t), 1.2, 1.2]), len, edge, put: [] });
+  }
+  const inside = ([x, y, w, h]) => x - w > 1.6 && x + w < FLOW_W - 1.6 && y - h > 1.6 && y + h < FLOW_H - 1.6; // 卓のふちの内側
+  const order = arcs.slice().sort((a, b) => a.len - b.len);
+  for (const a of [...order, ...order]) {
+    const others = arcs.filter((b) => b !== a), full = [...still, ...others.flatMap((b) => b.put.map(([x, y, w, h]) => [x, y, w + 0.5, h + 0.5]))], lines = others.flatMap((b) => b.line);
+    const cost = (m, k) => full.reduce((v, b) => v + lap(m, b) * (b[4] ?? 1), 0) + lines.reduce((v, b) => v + (lap(m, b) ? k : 0), 0);
+    const X = a.w + X2_R + 0.2, Y = X2_R + 2.6, U = a.w * 0.8, V = Y - 0.4;
+    let best = null;
+    for (const [x, y] of a.spots) {
+      const m = [x, y, a.w, 2.3], side = x < FLOW_W / 2 ? -1 : 1;
+      if (!inside(m)) continue;
+      const c0 = cost(m, 40) + (Math.abs(x - a.mx) + Math.abs(y - a.my)) * 0.3; // いつもの所に近いほど先
+      const twos = e.plain?.[a.q] ? [[X, 0], [-X, 0], [0, Y], [0, -Y], [U, V], [-U, V], [U, -V], [-U, -V], ...(a.edge ? [[a.w / 2, Y], [-a.w / 2, Y], [a.w / 2, -Y], [-a.w / 2, -Y]] : [])].map(([dx, dy]) => [x + dx * side, y + dy, X2_R, X2_R]).filter(inside) : [null];
+      for (const r of twos) { const c = c0 + (r ? cost(r, 10) : 0); if (!best || c < best[0] - 0.01) best = [c, r ? [m, r] : [m]]; }
+    }
+    a.put = best?.[1] ?? [[a.mx, a.my, a.w, 2.3]];
+  }
+  return arcs;
+}
 function flowPanel(s, e, me, name, start, t) {
   const box = document.createElement('div');
   box.className = 'mj-flow';
@@ -1266,22 +1345,17 @@ function flowPanel(s, e, me, name, start, t) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${FLOW_W} ${FLOW_H}`);
   svg.innerHTML = '<defs><marker id="mj-ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f2c230"/></marker></defs>';
-  for (let q = 0; q < s.n; q++) {
-    if (q === e.winner || e.deltas[q] >= 0) continue;
-    const [x1, y1] = at(q), [x2, y2] = at(e.winner);
-    const sx = x1 + (x2 - x1) * 0.24, sy = y1 + (y2 - y1) * 0.24, ex = x1 + (x2 - x1) * 0.72, ey = y1 + (y2 - y1) * 0.72;
-    const mx = (sx + ex) / 2 + (ey - sy) * 0.18, my = (sy + ey) / 2 - (ex - sx) * 0.18;
+  for (const { q, sx, sy, ex, ey, mx, my, put: [[lx, ly], two] } of flowSpots(s, e, at, name)) {
     const g = document.createElementNS(NS, 'g');
     const f1 = (v) => v.toFixed(1);
     g.innerHTML = `<path class="mj-arrow" pathLength="1" d="M${f1(sx)},${f1(sy)} Q${f1(mx)},${f1(my)} ${f1(ex)},${f1(ey)}" marker-end="url(#mj-ah)"/>`
-      + `<text class="mj-alab" x="${f1(mx)}" y="${f1(my + 1.4)}" text-anchor="middle">${(-e.deltas[q]).toLocaleString()}</text>`;
+      + `<text class="mj-alab" x="${f1(lx)}" y="${f1(ly + 1.4)}" text-anchor="middle">${(-e.deltas[q]).toLocaleString()}</text>`;
     flowPart(g.firstChild, 'mj-arrow', 550, start, t);
     const lab = g.lastChild;
-    if (e.plain?.[q]) { // 割れ目: 元の点 → 「×2」→ 2倍の点
-      const x2 = mx + (mx < FLOW_W / 2 ? -12 : 12);
+    if (two) { // 割れ目: 元の点 → 「×2」→ 2倍の点
       lab.classList.add('ware2');
-      lab.insertAdjacentHTML('beforebegin', `<text class="mj-alab pre" x="${f1(mx)}" y="${f1(my + 1.4)}" text-anchor="middle">${e.plain[q].toLocaleString()}</text>`);
-      g.insertAdjacentHTML('beforeend', `<g class="mj-x2"><circle cx="${f1(x2)}" cy="${f1(my)}" r="4.6"/><text x="${f1(x2)}" y="${f1(my + 1.7)}" text-anchor="middle">×2</text></g>`);
+      lab.insertAdjacentHTML('beforebegin', `<text class="mj-alab pre" x="${f1(lx)}" y="${f1(ly + 1.4)}" text-anchor="middle">${e.plain[q].toLocaleString()}</text>`);
+      g.insertAdjacentHTML('beforeend', `<g class="mj-x2"><circle cx="${f1(two[0])}" cy="${f1(two[1])}" r="${X2_R}"/><text x="${f1(two[0])}" y="${f1(two[1] + 1.5)}" text-anchor="middle">×2</text></g>`);
       flowPart(g.querySelector('.pre'), 'mj-was', late + 150, start + 350, t);
       flowPart(g.querySelector('.mj-x2'), 'mj-x2', 300, start + 800, t);
       flowPart(lab, 'mj-alab', 200, start + 350 + late, t);
@@ -1378,7 +1452,8 @@ function render(root, s, o) {
   });
   const key = `${s.seed}:${s.seq}:${o.me}`; // 種を入れないと、始め直した対局の同じ手番に、1回押した牌やリーチが残る
   if (ui.key !== key) ui = { key, sel: null, riichi: false };
-  const draw = () => render(root, s, o);
+  last = { s, o };
+  const draw = () => render(root, last.s, last.o);
 
   // 場の情報
   const info = document.createElement('div');
@@ -1388,7 +1463,7 @@ function render(root, s, o) {
   if (h.ware !== undefined) {
     const w = document.createElement('span');
     w.className = 'mj-wname';
-    w.textContent = `・割れ目 ${h.ware === me && !watching ? 'あなた' : o.names[h.ware]}`;
+    w.textContent = `・割れ目 ${h.ware === me && !looking ? 'あなた' : o.names[h.ware]}`;
     title.append(w);
   }
   const dora = document.createElement('span');

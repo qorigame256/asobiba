@@ -25,7 +25,7 @@ const ACHIEVEMENTS = [
   ['human', '人と対局した', '人と対局', (a) => Number(a.human), 1],
   ['kinds5', '5種類のゲームで遊んだ', '5種類', (a) => a.played.length, 5],
   ['kinds20', '20種類のゲームで遊んだ', '20種類', (a) => a.played.length, 20],
-  ['kindsall', 'すべてのゲームで遊んだ', '全種類', (a) => a.played.length, 0],
+  ['kindsall', 'すべてのゲームで遊んだ', '全種類', (a) => (a.all ? Infinity : a.played.length), 0],
   ['cpuhard', 'CPU の「つよい」に勝った', 'つよい CPU', (a) => Number(a.cpuhard), 1],
   ['room5', '部屋に5人そろった', '5人部屋', (a) => Number(a.room5), 1],
 ];
@@ -72,6 +72,7 @@ function readAch() {
     best: Number.isInteger(a?.best) ? a.best : 0,
     played: Array.isArray(a?.played) ? a.played.filter((x) => typeof x === 'string') : [],
     cpuhard: !!a?.cpuhard, human: !!a?.human, room5: !!a?.room5,
+    all: !!a?.all, // 全部のゲームで遊んだことがある（あとからゲームが増えても、取ったメダルは取ったまま）
     seen: Array.isArray(a?.seen) ? a.seen.slice(-20) : [], // 数えた対局（描き直しで2回数えない）
   };
 }
@@ -83,6 +84,7 @@ function update(fn) {
   const a = readAch();
   const before = done(a);
   fn(a);
+  if (a.played.length >= total) a.all = true;
   store(ACH_KEY, JSON.stringify(a));
   const fresh = done(a).filter((id) => !before.includes(id));
   if (IS_APP && signedIn) report(a);
@@ -113,6 +115,8 @@ export function onGcSignedIn(fn) { signedInWatchers.add(fn); }
 // 起動のときに1回。前にログインできた端末なら、画面を出さずにつないで、たまっている分を送る
 export function initNative({ games }) {
   total = Math.max(1, games);
+  const a = readAch();
+  if (!a.all && a.played.length >= total) store(ACH_KEY, JSON.stringify({ ...a, all: true })); // 覚え始める前に取っていた人
   if (!IS_APP || load(GC_KEY) !== '1') return;
   signIn().then((ok) => { if (ok) report(readAch()); });
 }

@@ -1,0 +1,374 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app/js",
+  "app/css/style.css",
+  "app/index.html",
+  "tools/probes/review1231-mahjong-logic.mjs",
+  "tools/probes/tenken1224-i-dom.mjs"
+ ],
+ "cwd": "copy",
+ "test": [
+  "node",
+  "tools/probes/review1231-mahjong-logic.mjs"
+ ],
+ "failPattern": "^NG  (.*?)(?: … .*)?$",
+ "ranPattern": "^(OK|NG)  ",
+ "timeoutSec": 200,
+ "stopEarly": true,
+ "breaks": [
+  {
+   "name": "矢印: 「×2」を点の字の左に決め打ちで置く",
+   "file": "app/js/games/mahjong.js",
+   "old": "a.put = best?.[1] ?? [[a.mx, a.my, a.w, 2.3]];",
+   "new": "a.put = e.plain?.[a.q] ? [[a.mx, a.my, a.w, 2.3], [a.mx - a.w - 5, a.my, X2_R, X2_R]] : [[a.mx, a.my, a.w, 2.3]];",
+   "expect": [
+    "麻雀の局の結果: 「×2」の丸が、席の札にも増減の点にも重ならない"
+   ]
+  },
+  {
+   "name": "矢印: 点の字を、いつもの所から動かさない",
+   "file": "app/js/games/mahjong.js",
+   "old": "for (const [x, y] of a.spots) {",
+   "new": "for (const [x, y] of a.spots.slice(0, 1)) {",
+   "expect": [
+    "麻雀の局の結果: 矢印の点の字が、席の札にも増減の点にも重ならない"
+   ]
+  },
+  {
+   "name": "矢印: ほかの矢印の線に寄せて置く",
+   "file": "app/js/games/mahjong.js",
+   "old": "cost(m, 40)",
+   "new": "cost(m, -40)",
+   "expect": [
+    "麻雀の局の結果: 点の字は自分の矢印のすぐ横にあり、ほかの矢印の方に近くならない"
+   ]
+  },
+  {
+   "name": "矢印: 「割」の印をよけない",
+   "file": "app/js/games/mahjong.js",
+   "old": "if (q === e.ware) still.push([",
+   "new": "if (q === e.ware && q < 0) still.push([",
+   "expect": [
+    "麻雀の局の結果: 「割」の印が、点の字も「×2」も隠さない"
+   ]
+  },
+  {
+   "name": "矢印: 「×2」を点の字から離して置く",
+   "file": "app/js/games/mahjong.js",
+   "old": "const X = a.w + X2_R + 0.2, Y = X2_R + 2.6,",
+   "new": "const X = a.w + X2_R + 9, Y = X2_R + 9,",
+   "expect": [
+    "麻雀の局の結果: 「×2」のいちばん近い点は、自分の矢印の点"
+   ]
+  },
+  {
+   "name": "矢印: 卓のふちの外にも置く",
+   "file": "app/js/games/mahjong.js",
+   "old": "const inside = ([x, y, w, h]) => x - w > 1.6 &&",
+   "new": "const inside = ([x, y, w, h]) => x - w > -99 || x - w > 1.6 &&",
+   "expect": [
+    "麻雀の局の結果: 点の字も「×2」も卓のふちの内側"
+   ]
+  },
+  {
+   "name": "矢印: 描き直すたびに場所を変える",
+   "file": "app/js/games/mahjong.js",
+   "old": "* 0.3; // いつもの所に近いほど先",
+   "new": "* 0.3 + Math.random() * 20; // いつもの所に近いほど先",
+   "expect": [
+    "麻雀の局の結果: 同じ局面は、描き直しても同じ場所"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 始まりと終わりを、いつも決まった割合の所に置く",
+   "file": "app/js/games/mahjong.js",
+   "old": "const t0 = Math.max(from, Math.min(0.24, to - 0.48)), t1 = Math.min(to, Math.max(0.72, from + 0.48)), k",
+   "new": "const t0 = 0.24, t1 = 0.72, k",
+   "expect": [
+    "麻雀の局の結果: 矢印は線も矢じりも、増減の点に触れない（幅390でも320でも）"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 増減の点を見ずに、札だけをよける",
+   "file": "app/js/games/mahjong.js",
+   "old": "const cuts = (S, gap) => S.boxes.map(",
+   "new": "const cuts = (S, gap) => S.boxes.slice(0, 1).map(",
+   "expect": [
+    "麻雀の局の結果: 矢印は線も矢じりも、増減の点に触れない（幅390でも320でも）"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 左向きの矢印のふくらみを下にする",
+   "file": "app/js/games/mahjong.js",
+   "old": "k = dx < 0 ? -0.18 : 0.18;",
+   "new": "k = 0.18;",
+   "expect": [
+    "麻雀の局の結果: 矢印は線も矢じりも、増減の点に触れない（幅390でも320でも）"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 外の席の増減の点を見ずに、札の上まで伸ばす",
+   "file": "app/js/games/mahjong.js",
+   "old": "up ? Math.min(...D.boxes.map((b) => b[1] - b[3])) - gap(D)",
+   "new": "up ? D.y - D.boxes[0][3] - gap(D)",
+   "expect": [
+    "麻雀の局の結果: 矢印は線も矢じりも、増減の点に触れない（幅390でも320でも）"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 斜めの隣どうしでも、角を回さない",
+   "file": "app/js/games/mahjong.js",
+   "old": "if (dx * dx + dy * dy < 43 * 43 &&",
+   "new": "if (dx * dx + dy * dy < 0 &&",
+   "expect": [
+    "麻雀の局の結果: 矢印どうしは重ならず、どれも線が見える長さがある"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 角を回す矢印を、真ん中寄りの席の札の中から始める",
+   "file": "app/js/games/mahjong.js",
+   "old": "const cx = C.x + side * (C.boxes[0][2] + gap(C)), cy",
+   "new": "const cx = C.x, cy",
+   "expect": [
+    "麻雀の局の結果: 矢印は線も矢じりも、席の札に隠れない"
+   ]
+  },
+  {
+   "name": "矢印の置き方: ほかの字や「×2」とのすき間をなくす",
+   "file": "app/js/games/mahjong.js",
+   "old": "[x, y, w + 0.5, h + 0.5]",
+   "new": "[x, y, w, h]",
+   "expect": [
+    "麻雀の局の結果: 「×2」のいちばん近い点は、自分の矢印の点"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 長い名前で札の間に字が入らなくても、間の上に出さない",
+   "file": "app/js/games/mahjong.js",
+   "old": "if (len < 100) spots.push([mx, y1 - 9.4]);",
+   "new": "",
+   "expect": [
+    "麻雀の局の結果: 10文字の名前でも、矢印は増減の点に触れず、点の字も「×2」も4分の1より多くは隠れない"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 長い名前で角が卓のふちまで来ても、線の端の横に字を置かない",
+   "file": "app/js/games/mahjong.js",
+   "old": "...(edge ? [0, 1] : [])",
+   "new": "",
+   "expect": [
+    "麻雀の局の結果: 10文字の名前でも、矢印は増減の点に触れず、点の字も「×2」も4分の1より多くは隠れない"
+   ]
+  },
+  {
+   "name": "矢印の置き方: 長い名前で場所が無くても、「×2」の場所を増やさない",
+   "file": "app/js/games/mahjong.js",
+   "old": "...(a.edge ? [[a.w / 2, Y], [-a.w / 2, Y], [a.w / 2, -Y], [-a.w / 2, -Y]] : [])",
+   "new": "",
+   "expect": [
+    "麻雀の局の結果: 10文字の名前でも、矢印は増減の点に触れず、点の字も「×2」も4分の1より多くは隠れない"
+   ]
+  },
+  {
+   "name": "サイコロ: 顔合わせの間の押しで消す",
+   "file": "app/js/games/mahjong.js",
+   "old": "if (!d.off && Date.now() < d.at) return;",
+   "new": "",
+   "expect": [
+    "麻雀の割れ目: 顔合わせの間に1回押すと、すぐサイコロが出る"
+   ]
+  },
+  {
+   "name": "サイコロ: 卓を描いた瞬間の押しで消す",
+   "file": "app/js/games/mahjong.js",
+   "old": "at: Math.max(Date.now(), introClock.until), wait: introClock.until,",
+   "new": "at: Date.now(),",
+   "expect": [
+    "麻雀の割れ目: 顔合わせの間に1回押すと、すぐサイコロが出る"
+   ]
+  },
+  {
+   "name": "サイコロ: 顔合わせを飛ばしても、すぐには振らない",
+   "file": "app/js/games/mahjong.js",
+   "old": "else if (d.wait > Date.now() && introClock.until < d.wait) d.at",
+   "new": "else if (d.wait > Date.now() && introClock.until < -d.wait) d.at",
+   "expect": [
+    "麻雀の割れ目: 顔合わせの間に1回押すと、すぐサイコロが出る"
+   ]
+  },
+  {
+   "name": "サイコロ: 見えたあとに押しても消えない",
+   "file": "app/js/games/mahjong.js",
+   "old": "d.off = true; document.removeEventListener('pointerdown', skip, true); };",
+   "new": "document.removeEventListener('pointerdown', skip, true); };",
+   "expect": [
+    "麻雀の割れ目: 見えたサイコロは、もう1回押すとすぐ消える"
+   ]
+  },
+  {
+   "name": "割れ目の人の手を見ている観戦の人に「あなた」と出す",
+   "file": "app/js/games/mahjong.js",
+   "old": "h.ware === me && !looking ?",
+   "new": "h.ware === me ?",
+   "expect": [
+    "麻雀の割れ目: 観戦の人が割れ目の人の手を見ていても、「あなた」でなく名前で出す"
+   ]
+  },
+  {
+   "name": "たる: 滑りを止めた指でも刺す",
+   "file": "app/js/games/taru.js",
+   "old": "if (d.finger.byClick) late = d.hole;\n      else if (",
+   "new": "if (",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（海賊のたる）"
+   ]
+  },
+  {
+   "name": "たる: ブラウザの click を受けない",
+   "file": "app/js/games/taru.js",
+   "old": "stage.onclick = (e) => { const h = late;",
+   "new": "stage.onclick = (e) => { const h = -1;",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（海賊のたる）"
+   ]
+  },
+  {
+   "name": "たる: 次に押したとき、前に止めた指の穴を忘れない",
+   "file": "app/js/games/taru.js",
+   "old": "      late = -1;\n      view.anim++;",
+   "new": "      view.anim++;",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（海賊のたる）"
+   ]
+  },
+  {
+   "name": "たる: キーボードで選んだとき、前に止めた指の穴も選ぶ",
+   "file": "app/js/games/taru.js",
+   "old": "if (e.detail && h >= 0",
+   "new": "if (h >= 0",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（海賊のたる）"
+   ]
+  },
+  {
+   "name": "都道府県タッチ: 滑りを止めた指でも押したことにする",
+   "file": "app/js/games/todofuken.js",
+   "old": "if (down?.[2].byClick) late = true; else put(e);",
+   "new": "put(e);",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（都道府県タッチ）"
+   ]
+  },
+  {
+   "name": "都道府県タッチ: ブラウザの click を受けない",
+   "file": "app/js/games/todofuken.js",
+   "old": "map.onclick = (e) => { if (late)",
+   "new": "map.onclick = (e) => { if (!map)",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（都道府県タッチ）"
+   ]
+  },
+  {
+   "name": "ダーツ: 滑りを止めた指でも投げる",
+   "file": "app/js/games/darts.js",
+   "old": "if (quick !== null && performance.now() - quick < 300)",
+   "new": "if (quick !== null && performance.now() - quick < 0)",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（ダーツ）"
+   ]
+  },
+  {
+   "name": "ダーツ: ブラウザの click を受けない",
+   "file": "app/js/games/darts.js",
+   "old": "if (m) throwAt(...m);",
+   "new": "",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（ダーツ）"
+   ]
+  },
+  {
+   "name": "ダーツ: 長く狙っても click を待つ",
+   "file": "app/js/games/darts.js",
+   "old": "performance.now() - quick < 300)",
+   "new": "performance.now() - quick < 3000)",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（ダーツ）"
+   ]
+  },
+  {
+   "name": "間違い探し: 滑りを止めた指でも押したことにする",
+   "file": "app/js/games/machigai.js",
+   "old": "if (d.finger.byClick) late = d; else decide(d);",
+   "new": "decide(d);",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（間違い探し）"
+   ]
+  },
+  {
+   "name": "間違い探し: ブラウザの click を受けない",
+   "file": "app/js/games/machigai.js",
+   "old": "late = null; if (d) decide(d); });",
+   "new": "late = null; });",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（間違い探し）"
+   ]
+  },
+  {
+   "name": "間違い探し: 次に押したとき、前に止めた指を忘れない",
+   "file": "app/js/games/machigai.js",
+   "old": "            late = null;\n            if (e.isPrimary",
+   "new": "            if (e.isPrimary",
+   "expect": [
+    "滑りを止めただけの指では押したことにならず、そのあとの押しは1回だけ効く（間違い探し）"
+   ]
+  },
+  {
+   "name": "選択肢の列が名前で広がる（.mn-choices）",
+   "file": "app/css/style.css",
+   "old": "\n.mn-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))",
+   "new": "\n.mn-choices { display: grid; grid-template-columns: repeat(4, 1fr)",
+   "expect": [
+    "答え合わせ: 3列より多い選択肢は、名前の長さで列を広げない"
+   ]
+  },
+  {
+   "name": "選択肢の列が名前で広がる（.sk-choices.six）",
+   "file": "app/css/style.css",
+   "old": "\n.sk-choices.six { grid-template-columns: repeat(3, minmax(0, 1fr))",
+   "new": "\n.sk-choices.six { grid-template-columns: repeat(3, 1fr)",
+   "expect": [
+    "答え合わせ: 3列より多い選択肢は、名前の長さで列を広げない"
+   ]
+  },
+  {
+   "name": "選択肢の列が名前で広がる（.sq-choices）",
+   "file": "app/css/style.css",
+   "old": "\n.sq-choices { grid-template-columns: repeat(4, minmax(0, 1fr))",
+   "new": "\n.sq-choices { grid-template-columns: repeat(4, 1fr)",
+   "expect": [
+    "答え合わせ: 3列より多い選択肢は、名前の長さで列を広げない"
+   ]
+  },
+  {
+   "name": "選択肢の列が名前で広がる（.sak-choices）",
+   "file": "app/css/style.css",
+   "old": "\n.sak-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))",
+   "new": "\n.sak-choices { display: grid; grid-template-columns: repeat(3, 1fr)",
+   "expect": [
+    "答え合わせ: 3列より多い選択肢は、名前の長さで列を広げない"
+   ]
+  },
+  {
+   "name": "コップのどれ？ の答え合わせの列が名前で広がる",
+   "file": "app/js/games/cup.js",
+   "old": "`repeat(${x.cups}, minmax(0, 1fr))`",
+   "new": "`repeat(${x.cups}, 1fr)`",
+   "expect": [
+    "答え合わせ: コップのどれ？ の答え合わせも、名前の長さで列を広げない"
+   ]
+  }
+ ]
+}

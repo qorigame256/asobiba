@@ -115,8 +115,8 @@
     {
       "name": "闇鍋: 2人が同じ具をかぐ",
       "file": "app/js/games/yaminabe.js",
-      "old": "while (s.hold.includes(i)) i += 1;",
-      "new": "",
+      "old": "s.taken.length + activeOf(s).indexOf(m.p);",
+      "new": "s.taken.length;",
       "expect": [
         "闇鍋: 2人が同じ具を取り置かない"
       ]
@@ -156,6 +156,63 @@
       "expect": [
         "かべ置き: 門だけが減る"
       ]
+    },
+    {
+      "name": "暗算: 選べる数字が人ごとに同じ",
+      "file": "app/js/games/anzan.js",
+      "old": "Math.imul(q * 16 + p + 1, 0x9e3779b1)",
+      "new": "Math.imul(q * 16 + 1, 0x9e3779b1)",
+      "expect": [
+        "フラッシュ暗算: むずかしいで選べる9つは人ごとに違う"
+      ]
+    },
+    {
+      "name": "暗算: 同じ数字が続く",
+      "file": "app/js/games/anzan.js",
+      "old": "k < 40 && list.some",
+      "new": "k < 0 && list.some"
+    },
+    {
+      "name": "色水: お手本の人の点が3点を超える",
+      "file": "app/js/games/iromizu.js",
+      "old": "pts[by] = Math.min(3, miss);",
+      "new": "pts[by] = miss;",
+      "expect": [
+        "色水づくり: だれも作れなくても、お手本の人は3点まで"
+      ]
+    },
+    {
+      "name": "色水: 出す順が席の順",
+      "file": "app/js/games/iromizu.js",
+      "old": "s.authors = shuffle(s.mix.map((_, p) => p), mulberry32((s.seed ^ 0x51ed27) >>> 0));",
+      "new": "s.authors = s.mix.map((_, p) => p);",
+      "expect": [
+        "色水づくり: お手本を出す順はくじ"
+      ]
+    },
+    {
+      "name": "爆弾: 行き違いで0点",
+      "file": "app/js/games/kaijo.js",
+      "old": "const left = s.adj ? Math.max(1, leftSec(",
+      "new": "const left = s.adj ? Math.max(0, leftSec(",
+      "expect": [
+        "爆弾解除: 行き違っても1点は付く"
+      ]
+    },
+    {
+      "name": "闇鍋: だれも引かない1口で取り置きが残る",
+      "file": "app/js/games/yaminabe.js",
+      "old": "else { if (s.hold) s.hold = Array(s.n).fill(null); settle(s); }",
+      "new": "else { settle(s); }",
+      "expect": [
+        "闇鍋: だれも引かない1口でも、取り置きは消える"
+      ]
+    },
+    {
+      "name": "かべ: CPU が門を取っておかない",
+      "file": "app/js/games/kabe.js",
+      "old": "(s.gates ? 0.3 * s.gates[p] : 0)",
+      "new": "0"
     }
   ]
 }

@@ -21,20 +21,20 @@
     {
       "name": "ビリヤード: 判子を待たせない",
       "file": "app/js/games/billiards.js",
-      "old": "if (over && o.fresh) ui.wrap.dataset.endHold",
-      "new": "if (over && o.fresh) ui.wrap.dataset.endHoldOff",
+      "old": "if (hold) ui.wrap.dataset.endHold =",
+      "new": "if (hold) ui.wrap.dataset.endHoldOff =",
       "expect": [
-        "ビリヤード: 判子を待たせる長さは、玉が止まるまでと同じくらい",
-        "ビリヤード: 友だちの決着の1打で、判子と文は玉が止まってから出る（本物の main.js）"
+        "ビリヤード: 判子を待たせる長さは、もう一度見せ終わるまでと同じくらい",
+        "ビリヤード: 友だちの決着の1打で、判子と文はもう一度見せ終わってから出る（本物の main.js）"
       ]
     },
     {
       "name": "ビリヤード: 札と点を待たせない",
       "file": "app/js/games/billiards.js",
-      "old": "const rolling = () => !!ui.anim && !ui.anim.send;",
+      "old": "const rolling = () => (!!ui.anim && !ui.anim.send) || !!ui.rep;",
       "new": "const rolling = () => false;",
       "expect": [
-        "ビリヤード: 決着の玉が転がっている間は、勝ちの色も点も一言も出ない（途中の描き直しでも）"
+        "ビリヤード: 決着の玉が転がっている間も、もう一度見せている間も、勝ちの色も点も一言も出ない（途中の描き直しでも）"
       ]
     },
     {
@@ -43,16 +43,16 @@
       "old": "if (ui.msg && age >= 0 && age < 2200) {",
       "new": "if (ui.msg && age < 2200) {",
       "expect": [
-        "ビリヤード: 決着の玉が転がっている間は、勝ちの色も点も一言も出ない（途中の描き直しでも）"
+        "ビリヤード: 決着の玉が転がっている間も、もう一度見せている間も、勝ちの色も点も一言も出ない（途中の描き直しでも）"
       ]
     },
     {
       "name": "ビリヤード: 止まっても札を描き直さない",
       "file": "app/js/games/billiards.js",
-      "old": "    else drawHead(true); //",
-      "new": "    else void 0; //",
+      "old": "{ ui.rep = null; drawHead(true); }",
+      "new": "{ ui.rep = null; }",
       "expect": [
-        "ビリヤード: 玉が止まったら、描き直しが来なくても勝ちの色と点と一言が出る"
+        "ビリヤード: もう一度見せ終わったら、描き直しが来なくても勝ちの色と点と一言が出る"
       ]
     },
     {

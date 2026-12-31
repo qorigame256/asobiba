@@ -278,7 +278,7 @@ async function tbTeam({ host, shot, sleep, ok }) {
     const r = await q(host, () => ({ ...window.__tb, status: document.querySelector('#status')?.textContent.slice(0, 60) ?? '' }));
     games.push(r);
     if (r.won) { await shot(host, 'tb-team-end'); break; }
-    await q(host, () => document.querySelector('.again-ok')?.click()); // 相打ちの引き分けなど、チームの勝ちでない局は次の局へ
+    await host.click('.again-ok', { timeout: 8000 }).catch(() => {}); // 相打ちの引き分けなど、チームの勝ちでない局は次の局へ（段が見えるまで待って押す）
     await sleep(4000);
   }
   const r = games.at(-1);

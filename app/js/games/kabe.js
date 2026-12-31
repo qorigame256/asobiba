@@ -388,7 +388,7 @@ export default {
   info(s) {
     const g = geo(s.n);
     const name = (q) => `<b class="pl p${col(q)}">${this.players[col(q)]}</b>`;
-    let html = `のこりの壁　${s.left.map((k, q) => `${name(q)} ${k}${s.gates?.[q] ? '＋🚪' : ''}`).join('　')}`;
+    let html = `のこりの壁　${s.left.map((k, q) => `${name(q)} ${k}${s.gates ? `<span${s.gates[q] ? '' : ' style="visibility:hidden"'}>＋🚪</span>` : ''}`).join('　')}`;
     // 壁の効き目（2026-11-25 の UI・UX の12回目。本人が選んだ案）: 直前の手が壁で、その壁のせいでゴールまでが遠くなった人は、
     // 数字が前の数から数え上がり、横に「+2」が出る（次の手まで）。数え上がりは style.css の .kw-up（数は ::after に出すので、読み上げ用に aria-label を付ける）
     let before = null;
@@ -415,7 +415,7 @@ export default {
     const over = !!s.won || s.gave !== undefined; // 参りました（util.js の withGiveUp）も終わり
     const can = o.canMove && !over;
     const p = s.turn;
-    if (!can || (ui.mode !== 'move' && !(stock(s, p, ui.mode === 'gate') > 0))) ui.mode = 'move';
+    if ((!can && !o.behind) || (ui.mode !== 'move' && !(stock(s, p, ui.mode === 'gate') > 0))) ui.mode = 'move';
     const gate = ui.mode === 'gate';
     const targets = new Set(can && ui.mode === 'move' ? pawnMoves(s, p) : []);
 
@@ -437,7 +437,7 @@ export default {
         b.onclick = () => { ui = { ...ui, mode, ghost: null }; draw(); };
         return b;
       };
-      bar.append(tab('move', '● 動く'), tab('wall', s.gates ? `🧱 壁（のこり ${s.left[p]}）` : `🧱 壁を置く（のこり ${s.left[p]}）`, !(s.left[p] > 0)));
+      bar.append(tab('move', '● 動く'), tab('wall', s.gates ? `🧱 壁（${s.left[p]}）` : `🧱 壁を置く（のこり ${s.left[p]}）`, !(s.left[p] > 0)));
       if (s.gates) bar.append(tab('gate', '🚪 門', !(s.gates[p] > 0)) /* 使ったあとも字を変えない（長くするとボタンが2段になり、盤が下へずれる） */);
       root.append(bar);
     }

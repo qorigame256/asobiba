@@ -28,7 +28,7 @@ async function wire(p, entries, cutOn) {
     const put = (a, b) => { if (t.split(a).length !== 2) throw new Error('net.js の差し替える行が1つでない: ' + a); t = t.replace(a, () => b); };
     put('  const topic = TOPIC_PREFIX + code;\n', "  const topic = TOPIC_PREFIX + code;\n  const __e = window.__entries.length > 1 ? window.__entries.shift() : window.__entries[0]; window.__conns.push({ e: __e, at: Date.now() });\n");
     put('if (msg.from === myId) {', "if (msg.from !== myId && window.__cutOn && msg._e === 'US' && __e === 'IE') return; if (msg.from === myId) {");
-    put('  onStatus = guard(onStatus);\n', "  onStatus = guard(onStatus);\n  const __c = window.__conns.at(-1), __s = onStatus; onStatus = (x) => { __c.up = x === 'ready'; __s(x); };\n");
+    put('  onStatus = guard(onStatus);\n', "  onStatus = guard(onStatus);\n  const __c = window.__conns.at(-1), __s = onStatus; onStatus = (x, more) => { __c.up = x === 'ready'; __s(x, more); };\n");
     put('  return {\n    // qos 0', '  for (const { client: c } of links) { const pub = c.publish.bind(c); c.publish = (...a) => { if (!window.__mute) pub(...a); }; }\n  return {\n    // qos 0');
     put('{ ...msg, from: myId, ', '{ ...msg, from: myId, _e: __e, ');
     await r.fulfill({ response: res, body: t });

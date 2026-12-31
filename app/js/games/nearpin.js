@@ -30,7 +30,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, secText, SEAT_COLORS, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, fitLand, secText, SEAT_COLORS, cpuAt } from './party.js';
 import { NEARPIN } from './nearpin-data.js';
 
 export const ROUNDS = 10;
@@ -276,6 +276,7 @@ export default {
       const near = s.last.near.map((p) => (p === me ? 'あなた' : o.names[p]));
       t.textContent = near.length ? `いちばん近かったのは ${near.join('・')}` : 'だれも答えませんでした';
       wrap.append(t);
+      fitLand(`${key}:shown`, card, t); // 横向きの低い画面では、問題の下に出るみんなの答えが画面の外になる（2027-01-01）
       return;
     }
     since(key);

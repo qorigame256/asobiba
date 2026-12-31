@@ -2,6 +2,7 @@
 // 説明書の「字」だけを読んで答えを出し直し（ゲームの判定の関数は使わない）、ゲームの答えと同じかを全部の爆弾で見る。
 import assert from 'node:assert/strict';
 import { GAMES } from '../../app/js/games/index.js';
+import { since } from '../../app/js/games/party.js';
 import { makeBomb, manualHtml, leftSec, cpuPlan, limitOf, timeParts, MISS_MS } from '../../app/js/games/kaijo.js';
 
 const G = GAMES.kaijo;
@@ -30,8 +31,8 @@ function readBtn(b, x) {
   if (x === 'どれでもない') return true;
   if ((m = x.match(new RegExp(`^ボタンが${COL}$`)))) return b.c === W[m[1]];
   if ((m = x.match(/^「(.)」と書いてある$/))) return b.w === m[1];
-  if ((m = x.match(/^ランプが(\d)つ以上光る$/))) return b.l >= +m[1];
-  if ((m = x.match(/^光るランプが(\d)つ以下$/))) return b.l <= +m[1];
+  if ((m = x.match(/^ボタンの上のランプが(\d)つ以上光る$/))) return b.l >= +m[1];
+  if ((m = x.match(/^ボタンの上の光るランプが(\d)つ以下$/))) return b.l <= +m[1];
   if ((m = x.match(new RegExp(`^${COL}ボタンで「(.)」$`)))) return b.c === W[m[1]] && b.w === m[2];
   throw new Error('読めない行: ' + x);
 }
@@ -85,6 +86,7 @@ go(s, { p: 0, t: 'done', q: 0, ms: 70000, x: 2 }, false); // 自分の時計が�
 go(s, { p: 0, t: 'done', q: 1, ms: 40000, x: 2 }, false);
 s = go(s, { p: 0, t: 'done', q: 0, ms: 40000, x: 2 });
 go(s, { p: 0, t: 'boom', q: 0 }, false);
+for (const [x, want] of [[undefined, 0], [1, 1], [9, 9], [10, 0], [1.5, 0]]) assert.equal(G.apply(s, { p: 1, t: 'boom', q: 0, x }).miss[1], want, `爆弾解除: 爆発の手に載せた、最後のまちがいの数（${x}）`); // 90秒なら、9回目で0になる
 s = go(s, { p: 1, t: 'boom', q: 0 });
 s = go(s, { p: -1, t: 'close' });
 assert.deepEqual(s.scores, [30, 0, 0], '爆弾解除: 爆発した人と締め切りまでに解けなかった人は0点');
@@ -111,5 +113,31 @@ assert.equal(MISS_MS, 10000);
   assert.deepEqual(t[1], { used: 11, miss: 10, left: 60, all: 81 }, 'まちがえて、うばわれた人の棒');
   assert.deepEqual(t[2], { used: 70, miss: 20, left: 0, all: 90 }, '爆発した人の棒');
   assert.deepEqual(timeParts({ ...s, adj: undefined }, 0), { used: 20, miss: 0, left: 70, all: 90 }, '時間をうばう なしの棒');
+}
+// 人の席を途中から代わった CPU（own = false）は、その人のまちがいだけを引き継ぐ: 残り時間があるのに爆発しない・まちがいを足さない（足すと、戻った人の解除が弾かれて0点になった）
+{
+  const real = performance.now;
+  let clock = 1e6, seen = 5e8;
+  performance.now = () => clock;
+  try {
+    for (const level of ['easy', 'normal', 'hard']) for (let i = 0; i < 60; i++) for (const left of [5000, 9000, 30000]) {
+      let s = G.apply(G.init(2, 300 + i * 17, { rules: { level } }), { p: -1, t: 'next' });
+      if (i % 2) s = G.apply(s, { p: 1, t: 'at', q: 0, k: 1, x: 1 });
+      const was = s.miss[1];
+      s = { ...s, seed: (seen += 1) }; // 時計は問題ごとに1回だけ始まるので、場面ごとに種を変える
+      since(`kaijo:${s.seed}:0`);
+      clock += limitOf(s) - was * MISS_MS - left;
+      const took = clock;
+      for (let t = 0; t < left && s.left[1] === null; t += 250) {
+        clock += 250;
+        const m = G.cpu(s, 1, s.rules, took, false);
+        if (!m) continue;
+        assert.ok(m.t !== 'boom' && m.x === was, `爆弾解除: 代わった CPU が、残り${(left - t) / 1000}秒で ${JSON.stringify(m)}（${level}）`);
+        s = G.apply(s, { ...m, p: 1 });
+      }
+      assert.ok(s.left[1] > 0, '爆弾解除: 代わった CPU は、残り時間の中で解除する');
+      clock += 1e6;
+    }
+  } finally { performance.now = real; }
 }
 console.log('kaijo OK', JSON.stringify(hits));

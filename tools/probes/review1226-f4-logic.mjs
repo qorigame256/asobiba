@@ -174,7 +174,7 @@ const hide = (ms, frozen) => { show(false); if (frozen) clock.t += ms; else adva
   const holes = () => $$('.tr-hole'), cos = (b) => Number(/scaleX\(([\d.]+)\)/.exec(b.style.transform)?.[1] ?? 0);
   const front = () => holes().some((b) => cos(b) > 0.999);
   const r = new Room('taru', { n: 3, me: 2 }); const was = holes().findIndex((b) => cos(b) > 0.999);
-  fire(r.root.querySelectorAll('.tr-spin button')[1], 'click'); advance(80, { frames: true }); const mid = !front(); r.draw(); advance(900, { frames: true });
+  fire(r.root.querySelectorAll('.tr-spin button')[1], 'click', { detail: 0 }); advance(80, { frames: true }); const mid = !front(); r.draw(); advance(900, { frames: true });
   const now = holes().findIndex((b) => cos(b) > 0.999);
   ok('海賊のたる: 回している途中に描き直されても、列の正面まで回りきる', mid && front() && now !== was, `途中=${mid} ${was}→${now}`);
   let hid = 0, seen = 0; // 裏の穴へ回っている途中に次の人が刺したとき、その穴が最後に見える
@@ -199,7 +199,7 @@ const repMs = (s) => { const [a, b] = replayRange(framesOf(s.last), 6); return 3
   const { seed, mv, s } = blGame(1), r = new Room('billiards', { n: 2, seed, rules: blRules });
   const wins = () => $$('.cc-opp').map((x) => x.classList.contains('won')).join(), pts = () => $$('.pt-score').map((x) => parseInt(x.textContent, 10)).join();
   for (const m of mv.slice(0, -1)) { r.put(m); clock.t += rollMs(r.s) + 300; advance(40, { frames: true }); }
-  const before = pts(); r.put(mv.at(-1)); const wrap = $('.ac-field'), hold = Number(wrap.dataset.endHold); let early = '', msg = 0;
+  advance(900, { frames: true }); const before = pts(); r.put(mv.at(-1)); const wrap = $('.ac-field'), hold = Number(wrap.dataset.endHold); let early = '', msg = 0;
   const end = clock.t + holdMs(s); while (clock.t < end - 60) { const x = shot(); if (wins() !== 'false,false' || pts() !== before) early ||= `${Math.round(end - clock.t)}ms前に ${wins()} ${pts()}`; if (/落ちた/.test(x.text)) msg += 1; if (!early && Math.random() < 0.05) r.draw(); }
   ok('ビリヤード: 決着の玉が転がっている間も、もう一度見せている間も、勝ちの色も点も一言も出ない（途中の描き直しでも）', !early && !msg, `${early} 一言 ${msg}`);
   advance(200, { frames: true }); const tail = shot(); advance(900, { frames: true }); // 点の数字は回って増える
@@ -213,7 +213,7 @@ const repMs = (s) => { const [a, b] = replayRange(framesOf(s.last), 6); return 3
   r.s.balls = [[0, 0.3 * U, 0.4 * U], [6, 0.13 * U, 0.16 * U]].map((b) => b.map(Math.round)); Object.assign(r.s, { hand: false, turn: 0, shots: 3 }); r.draw(); advance(40, { frames: true });
   const cv = r.root.querySelector('canvas'), dx = 0.07 - 0.3, dy = 0.07 - 0.4, l = Math.hypot(dx, dy), at = (k) => ({ pointerType: 'touch', pointerId: 3, clientX: 150 - (dx / l) * k, clientY: 150 - (dy / l) * k });
   fire(cv, 'pointerdown', at(0)); fire(cv, 'pointermove', at(45)); fire(cv, 'pointerup', at(45)); let n = 0; while (!r.sent.length && n++ < 900) advance(20, { frames: true });
-  const put = r.sent[0] && r.put({ ...r.sent[0], p: 0 }), won = () => $$('.cc-opp')[0].classList.contains('won'), hold = Number($('.ac-field').dataset.endHold), soon = won();
+  const put = r.sent[0] && r.put({ ...r.sent[0], p: 0 }), won = () => $$('.cc-opp')[0].classList.contains('won'), hold = Number($('.ac-field').dataset.endHold) || 0, soon = won(); // 無いときの NaN を時計に入れない（後ろの確かめまで巻き込むため）
   advance(hold, { frames: true });
   ok('ビリヤード: 自分が落とした決着は、転がりを見終えたあと、もう一度見せる分だけ待って出る', !!put && r.s.winner === 0 && n > 20 && !soon && won() && hold >= repMs(r.s) && hold <= repMs(r.s) + 400, `手=${!!r.sent[0]} 勝ち=${r.s.winner} ${n} ${JSON.stringify(r.sent[0] ?? null).slice(0, 160)}`);
 }

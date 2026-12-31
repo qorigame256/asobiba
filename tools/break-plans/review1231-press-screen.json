@@ -1,0 +1,128 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-press.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/review1231-press.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "色水: お手本を作る間の字の高さを取り置かない",
+      "file": "app/css/style.css",
+      "old": ".im-row.make .im-label { max-width: none; min-height: 5.2em; }",
+      "new": ".im-row.make .im-label { max-width: none; }",
+      "env": {
+        "CHECK_ONLY": "make-iromizu"
+      },
+      "expect": [
+        "make-iromizu"
+      ]
+    },
+    {
+      "name": "色水: お手本を作る間の印を付けない",
+      "file": "app/js/games/iromizu.js",
+      "old": "(making ? ' make' : '')",
+      "new": "''",
+      "env": {
+        "CHECK_ONLY": "make-iromizu"
+      },
+      "expect": [
+        "make-iromizu"
+      ]
+    },
+    {
+      "name": "かべ置き: 門ありでも「壁を置く（のこり N）」と長く書く",
+      "file": "app/js/games/kabe.js",
+      "old": "s.gates ? `🧱 壁（",
+      "new": "!s.gates ? `🧱 壁（",
+      "env": {
+        "CHECK_ONLY": "bar-kabe"
+      },
+      "expect": [
+        "bar-kabe"
+      ]
+    },
+    {
+      "name": "かべ置き: 狭い画面で押す段を詰めない",
+      "file": "app/css/style.css",
+      "old": "@media (max-width: 343px), (orientation: landscape) and (max-height: 560px) and (max-width: 739px) { .kw .kw-bar",
+      "new": "@media (max-width: 1px) { .kw .kw-bar",
+      "env": {
+        "CHECK_ONLY": "bar-kabe"
+      },
+      "expect": [
+        "bar-kabe"
+      ]
+    },
+    {
+      "name": "かべ置き: 横向きの小さい画面では押す段を詰めない",
+      "file": "app/css/style.css",
+      "old": "@media (max-width: 343px), (orientation: landscape) and (max-height: 560px) and (max-width: 739px) { .kw .kw-bar",
+      "new": "@media (max-width: 343px) { .kw .kw-bar",
+      "env": {
+        "CHECK_ONLY": "bar-kabe"
+      },
+      "expect": [
+        "bar-kabe"
+      ]
+    },
+    {
+      "name": "かべ置き: 使った門の印の場所を空けない",
+      "file": "app/js/games/kabe.js",
+      "old": "${s.gates ? `<span${s.gates[q]",
+      "new": "${s.gates?.[q] ? `<span${s.gates[q]",
+      "env": {
+        "CHECK_ONLY": "bar-kabe"
+      },
+      "expect": [
+        "bar-kabe"
+      ]
+    },
+    {
+      "name": "重さの手番: いつも14個出す",
+      "file": "app/js/games/omosa.js",
+      "old": "return Math.max(6, Math.min(14, Math.floor((room - 66) / 26)));",
+      "new": "return 14;",
+      "env": {
+        "CHECK_ONLY": "hist-omosa"
+      },
+      "expect": [
+        "hist-omosa"
+      ]
+    },
+    {
+      "name": "重さの手番: 横向きでも画面の幅で数える",
+      "file": "app/js/games/omosa.js",
+      "old": "w > h && h <= 560 && w < 740 ?",
+      "new": "w < 0 ?",
+      "env": {
+        "CHECK_ONLY": "hist-omosa"
+      },
+      "expect": [
+        "hist-omosa"
+      ]
+    }
+  ]
+}

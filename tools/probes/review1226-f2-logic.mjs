@@ -287,8 +287,9 @@ for (const hold of [0, 1500]) {
     render: (root) => { root.innerHTML = '<div></div>'; },
   };
   const ans = (p) => ({ t: 'ans', p, ms: 6000 });
-  // 部屋を作った人が solved 秒に解き、away 秒に離れ、20秒に戻る。友だちの答えは戻ったあとに届く
-  const scene = async ({ own, how, second }) => {
+  // 部屋を作った人が3秒に（own なら）解き、4秒に離れ、20秒に戻る。友だちの答えは戻ったあとに届く。本物の友だちは、作った人のあいさつにまずあいさつを返し（askState）、そのあと手の一覧を送る
+  // （2026-12-31 から、あいさつの返事がまだの人がいる間は3秒を過ぎても待つ。backLeft）。mute = 返事をしない人（通信が切れている）
+  const scene = async ({ own, how, second, mute }) => {
     start = clock.t;
     await table('zr', { guest: false, order: [me, 'g1', 'g2'] });
     await tick(3000 - (clock.t - start), 500);
@@ -298,7 +299,9 @@ for (const hold of [0, 1500]) {
     clock.t = start + 20000; // 止まっていた間、予約は動かない
     if (how === 'reload') { clearTimers(); Object.assign(S, { refKey: null, enterAt: Date.now() }); D.render(); }
     const back = clock.t;
-    await tick(900, 300);
+    await tick(800, 200);
+    for (const from of ['g1', 'g2']) if (from !== mute) say({ type: 'hello', from, isHost: false, name: 'あ' + from });
+    await tick(100, 100);
     say({ type: 'move', from: 'g1', gameId: 'zr', round: S.round, moves: [...mine, ans(1)], u: 0 }); await tick(300, 100);
     if (second) say({ type: 'move', from: 'g2', gameId: 'zr', round: S.round, moves: [...mine, ans(2)], u: 0 });
     let shut = null;
@@ -311,6 +314,8 @@ for (const hold of [0, 1500]) {
     r = await scene({ own: false, how, second: true });
     ok(`締め切り: ${name}あと、1人目の答えで鍵が替わっても2人目を待つ`, r[0].join() === 'false,true,true' && r[1] >= 3000 && r[1] <= 3300, r);
   }
+  const r = await scene({ own: true, how: 'freeze', mute: 'g2' });
+  ok('締め切り: 返事の無い人がいても、戻って6秒で締め切る', r[0].join() === 'true,true,false' && r[1] >= 6000 && r[1] <= 6300, r);
   start = clock.t;
   await table('zr', { guest: false, order: [me, 'g1', 'g2'] });
   await tick(2000, 500); D.pushMove(ans(0)); const t1 = clock.t;

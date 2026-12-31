@@ -269,6 +269,17 @@ function resize() {
   ui.boxW = ui.wrap.clientWidth;
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', resize);
+// 投げた輪が飛んでいる間に裏へ回ったら、手をその場で送る（戻ってから送ると main.js の fallBehind に捨てられる。ビリヤードの sendNow と同じ）。a.sent は loop が付ける（外れた輪の後片付けがそこにあるため）
+function sendNow() {
+  const a = ui?.anim;
+  if (!a?.send || a.sent || !ui.canvas.isConnected) return;
+  const m = a.send;
+  a.send = null;
+  ui.cur.o.onMove(m);
+  if (ui.anim === a && ui.cur.s.k === m.n) a.send = m; // 断られたら、輪が着いたところでもう一度送る
+}
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') sendNow(); });
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', sendNow);
 
 /* ---------- 点数の札と、止まった・数え上げの演出（2026-12-03 の UI・UX の20回目。先頭のコメント） ---------- */
 

@@ -15,7 +15,7 @@
 //   - CPU は 3本5割・2本3割・1本2割で決める（運まかせのまま）。
 // 手: { p, t: 'stab', holes: [穴の番号…] } / { p, t: 'set', k: 1〜3 }（前の人が決める） / { p: -1, t: 'next' }（ホストの進行。3回勝負の次の回へ）
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, finger, tapUp } from './util.js';
 import { SEAT_COLORS } from './party.js';
 
 export const HOLES = 24;
@@ -166,7 +166,7 @@ export default {
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
     const key = `${s.seed}:${s.round}:${s.step}`;
-    if (picked?.key !== key || !o.canMove) picked = null;
+    if (picked?.key !== key || (!o.canMove && !o.behind)) picked = null;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     root.innerHTML = '';
     root.className = 'board tr';
@@ -273,12 +273,15 @@ export default {
       requestAnimationFrame(step);
       setTimeout(() => { if (id === view.anim && stage.isConnected) { view.rot = to; view.to = null; place(); } }, ms + 60); // 画面が隠れていて描き替えが止まっても最後の形にする
     };
+    view.turn = turnTo; // いま画面にある絵を回す（◀ ▶ が使う）
     let drag = null;
+    let late = -1; // 滑っているページを止めただけかもしれない指で押した穴。click が来たら効かせる（util.js の finger）
     stage.onpointerdown = (e) => {
       if (e.isPrimary === false) return;
+      late = -1;
       view.anim++;
       view.to = null; // 触ったら止まる
-      drag = { id: e.pointerId, x: e.clientX, rot: view.rot, moved: false, hole: holeEls.indexOf(e.target.closest?.('.tr-hole')) };
+      drag = { id: e.pointerId, x: e.clientX, rot: view.rot, moved: false, finger: finger(), hole: holeEls.indexOf(e.target.closest?.('.tr-hole')) };
       try { stage.setPointerCapture(e.pointerId); } catch { /* 取り込めなくても動く */ }
     };
     stage.onpointermove = (e) => {
@@ -297,8 +300,10 @@ export default {
       if (!stage.isConnected) return;
       view.dragging = false;
       if (d.moved) { turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); return; } // 列の正面で止める
-      if (d.hole >= 0 && !holeEls[d.hole].disabled) choose(d.hole);
+      if (d.finger.byClick) late = d.hole;
+      else if (d.hole >= 0 && !holeEls[d.hole].disabled) choose(d.hole);
     };
+    stage.onclick = (e) => { const h = late; late = -1; if (e.detail && h >= 0 && !holeEls[h].disabled) choose(h); }; // detail が 0 はキーボード（穴の onclick が受ける）
     stage.onpointerup = end;
     stage.onpointercancel = (e) => { if (drag?.id !== e.pointerId) return; drag = null; if (!stage.isConnected) return; view.dragging = false; turnTo(Math.round(view.rot / COL_STEP) * COL_STEP, 160); };
     place();
@@ -313,7 +318,7 @@ export default {
       b.className = 'btn ghost';
       b.textContent = label;
       b.setAttribute('aria-label', `たるを${aria}`);
-      b.onclick = () => turnTo(Math.round(view.rot / COL_STEP) * COL_STEP + dir * COL_STEP);
+      tapUp(b, () => view.turn(Math.round(view.rot / COL_STEP) * COL_STEP + dir * COL_STEP)); // 押している間にほかの人が刺すと、絵ごと作り直される
       spin.append(b);
     }
     root.append(spin);

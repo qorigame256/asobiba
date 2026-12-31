@@ -13,7 +13,7 @@
 
 import { mulberry32, shuffle, esc } from './util.js';
 import { KOTOWAZA } from './karuta-data.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, cpuAt } from './party.js';
 import { speak, preloadVoice } from '../sound.js';
 
 const FIELD = 8;
@@ -245,6 +245,7 @@ export default {
         if (b.disabled) return;
         const ms = Math.round(since(key));
         if (ms >= limitOf(s)) return;
+        grid.dataset.sent = '1';
         grid.querySelectorAll('button').forEach((x) => { x.disabled = true; });
         b.classList.add(c === s.reads[s.q] ? 'hit' : 'miss');
         o.onMove({ t: 'take', q: s.q, c, ms });
@@ -262,6 +263,7 @@ export default {
       else note.textContent = '前半に合う後半の札を押そう';
     }
     wrap.append(note);
+    if (mine) timeUp(grid, note, limitOf(s) - since(key));
     if (s.phase === 'shown') wrap.append(speedLine(o, s.got, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）。お手つきの人は線の外
   },
 

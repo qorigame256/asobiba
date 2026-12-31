@@ -130,7 +130,7 @@ async function again(ctx) {
   const h = await saved(host, code), g = await saved(b, code);
   ok('連勝が続く', h.streak.wins[neu] === 3 && /3連勝中/.test(await q(b, () => document.getElementById('screen-play').textContent)), h.streak);
   ok('ホストの「隠す」が続く', h.hidden.length === 1 && h.hidden[0] === neu, h.hidden);
-  ok('ゲストの「隠す」も続く', g.hidden.length === 1 && g.hidden[0] === neu, g.hidden);
+  ok('ゲストの「隠す」も続く', g.hidden.includes(neu) && g.hidden.every((id) => id === old || id === neu), g.hidden); // ゲストの画面は、前の id も残す（2026-12-25。途中の対局の席は前の id のまま残ることがある）
   ok('隠した人の名前が出ない', (await q(b, () => !/ゲスト1/.test(document.getElementById('screen-play').textContent))));
   const ts = await q(b, () => window.__toasts);
   ok('「代わりに入りました」と出ない', !ts.some((x) => /代わりに/.test(x)), ts);

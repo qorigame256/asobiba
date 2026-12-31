@@ -174,7 +174,7 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const can = o.canMove;
-    if (!can || chosen?.step !== s.step || chosenOf !== s.seed) chosen = null;
+    if ((!can && !o.behind) || chosen?.step !== s.step || chosenOf !== s.seed) chosen = null;
     chosenOf = s.seed;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しは新しい手でない（fresh のままだと、前の手のタッチが初めから流れた。2026-11-27 の Codex の点検）
     const res = this.result(s);

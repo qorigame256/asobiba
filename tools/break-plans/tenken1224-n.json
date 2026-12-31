@@ -409,17 +409,17 @@
     {
       "name": "スロー: 結果の文を先に出す",
       "file": "app/js/main.js",
-      "old": "holdEndText(status, res, hold || endHold);",
-      "new": "holdEndText(status, res, endHold);",
+      "old": "holdEndText(status, res, (hold || endHold) + callMs);",
+      "new": "holdEndText(status, res, endHold + callMs);",
       "expect": [
-        "決め手のスロー: 結果の文も隠す"
+        "決め手のスロー: 結果の文・形勢の帯・下の段も隠す"
       ]
     },
     {
       "name": "スロー: 飛ばしても文を隠したまま",
       "file": "app/js/main.js",
-      "old": "  crownLater(0);\n  showEndText();",
-      "new": "  crownLater(0);",
+      "old": "判子のころ\n  showEndText();",
+      "new": "判子のころ",
       "expect": [
         "決め手のスロー: 飛ばしたら文をすぐ出す"
       ]

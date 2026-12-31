@@ -41,8 +41,8 @@
     {
       "name": "綱引き: ボタンの上の指でページが動く",
       "file": "app/css/style.css",
-      "old": "touch-action: none; /* 連打の指",
-      "new": "touch-action: manipulation; /* 連打の指",
+      "old": "color: #fff; background: #777; cursor: pointer; touch-action: none; /* 連打の指",
+      "new": "color: #fff; background: #777; cursor: pointer; touch-action: manipulation; /* 連打の指",
       "expect": [
         "ts-fast"
       ]

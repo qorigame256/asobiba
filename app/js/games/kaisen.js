@@ -39,7 +39,7 @@
 //   ありのときだけ局面に shift（席ごとの残りの回数）を持つ（なしなら前と全く同じ形）。
 //   手 { t: 'move', k: 船の番号, d: 向き（0 上・1 右・2 下・3 左） }。CPU は自分の船と相手が撃ったマスだけを見て、まわりに弾が集まってきた船を逃がす（moveCpu）。
 
-import { CPU_SETTING, esc } from './util.js';
+import { CPU_SETTING, esc, tapUp } from './util.js';
 
 // 海の見出しの名前（2026-11-22 本人の依頼「〇番手の海を○○（設定してある名前）の海に」）: オンラインでは main.js が席ごとの名前を o.names で渡す。
 // 名前は外から来た文字なので、見出しは textContent で出し、innerHTML に入れるときは esc を通す。名前が無い（同じ画面の確認など）ときは席の呼び名
@@ -494,6 +494,7 @@ let plc = { key: null, ships: [], sel: 0, vert: false }; // 並べている途�
 // 推理のメモ（2026-11-11 本人の選択。room.md「UI・UX の4回目」）: 2人のとき、相手の海のまだ撃っていないマスに「ここには無い」の × を付けられる（自分の画面だけ。送らない・保存しない）。
 // 「✎ メモ」を押している間は、マスを押すと撃たずに × を付け外しする（相手の番の間も付けられる）。key は自分の席（対局が替わったら、船を並べる間に消す）
 let ksMemo = { key: null, cells: new Set(), on: false };
+let last = null; // 最後に描いた局面と描き方。押している間に作り直されたボタンとマスも、これで描く
 let sonarMode = null; // ソナーで調べる所を選んでいる途中なら「対局の鍵:手の数:自分の番号」（描き直しで消えないよう外に持つ）
 const SHELL_GAP = 140; // 一斉射撃の弾を1発ずつずらす ms
 let fxKey = null; // 着弾の動きを付けた手（同じ手で描き直したとき、推理のメモの付け外しなど、もう一度落とさない）
@@ -650,6 +651,7 @@ const game = {
   // 着弾（2026-11-27 の UI・UX の14回目）: 新しく撃ったマス（.last のうち撃ったあとのあるもの）に、弾が上から落ちてきて、はずれは水しぶきの輪、当たり（沈めたも）は火花。
   // 印（・と ✕）と当たりの色は、弾が着いてから出す。サルボは1発ずつ少しずらす。沈めたときに船の形を出す動きは本人が不採用にした
   render(root, s, o) {
+    last = { s, o };
     this.renderSeas(root, s, o);
     // 新しい手でない描き直し（「↺ さっきの手」の1手前の画面・次の対局の並べる画面 など）で覚えを消す。消さないと、同じ手をもう一度見せるときや、
     // 次の対局の1発目が前の対局と同じときに弾が落ちなかった（2026-11-27 の Codex の点検）。推理のメモの付け外しは同じ o（fresh のまま）で描き直すので、そのときは落とさない
@@ -734,7 +736,7 @@ const game = {
     const want = salvo ? salvoCount(s, me) : 0;
     if (salvo && salvoSel.key !== now) salvoSel = { key: now, cells: [] };
     const picked = salvo ? salvoSel.cells : [];
-    const draw = () => game.render(root, s, o);
+    const draw = () => game.render(root, last.s, last.o);
     const foe = `${seatName(1 - me, o)}の海`;
     const title = aiming ? `${foe} — ソナーで調べる所（3×3の真ん中）を選ぶ`
       : salvo ? `${foe} — 撃つマスを${want}つ選ぶ（${picked.length < want ? `あと${want - picked.length}つ` : '「撃つ」を押す'}）`
@@ -762,7 +764,7 @@ const game = {
       b.className = 'btn small ' + (memoOn ? 'primary' : 'ghost');
       b.textContent = memoOn ? '✎ メモをやめる（撃つに戻る）' : '✎ メモ（無いマスに × を付ける）';
       b.setAttribute('aria-pressed', String(memoOn));
-      b.onclick = () => { ksMemo.on = !ksMemo.on; draw(); };
+      tapUp(b, () => { ksMemo.on = !ksMemo.on; draw(); }); // 押している間に相手が撃つと作り直される
       row.append(b);
       root.append(row);
     }
@@ -845,7 +847,7 @@ function sea(s, owner, { title, showShips, onShoot = null, small = false, aiming
     if (can) {
       cell.type = 'button';
       cls += ' playable';
-      cell.onclick = () => onShoot(i);
+      tapUp(cell, () => onShoot(i)); // メモの × は相手の番にも付けられるので、押している間に作り直される
       cell.setAttribute('aria-label', `${Math.floor(i / N) + 1}段目 ${(i % N) + 1}列目${memo?.has(i) && !shot ? '（メモ: 無い）' : ''}`);
     }
     const pk = picked.indexOf(i);

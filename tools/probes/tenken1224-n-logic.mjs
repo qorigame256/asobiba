@@ -402,16 +402,22 @@ const T = {
     ok('さっきの手: マンカラは穴を比べる', cellsOf(k3.host.board).length === k3.st.pits.length);
 
     const host = mount();
-    host.status.innerHTML = '<div class="status-main">赤の勝ち！</div><div class="tally">2勝</div><div class="streak">2連勝中</div>';
+    host.status.innerHTML = '<div class="turn-band"></div><div class="status-main">赤の勝ち！</div><div class="tally">2勝</div><div class="streak">2連勝中</div><div class="judge-bar">赤 勝ちそう</div><div class="trail"></div>';
+    host.dock = document.createElement('div'); // 下に留めた段（もう一回）
     const run = Function('el', 'resultKey', `let endText = null, endCallMs = 0; ${fn('holdEndText')} ${fn('showEndText')} return { holdEndText, showEndText };`)((id) => host[id], () => 'k');
-    const hid = () => host.status.children.filter((e) => e.style.visibility === 'hidden').length;
+    const hid = () => [...host.status.children, host.dock].filter((e) => e.style.visibility === 'hidden').length;
     run.holdEndText(host.status, {}, 1250);
-    ok('決め手のスロー: 結果の文も隠す', hid() === 3 && /holdEndText\(status, res, \(hold \|\| endHold\) \+ callMs\)/.test(src), hid());
+    ok('決め手のスロー: 結果の文・形勢の帯・下の段も隠す', hid() === 7 && /holdEndText\(status, res, \(hold \|\| endHold\) \+ callMs\)/.test(src), hid());
     advance(400);
     run.showEndText();
     ok('決め手のスロー: 飛ばしたら文をすぐ出す', hid() === 0 && /showEndText\(\);/.test(fn('slowSkip')), hid());
     run.holdEndText(host.status, {}, 0);
     ok('決め手のスロー: 飛ばしたあとの描き直しで隠し直さない', hid() === 0, hid());
+    run.holdEndText(host.status, {}, 1250);
+    advance(1200);
+    const before = hid();
+    advance(100);
+    ok('決め手のスロー: 飛ばさなければ、判子のころに全部出る', before === 7 && hid() === 0, [before, hid()]);
   },
 };
 for (const [k, f] of Object.entries(T)) {

@@ -17,7 +17,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: pick → launch → fly → done →（shown → next → pick …）→ end
 // 手: { p, t: 'pick', r: 何回目, k: 形の番号 } / { p: -1, t: 'launch' | 'done' | 'next' }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt } from './party.js';
 import { play } from '../sound.js';
 
@@ -404,12 +404,12 @@ export default {
           b.type = 'button';
           b.className = 'hb-pick';
           b.append(previewCanvas(kind, colors[me]), Object.assign(document.createElement('span'), { textContent: label }));
-          b.onclick = () => {
+          tapUp(b, () => { // 押している間にほかの人が選ぶと作り直される
             if (b.dataset.sent) return;
             grid.querySelectorAll('button').forEach((x) => { x.disabled = true; x.dataset.sent = '1'; });
             b.classList.add('picked');
             o.onMove({ t: 'pick', r: s.round, k });
-          };
+          });
           grid.append(b);
         });
         wrap.append(grid);

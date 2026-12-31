@@ -1,0 +1,342 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/index.html",
+    "tools/probes/review1231-billiards-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1231-billiards-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 200,
+  "reuse": true,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "1 裏へ回っても、打った手を送らない",
+      "file": "app/js/games/billiards.js",
+      "old": "if (document.visibilityState === 'hidden') sendNow(); });",
+      "new": "void 0; });",
+      "expect": [
+        "裏へ回る: 打った玉が転がっている間に回ると、その瞬間に手を送り、戻っても2回送らない"
+      ]
+    },
+    {
+      "name": "1 読み込み直しでは、打った手を送らない",
+      "file": "app/js/games/billiards.js",
+      "old": "window.addEventListener?.('pagehide', sendNow);",
+      "new": "void 0;",
+      "expect": [
+        "裏へ回る: 転がっている間に読み込み直しても（pagehide）手を送る"
+      ]
+    },
+    {
+      "name": "1 裏へ回って送った手を、戻ってからもう一度送る",
+      "file": "app/js/games/billiards.js",
+      "old": "  const m = a.send;\n  a.send = null;",
+      "new": "  const m = a.send;",
+      "expect": [
+        "裏へ回る: 打った玉が転がっている間に回ると、その瞬間に手を送り、戻っても2回送らない"
+      ]
+    },
+    {
+      "name": "1 裏へ回って先に送ったあとは、点と一言を待たせない",
+      "file": "app/js/games/billiards.js",
+      "old": "const rolling = () => (!!ui.anim && !ui.anim.send) || !!ui.rep;",
+      "new": "const rolling = () => (!!ui.anim && !ui.anim.send && !ui.anim.left) || !!ui.rep;",
+      "expect": [
+        "裏へ回る: すぐ戻ると、残りの転がりの間は点と一言を待ち、止まってから出す"
+      ]
+    },
+    {
+      "name": "1 転がりの残りを、裏へ回った時から数え直す",
+      "file": "app/js/games/billiards.js",
+      "old": "Math.max(0, ui.anim.at + animMs(ui.anim) - now())",
+      "new": "animMs(ui.anim)",
+      "expect": [
+        "裏へ回る: 決着の1打でも、流し直しは玉が止まってすぐ（裏へ回った時から数え直さない）"
+      ]
+    },
+    {
+      "name": "1 輪投げ: 裏へ回っても、投げた手を送らない",
+      "file": "app/js/games/wanage.js",
+      "old": "if (document.visibilityState === 'hidden') sendNow(); });",
+      "new": "void 0; });",
+      "expect": [
+        "裏へ回る: 輪投げも、輪が飛んでいる間に回ると、その瞬間に手を送る（2回送らない・そのあとも投げられる）"
+      ]
+    },
+    {
+      "name": "1 輪投げ: 読み込み直しでは、投げた手を送らない",
+      "file": "app/js/games/wanage.js",
+      "old": "window.addEventListener?.('pagehide', sendNow);",
+      "new": "void 0;",
+      "expect": [
+        "裏へ回る: 輪投げも、読み込み直し（pagehide）で送る"
+      ]
+    },
+    {
+      "name": "1 輪投げ: 裏へ回って送った手を、戻ってからもう一度送る",
+      "file": "app/js/games/wanage.js",
+      "old": "  const m = a.send;\n  a.send = null;",
+      "new": "  const m = a.send;",
+      "expect": [
+        "裏へ回る: 輪投げも、輪が飛んでいる間に回ると、その瞬間に手を送る（2回送らない・そのあとも投げられる）"
+      ]
+    },
+    {
+      "name": "1 輪投げ: 送ったときに輪の後片付けまで済んだことにする",
+      "file": "app/js/games/wanage.js",
+      "old": "  const m = a.send;\n  a.send = null;",
+      "new": "  const m = a.send;\n  a.send = null; a.sent = true;",
+      "expect": [
+        "裏へ回る: 外れた輪も、戻ってから落ちるところまで見せる"
+      ]
+    },
+    {
+      "name": "1 裏へ回った瞬間に断られた打球を、そのまま捨てる",
+      "file": "app/js/games/billiards.js",
+      "old": "if (ui.anim === a && ui.cur.s.shots === m.n) a.send = m;",
+      "new": "void 0;",
+      "expect": [
+        "裏へ回る: その瞬間に断られた手は、消さずに、見せ終えたところでもう一度送る（ビリヤード・輪投げ）"
+      ]
+    },
+    {
+      "name": "1 輪投げ: 裏へ回った瞬間に断られた輪を、そのまま捨てる",
+      "file": "app/js/games/wanage.js",
+      "old": "if (ui.anim === a && ui.cur.s.k === m.n) a.send = m;",
+      "new": "void 0;",
+      "expect": [
+        "裏へ回る: その瞬間に断られた手は、消さずに、見せ終えたところでもう一度送る（ビリヤード・輪投げ）"
+      ]
+    },
+    {
+      "name": "2 決着の間に台が下がっても、ページを送らない",
+      "file": "app/js/games/billiards.js",
+      "old": "ui.fitY = y; fitInView(ui.canvas, ui.canvas);",
+      "new": "ui.fitY = y;",
+      "expect": [
+        "決着: 転がりと流し直しの間に台が下がったら、台の下の端が見える所までページを送る（下がるたびに）"
+      ]
+    },
+    {
+      "name": "2 場所が変わらなくても、ページを送り続ける",
+      "file": "app/js/games/billiards.js",
+      "old": "if (y !== ui.fitY) {",
+      "new": "if (y > -1e9) {",
+      "expect": [
+        "決着: 本人が送ったページは引き戻さず、決着の前と見せ終わったあとは送らない"
+      ]
+    },
+    {
+      "name": "2 見せ終わったあとも、ページを送る",
+      "file": "app/js/games/billiards.js",
+      "old": "if (ui.cur.s.winner !== null && rolling()) {",
+      "new": "if (ui.cur.s.winner !== null) {",
+      "expect": [
+        "決着: 本人が送ったページは引き戻さず、決着の前と見せ終わったあとは送らない"
+      ]
+    },
+    {
+      "name": "3 ねらいがとだえたら、手玉の位置も捨てる",
+      "file": "app/js/games/billiards.js",
+      "old": "? d : { ...d, a: null };",
+      "new": "? d : null;",
+      "expect": [
+        "ねらい: 打ったあと手が届くまで、番の人が置いた手玉は消えも戻りもしない"
+      ]
+    },
+    {
+      "name": "3 ねらいがとだえても、向きを消さない",
+      "file": "app/js/games/billiards.js",
+      "old": "? d : { ...d, a: null };",
+      "new": "? d : d;",
+      "expect": [
+        "ねらい: 向き（キュー）は、とだえて1.5秒で消える"
+      ]
+    },
+    {
+      "name": "4 人の打ち方を、丸める前の速さで計算する",
+      "file": "app/js/games/billiards.js",
+      "old": "  vx = Math.round(vx * U) / U; vy = Math.round(vy * U) / U; //",
+      "new": "  //",
+      "expect": [
+        "転がり: 人が打った球は、ほかの人の画面でも同じ道を通り、送られた所で止まる"
+      ]
+    },
+    {
+      "name": "4 CPU の打ち方を、丸める前の速さで計算する",
+      "file": "app/js/games/billiards.js",
+      "old": "const vx = Math.round(Math.cos(a) * speed * U) / U, vy = Math.round(Math.sin(a) * speed * U) / U;",
+      "new": "const vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;",
+      "expect": [
+        "転がり: CPU が打った球も同じ"
+      ]
+    },
+    {
+      "name": "5 少しでも打てない間があると、置いた手玉を捨てる",
+      "file": "app/js/games/billiards.js",
+      "old": "const placing = me !== null && s.winner === null && s.turn === me && s.hand;",
+      "new": "const placing = ui.canPlace;",
+      "expect": [
+        "置いた手玉: 裏から戻って少しの間打てなくても、置いた所に残る（その間は動かせない）"
+      ]
+    },
+    {
+      "name": "5 1打進んでも、前に置いた所を残す",
+      "file": "app/js/games/billiards.js",
+      "old": "if (!placing || ui.placeN !== s.shots) ui.place = null;",
+      "new": "if (ui.placeN === undefined) ui.place = null;",
+      "expect": [
+        "置いた手玉: 1打進んでまた置ける番になったら、前に置いた所は残らない"
+      ]
+    },
+    {
+      "name": "6 名前が長くても、台の字を小さくしない",
+      "file": "app/js/games/billiards.js",
+      "old": "if (hw > k * 0.94) ctx.font",
+      "new": "if (hw > k * 9) ctx.font",
+      "expect": [
+        "長い名前: 「○○の番 ・ ねらうのは」が台の幅に収まる"
+      ]
+    },
+    {
+      "name": "6 短い名前でも、台の字の大きさを変える",
+      "file": "app/js/games/billiards.js",
+      "old": "if (hw > k * 0.94) ctx.font",
+      "new": "if (hw) ctx.font",
+      "expect": [
+        "長い名前: 短い名前の字の大きさは変わらない（12px）"
+      ]
+    },
+    {
+      "name": "9 転がっている間に「手玉を好きな所に置ける」を出す",
+      "file": "app/js/games/billiards.js",
+      "old": "ui.mine && s.hand && !wait ?",
+      "new": "ui.mine && s.hand ?",
+      "expect": [
+        "次の番: 転がっている間は「手玉を好きな所に置ける」を出さず、台の字も名前の札も打った人のまま"
+      ]
+    },
+    {
+      "name": "9 転がっている間に、台の字が次の番になる",
+      "file": "app/js/games/billiards.js",
+      "old": "const last = rolling() ? s.last : null;",
+      "new": "const last = s.winner !== null && rolling() ? s.last : null;",
+      "expect": [
+        "次の番: 転がっている間は「手玉を好きな所に置ける」を出さず、台の字も名前の札も打った人のまま"
+      ]
+    },
+    {
+      "name": "9 転がっている間に、札の番の印が次の人へ移る",
+      "file": "app/js/games/billiards.js",
+      "old": "turn: wait ? x.p : over ? null : s.turn",
+      "new": "turn: !over ? s.turn : wait ? x.p : null",
+      "expect": [
+        "次の番: 転がっている間は「手玉を好きな所に置ける」を出さず、台の字も名前の札も打った人のまま"
+      ]
+    },
+    {
+      "name": "9 止まっても、札と一言を描き直さない",
+      "file": "app/js/games/billiards.js",
+      "old": "    else if (!ui.rep) drawHead(true); //",
+      "new": "    else void 0; //",
+      "expect": [
+        "次の番: 止まったら、反則の一言と「手玉を好きな所に置ける」が出て、札と台の字が自分の番になる"
+      ]
+    },
+    {
+      "name": "9 自分の打球が転がっている間も「手玉を好きな所に置ける」を見せる",
+      "file": "app/js/games/billiards.js",
+      "old": "ui.info.style.visibility = ui.anim?.send ? 'hidden' : '';",
+      "new": "ui.info.style.visibility = '';",
+      "expect": [
+        "自分の打球: 手玉を置いて打ったあと、転がっている間は「手玉を好きな所に置ける」を見せない（字は残すので台は動かない）"
+      ]
+    },
+    {
+      "name": "9 自分の打球が転がっている間は、一言の場所ごと消す",
+      "file": "app/js/games/billiards.js",
+      "old": "ui.info.style.visibility = ui.anim?.send ? 'hidden' : '';",
+      "new": "if (ui.anim?.send) ui.info.textContent = '';",
+      "expect": [
+        "自分の打球: 手玉を置いて打ったあと、転がっている間は「手玉を好きな所に置ける」を見せない（字は残すので台は動かない）",
+        "自分の打球: 送った手が断られたら、「手玉を好きな所に置ける」がまた見える"
+      ]
+    },
+    {
+      "name": "9 自分の打球: 転がっている間の描き直しで、一言がまた見える",
+      "file": "app/js/games/billiards.js",
+      "old": "  Object.assign(ui, { chips, info });\n  hideInfo();\n",
+      "new": "  Object.assign(ui, { chips, info });\n",
+      "expect": [
+        "自分の打球: 手玉を置いて打ったあと、転がっている間は「手玉を好きな所に置ける」を見せない（字は残すので台は動かない）"
+      ]
+    },
+    {
+      "name": "9 自分の打球: 送った手が断られたあとも、一言を隠したまま",
+      "file": "app/js/games/billiards.js",
+      "old": "if (a.send) { hideInfo(); ui.cur.o.onMove(a.send); }",
+      "new": "if (a.send) ui.cur.o.onMove(a.send);",
+      "expect": [
+        "自分の打球: 送った手が断られたら、「手玉を好きな所に置ける」がまた見える"
+      ]
+    },
+    {
+      "name": "9 「あなたのターン」を、転がりの分だけ遅らせない",
+      "file": "app/js/games/billiards.js",
+      "old": "turnLag() { return Math.round(animLeft()); }",
+      "new": "turnLag() { return 0; }",
+      "expect": [
+        "次の番: 「あなたのターン」を遅らせる長さは、転がりの残りと同じ（止まったら0）",
+        "次の番: 「あなたのターン」の帯と音は、相手の玉が止まってから（本物の main.js）"
+      ]
+    },
+    {
+      "name": "9 main.js が、ゲームの遅らせる長さを見ない",
+      "file": "app/js/main.js",
+      "old": "const lag = 300 + (game.turnLag?.() ?? 0);",
+      "new": "const lag = 300;",
+      "expect": [
+        "次の番: 「あなたのターン」の帯と音は、相手の玉が止まってから（本物の main.js）"
+      ]
+    },
+    {
+      "name": "10 落ちた音を鳴らさない",
+      "file": "app/js/games/billiards.js",
+      "old": "play('drop');\n  a.left = n;",
+      "new": "\n  a.left = n;",
+      "expect": [
+        "落ちた音: 打った人の画面で、玉が消えた瞬間に1回だけ鳴る",
+        "落ちた音: 見ている人の画面でも同じ"
+      ]
+    },
+    {
+      "name": "10 落ちた音を、転がりが終わってから鳴らす",
+      "file": "app/js/games/billiards.js",
+      "old": "    const a = ui.anim;\n    ui.anim = null;\n    if (a.send)",
+      "new": "    const a = ui.anim;\n    ui.anim = null; if (a.left < a.frames[0].length) play('drop');\n    if (a.send)",
+      "expect": [
+        "落ちた音: 打った人の画面で、玉が消えた瞬間に1回だけ鳴る",
+        "落ちた音: 見ている人の画面でも同じ"
+      ]
+    },
+    {
+      "name": "10 落ちた玉がある間、落ちた音を毎コマ鳴らす",
+      "file": "app/js/games/billiards.js",
+      "old": "if (n < (a.left ?? a.frames[0].length))",
+      "new": "if (n < a.frames[0].length)",
+      "expect": [
+        "落ちた音: 打った人の画面で、玉が消えた瞬間に1回だけ鳴る",
+        "落ちた音: 見ている人の画面でも同じ"
+      ]
+    }
+  ]
+}

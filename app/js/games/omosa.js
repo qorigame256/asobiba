@@ -47,7 +47,14 @@ const SPAN = 4; // 物差しの目盛りの数（小さい方の時計から3先
 const SPAN_BURDEN = 7; // 「取られた重さ」があるときの目盛りの数（6先まで。差がもっと開いたら clockSpan が増やす）
 // 物差しの目盛りの数（どちらの時計も目盛りの中に収まる数）
 export const clockSpan = (s) => (s.burden ? Math.max(SPAN_BURDEN, Math.abs(s.t[0] - s.t[1]) + 1) : SPAN);
-const HIST = 14; // 動いた順の帯に出す数（新しい方から。スマホの幅で1行に収まる数。Claude の判断）
+// 動いた順の帯に出す数（新しい方から。多くて14）。丸1つは続かないとき 26px、端の「…」と枠で 66px。画面の幅から決めて1行に収める（2行になると盤が下へ約25pxずれた）。
+// 横向きの低い画面では、盤の幅（style.css の land-board の --board と同じ計算）に収める。幅 740px からは帯が盤の右の細い列へ回り、何行になっても盤は動かないので、そのまま
+export const histMax = () => {
+  const w = globalThis.innerWidth || 400, h = globalThis.innerHeight || 800;
+  const ad = parseFloat(globalThis.document?.documentElement.style.getPropertyValue?.('--ad-h')) || 0; // App Store 版の帯広告（ads.js）
+  const room = w > h && h <= 560 && w < 740 ? Math.min(w * 0.58, h - 20 - ad) + 32 : w;
+  return Math.max(6, Math.min(14, Math.floor((room - 66) / 26)));
+};
 export const WAIT = CELLS * CELLS; // 待つ手
 export const WAITS = 3; // 1人が待てる回数（決め方はファイルの先頭）
 
@@ -387,13 +394,13 @@ export default {
       clock.append(w);
     }
     // 動いた順の帯（同じ14回目）: これまで動いた順を、動かした駒の字の丸で並べる（待つは ⏳）。同じ人が続けて動いた所は1本の帯にまとめる。
-    // 長くなったら新しい方の HIST だけ（古い方は「…」）。hist の無い古い局面（この版より前の手の一覧）では出さない。
+    // 長くなったら新しい方の histMax() 個だけ（古い方は「…」）。hist の無い古い局面（この版より前の手の一覧）では出さない。
     // 1手目の前も空の帯を置く（前は1手目で帯が現れ、盤が下へ約32pxずれた。2026-12-29）
     if (s.hist) {
       const strip = document.createElement('div');
       strip.className = 'om-hist';
       strip.setAttribute('aria-label', '動いた順');
-      const from = Math.max(0, s.hist.length - HIST);
+      const from = Math.max(0, s.hist.length - histMax());
       if (from > 0) strip.append('…');
       let run = null;
       for (let k = from; k < s.hist.length; k++) {

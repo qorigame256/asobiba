@@ -32,8 +32,8 @@
     {
       "name": "合図に進み具合を載せない",
       "file": "app/js/main.js",
-      "old": ", at: spotOf() }); S.pingAt",
-      "new": " }); S.pingAt",
+      "old": ", at: spotOf(), q: lost.length",
+      "new": ", q: lost.length",
       "expect": [
         "lost-host"
       ]

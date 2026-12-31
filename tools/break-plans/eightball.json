@@ -64,6 +64,48 @@
       "expect": [
         "エイトボール: 2人だけ"
       ]
+    },
+    {
+      "name": "組が席0から見て逆",
+      "file": "app/js/games/billiards.js",
+      "old": "s.group = m.p === 0 ? [g, 1 - g] : [1 - g, g];",
+      "new": "s.group = [g, 1 - g];",
+      "expect": [
+        "エイトボール: 後の席の人が先に落としても、その人が落とした玉の組になる"
+      ]
+    },
+    {
+      "name": "CPU が相手の組の玉もねらう",
+      "file": "app/js/games/billiards.js",
+      "old": "for (const tb of balls.filter((b) => targets.includes(b.id))) for (const [px, py] of POCKETS) {",
+      "new": "for (const tb of balls.filter((b) => b.id > 0)) for (const [px, py] of POCKETS) {"
+    },
+    {
+      "name": "反則と一緒に8番を落とした負けを、結果に残さない",
+      "file": "app/js/games/billiards.js",
+      "old": "...(s.last.foul ? { foul: true } : {})",
+      "new": "...{}",
+      "expect": [
+        "エイトボール: 8番と一緒に手玉を落としたら負け"
+      ]
+    },
+    {
+      "name": "負けの文で、反則かどうかを分けない",
+      "file": "app/js/games/billiards.js",
+      "old": "${res.foul ? '反則で8番を落とした' : '8番を先に落とした'}",
+      "new": "8番を先に落とした",
+      "expect": [
+        "エイトボール: 負けの文に、だれがどう8番を落としたかが出る"
+      ]
+    },
+    {
+      "name": "遊び方の文から、組が決まるのは2打目からの決まりを落とす",
+      "file": "app/js/games/howto.js",
+      "old": "最初の1打のあと、反則なしで先に落とした玉で",
+      "new": "最初に落とした玉で",
+      "expect": [
+        "エイトボール: 遊び方の文が、組の決まり方と負けの形（上で確かめたルール）と同じ"
+      ]
     }
   ]
 }

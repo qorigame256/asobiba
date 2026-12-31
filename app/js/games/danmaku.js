@@ -508,7 +508,7 @@ function drawDownFx(o) {
     ctx.font = `bold ${Math.max(15, k * 0.06)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd54a';
-    ctx.fillText(`${o.names[f.by] ?? ''}の砲台が命中！`, k / 2, k * H * (0.25 + 0.06 * row++));
+    ctx.fillText(`${o.names[f.by] ?? ''}の砲台が命中！`, k / 2, k * H * (0.25 + 0.06 * row++), k * 0.94); // 名前が長いときは縮めて収める
     ctx.globalAlpha = 1;
   }
 }

@@ -184,6 +184,7 @@ function pickColor(hand, skip) {
 
 let pickSeed = null; // 下の called と picking がどの対局のものか（種）。手の数だけで見分けると、始め直した対局の同じ手番に残る
 let called = false; // 最後の1枚の宣言（詳細設定）を、この番で押したか（この端末だけ。出す手に call として付ける）
+let callStep = 0; // called を最後に見たときの手の数（裏にいる間に番が一周していたら、前の番の宣言を捨てる）
 let picking = null; // ワイルドの色（7で交換なら相手、まとめ出しならいっしょに出す札）を選んでいる途中 { step, i, seven, multi: [位置…], more }（通信で描き直されても閉じないよう外に持つ）
 
 // 札の絵（2026-10-04 本人の希望で本家風に。ロゴや本家の絵は写さず、形だけ似せて自分で描いた）。
@@ -688,8 +689,12 @@ export default {
     const me = o.me >= 0 ? o.me : null;
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const myTurn = o.canMove;
-    if (!myTurn || picking?.step !== s.step || pickSeed !== s.seed) picking = null;
-    if (!myTurn || pickSeed !== s.seed) called = false;
+    const hold = myTurn || o.behind; // o.behind: 裏から戻って打てない間も選びかけを残す（出すボタンは押せない形にする）
+    if (!hold || picking?.step !== s.step || pickSeed !== s.seed) picking = null;
+    // 引いた・チャレンジが当たったあとは、手の数が進んでも同じ番が続くので宣言を残す
+    const sameTurn = s.step === callStep || (s.step === callStep + 1 && s.last?.p === me && s.last.t !== 'play');
+    if (!hold || pickSeed !== s.seed || !sameTurn) called = false;
+    callStep = s.step;
     pickSeed = s.seed;
     // 出す手。宣言（詳細設定）を押してあれば call を付ける
     const play = (m) => { const mm = called && s.rules?.call ? { ...m, call: true } : m; called = false; o.onMove(mm); }; // 出したら宣言は消す（スキップで続けて番が来ても持ち越さない）
@@ -893,6 +898,7 @@ export default {
       go.type = 'button';
       go.className = 'btn primary'; // 種類を付ける（2026-11-17 見た目の点検。種類の無い btn は .board button に負けて枠も地も出なかった）
       go.textContent = picking.multi.length ? `${picking.multi.length + 1}枚まとめて出す` : '1枚だけ出す';
+      go.disabled = !myTurn;
       go.onclick = () => send(picking.i, picking.multi.slice());
       const cancel = document.createElement('button');
       cancel.type = 'button';
@@ -914,6 +920,7 @@ export default {
         b.type = 'button';
         b.className = 'btn secondary';
         b.textContent = `${o.names[q]}（${s.hands[q].length}枚）`;
+        b.disabled = !myTurn;
         b.onclick = () => { const { i, more } = picking; picking = null; play(more?.length ? { t: 'play', i, more, to: q } : { t: 'play', i, to: q }); };
         row.append(b);
       }
@@ -934,6 +941,7 @@ export default {
         b.type = 'button';
         b.className = `cc-pick c-${c}`;
         b.textContent = COLOR_NAME[c];
+        b.disabled = !myTurn;
         b.onclick = () => { const i = picking.i; picking = null; play({ t: 'play', i, c }); };
         row.append(b);
       }

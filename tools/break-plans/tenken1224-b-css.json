@@ -53,8 +53,8 @@
     {
       "name": "せりあいの出した札の字の色を消す",
       "file": "app/css/style.css",
-      "old": "background: var(--hi, #fff1c2); color: var(--ink); border-color: var(--win); }",
-      "new": "background: var(--hi, #fff1c2); border-color: var(--win); }",
+      "old": ".board button.sr-card.sent { opacity: 1; background: var(--hi, #fff1c2); color: var(--ink); border-color: var(--win); }",
+      "new": ".board button.sr-card.sent { opacity: 1; background: var(--hi, #fff1c2); border-color: var(--win); }",
       "expect": [
         "せりあいの出した札:  で読める"
       ]

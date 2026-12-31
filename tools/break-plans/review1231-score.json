@@ -1,0 +1,316 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/probes/review1231-score-logic.mjs",
+  "tools/probes/tenken1224-i-dom.mjs"
+ ],
+ "cwd": "copy",
+ "test": [
+  "node",
+  "tools/probes/review1231-score-logic.mjs"
+ ],
+ "failPattern": "^NG  (.*?)(?: … .*)?$",
+ "ranPattern": "^(OK|NG)  ",
+ "stopEarly": true,
+ "timeoutSec": 120,
+ "breaks": [
+  {
+   "name": "入り直し: 成績を新しい id に続けない（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "if (!joinBack(msg.from, dev)) joinPast(msg.from, dev);",
+   "new": "joinPast(msg.from, dev);",
+   "expect": [
+    "対局の途中で部屋を出て戻った人の、その対局の勝ちが今の人に付く",
+    "2回出て、名前を変えて戻っても1人のまま",
+    "続きから数えた部屋でも、対局の途中で出て戻った人の成績が続く",
+    "出入り・名前の変更・途中の席・0に戻す・続きからを無作為に並べても、1人が2行に分かれず、ほかの人と混ざらない"
+   ]
+  },
+  {
+   "name": "入り直し: 途中の席の決着を、前の id に付ける（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "const now = (id) => S.swaps?.[id] ?? id; // 途中で",
+   "new": "const now = (id) => id; // 途中で",
+   "expect": [
+    "対局の途中で部屋を出て戻った人の、その対局の勝ちが今の人に付く",
+    "続きから数えた部屋でも、対局の途中で出て戻った人の成績が続く",
+    "出入り・名前の変更・途中の席・0に戻す・続きからを無作為に並べても、1人が2行に分かれず、ほかの人と混ざらない"
+   ]
+  },
+  {
+   "name": "入り直し: 履歴を続けない",
+   "file": "app/js/main.js",
+   "old": "  if (S.history) S.history = swapHistory(S.history, swap);\n  S.swaps = Object",
+   "new": "  S.swaps = Object",
+   "expect": [
+    "2回出て、名前を変えて戻っても1人のまま",
+    "出入り・名前の変更・途中の席・0に戻す・続きからを無作為に並べても、1人が2行に分かれず、ほかの人と混ざらない"
+   ]
+  },
+  {
+   "name": "入り直し: 部屋を出た人の行き先を捨てる（ほかの人が戻ったとき）",
+   "file": "app/js/main.js",
+   "old": "...gone.map((o) => [o, id])]);",
+   "new": "...gone.map((o) => [o, id])].filter(([, v]) => S.members.includes(v)));",
+   "expect": [
+    "出て戻った人がまた出ている間に、ほかの人が戻って決着しても1人のまま",
+    "出入り・名前の変更・途中の席・0に戻す・続きからを無作為に並べても、1人が2行に分かれず、ほかの人と混ざらない"
+   ]
+  },
+  {
+   "name": "入り直し: 部屋を出た人の行き先を捨てる（ほかの人が開き直したとき）",
+   "file": "app/js/main.js",
+   "old": "[old, neu]]); // 前の id",
+   "new": "[old, neu]].filter(([, v]) => S.members.includes(v))); // 前の id",
+   "expect": [
+    "出て戻った人がまた出ている間に、ほかの人が画面を開き直して決着しても1人のまま"
+   ]
+  },
+  {
+   "name": "続きから: 分かれていた人の最高記録を2つ並べる",
+   "file": "app/js/main.js",
+   "old": ".filter((b, i, all) => all.findIndex((x) => x.id === b.id) === i)",
+   "new": "",
+   "expect": [
+    "前の版で2人に分かれて残っている人を、1人として続ける（その人がいる間に続きから）",
+    "前の版で2人に分かれて残っている人を、1人として続ける（続きからのあとに来た）"
+   ]
+  },
+  {
+   "name": "入り直し: 2つの席の点を足す",
+   "file": "app/js/main.js",
+   "old": "got[id] = Math.max(got[id] ?? 0, v);",
+   "new": "got[id] = (got[id] ?? 0) + v;",
+   "expect": [
+    "出て戻った人が、ほかの空いた席に入っても、点を2席ぶん足さない"
+   ]
+  },
+  {
+   "name": "別のタブ: 部屋に戻っている人の前の id も取る",
+   "file": "app/js/main.js",
+   "old": " && !S.members.includes(S.swaps?.[o]));",
+   "new": ");",
+   "expect": [
+    "戻った人がいるとき、同じ端末の2つ目のタブの人が入っても、前の席の勝ちはその人に付かない"
+   ]
+  },
+  {
+   "name": "別のタブ: 名前を見ずに、出ている人を全部まとめる",
+   "file": "app/js/main.js",
+   "old": "const same = gone.filter((o) => byName(last(o)));",
+   "new": "const same = gone;",
+   "expect": [
+    "同じ端末の2つのタブの2人がどちらも出て戻っても、混ざらない",
+    "出入り・名前の変更・途中の席・0に戻す・続きからを無作為に並べても、1人が2行に分かれず、ほかの人と混ざらない"
+   ]
+  },
+  {
+   "name": "別のタブ: 同じ id で戻った人にも付ける",
+   "file": "app/js/main.js",
+   "old": "if (!dev || S.devs?.[neu] === dev) return [];",
+   "new": "if (!dev) return [];",
+   "expect": [
+    "同じ id のまま戻った人に、同じ端末のもう1人の分が付かない"
+   ]
+  },
+  {
+   "name": "別のタブ: まだ来ていない前回の人を見ない",
+   "file": "app/js/main.js",
+   "old": " || Object.keys(S.past ?? {}).some((o) => S.past[o] === dev && byName(o));",
+   "new": ";",
+   "expect": [
+    "続きから数えた部屋で、同じ端末の1人が出ている間にもう1人がはじめて来ても、混ざらない"
+   ]
+  },
+  {
+   "name": "別のタブ: あいさつの送り直しで、もう1人も隠す",
+   "file": "app/js/main.js",
+   "old": "if (S.devs?.[neu] === dev || S.hidden?.includes(neu)) return;",
+   "new": "if (S.hidden?.includes(neu)) return;",
+   "expect": [
+    "隠した人が出ても、部屋にいる同じ端末のもう1人は隠れない（隠した人が戻れば続ける）"
+   ]
+  },
+  {
+   "name": "続きから: 前の版で分かれた人をまとめない",
+   "file": "app/js/main.js",
+   "old": "Number.isFinite(r.at)).map(oneEach)",
+   "new": "Number.isFinite(r.at))",
+   "expect": [
+    "前の版で2人に分かれて残っている人を、1人として続ける（その人がいる間に続きから）",
+    "前の版で2人に分かれて残っている人を、1人として続ける（続きからのあとに来た）"
+   ]
+  },
+  {
+   "name": "続きから: 印だけで人を合わせる",
+   "file": "app/js/main.js",
+   "old": "for (const same of [both, (o, id)",
+   "new": "for (const same of [(o, id)",
+   "expect": [
+    "同じ端末の2つのタブの2人が、前の部屋と逆の順に入っても入れ替わらない（続きからの前・あと）"
+   ]
+  },
+  {
+   "name": "続きから: あとから来た人を、印だけで合わせる",
+   "file": "app/js/main.js",
+   "old": "mine.length === 1 ? mine[0] : mine.find(byName) ?? old.find(byName);",
+   "new": "mine[0] ?? old.find(byName);",
+   "expect": [
+    "同じ端末の2つのタブの2人が、前の部屋と逆の順に入っても入れ替わらない（続きからの前・あと）"
+   ]
+  },
+  {
+   "name": "続きから: いちばん新しい部屋の分を出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": ".sort((a, b) => here0(b) - here0(a))[0];",
+   "new": "[0];",
+   "expect": [
+    "続きから数える札は、いま部屋にいる人といちばん多く合う分（同じ数なら新しい分）"
+   ]
+  },
+  {
+   "name": "この部屋の分: 前回の分も数える（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "return Math.max(0, at(S.tally) - at(S.tally?.from));",
+   "new": "return Math.max(0, at(S.tally));",
+   "expect": [
+    "続きから数えた部屋で、この部屋の分だけを数える（出て戻っても）",
+    "続きの続きでも、始まりの数はその部屋の始まりから",
+    "続きから数えた部屋で、まだ1局も終わっていなければ「お開き」を出さない（1局終われば出す）",
+    "お開きの小窓は、この部屋の回数・遊んだゲーム・自分の局数がこの部屋の分だけ（順位は通算と添える）"
+   ]
+  },
+  {
+   "name": "この部屋の分: 1局で始まりの数を忘れる",
+   "file": "app/js/main.js",
+   "old": "...(t.from ? { from: t.from } : {}), ...(old",
+   "new": "...(old",
+   "expect": [
+    "続きから数えた部屋で、この部屋の分だけを数える（出て戻っても）",
+    "お開きの小窓は、この部屋の回数・遊んだゲーム・自分の局数がこの部屋の分だけ（順位は通算と添える）"
+   ]
+  },
+  {
+   "name": "この部屋の分: 出て戻った人の始まりの数を付け替えない",
+   "file": "app/js/main.js",
+   "old": "...(t.from ? { from: swapTally(t.from, swap) } : {}), wins",
+   "new": "wins",
+   "expect": [
+    "続きから数えた部屋で、この部屋の分だけを数える（出て戻っても）",
+    "出入り・名前の変更・途中の席・0に戻す・続きからを無作為に並べても、1人が2行に分かれず、ほかの人と混ざらない"
+   ]
+  },
+  {
+   "name": "この部屋の分: 届いた数をそのまま使う",
+   "file": "app/js/main.js",
+   "old": "const int = (x) => (Number.isInteger(x) ? x : 0);",
+   "new": "const int = (x) => x ?? 0;",
+   "expect": [
+    "始まりの数が無い・おかしい知らせでも、数が整数になる"
+   ]
+  },
+  {
+   "name": "お開き: 前回の分だけでも出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "others.length > 0 && !mid && hereCount('games') > 0;",
+   "new": "others.length > 0 && !mid && S.tally?.games > 0;",
+   "expect": [
+    "続きから数えた部屋で、まだ1局も終わっていなければ「お開き」を出さない（1局終われば出す）"
+   ]
+  },
+  {
+   "name": "お開き: 前回遊んだゲームの絵も並べる",
+   "file": "app/js/main.js",
+   "old": ".slice(0, hereCount('games')).map((h) => h.g)",
+   "new": ".map((h) => h.g)",
+   "expect": [
+    "お開きの小窓は、この部屋の回数・遊んだゲーム・自分の局数がこの部屋の分だけ（順位は通算と添える）"
+   ]
+  },
+  {
+   "name": "名前の札: 仮の遊びで「観戦へ」を出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "S.isHost && inLobby() && GAMES[gameNow()]?.multi",
+   "new": "S.isHost && inLobby() && GAMES[S.gameId]?.multi",
+   "expect": [
+    "遊びを決めていない部屋では、友だちの札に「観戦へ」を出さない（決めたあとは人数の決まらない遊びだけ）"
+   ]
+  },
+  {
+   "name": "メダル: 遊びが増えると「全種類」が消える（直す前の形）",
+   "file": "app/js/native.js",
+   "old": "(a.all ? Infinity : a.played.length)",
+   "new": "a.played.length",
+   "expect": [
+    "メダル「全種類」は、あとから遊びが増えても取ったまま（もう一度取ったとも言わない）",
+    "覚え始める前に全部遊んでいた人も、次に遊びが増えたとき取ったまま"
+   ]
+  },
+  {
+   "name": "メダル: 届いたことを覚えない",
+   "file": "app/js/native.js",
+   "old": "  if (a.played.length >= total) a.all = true;\n",
+   "new": "",
+   "expect": [
+    "メダル「全種類」は、あとから遊びが増えても取ったまま（もう一度取ったとも言わない）"
+   ]
+  },
+  {
+   "name": "メダル: 覚え始める前に届いていた人を見ない",
+   "file": "app/js/native.js",
+   "old": "  if (!a.all && a.played.length >= total) store(",
+   "new": "  if (false) store(",
+   "expect": [
+    "覚え始める前に全部遊んでいた人も、次に遊びが増えたとき取ったまま"
+   ]
+  },
+  {
+   "name": "メダル: 届いていない人も取ったことにする",
+   "file": "app/js/native.js",
+   "old": "if (a.played.length >= total) a.all = true;",
+   "new": "if (a.played.length) a.all = true;",
+   "expect": [
+    "まだの遊びが残っている人には、取ったことにしない"
+   ]
+  },
+  {
+   "name": "札: 次の対局の途中でも出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  if (midGame()) { getsAt = Date.now() + GET_WAIT_MS; setTimeout(popGets, 500); return; }\n",
+   "new": "",
+   "expect": [
+    "結果のあとの札は、次の対局の途中には出さず、次の結果の画面で出す"
+   ]
+  },
+  {
+   "name": "札: 次の対局が始まっても消さない（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  if (!res) document.querySelector('.get-pop')?.remove(); // 出ている間に次の対局が始まった\n",
+   "new": "",
+   "expect": [
+    "結果の画面のままなら今までどおり出し、出ている間に次の対局が始まったら消す"
+   ]
+  },
+  {
+   "name": "札: 小窓より上に出す（直す前の形）",
+   "file": "app/css/style.css",
+   "old": "transform: translateX(-50%); z-index: 49; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26;",
+   "new": "transform: translateX(-50%); z-index: 60; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26;",
+   "expect": [
+    "結果のあとの札は、小窓（部屋を出ますか？ など）の下・色の幕の上"
+   ]
+  },
+  {
+   "name": "札: 小窓が開いている間も出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  if (topPop()) { setTimeout(popGets, 500); return; }\n",
+   "new": "",
+   "expect": [
+    "お開きの小窓が開いている間は出さず、閉じたら出す"
+   ]
+  }
+ ]
+}

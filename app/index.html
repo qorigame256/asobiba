@@ -41,6 +41,8 @@
   <script>
     (function () {
       var E = null;
+      // 読み込んだファイルの覚えは、既定で250件まで。招待の小窓の進み具合の帯と、「新しくなりました」（main.js の loadNew）が取り直すファイルの一覧に使うので、どの開き方でも増やす
+      if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(800);
       try {
         var q = new URLSearchParams(location.search);
         var code = (q.get('room') || '').normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -54,12 +56,14 @@
       document.documentElement.classList.add('early');
       /*early-skin*/ try { var sk = localStorage.getItem('bg-skin'), dm = localStorage.getItem('bg-dark'); if (dm === 'on' || (dm === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) sk = localStorage.getItem('bg-skin-dark') || 'yoru'; if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}
       try { if (JSON.parse(localStorage.getItem('bg-view') || '{}').big) document.documentElement.classList.add('big-text'); } catch (e) {}
-      if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(800); // 進み具合の帯は読み終えた数で伸ばす（覚えは既定で250件まで）
+      // 読み込めなかった印（mix = 届いたのに動き出さなかった。公開をまたいで、控えの古いファイルと新しいファイルが混ざったとき など）。下の台本より先に来ることがあるので、出すのは E.show に任せる
+      E.fail = function (mix) { if (E.taken || E.bad) return; E.bad = mix ? 'mix' : 'net'; E.go = false; if (E.show) E.show(); };
       E.css = new Promise(function (ok) {
         var l = document.createElement('link');
         l.rel = 'stylesheet';
         l.media = 'print'; // 読み終わるまで画面を描くのを止めない
-        l.onload = l.onerror = function () { l.media = 'all'; ok(); };
+        l.onload = function () { l.media = 'all'; ok(); };
+        l.onerror = function () { E.fail(); }; // 見た目が無いまま部屋へ入れない（盤がつぶれて押せない）
         l.href = 'css/style.css';
         document.head.appendChild(l);
       });
@@ -138,17 +142,47 @@
         if (!E.bad) say('準備しています…');
       };
       // 1つでも読み込めないと動かないので、読み込み直すボタンを出す（打った名前は残す）
-      window.addEventListener('error', function (e) {
-        if (E.taken || E.bad || !e.target || e.target.tagName !== 'SCRIPT') return;
-        E.bad = true;
-        E.go = false;
+      E.show = function () {
         clearInterval(E.timer);
         check();
         say('読み込めませんでした');
-        var b = button('↻ もう一度', 'secondary', 'button');
-        b.onclick = function () { if (clean(input.value)) store('bg-name', clean(input.value)); location.reload(); };
-        bar.replaceChild(b, bar.lastChild);
-      }, true);
+        var line = bar.lastChild, b = button('↻ もう一度', 'secondary', 'button');
+        b.onclick = function () {
+          // 電波の無いまま読み込み直すと、ブラウザのエラーの画面になって小窓が消える。先に画面の本体が取れるかを見て（10秒まで）、取れなければこの小窓に戻す（main.js の pageThere と同じ）
+          var over = false;
+          var again = function () {
+            over = true;
+            Promise.race([fetch(location.href, { cache: 'reload' }).then(function (r) { return r.ok; }), new Promise(function (r) { setTimeout(r, 10000, false); })]).catch(function () { return false; }).then(function (there) {
+              if (E.taken) return; // 待っている間に、main.js が動き出して引き継いだ
+              if (!there) { E.show(); return; }
+              if (clean(input.value)) store('bg-name', clean(input.value)); // 待っている間に打ち直した分も残す
+              location.reload();
+            });
+          };
+          say('読み込んでいます…');
+          bar.replaceChild(line, b);
+          if (E.bad !== 'mix') { again(); return; }
+          // 控え（10分）の古いファイルをまた使わないよう、今の公開分と違うものだけを取り直してから読み込み直す（no-cache = 1つずつ問い合わせ、同じなら中身は届かない）。
+          // 約200ファイルなので、済んだ分だけ帯を伸ばして見せる。30秒のあいだ1つも済まなければ、そこまでにして読み込み直す
+          var files = performance.getEntriesByType('resource').map(function (x) { return x.name; }).filter(function (u) { return u.indexOf(location.origin + '/') === 0 && /\.(js|css)(\?|$)/.test(u); });
+          var left = files.length, wait = 0;
+          var step = function () {
+            if (over) return; // 30秒で打ち切ったあとに届いた分
+            bar.style.setProperty('--w', Math.max(4, 100 - left / files.length * 100) + '%');
+            clearTimeout(wait);
+            wait = setTimeout(again, left ? 30000 : 0);
+          };
+          step();
+          files.forEach(function (u) {
+            var done = function () { left -= 1; step(); };
+            fetch(u, { cache: 'no-cache' }).then(function (r) { return r.arrayBuffer(); }).then(done, done);
+          });
+        };
+        bar.replaceChild(b, line);
+      };
+      window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') E.fail(); }, true);
+      // 全部届いたのに main.js が引き継がなかった（書き出しの食い違い・読み込みの途中の例外）。引き継ぎは style.css が済んだ直後なので、そのあとで見る
+      window.addEventListener('load', function () { E.css.then(function () { setTimeout(function () { E.fail(true); }, 0); }); });
       E.timer = setInterval(function () { bar.style.setProperty('--w', Math.max(4, Math.min(97, Math.round(performance.getEntriesByType('resource').length / FILES * 100))) + '%'); }, 200);
       document.body.appendChild(pop);
       var on = row.querySelector('.on');
@@ -160,6 +194,7 @@
       E.bar = bar;
       E.ok = ok;
       E.no = no;
+      if (E.bad) E.show(); // この台本より先に読み込めなかった
     })();
   </script>
   <main>

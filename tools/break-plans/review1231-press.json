@@ -1,0 +1,585 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "app/css/style.css",
+    "app/index.html",
+    "tools/probes/review1231-press-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1231-press-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 200,
+  "reuse": true,
+  "stopEarly": true,
+  "breaks": [
+    {
+      "name": "闇鍋: もう1口・ごちそうさま・あーんの相手を、離したときの click に戻す",
+      "file": "app/js/games/yaminabe.js",
+      "old": "tapUp(b, () => { row.querySelectorAll('button')",
+      "new": "b.onclick = (() => { row.querySelectorAll('button')",
+      "expect": [
+        "闇鍋（もう1口いく？）の「もう1口」: 押している間に作り直されても1回だけ効く",
+        "闇鍋（もう1口いく？）の「ごちそうさま」: 押している間に作り直されても1回だけ効く",
+        "闇鍋（あーんの相手）の「人の名前」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "闇鍋: においをかぐを click に戻す",
+      "file": "app/js/games/yaminabe.js",
+      "old": "tapUp(b, () => { b.disabled = true; o.onMove({ t: 'smell'",
+      "new": "b.onclick = (() => { b.disabled = true; o.onMove({ t: 'smell'",
+      "expect": [
+        "闇鍋（もう1口いく？）の「においをかぐ」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "闇鍋: 具の札が、作ったときの札だけを塗る",
+      "file": "app/js/games/yaminabe.js",
+      "old": "putNow.paint(); });",
+      "new": "paint(); });",
+      "expect": [
+        "闇鍋（具を選ぶ）の「具の札」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "闇鍋: 鍋に入れるが、作ったときの箱から送る",
+      "file": "app/js/games/yaminabe.js",
+      "old": "tapUp(go, () => putNow.send());",
+      "new": "tapUp(go, () => send());",
+      "expect": [
+        "闇鍋（具を選ぶ）の「鍋に入れる」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "闇鍋: あーんが、作ったときの箱に名前を並べる",
+      "file": "app/js/games/yaminabe.js",
+      "old": "tapUp(b, () => { aanOpen = `${key}:${me}`; actNow(); });",
+      "new": "tapUp(b, () => { aanOpen = `${key}:${me}`; box.replaceChildren(); this.fillEat(box, s, o, me, view, key); });",
+      "expect": [
+        "闇鍋（もう1口いく？）の「あーん」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "闇鍋: やめるが、作ったときの箱を戻す",
+      "file": "app/js/games/yaminabe.js",
+      "old": "aanOpen = ''; actNow();",
+      "new": "aanOpen = ''; box.replaceChildren(); this.fillEat(box, s, o, me, view, key);",
+      "expect": [
+        "闇鍋（あーんの相手）の「やめる」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "闇鍋: 取り置く具を、かいだ順で決める（直す前の形）",
+      "file": "app/js/games/yaminabe.js",
+      "old": "s.hold[m.p] = s.taken.length + activeOf(s).indexOf(m.p);",
+      "new": "let i = s.taken.length; while (s.hold.includes(i)) i += 1; s.hold[m.p] = i;",
+      "expect": [
+        "闇鍋: においをかいだ順が入れ替わっても、取り置く具と見せた結果が変わらない",
+        "闇鍋: ほかの人と同時にかいでも、「食べ物」が「変な物」に化けない"
+      ]
+    },
+    {
+      "name": "闇鍋: みんなが同じ具を取り置く",
+      "file": "app/js/games/yaminabe.js",
+      "old": "s.taken.length + activeOf(s).indexOf(m.p);",
+      "new": "s.taken.length;",
+      "expect": [
+        "闇鍋: 全員がかいでも、鍋に残っている別々の具を取り置く"
+      ]
+    },
+    {
+      "name": "弾幕回避: 砲台の字に幅の上限を渡さない",
+      "file": "app/js/games/danmaku.js",
+      "old": "k * H * (0.25 + 0.06 * row++), k * 0.94);",
+      "new": "k * H * (0.25 + 0.06 * row++));",
+      "expect": [
+        "弾幕回避: 「◯◯の砲台が命中！」に、画布の幅までの上限を渡す"
+      ]
+    },
+    {
+      "name": "紙相撲: 縁だけ幅の上限を渡さない",
+      "file": "app/js/games/sumo.js",
+      "old": "g.strokeText(txt, SIZE / 2, SIZE / 2 - 30, SIZE * 0.94);",
+      "new": "g.strokeText(txt, SIZE / 2, SIZE / 2 - 30);",
+      "expect": [
+        "紙相撲: 「◯◯ の勝ち！」の縁と中の字に、同じ幅の上限を渡す"
+      ]
+    },
+    {
+      "name": "紙相撲: 中の字だけ幅の上限を渡さない",
+      "file": "app/js/games/sumo.js",
+      "old": "g.fillText(txt, SIZE / 2, SIZE / 2 - 30, SIZE * 0.94);",
+      "new": "g.fillText(txt, SIZE / 2, SIZE / 2 - 30);",
+      "expect": [
+        "紙相撲: 「◯◯ の勝ち！」の縁と中の字に、同じ幅の上限を渡す"
+      ]
+    },
+    {
+      "name": "重さの手番: いつも14個出す",
+      "file": "app/js/games/omosa.js",
+      "old": "return Math.max(6, Math.min(14, Math.floor((room - 66) / 26)));",
+      "new": "return 14;",
+      "expect": [
+        "重さの手番: 動いた順の帯の丸は、どの画面の幅でも1行に収まる数（9〜14）"
+      ]
+    },
+    {
+      "name": "重さの手番: 横向きでも画面の幅で数える",
+      "file": "app/js/games/omosa.js",
+      "old": "w > h && h <= 560 && w < 740 ?",
+      "new": "w < 0 ?",
+      "expect": [
+        "重さの手番: 動いた順の帯の丸は、どの画面の幅でも1行に収まる数（9〜14）"
+      ]
+    },
+    {
+      "name": "重さの手番: 帯広告の高さを見ない",
+      "file": "app/js/games/omosa.js",
+      "old": "h - 20 - ad) + 32",
+      "new": "h - 20) + 32",
+      "expect": [
+        "重さの手番: 動いた順の帯の丸は、どの画面の幅でも1行に収まる数（9〜14）"
+      ]
+    },
+    {
+      "name": "ダウト: 指を click に戻す",
+      "file": "app/js/games/doubt.js",
+      "old": "tapUp(b, (e) => { if (e.type === 'click' || e.pointerType !== 'mouse') f(); });",
+      "new": "b.onclick = f;",
+      "expect": [
+        "ダウト（受付）の「通す」: 押している間に作り直されても1回だけ効く",
+        "ダウト（受付）の「ダウト！」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ダウト: マウスが、押したときと離したときの2回効く",
+      "file": "app/js/games/doubt.js",
+      "old": "if (e.type === 'click' || e.pointerType !== 'mouse') f(); });",
+      "new": "f(); });",
+      "expect": [
+        "ダウト（受付）の「通す」: 押している間に作り直されても1回だけ効く",
+        "ダウト（受付）の「ダウト！」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ダウト: 相乗りで捨てる札を click に戻す",
+      "file": "app/js/games/doubt.js",
+      "old": "tapUp(e, () => { if (!e.classList.contains('sorting'))",
+      "new": "e.onclick = (() => { if (!e.classList.contains('sorting'))",
+      "expect": [
+        "ダウト（相乗りで捨てる）の「手札」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ワードウルフ: click に戻す",
+      "file": "app/js/games/wordwolf.js",
+      "old": "tapUp(b, onClick);",
+      "new": "b.onclick = onClick;",
+      "expect": [
+        "ワードウルフ（話し合い）の「話し合いを終えて投票へ」: 押している間に作り直されても1回だけ効く",
+        "ワードウルフ（投票）の「人の名前」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ワードウルフ: 投票に変わったあとでも、進むかを聞く",
+      "file": "app/js/games/wordwolf.js",
+      "old": "if (ui.key === `${s.seed}:talk`) askSure(",
+      "new": "askSure(",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "打ち上げ花火: click に戻す",
+      "file": "app/js/games/hanabi.js",
+      "old": "tapUp(b, () => { // 押している間に",
+      "new": "b.onclick = (() => { // 押している間に",
+      "expect": [
+        "打ち上げ花火（選ぶ）の「牡丹」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "兵の振り分け: ±が、作ったときの箱を塗る",
+      "file": "app/js/games/heitai.js",
+      "old": "? Math.min(d, rest) : d));\n          paintNow();",
+      "new": "? Math.min(d, rest) : d));\n          paint();",
+      "expect": [
+        "兵の振り分け（配る）の「+1」: 押している間に作り直されても1回だけ効く",
+        "兵の振り分け（配る）の「+10」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 道具が、作ったときの箱を塗る",
+      "file": "app/js/games/heitai.js",
+      "old": "if (can()) { fn(); paintNow(); }",
+      "new": "if (can()) { fn(); paint(); }",
+      "expect": [
+        "兵の振り分け（配る）の「20人ずつ」: 押している間に作り直されても1回だけ効く",
+        "兵の振り分け（配る）の「はじめから」: 押している間に作り直されても1回だけ効く",
+        "兵の振り分け（兵を使い切る）の「1回分を均等に」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 決戦場が、作ったときの箱を塗る",
+      "file": "app/js/games/heitai.js",
+      "old": "draftDbl.delete(draftDbl.keys().next().value); paintNow(); });",
+      "new": "draftDbl.delete(draftDbl.keys().next().value); paint(); });",
+      "expect": [
+        "兵の振り分け（決戦場）の「戦場の名前」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "兵の振り分け: これで決めるを click に戻す",
+      "file": "app/js/games/heitai.js",
+      "old": "tapUp(go, () => {",
+      "new": "go.onclick = (() => {",
+      "expect": [
+        "兵の振り分け（配る）の「これで決める」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 前の回の配り方を、描き直すたびに開く",
+      "file": "app/js/games/heitai.js",
+      "old": "prev.open = prevOpen;",
+      "new": "prev.open = true;",
+      "expect": [
+        "兵の振り分け: 「前の回の配り方」は、閉じても開いても描き直しで変わらない"
+      ]
+    },
+    {
+      "name": "ポーカー: 役の強さを、描き直すたびに閉じる",
+      "file": "app/js/games/poker.js",
+      "old": "help.open = helpOpen;",
+      "new": "help.open = false;",
+      "expect": [
+        "ポーカー: 「役の強さ」は、閉じても開いても描き直しで変わらない"
+      ]
+    },
+    {
+      "name": "ひたいカード: 札の強さを、描き直すたびに閉じる",
+      "file": "app/js/games/hitai.js",
+      "old": "help.open = helpOpen;",
+      "new": "help.open = false;",
+      "expect": [
+        "ひたいカード: 「札の強さ」は、閉じても開いても描き直しで変わらない"
+      ]
+    },
+    {
+      "name": "ならべかえ言葉: ぜんぶ戻すが、作ったときの列を描く",
+      "file": "app/js/games/narabe.js",
+      "old": "applyHint(); drawNow(); });",
+      "new": "applyHint(); draw(); });",
+      "expect": [
+        "ならべかえ言葉（並べる）の「ぜんぶ戻す」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ならべかえ言葉: パスを click に戻す",
+      "file": "app/js/games/narabe.js",
+      "old": "tapUp(pass, () => o.onMove({ t: 'pass', q: s.q }));",
+      "new": "pass.onclick = () => o.onMove({ t: 'pass', q: s.q });",
+      "expect": [
+        "ならべかえ言葉（並べる）の「パス」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ならべかえ言葉: 次の問題の札も戻す",
+      "file": "app/js/games/narabe.js",
+      "old": "if (loc.key !== key) return; loc.picked = [];",
+      "new": "loc.picked = [];",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "水はかり: 作ったときの列を描く",
+      "file": "app/js/games/mizu.js",
+      "old": "const redraw = () => { if (shownRow.lk === lk) shownRow.draw(); };",
+      "new": "const redraw = () => draw();",
+      "expect": [
+        "水はかり（量る）の「入れる」: 押している間に作り直されても1回だけ効く",
+        "水はかり（量る）の「捨てる」: 押している間に作り直されても1回だけ効く",
+        "水はかり（量る）の「移す」: 押している間に作り直されても1回だけ効く",
+        "水はかり（量る）の「入れ物」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "水はかり: ボタンを click に戻す",
+      "file": "app/js/games/mizu.js",
+      "old": "tapUp(b, op);",
+      "new": "b.onclick = op;",
+      "expect": [
+        "水はかり（量る）の「入れる」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "水はかり: 時間切れのあとも動かす",
+      "file": "app/js/games/mizu.js",
+      "old": "const live = () => can && st && since(key) < LIMIT;",
+      "new": "const live = () => can && st;",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "麻雀: click に戻す",
+      "file": "app/js/games/mahjong.js",
+      "old": "tapUp(b, fn);",
+      "new": "b.onclick = fn;",
+      "expect": [
+        "麻雀（返事）の「ロン」: 押している間に作り直されても1回だけ効く",
+        "麻雀（返事）の「見送る」: 押している間に作り直されても1回だけ効く",
+        "麻雀（返事）の「鳴きなし」: 押している間に作り直されても1回だけ効く",
+        "麻雀（局の結果）の「次の局へ」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "麻雀: 中から描き直すとき、作ったときの局面へ戻る",
+      "file": "app/js/games/mahjong.js",
+      "old": "const draw = () => render(root, last.s, last.o);",
+      "new": "const draw = () => render(root, s, o);",
+      "expect": [
+        "麻雀（ほかの人の返事で進む）の「鳴きなし」: 押している間に作り直されても1回だけ効く",
+        "麻雀（ほかの人の返事で進む）の「📖 役」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "人狼: メモが、作ったときの札の字を替える",
+      "file": "app/js/games/jinro.js",
+      "old": "ui.memo[p]?.(); });",
+      "new": "show(); });",
+      "expect": [
+        "人狼（昼）の「メモ」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "人狼: 次の対局のメモも替える",
+      "file": "app/js/games/jinro.js",
+      "old": "if (memo.seed !== s.seed) return; memo.m[p]",
+      "new": "memo.m[p]",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "ポーカー: 次の勝負へを click に戻す",
+      "file": "app/js/games/poker.js",
+      "old": "tapUp(b, () => o.onMove({ t: 'next' }));",
+      "new": "b.onclick = () => o.onMove({ t: 'next' });",
+      "expect": [
+        "ポーカー（勝負の結果）の「OK（次の勝負へ）」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ひたいカード: 次の回へを click に戻す",
+      "file": "app/js/games/hitai.js",
+      "old": "tapUp(next, () => o.onMove({ t: 'next', r: s.round }));",
+      "new": "next.onclick = () => o.onMove({ t: 'next', r: s.round });",
+      "expect": [
+        "ひたいカード（回の結果）の「次の回へ」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ヒット＆ブロー: メモを click に戻す",
+      "file": "app/js/games/hitblow.js",
+      "old": "tapUp(b, () => { if (memo.key !== k) return; memo.d[d]",
+      "new": "b.onclick = (() => { if (memo.key !== k) return; memo.d[d]",
+      "expect": [
+        "ヒット＆ブロー（同時に早当て）の「メモの数字」: 押している間に作り直されても1回だけ効く",
+        "ヒット＆ブロー（順番に当てる）の「メモの数字」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ヒット＆ブロー: 次の対局のメモに付ける",
+      "file": "app/js/games/hitblow.js",
+      "old": "if (memo.key !== k) return; memo.d[d]",
+      "new": "memo.d[d]",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "価値観ならべ: 札を出すを click に戻す",
+      "file": "app/js/games/kachikan.js",
+      "old": "tapUp(btn, () => { // 押している間に",
+      "new": "btn.onclick = (() => { // 押している間に",
+      "expect": [
+        "価値観ならべ（出す）の「自分の札を出す」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "あみだくじ陣取り: 線を引く所を click に戻す",
+      "file": "app/js/games/amida.js",
+      "old": "tapUp(hit, () => o.onMove({ t, r, c }));",
+      "new": "hit.onclick = () => o.onMove({ t, r, c });",
+      "expect": [
+        "あみだくじ陣取り（隠し線）の「線を引く所」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "2色爆弾: 送る相手を click に戻す",
+      "file": "app/js/games/bombs.js",
+      "old": "tapUp(chip, pick);",
+      "new": "chip.onclick = pick;",
+      "expect": [
+        "2色爆弾（送る相手: 選べる）の「名前の札」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "2色爆弾: 次の対局の相手もねらう",
+      "file": "app/js/games/bombs.js",
+      "old": "if (ui !== was) return; // 次の対局に替わった",
+      "new": "",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "指さし: click に戻す",
+      "file": "app/js/games/party.js",
+      "old": "    tapUp(c, go);",
+      "new": "    c.addEventListener('click', (e) => go(e, e));",
+      "expect": [
+        "人狼（昼）の「指さし」: 押している間に作り直されても1回だけ効く",
+        "ワードウルフ（話し合い）の「指さし」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "指さし: 作ったときの札に描く",
+      "file": "app/js/games/party.js",
+      "old": "      point.draw(); // 押している間に",
+      "new": "      draw(); // 押している間に",
+      "expect": [
+        "人狼（昼）の「指さし」: 押している間に作り直されても1回だけ効く",
+        "ワードウルフ（話し合い）の「指さし」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "指さし: 離した所だけを見て、札の中のメモでも指さす",
+      "file": "app/js/games/party.js",
+      "old": "if (down.target.closest('button')) return;",
+      "new": "if (e.type === 'click' && down.target.closest('button')) return;",
+      "expect": [
+        "人狼（昼）の「メモ」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "指さし: 投票に変わったあとも送る",
+      "file": "app/js/games/party.js",
+      "old": "point.key !== key || !point.svg.isConnected || ",
+      "new": "point.key !== key || ",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "迷路: 矢印を click に戻す",
+      "file": "app/js/games/meiro.js",
+      "old": "tapUp(b, () => { if (loc.key === key) ui.press?.(d); });",
+      "new": "b.onclick = () => ui.press(d);",
+      "expect": [
+        "迷路早抜け（遊ぶ）の「矢印」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "迷路: 次の問題のコマも動かす",
+      "file": "app/js/games/meiro.js",
+      "old": "if (loc.key === key) ui.press?.(d);",
+      "new": "ui.press?.(d);",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "迷路: あきらめるを click に戻す",
+      "file": "app/js/games/meiro.js",
+      "old": "tapUp(pass, () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); });",
+      "new": "pass.onclick = () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };",
+      "expect": [
+        "迷路早抜け（遊ぶ）の「あきらめる」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ウミガメ: ボタンを click に戻す",
+      "file": "app/js/games/umigame.js",
+      "old": "tapUp(b, onClick);",
+      "new": "b.onclick = onClick;",
+      "expect": [
+        "ウミガメのスープ（答えを見るか聞く）の「はい、答えを見る」: 押している間に作り直されても1回だけ効く",
+        "ウミガメのスープ（答えを見るか聞く）の「取り下げる」: 押している間に作り直されても1回だけ効く",
+        "ウミガメのスープ（質問を待つ）の「答えを明かして終わる」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "ウミガメ: 替わる前の欄の「パス」で、最後の解答をしないことになる",
+      "file": "app/js/games/umigame.js",
+      "old": "if (ui.act === act) o.onMove({ t: 'pass' });",
+      "new": "o.onMove({ t: 'pass' });",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "ウミガメ: 決着したあとも、終わるかを聞く",
+      "file": "app/js/games/umigame.js",
+      "old": "if (ui.phase !== 'end') askSure(text)",
+      "new": "askSure(text)",
+      "expect": [
+        "押している間に場面が進んだら、離しても何もしない"
+      ]
+    },
+    {
+      "name": "大富豪: 並べ方が、作ったときの局面へ戻す",
+      "file": "app/js/games/daifugo.js",
+      "old": "        drawNow();\n",
+      "new": "        draw();\n",
+      "expect": [
+        "大富豪（ほかの人の番）の「並べ方」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "海戦ゲーム: メモを click に戻す",
+      "file": "app/js/games/kaisen.js",
+      "old": "tapUp(b, () => { ksMemo.on = !ksMemo.on; draw(); });",
+      "new": "b.onclick = () => { ksMemo.on = !ksMemo.on; draw(); };",
+      "expect": [
+        "海戦ゲーム（相手の番）の「メモ」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "海戦ゲーム: マスを click に戻す",
+      "file": "app/js/games/kaisen.js",
+      "old": "tapUp(cell, () => onShoot(i));",
+      "new": "cell.onclick = () => onShoot(i);",
+      "expect": [
+        "海戦ゲーム（相手の番のメモ）の「マス」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "海戦ゲーム: 中から描き直すとき、作ったときの局面へ戻る",
+      "file": "app/js/games/kaisen.js",
+      "old": "const draw = () => game.render(root, last.s, last.o);",
+      "new": "const draw = () => game.render(root, s, o);",
+      "expect": [
+        "海戦ゲーム（相手の番）の「メモ」: 押している間に作り直されても1回だけ効く",
+        "海戦ゲーム（相手の番のメモ）の「マス」: 押している間に作り直されても1回だけ効く"
+      ]
+    },
+    {
+      "name": "海賊のたる: ▶ が、作ったときの絵を回す",
+      "file": "app/js/games/taru.js",
+      "old": "tapUp(b, () => view.turn(",
+      "new": "tapUp(b, () => turnTo(",
+      "expect": [
+        "海賊のたる（ほかの人の番）の「▶」: 押している間に作り直されても1回だけ効く"
+      ]
+    }
+  ]
+}

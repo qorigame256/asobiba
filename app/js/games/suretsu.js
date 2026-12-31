@@ -20,7 +20,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ数, ms }
 
 import { mulberry32, shuffle, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, pickedBy, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, pickedBy, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[10, '10問'], [15, '15問'], [20, '20問']];
@@ -398,6 +398,7 @@ export default {
       }
       show();
       wrap.append(pad);
+      if (todo) fitLand(key, wrap.querySelector('.kj-card'), pad);
     }
     const note = document.createElement('p');
     note.className = 'cc-log';
@@ -407,7 +408,11 @@ export default {
     else if (s.miss[me]) note.textContent = '❌ ざんねん。次の問題を待とう';
     else note.textContent = '数を打って「答える」（答えられるのは1回だけ）';
     wrap.append(note);
-    if (shown) wrap.append(speedLine(o, s.solved, key));
+    if (shown) {
+      const fast = speedLine(o, s.solved, key);
+      wrap.append(fast);
+      fitLand(`${key}:shown`, wrap.querySelector('.kj-card'), fast);
+    }
     if (todo) timeUp(pad, note, untilOver(key, LIMIT, AFTER_MS));
   },
 

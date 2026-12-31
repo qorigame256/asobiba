@@ -1,0 +1,145 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/make-early.mjs",
+  "tools/probes/uiux42-logic.mjs"
+ ],
+ "cwd": "copy",
+ "test": [
+  "node",
+  "tools/probes/uiux42-logic.mjs"
+ ],
+ "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+ "timeoutSec": 60,
+ "breaks": [
+  {
+   "name": "uiux42-1 直す前: 1秒の差でも違う版と見る",
+   "file": "app/js/main.js",
+   "old": "const VER_GAP = 120;",
+   "new": "const VER_GAP = 0;",
+   "expect": [
+    "古い画面: 同じ公開の2秒のずれ"
+   ]
+  },
+  {
+   "name": "uiux42-1 札だけ、1秒の差でも古いと見る",
+   "file": "app/js/main.js",
+   "old": "v < MY_VER - VER_GAP;",
+   "new": "v < MY_VER;",
+   "expect": [
+    "古い画面: 同じ公開の2秒のずれ（こちらが遅い）"
+   ]
+  },
+  {
+   "name": "uiux42-1 幅が広すぎて、次の公開に気づかない",
+   "file": "app/js/main.js",
+   "old": "const VER_GAP = 120;",
+   "new": "const VER_GAP = 600;",
+   "expect": [
+    "古い画面: 相手が8分あとの公開"
+   ]
+  },
+  {
+   "name": "uiux42-1 押しても直らなかった公開を、別のサーバーの時刻だとまた知らせる",
+   "file": "app/js/main.js",
+   "old": "to > Number(tried) + VER_GAP)) return null;",
+   "new": "tried !== String(to))) return null;",
+   "expect": [
+    "古い画面: 押しても新しくならなかった公開（別のサーバーの時刻）"
+   ]
+  },
+  {
+   "name": "uiux42-6 直す前: 画面の本体が取れるかを見ずに読み込み直す",
+   "file": "app/js/main.js",
+   "old": "const pageThere = () => Promise.race(",
+   "new": "const pageThere = async () => true || Promise.race(",
+   "expect": [
+    "帯を押す: 電波が無ければ、ファイルを取りに行かずに、すぐ元の帯へ戻す"
+   ]
+  },
+  {
+   "name": "uiux42-6 押した直後には見ない（電波が無いと、しばらく待たせる）",
+   "file": "app/js/main.js",
+   "old": "  drawVer();\n  if (!await pageThere()) { stay(); return; }\n",
+   "new": "  drawVer();\n",
+   "expect": [
+    "帯を押す: 電波が無ければ、ファイルを取りに行かずに、すぐ元の帯へ戻す"
+   ]
+  },
+  {
+   "name": "uiux42-6 読み込み直す直前には見ない",
+   "file": "app/js/main.js",
+   "old": "  if (!await pageThere()) { stay(); return; }\n  try {",
+   "new": "  try {",
+   "expect": [
+    "帯を押す: 途中で電波が切れて30秒たったら、読み込み直さずに元の帯へ戻す"
+   ]
+  },
+  {
+   "name": "uiux42-6 前の回の残りを、押し直した回の数に入れる",
+   "file": "app/js/main.js",
+   "old": "at.n += 1; drawVer(); };",
+   "new": "verLoad.n += 1; drawVer(); };",
+   "expect": [
+    "帯を押す: 前の回の残りが遅れて届いても、押し直した回の数に入れない"
+   ]
+  },
+  {
+   "name": "uiux42-3 main.js から読むファイルの最上位に await を足す",
+   "file": "app/js/near.js",
+   "old": "export const NEAR_MIN = 3;",
+   "new": "await 0;\nexport const NEAR_MIN = 3;",
+   "expect": [
+    "先に出す小窓: main.js から読むファイルの最上位に await がある（招待の画面に、動き出すまで「読み込めませんでした」が出る）"
+   ]
+  },
+  {
+   "name": "room-5 直す前: ふつうに開いた画面では、読み込んだファイルの覚えを増やさない",
+   "file": "app/index.html",
+   "old": "if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(800);",
+   "new": "if (/room=/.test(location.search)) performance.setResourceTimingBufferSize(800);",
+   "expect": [
+    "読み込んだファイルの覚え: ふつうに開いたとき"
+   ]
+  },
+  {
+   "name": "room-5 直す前: 画面の本体が取れるかを見ずに読み込み直す",
+   "file": "app/index.html",
+   "old": "              if (!there) { E.show(); return; }\n",
+   "new": "",
+   "expect": [
+    "もう一度: 電波が無ければ、読み込み直さずに小窓に戻す"
+   ]
+  },
+  {
+   "name": "room-5 返事が来ない間、いつまでも待つ",
+   "file": "app/index.html",
+   "old": "setTimeout(r, 10000, false)",
+   "new": "setTimeout(r, 90000, false)",
+   "expect": [
+    "もう一度: 10秒待っても取れなければ、小窓に戻す"
+   ]
+  },
+  {
+   "name": "room-5 小窓に戻したあとの、残りの分を数える",
+   "file": "app/index.html",
+   "old": "            if (over) return; // 30秒で打ち切ったあとに届いた分\n",
+   "new": "",
+   "expect": [
+    "もう一度: 小窓に戻したあとで残りが終わっても、ひとりでに読み込み直さない"
+   ]
+  },
+  {
+   "name": "room-5 引き継いだあとでも読み込み直す",
+   "file": "app/index.html",
+   "old": "              if (E.taken) return; // 待っている間に、main.js が動き出して引き継いだ\n",
+   "new": "",
+   "expect": [
+    "もう一度: 待つ間に main.js が動き出して引き継いだら、読み込み直さない"
+   ]
+  }
+ ]
+}

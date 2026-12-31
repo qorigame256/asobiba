@@ -16,7 +16,7 @@
 //   ありのときだけ局面に rules.force・forceLeft（席ごとにまだ使えるか）・fswap（この回に取り替えさせられる前の札）・next を持つ（なしなら前と全く同じ形）。
 // 手: { p, t: 'bet' | 'fold' | 'swap' | 'next', r: 何回目か } / { p, t: 'force', r, q: 取り替えさせる相手 }。r が今の回と違う手は反則（同じ「次へ」が2回届いても1回だけ進む）。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { rankOf, makeDeck, cardEl, backEl, cardLabel } from './cards.js';
 
 const START = 20;
@@ -505,7 +505,7 @@ export default {
       next.type = 'button';
       next.className = 'btn primary';
       next.textContent = '次の回へ';
-      next.onclick = () => o.onMove({ t: 'next', r: s.round });
+      tapUp(next, () => o.onMove({ t: 'next', r: s.round })); // 押している間に描き直されても効くように
       actions.append(next);
       root.append(actions);
     }

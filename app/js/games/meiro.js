@@ -36,7 +36,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（15パズル早解きと同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, seq, ms } / { p, t: 'pass', q } / { p, t: 'key', q, seq, ms }（近道の鍵）
 
-import { mulberry32, esc, keyForGame } from './util.js';
+import { mulberry32, esc, keyForGame, tapUp } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, replaySteps, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
@@ -634,14 +634,14 @@ export default {
         b.className = 'btn secondary mz-' + d;
         b.textContent = label;
         b.setAttribute('aria-label', { U: '上へ', D: '下へ', L: '左へ', R: '右へ' }[d]);
-        b.onclick = () => ui.press(d);
+        tapUp(b, () => { if (loc.key === key) ui.press?.(d); }); // 押している間にだれかがゴールすると（鍵を拾っても）、盤ごと作り直される
         pad.append(b);
       }
       const pass = document.createElement('button');
       pass.type = 'button';
       pass.className = 'btn ghost kj-pass';
       pass.textContent = 'あきらめる（この問題をとばす）';
-      pass.onclick = () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
+      tapUp(pass, () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); });
       wrap.append(pad, pass);
     }
     requestAnimationFrame(paint);

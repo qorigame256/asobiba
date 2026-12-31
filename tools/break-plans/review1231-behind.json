@@ -1,0 +1,582 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app",
+    "tools/probes/review1231-behind-logic.mjs",
+    "tools/probes/tenken1224-i-dom.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/review1231-behind-logic.mjs"
+  ],
+  "failPattern": "^NG  (.*?)(?: … .*)?$",
+  "ranPattern": "^(OK|NG)  ",
+  "stopEarly": true,
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "手: ホストの一覧に無い自分の手を送り直さない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "    if (lost) send({ type: 'move', gameId: S.gameId, round: S.round, moves: lost, u: mu });\n",
+      "new": "",
+      "expect": [
+        "部屋を作った人の一覧に自分の答えが無ければ、合わせたあと1回だけ送る（足してもらう）"
+      ]
+    },
+    {
+      "name": "手: 自分の手が入っているかを見ずに送る",
+      "file": "app/js/main.js",
+      "old": "  return [S.moves, kept].find((l) => l && lacks(l)) ?? null;\n",
+      "new": "  return S.moves;\n",
+      "expect": [
+        "順番が違うだけで自分の答えが入っていれば、送らない"
+      ]
+    },
+    {
+      "name": "手: 観戦の人も送る",
+      "file": "app/js/main.js",
+      "old": "  const me = S.isHost ? -1 : S.order?.indexOf(S.myId) ?? -1;\n  if (me < 0 || !canRebase()) return null;\n",
+      "new": "  const me = S.isHost ? -1 : S.order?.indexOf(S.myId) ?? -1;\n  if (!canRebase()) return null;\n  if (me < 0) return S.moves;\n",
+      "expect": [
+        "観戦の人は送らない"
+      ]
+    },
+    {
+      "name": "ゲームに behind を渡さない",
+      "file": "app/js/main.js",
+      "old": "  opts.behind = !opts.canMove && canMove(game, st, res, true);",
+      "new": "  opts.behind = false;",
+      "expect": [
+        "裏から戻って打てない間だけ、ゲームに behind が付く（打つのは止めたまま）",
+        "戦争: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "王様ゲーム: 挑戦の途中で裏から戻っても、そのまま続く"
+      ]
+    },
+    {
+      "name": "代打の間・ほかの人の番・観戦・持ち時間切れでも behind を付ける",
+      "file": "app/js/main.js",
+      "old": "function canMove(game, st, res, late = false) { // late: 裏から戻った直後（behindAt）を除いて見る\n  if (res || S.full) return false;",
+      "new": "function canMove(game, st, res, late = false) { // late: 裏から戻った直後（behindAt）を除いて見る\n  if (res || S.full) return false;\n  if (late) return !!S.behindAt;",
+      "expect": [
+        "自分の席を CPU が代わりに打っている間は、behind が付かない",
+        "ほかの人の番で裏から戻ったときは、behind が付かない",
+        "観戦の人には、behind が付かない",
+        "持ち時間が切れたあと（ホストのおまかせを待つ間）は、behind が付かない"
+      ]
+    },
+    {
+      "name": "同時に動くゲームも止める",
+      "file": "app/js/main.js",
+      "old": "  if (S.behindAt && !game.realtime && !late) return false;",
+      "new": "  if (S.behindAt && !late) return false;",
+      "expect": [
+        "同時に動くゲーム（ヒット＆ブロー）では、behind が付かず、そのまま打てる"
+      ]
+    },
+    {
+      "name": "打てない間に「この人を隠す」を押すと、盤を空にする",
+      "file": "app/js/main.js",
+      "old": "!opts.canMove && !opts.behind;",
+      "new": "!opts.canMove;",
+      "expect": [
+        "王様ゲーム: 打てない間に「この人を隠す」を押しても、挑戦は消えない"
+      ]
+    },
+    {
+      "name": "戦争: 打てない間に選んだ札を捨てる",
+      "file": "app/js/games/sensou.js",
+      "old": "if ((!can && !o.behind) || chosen?.step",
+      "new": "if (!can || chosen?.step",
+      "expect": [
+        "戦争: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "戦争: 手が進んでも選んだ札を残す",
+      "file": "app/js/games/sensou.js",
+      "old": "|| chosen?.step !== s.step || chosenOf",
+      "new": "|| chosenOf",
+      "expect": [
+        "戦争: 裏にいる間に手が進んでいたら、選びかけは捨てる"
+      ]
+    },
+    {
+      "name": "ペンギンの氷割り: 打てない間に選びかけを捨てる",
+      "file": "app/js/games/koori.js",
+      "old": "if (picked?.key !== key || (!can && !o.behind)) picked = null;",
+      "new": "if (picked?.key !== key || !can) picked = null;",
+      "expect": [
+        "ペンギンの氷割り: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "シーソーにのせる: 打てない間に選びかけを捨てる",
+      "file": "app/js/games/seesaw.js",
+      "old": "if (picked?.key !== key || (!can && !o.behind)) picked = null;",
+      "new": "if (picked?.key !== key || !can) picked = null;",
+      "expect": [
+        "シーソーにのせる: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "ペンギンの氷割り: 打てない間も「『たたく』で決める」を出す",
+      "file": "app/js/games/koori.js",
+      "old": "${can ? '「たたく」で決める' : ''}",
+      "new": "「たたく」で決める",
+      "expect": [
+        "ペンギンの氷割り: 打てない間は「押すと決まる」の案内を出さず、届いたら戻る"
+      ]
+    },
+    {
+      "name": "シーソーにのせる: 打てない間も「もう一度押すとのせる」を出す",
+      "file": "app/js/games/seesaw.js",
+      "old": "${can ? 'もう一度押すとのせる' : ''}",
+      "new": "もう一度押すとのせる",
+      "expect": [
+        "シーソーにのせる: 打てない間は「押すと決まる」の案内を出さず、届いたら戻る"
+      ]
+    },
+    {
+      "name": "海賊のたる: 打てない間に選びかけを捨てる",
+      "file": "app/js/games/taru.js",
+      "old": "if (picked?.key !== key || (!o.canMove && !o.behind)) picked = null;",
+      "new": "if (picked?.key !== key || !o.canMove) picked = null;",
+      "expect": [
+        "海賊のたる: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "海賊のたる: 手が進んでも選びかけを残す",
+      "file": "app/js/games/taru.js",
+      "old": "if (picked?.key !== key || (!o.canMove && !o.behind)) picked = null;",
+      "new": "if (!o.canMove && !o.behind) picked = null;",
+      "expect": [
+        "海賊のたる: 裏にいる間に手が進んでいたら、選びかけは捨てる"
+      ]
+    },
+    {
+      "name": "かべ置き: 打てない間に置きかけの壁を捨てる",
+      "file": "app/js/games/kabe.js",
+      "old": "if ((!can && !o.behind) || (ui.mode",
+      "new": "if (!can || (ui.mode",
+      "expect": [
+        "かべ置きレース: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "かべ置き: 手が進んでも置きかけの壁を残す",
+      "file": "app/js/games/kabe.js",
+      "old": "${s.seed}:${s.n}:${s.ply}:${o.me}`; // 種を",
+      "new": "${s.seed}:${s.n}:${o.me}`; // 種を",
+      "expect": [
+        "かべ置きレース: 裏にいる間に手が進んでいたら、選びかけは捨てる"
+      ]
+    },
+    {
+      "name": "石取り: 打てない間に選んだ石を捨てる",
+      "file": "app/js/games/nim.js",
+      "old": "if ((!can && !o.behind) || picked?.step",
+      "new": "if (!can || picked?.step",
+      "expect": [
+        "石取り（1つの山）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "石取り（3つの山・分ける）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "石取り（残りを隠す）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "石取り（3つの山・残りを隠す）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "石取り: 手が進んでも選んだ石を残す",
+      "file": "app/js/games/nim.js",
+      "old": "|| picked?.step !== s.step || pickedOf",
+      "new": "|| pickedOf",
+      "expect": [
+        "石取り（1つの山）: 裏にいる間に手が進んでいたら、選びかけは捨てる",
+        "石取り（3つの山・分ける）: 裏にいる間に手が進んでいたら、選びかけは捨てる",
+        "石取り（残りを隠す）: 裏にいる間に手が進んでいたら、選びかけは捨てる",
+        "石取り（3つの山・残りを隠す）: 裏にいる間に手が進んでいたら、選びかけは捨てる"
+      ]
+    },
+    {
+      "name": "石取り: 打てない間も「取る」を押せる形にする",
+      "file": "app/js/games/nim.js",
+      "old": "        take.disabled = !can;\n        take.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'take', pile, k }); };\n        actions.append(take);\n      }\n      root",
+      "new": "        take.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'take', pile, k }); };\n        actions.append(take);\n      }\n      root",
+      "expect": [
+        "石取り（1つの山）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "石取り: 打てない間も「別の山に分ける」を押せる形にする",
+      "file": "app/js/games/nim.js",
+      "old": "        split.disabled = !can;\n",
+      "new": "",
+      "expect": [
+        "石取り（3つの山・分ける）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "石取り: 残りを隠すで、打てない間も「取る」を押せる形にする",
+      "file": "app/js/games/nim.js",
+      "old": "      take.disabled = !can;\n      take.onclick = () => { const { pile: p0,",
+      "new": "      take.onclick = () => { const { pile: p0,",
+      "expect": [
+        "石取り（残りを隠す）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "石取り: 3つの山の残りを隠すで、打てない間も「取る」を押せる形にする",
+      "file": "app/js/games/nim.js",
+      "old": "        take.disabled = !can;\n        take.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'take', pile, k }); };\n        actions.append(take);\n      } else",
+      "new": "        take.onclick = () => { const { pile, k } = picked; picked = null; o.onMove({ t: 'take', pile, k }); };\n        actions.append(take);\n      } else",
+      "expect": [
+        "石取り（3つの山・残りを隠す）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "いろあわせ: 打てない間に選びかけと宣言を捨てる",
+      "file": "app/js/games/colors.js",
+      "old": "    const hold = myTurn || o.behind;",
+      "new": "    const hold = myTurn;",
+      "expect": [
+        "いろあわせ（色選び）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "いろあわせ（まとめ出し）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "いろあわせ（7で交換の相手）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる",
+        "いろあわせ: 「いろあわせ！」の宣言は、裏から戻っても残り、出す札に付く"
+      ]
+    },
+    {
+      "name": "いろあわせ: 手が進んでも選びかけを残す",
+      "file": "app/js/games/colors.js",
+      "old": "if (!hold || picking?.step !== s.step || pickSeed",
+      "new": "if (!hold || pickSeed",
+      "expect": [
+        "いろあわせ（色選び）: 裏にいる間に手が進んでいたら、選びかけは捨てる",
+        "いろあわせ（まとめ出し）: 裏にいる間に手が進んでいたら、選びかけは捨てる",
+        "いろあわせ（7で交換の相手）: 裏にいる間に手が進んでいたら、選びかけは捨てる"
+      ]
+    },
+    {
+      "name": "いろあわせ: 打てない間も色を押せる形にする",
+      "file": "app/js/games/colors.js",
+      "old": "b.textContent = COLOR_NAME[c];\n        b.disabled = !myTurn;",
+      "new": "b.textContent = COLOR_NAME[c];",
+      "expect": [
+        "いろあわせ（色選び）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "いろあわせ: 打てない間も「まとめて出す」を押せる形にする",
+      "file": "app/js/games/colors.js",
+      "old": "      go.disabled = !myTurn;\n",
+      "new": "",
+      "expect": [
+        "いろあわせ（まとめ出し）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "いろあわせ: 打てない間も交換の相手を押せる形にする",
+      "file": "app/js/games/colors.js",
+      "old": "枚）`;\n        b.disabled = !myTurn;",
+      "new": "枚）`;",
+      "expect": [
+        "いろあわせ（7で交換の相手）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "いろあわせ: 番がひと回りしても宣言を残す",
+      "file": "app/js/games/colors.js",
+      "old": "pickSeed !== s.seed || !sameTurn) called",
+      "new": "pickSeed !== s.seed) called",
+      "expect": [
+        "いろあわせ: 裏にいる間に番がひと回りしていたら、前の番の宣言は消える"
+      ]
+    },
+    {
+      "name": "いろあわせ: 引いたら宣言を消す",
+      "file": "app/js/games/colors.js",
+      "old": "const sameTurn = s.step === callStep || (s.step === callStep + 1 && s.last?.p === me && s.last.t !== 'play');",
+      "new": "const sameTurn = s.step === callStep;",
+      "expect": [
+        "いろあわせ: 山から引いたあとは同じ番が続くので、宣言は残る"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 打てない間に挑戦と選びかけの命令を捨てる",
+      "file": "app/js/games/ousama.js",
+      "old": "  const mine = o.canMove || o.behind;",
+      "new": "  const mine = o.canMove;",
+      "expect": [
+        "王様ゲーム: 挑戦の途中で裏から戻っても、そのまま続く",
+        "王様ゲーム（命令）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 打てない間も「命令する！」を押せる形にする",
+      "file": "app/js/games/ousama.js",
+      "old": " || sel.lv === null || !!ui.cur.o.behind;",
+      "new": " || sel.lv === null;",
+      "expect": [
+        "王様ゲーム（命令）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 選ぶ欄を作り直さない描き直しで、「命令する！」の押せる・押せないを直さない",
+      "file": "app/js/games/ousama.js",
+      "old": "ui.lock?.(); return; }",
+      "new": "return; }",
+      "expect": [
+        "王様ゲーム（命令）: 打てない間に、押しても捨てられるボタンが無い"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 一度押せなくした「命令する！」を、届いても戻さない",
+      "file": "app/js/games/ousama.js",
+      "old": "ui.lock = () => { go.disabled = sel.num",
+      "new": "ui.lock = () => { go.disabled = go.disabled || sel.num",
+      "expect": [
+        "王様ゲーム（命令）: 裏から戻って打てない間も選びかけが残り、ホストの一覧が届いたらそのまま送れる"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 打てない間に終えた結果を、待たずに送って捨てられる",
+      "file": "app/js/games/ousama.js",
+      "old": "if (ui.cur.o.behind) setTimeout(tell, 200);",
+      "new": "if (false) setTimeout(tell, 200);",
+      "expect": [
+        "王様ゲーム: 打てない間に終えた結果は、ホストの一覧が届いてから1回だけ送る"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 時間切れのあとも結果を送る",
+      "file": "app/js/games/ousama.js",
+      "old": "if (!area.isConnected || ui.cur.s.i !== i || ui.cur.s.phase !== 'play') return;",
+      "new": "",
+      "expect": [
+        "王様ゲーム: 裏にいる間に時間切れになっていたら、前の挑戦の結果は送らない"
+      ]
+    },
+    {
+      "name": "ウミガメ: 打てない間に書きかけの欄を閉じる",
+      "file": "app/js/games/umigame.js",
+      "old": "    const live = !!(o.canMove || o.behind);",
+      "new": "    const live = !!o.canMove;",
+      "expect": [
+        "ウミガメのスープ: 自分で書いている問題の欄は、裏から戻って打てない間も閉じず、そのまま続きを書ける",
+        "ウミガメのスープ: 質問の欄も、打てない間は開いたまま。ボタンは押せない形で、届いたら戻る"
+      ]
+    },
+    {
+      "name": "ウミガメ: 打てない間もボタンを押せる形にする",
+      "file": "app/js/games/umigame.js",
+      "old": "querySelectorAll('button, select')) e.disabled = !!o.behind;",
+      "new": "querySelectorAll('button, select')) e.disabled = false;",
+      "expect": [
+        "ウミガメのスープ（出題者）: 打てない間はボタンと選択欄が押せない形で、届いたら戻る",
+        "ウミガメのスープ: 質問の欄も、打てない間は開いたまま。ボタンは押せない形で、届いたら戻る"
+      ]
+    },
+    {
+      "name": "ウミガメ: 届いてもボタンを押せない形のまま",
+      "file": "app/js/games/umigame.js",
+      "old": "renameEls(ui.names, handText); lock(); return;",
+      "new": "renameEls(ui.names, handText); if (o.behind) lock(); return;",
+      "expect": [
+        "ウミガメのスープ（出題者）: 打てない間はボタンと選択欄が押せない形で、届いたら戻る"
+      ]
+    },
+    {
+      "name": "ウミガメ: 打てない間も「直す」を押せる形にする",
+      "file": "app/js/games/umigame.js",
+      "old": "fix.disabled = !!o.behind;",
+      "new": "fix.disabled = false;",
+      "expect": [
+        "ウミガメのスープ: 質問に答えるボタンと「直す」も、打てない間は押せない形で、届いたら戻る"
+      ]
+    },
+    {
+      "name": "七並べ: 局面に種を持たせない",
+      "file": "app/js/games/sevens.js",
+      "old": "      n, seed, maxPass:",
+      "new": "      n, maxPass:",
+      "expect": [
+        "七並べ: 次の対局の手札は、マークと数の順に並ぶ",
+        "七並べ: 選びかけのジョーカーは、次の対局の同じ手番に残らない",
+        "対局ごとの覚えの鍵に種（s.seed）を使う遊びは、どれも局面に種を持っている"
+      ]
+    },
+    {
+      "name": "七並べ: ジョーカーの鍵に種を入れない",
+      "file": "app/js/games/sevens.js",
+      "old": "pickJoker === `${s.seed}:${s.step}:${me}`",
+      "new": "pickJoker?.split(':').slice(1).join(':') === `${s.step}:${me}`",
+      "expect": [
+        "七並べ: 選びかけのジョーカーは、次の対局の同じ手番に残らない"
+      ]
+    },
+    {
+      "name": "風船: 決まった回も、自分が押したところまでの数を出す",
+      "file": "app/js/games/fusen.js",
+      "old": "(s.stops[me] !== null || !local.has(lk))",
+      "new": "!local.has(lk)",
+      "expect": [
+        "風船ふくらまし: 途中まで押した回を CPU が代わりに決めたら、決まった数が出る（割れた）",
+        "風船ふくらまし: 途中まで押した回を CPU が代わりに決めたら、決まった数が出る（割れない）"
+      ]
+    },
+    {
+      "name": "風船: まだ届いていない自分の数を、局面の数で消す",
+      "file": "app/js/games/fusen.js",
+      "old": "(s.stops[me] !== null || !local.has(lk))",
+      "new": "(true || !local.has(lk))",
+      "expect": [
+        "風船ふくらまし: 自分で決めた手がまだ届いていない間は、自分の数のまま送り直す"
+      ]
+    },
+    {
+      "name": "かるた: 時間が切れても押せるまま",
+      "file": "app/js/games/karuta.js",
+      "old": "    if (mine) timeUp(",
+      "new": "    if (false) timeUp(",
+      "expect": [
+        "ことわざかるた・読み上げなし: 時間が切れたら「時間切れ！」と出て押せなくなり、作り直されてもそのまま",
+        "ことわざかるた・読み上げあり: 時間が切れたら「時間切れ！」と出て押せなくなり、作り直されてもそのまま"
+      ]
+    },
+    {
+      "name": "かるた: 取った人の画面にも「時間切れ！」を出す",
+      "file": "app/js/games/karuta.js",
+      "old": "    if (mine) timeUp(",
+      "new": "    if (s.phase === 'open') timeUp(",
+      "expect": [
+        "ことわざかるた・読み上げなし: 時間の中で決めた1回は送られ、あとで「時間切れ！」に替わらない"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 時間が切れても押せるまま",
+      "file": "app/js/games/heitai.js",
+      "old": "    if (todo) timeUp(",
+      "new": "    if (false) timeUp(",
+      "expect": [
+        "兵の振り分け: 時間が切れたら「時間切れ！」と出て押せなくなり、作り直されてもそのまま",
+        "兵の振り分け・使い回し: 時間が切れたら「時間切れ！」と出て押せなくなり、作り直されてもそのまま",
+        "兵の振り分け・決戦場: 時間が切れたら「時間切れ！」と出て押せなくなり、作り直されてもそのまま"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 決めた人の画面にも「時間切れ！」を出す",
+      "file": "app/js/games/heitai.js",
+      "old": "    if (todo) timeUp(",
+      "new": "    if (me !== null) timeUp(",
+      "expect": [
+        "兵の振り分け: 時間の中で決めた1回は送られ、あとで「時間切れ！」に替わらない"
+      ]
+    },
+    {
+      "name": "兵の振り分け: 時間が切れても「これで決まり」と配り方のボタンだけ押せる",
+      "file": "app/js/games/heitai.js",
+      "old": "[go, ...tools.children].forEach((b) => { b.disabled = true; });",
+      "new": "",
+      "expect": [
+        "兵の振り分け: 時間が切れたら「時間切れ！」と出て押せなくなり、作り直されてもそのまま"
+      ]
+    },
+    {
+      "name": "人狼: 隠しても、ボタンの名前の字を替えない",
+      "file": "app/js/games/jinro.js",
+      "old": "renameEls(ui.names, nameP); if (ui.tie)",
+      "new": "if (ui.tie)",
+      "expect": [
+        "人狼（投票）: 隠した人の名前は、選ぶボタンの字も替わる。ボタンは作り直さない",
+        "人狼（夜の行動）: 隠した人の名前は、選ぶボタンの字も替わる。ボタンは作り直さない"
+      ]
+    },
+    {
+      "name": "人狼: 「票が並んだので…」の名前の字を替えない",
+      "file": "app/js/games/jinro.js",
+      "old": "if (ui.tie) renameEls([[0, ui.tie]], tieText);",
+      "new": "",
+      "expect": [
+        "人狼: 「票が並んだので…」の文の名前も替わる"
+      ]
+    },
+    {
+      "name": "人狼: 待っている間の文の名前を替えない",
+      "file": "app/js/games/jinro.js",
+      "old": " if (ui.wait) renameEls([[0, ui.wait]], waitText);",
+      "new": "",
+      "expect": [
+        "人狼（投票を終えた人）: 待っている間の文の名前も、入り直し・隠すで替わる",
+        "人狼（夜の行動を終えた人）: 待っている間の文の名前も、入り直し・隠すで替わる"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 同じ場面の間、見出しの名前を替えない",
+      "file": "app/js/games/ousama.js",
+      "old": "ui.rename?.(nameP); ui.lock?.();",
+      "new": "ui.lock?.();",
+      "expect": [
+        "王様ゲーム: 自分の挑戦の途中で王様が入り直す・隠すと、見出しの名前が替わり、挑戦はそのまま続く",
+        "王様ゲーム: ほかの人の挑戦を見ている間も、「◯番は…」の名前が替わり、様子の欄は作り直さない",
+        "王様ゲーム: 命令を待つ間の「◯◯が命令を考えています…」の名前も替わる"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 名前が替わったら、挑戦の画面を作り直す",
+      "file": "app/js/games/ousama.js",
+      "old": "if (ui.stageKey === stageKey) { ui.rename?.(nameP);",
+      "new": "if (ui.stageKey === stageKey && ui.rename?.(nameP)) {",
+      "expect": [
+        "王様ゲーム: 自分の挑戦の途中で王様が入り直す・隠すと、見出しの名前が替わり、挑戦はそのまま続く",
+        "王様ゲーム: ほかの人の挑戦を見ている間も、「◯番は…」の名前が替わり、様子の欄は作り直さない"
+      ]
+    },
+    {
+      "name": "ワードウルフ: 当てる場面の札の名前の字を替えない",
+      "file": "app/js/games/wordwolf.js",
+      "old": "{ renameEls(ui.names, nameP); return; }",
+      "new": "return;",
+      "expect": [
+        "ワードウルフ（当てる場面）: 名前の札の字が替わり、打っている途中の欄はそのまま"
+      ]
+    },
+    {
+      "name": "ウミガメ: 「出題者を代わる」の名前の字を替えない",
+      "file": "app/js/games/umigame.js",
+      "old": "renameEls(ui.names, handText); lock();",
+      "new": "lock();",
+      "expect": [
+        "ウミガメのスープ: 「出題者を代わる」の選択欄の名前も替わり、書いている欄は閉じない"
+      ]
+    },
+    { "name": "手: 作った人の一覧に替わる前の一覧を控えない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "      const lost = unheardMoves(msg.moves);\n      if (lost) S.unsaid = { round: S.round, u: mu, n: msg.moves.length, moves: lost };\n",
+      "new": "",
+      "expect": [
+        "作った人の一覧が先に届いて自分の答えが消えても、続けて届く state のときに1回だけ送る"
+      ] },
+    { "name": "手: 控えた一覧を、手が進んだあとも使う",
+      "file": "app/js/main.js",
+      "old": " && held.n === moves.length ? held.moves : null;",
+      "new": " ? held.moves : null;",
+      "expect": [
+        "控えたあとに一覧が進んでいたら、送り直さない（断られた手が、あとの局面で勝手に打たれない）"
+      ] },
+    { "name": "手: 控えた一覧を、使ったあとも残す",
+      "file": "app/js/main.js",
+      "old": "    S.unsaid = null;\n    if (!sameRound",
+      "new": "    if (!sameRound",
+      "expect": [
+        "そのあとの state では、もう送らない"
+      ] },
+    { "name": "手: 作った人の一覧が届くたびに送り返す",
+      "file": "app/js/main.js",
+      "old": "      const lost = unheardMoves(msg.moves);\n      if (lost) S.unsaid = { round: S.round, u: mu, n: msg.moves.length, moves: lost };\n",
+      "new": "      const lost = unheardMoves(msg.moves);\n      if (lost) S.unsaid = { round: S.round, u: mu, n: msg.moves.length, moves: lost };\n      if (lost) send({ type: 'move', gameId: S.gameId, round: S.round, moves: lost, u: mu });\n",
+      "expect": [
+        "手の一覧が届いただけでは、送り返さない"
+      ] }
+  ]
+}

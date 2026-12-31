@@ -12,7 +12,7 @@
 //   - 玉の動きは打った人の端末で計算し、全部の玉の止まった位置（盤の横幅を 10000 とした整数）と、最初に当たった玉・落ちた玉を手として送る
 //     （端末どうしで結果が食い違わないように。ボウリングと同じ考え）。ほかの人の画面では、同じ打ち方で動きを再生してから送られた位置に合わせる。
 //   - 名前の札の数は、その人が落とした玉の数（反則で落としたのも数える。見た目だけで勝ち負けには使わない）。
-//   - CPU は落とせそうなポケットを探して狙うが、向きに 1〜3.5°のずれを入れ、強さも少しばらつかせて弱める。手玉を置けるときは狙いやすい所に置く。
+//   - CPU は落とせそうなポケットを探して狙うが、向きに 0.4〜2.0°のずれを入れ、強さも少しばらつかせて弱める。手玉を置けるときは狙いやすい所に置く。
 // 2026-11-02 の32回目の案（本人がおすすめどおり選んだ。分かれ目は Claude の判断）:
 //   - 詳細設定「玉の数」: 9個（最初。ナインボール）・6個（シックスボール。鍵は balls）。6個では1〜6番を3段の三角に並べ（1番が先頭・6番が後ろの段の真ん中）、
 //     6番を落とした人の勝ち。この文の「9番」は、6個のときは6番と読む（勝ちの玉の番号は topOf）。反則で落としたら戻すのも6番。
@@ -31,7 +31,7 @@
 //   - 残りの玉を名前の札に（エイトボールだけ）: 自分の組の7個を並べ、落とした玉は点線の丸。全部落としたら、まん中に8番を出す。組が決まるまでは灰色の丸7つ（札の高さを変えず、台を動かさないため）。
 //   - ねらう玉の輪: 自分の番に、当ててよい玉のまわりに白い輪（エイトボールは組が決まってから。それまでは14個全部に付いてしまうため）。「あなたの番」は状態の欄だけにし、台の上は「ねらうのは」だけ。
 //   - 相手のねらい: 番の人の画面が、引いている向きと強さ・手玉を置く所を 0.2秒おきに送りっぱなしにし（o.stream。1秒に5通まで）、ほかの人の画面に薄く出す。
-//     送る中身は { a: [向き x, y, 強さ]（×1000 の整数） | null, c: 手玉の位置 | null, n: 何打目, sd: 種 }。1.5秒届かなければ消す。CPU の番は出さない。
+//     送る中身は { a: [向き x, y, 強さ]（×1000 の整数） | null, c: 手玉の位置 | null, n: 何打目, sd: 種 }。1.5秒届かなければ向きを消す（手玉の位置は次の手まで残す）。CPU の番は出さない。
 //   - 決着の1打をもう一度: 勝ちの玉（8番・9番・6番）が落ちる 0.7秒前から 0.2秒後までを、台を暗くして 0.5倍で流し直し、玉の通った道を点線で残す（約1.8秒。判子はその分待つ）。
 //     8番を早く落とした負けでは、残っていた自分の組の玉を赤い輪で囲み、「まだ◯個」を添える。動きを減らす設定では流さない。
 //   - CPU の最初の1打は強さ 3.3〜3.7（前は平均 1.85 で、60局で1個も落ちなかった）。
@@ -39,7 +39,7 @@
 //   n が局面の打った数と同じときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle } from './util.js';
-import { scoreChips } from './party.js';
+import { scoreChips, fitInView } from './party.js';
 import { fitCanvas, toBoard, clamp } from './action.js';
 import { play } from '../sound.js';
 
@@ -228,7 +228,8 @@ const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-redu
 
 let ui = null;
 const animMs = (a) => (a.frames.length * 1000) / 30; // 打球を見せる長さ
-// ほかの人（CPU を含む）の打球が転がっている間か。その間は、打った結果（落とした数・勝ちの色・一言）を出さない。自分の打球は、見せ終えてから手を送るので当たらない
+const animLeft = () => (ui?.anim ? Math.max(0, ui.anim.at + animMs(ui.anim) - now()) : 0); // その残り（裏へ回ってその場で送った手（sendNow）は、転がりの途中で局面になる）
+// ほかの人（CPU を含む）の打球が転がっている間か。その間は、打った結果（落とした数・勝ちの色・一言）を出さない。自分の打球は、見せ終えてから手を送るので当たらない（裏へ回ったときだけは先に送るので、残りはほかの人の打球と同じ。sendNow）
 // 決着の1打をもう一度見せている間も同じ（判子より先に勝ち負けが読めないように）
 const rolling = () => (!!ui.anim && !ui.anim.send) || !!ui.rep;
 
@@ -260,10 +261,11 @@ function sendAim() {
   ui.aimSent = { key, at: t };
   o.stream({ a, c, n: s.shots, sd: s.seed });
 }
-// 番の人（自分でない人）から届いているねらい
+// 番の人（自分でない人）から届いているねらい。1.5秒とだえたら向きは消すが、手玉の位置（c）は次の手が届く（n が進む）まで残す（打つと送りが止まり、転がりを見せ終えるまで手が届かないため）
 function aimSeen() {
   const { s } = ui.cur, d = ui.seen?.[s.turn];
-  return s.winner === null && s.turn !== ui.me && !ui.anim && d && d.n === s.shots && d.sd === s.seed && now() - d.at < AIM_GONE_MS ? d : null;
+  if (s.winner !== null || s.turn === ui.me || ui.anim || !d || d.n !== s.shots || d.sd !== s.seed) return null;
+  return now() - d.at < AIM_GONE_MS ? d : { ...d, a: null };
 }
 
 function draw() {
@@ -362,10 +364,13 @@ function draw() {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fff';
   ctx.font = `bold ${Math.max(12, k * 0.04)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
-  const last = s.winner !== null && rolling() ? s.last : null; // 決着の1打が転がっている間は、打つ前の字のまま
+  const last = rolling() ? s.last : null; // ほかの人の1打・決着の1打が転がっている間は、打つ前の字のまま
   if (s.winner === null || last) {
     const p = last ? last.p : s.turn;
-    ctx.fillText(`${p === ui.me ? '' : `${o.names[p]}の番 ・ `}ねらうのは ${aimText(last ? { ...s, balls: last.from, group: last.group } : s, p)}`, k / 2, T * k - 8 > 10 ? T * k * 0.7 : 14); // 自分の番は状態の欄の「あなたのターン」だけにする
+    const head = `${p === ui.me ? '' : `${o.names[p]}の番 ・ `}ねらうのは ${aimText(last ? { ...s, balls: last.from, group: last.group } : s, p)}`; // 自分の番は状態の欄の「あなたのターン」だけにする
+    const hw = ctx.measureText(head).width; // 名前が長いときは、台の幅に収まるまで字を小さくする
+    if (hw > k * 0.94) ctx.font = `bold ${(Math.max(12, k * 0.04) * k * 0.94) / hw}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
+    ctx.fillText(head, k / 2, T * k - 8 > 10 ? T * k * 0.7 : 14);
   }
   const age = now() - ui.msgAt;
   if (ui.msg && age >= 0 && age < 2200) { // msgAt は転がり終わる時刻なので、それまでは出さない
@@ -445,17 +450,32 @@ function drawBall(ctx, k, b) {
   }
 }
 
+// 玉がポケットに落ちたコマで落ちた音を鳴らす（同じ描き替えで2つ以上なら1回）
+function dropSound() {
+  const a = ui.anim;
+  if (!a) return;
+  const n = a.frames[Math.min(a.frames.length - 1, Math.floor((now() - a.at) / (1000 / 30)))].length;
+  if (n < (a.left ?? a.frames[0].length)) play('drop');
+  a.left = n;
+}
+
 function loop(token) {
   if (ui !== token || !ui.canvas.isConnected) return;
   if (ui.wrap.clientWidth !== ui.boxW) resize();
+  dropSound();
   if (ui.anim && now() - ui.anim.at > animMs(ui.anim)) {
     const a = ui.anim;
     ui.anim = null;
-    if (a.pot.length) play('drop');
-    if (a.send) ui.cur.o.onMove(a.send);
+    if (a.send) { hideInfo(); ui.cur.o.onMove(a.send); } // 送った手が断られても、一言は見えるように戻す
     else if (!ui.rep) drawHead(true); // 待たせていた分を出す（決着のあとは main.js が盤を描き直さないので、ここで）
   }
   if (ui.rep && !ui.anim && now() >= ui.rep.end) { ui.rep = null; drawHead(true); }
+  // 決着の1打を見せている間に上の欄が増えて台が下がったら、下のポケットまで見える所へ送る（ゲストの画面では、成績の行がホストの知らせのあとで増えるので、場所が変わるたびに見る。
+  // 決着のあとの描き直しでは main.js が render を呼ばないことがあるので、ここで見る）
+  if (ui.cur.s.winner !== null && rolling()) {
+    const y = Math.round(ui.canvas.getBoundingClientRect().top + window.scrollY);
+    if (y !== ui.fitY) { ui.fitY = y; fitInView(ui.canvas, ui.canvas); }
+  }
   sendAim();
   draw();
   requestAnimationFrame(() => loop(token));
@@ -513,7 +533,7 @@ function drawHead(fresh) {
   const { s, o } = ui.cur;
   const x = s.last, wait = rolling(), over = s.winner !== null;
   const got = wait ? s.got.map((v, p) => (x.got0 ? x.got0[p] : p === x.p ? v - x.pot.length : v)) : s.got;
-  const chips = scoreChips({ ...o, fresh }, got, { turn: !over ? s.turn : wait ? x.p : null, won: over && !wait ? [s.winner] : [] });
+  const chips = scoreChips({ ...o, fresh }, got, { turn: wait ? x.p : over ? null : s.turn, won: over && !wait ? [s.winner] : [] }); // 転がっている間は打った人の札のまま（台の上の「○○の番」とそろえる）
   chips.querySelectorAll('.pt-score small').forEach((e) => { e.textContent = '個'; });
   if (isEight(s)) { // エイトボール: 数の代わりに、自分の組の残りの玉を並べる
     const st = wait ? { ...s, balls: x.from, group: x.group } : s;
@@ -522,27 +542,45 @@ function drawHead(fresh) {
   const info = document.createElement('p');
   info.className = 'cc-log bl-info';
   const lastTxt = wait ? '' : shotMsg(s);
-  info.textContent = over ? '' : (lastTxt ? lastTxt + '　' : '') + (ui.mine && s.hand ? '手玉を好きな所に置ける' : '');
+  info.textContent = over ? '' : (lastTxt ? lastTxt + '　' : '') + (ui.mine && s.hand && !wait ? '手玉を好きな所に置ける' : '');
   chips.scrollLeft = ui.chips.scrollLeft;
   ui.chips.replaceWith(chips);
   ui.info.replaceWith(info);
   Object.assign(ui, { chips, info });
+  hideInfo();
 }
+// 自分の打球が転がっている間は、札の下の一言（前の1打の結果・「手玉を好きな所に置ける」）を見えなくする。字を消すと2行のときに台が上へずれるので、場所は残す
+function hideInfo() { ui.info.style.visibility = ui.anim?.send ? 'hidden' : ''; }
 
-// 打つ（自分の画面）: 動きを計算して見せ、見せ終わったら手を送る
+// 打つ（自分の画面）: 動きを計算して見せ、見せ終わったら手を送る（その前に裏へ回ったら、下の visibilitychange がその場で送る）
 function shoot(s, o, vx, vy) {
+  vx = Math.round(vx * U) / U; vy = Math.round(vy * U) / U; // 送る速さに丸めてから計算する（丸める前の速さで計算すると、ほかの人の画面の転がりが途中から別の道になる）
   const balls = ballsOf(s);
   const cueAt = ui.place ?? balls.find((b) => b.id === 0);
   const start = balls.filter((b) => b.id !== 0).concat([{ id: 0, x: cueAt.x, y: cueAt.y }]);
   const res = simulate(start, vx, vy, { record: true });
   ui.place = null;
   ui.anim = {
-    frames: res.frames, at: now(), pot: res.pot, n: s.shots,
+    frames: res.frames, at: now(), n: s.shots,
     send: { t: 'shot', n: s.shots, cx: Math.round(cueAt.x * U), cy: Math.round(cueAt.y * U), vx: Math.round(vx * U), vy: Math.round(vy * U), b: res.balls.map((b) => [b.id, Math.round(b.x * U), Math.round(b.y * U)]), pot: res.pot, first: res.first, d: res.d },
   };
   ui.shown = s.shots + 1; // 自分の打った手は再生し直さない
+  hideInfo();
   play('smack');
 }
+
+// 打った玉が転がっている間に裏へ回ったら、手をその場で送る（転がりは戻ってから見せ終える）。戻ってから送る形だと、裏から戻った直後は main.js がホストの一覧を待って
+// 打たせない（fallBehind）ので、打った1打が黙って消えた。読み込み直し・裏での終了でも残る
+function sendNow() {
+  const a = ui?.anim;
+  if (!a?.send || !ui.canvas.isConnected) return;
+  const m = a.send;
+  a.send = null;
+  ui.cur.o.onMove(m);
+  if (ui.anim === a && ui.cur.s.shots === m.n) a.send = m; // 断られた（代打が戻る前など、まだ打てない間）。見せ終えたところでもう一度送る
+}
+if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'hidden') sendNow(); });
+if (typeof window !== 'undefined') window.addEventListener?.('pagehide', sendNow);
 
 export default {
   id: 'billiards',
@@ -569,8 +607,9 @@ export default {
 
   turn(s) { return s.winner === null ? s.turn : null; },
   canAct(s, p) { return s.winner === null && s.turn === p; },
-  result(s) { return s.winner === null ? null : { winner: s.winner, top: topOf(s), ...(s.last?.bust ? { bust: true } : {}) }; },
+  result(s) { return s.winner === null ? null : { winner: s.winner, top: topOf(s), ...(s.last?.bust ? { bust: true, ...(s.last.foul ? { foul: true } : {}) } : {}) }; },
   sound() { return null; }, // 打つ音・落ちる音は動きを見せる中で鳴らす
+  turnLag() { return Math.round(animLeft()); }, // 「あなたのターン」の音と帯は、相手の玉が止まってから
   // CPU は前の打球の動き（d は 1/30 秒の数）を見せ終わってから打つ
   cpuDelay(s) { return 1400 + ((s.last?.d ?? 0) * 1000) / 30; },
   ffDelay(s) { return this.cpuDelay(s) - 1200; }, // 早送りでは考える間だけ縮め、玉の転がりは見せ終わる
@@ -707,7 +746,7 @@ export default {
     const err = (((0.4 + Math.random() * 1.6) * Math.PI) / 180) * (Math.random() < 0.5 ? -1 : 1);
     const a = Math.atan2(plan.ay, plan.ax) + err;
     const speed = brk ? 3.3 + Math.random() * 0.4 : clamp((0.6 + plan.dist * 0.9) * (0.85 + Math.random() * 0.3), 0.6, MAX_V);
-    const vx = Math.cos(a) * speed, vy = Math.sin(a) * speed;
+    const vx = Math.round(Math.cos(a) * speed * U) / U, vy = Math.round(Math.sin(a) * speed * U) / U; // 送る速さに丸めてから計算する（shoot と同じ）
     const start = balls.filter((b) => b.id !== 0).concat([{ id: 0, x: plan.from.x, y: plan.from.y }]);
     const res = simulate(start, vx, vy);
     return {
@@ -716,7 +755,7 @@ export default {
     };
   },
 
-  resultText(res, me, pn) { const top = res.top ?? 9; if (res.bust) return res.winner === me ? 'あなたの勝ち！🎉 相手が8番を落としてしまった' : `${pn(res.winner)}の勝ち！（8番を先に落としてしまった）`; return res.winner === me ? `あなたの勝ち！🎉 ${top}番を落とした` : `${pn(res.winner)}の勝ち！（${top}番を落とした）`; },
+  resultText(res, me, pn) { const top = res.top ?? 9; if (res.bust) return res.winner === me ? 'あなたの勝ち！🎉 相手が8番を落としてしまった' : `${pn(res.winner)}の勝ち！（${pn(1 - res.winner)}が${res.foul ? '反則で8番を落とした' : '8番を先に落とした'}）`; return res.winner === me ? `あなたの勝ち！🎉 ${top}番を落とした` : `${pn(res.winner)}の勝ち！（${top}番を落とした）`; },
 
   // 番の人のねらい（見た目だけ。届かなくても対局はずれない）
   onStream(d, from) {
@@ -753,14 +792,14 @@ export default {
       ui.anim = null;
       ui.rep = null;
       if (x && x.n === s.shots - 1 && !fresh && !(over && calm())) { // 動きを減らす設定では main.js が判子を待たせないので、決着の1打は止まった所から出す
-        ui.anim = { frames: framesOf(x).concat([ballsOf(s).map((b) => [b.id, b.x, b.y])]), at: now(), pot: x.pot, send: null };
+        ui.anim = { frames: framesOf(x).concat([ballsOf(s).map((b) => [b.id, b.x, b.y])]), at: now(), send: null };
         play('smack');
       }
     }
     // 決着の1打をもう一度（自分の打った手でも）。判子と勝ち負けの音・文は、玉が止まって流し直しが終わってから（main.js の render）
     if (s.winner !== null && o.fresh && !fresh && !calm() && s.last && ui.repN !== s.last.n) {
       ui.repN = s.last.n;
-      const rest = ui.anim ? animMs(ui.anim) : 0, top = topOf(s), frames = framesOf(s.last), range = replayRange(frames, top);
+      const rest = animLeft(), top = topOf(s), frames = framesOf(s.last), range = replayRange(frames, top);
       if (range) {
         const at = now() + rest + REP_WAIT;
         ui.rep = { frames, top, from: range[0], to: range[1], at, end: at + ((range[1] - range[0] + 1) * 1000 * REP_SLOW) / 30 };
@@ -777,11 +816,14 @@ export default {
     if (s.last && (ui.lastMsgN ?? -1) < s.last.n) {
       ui.lastMsgN = s.last.n;
       ui.msg = shotMsg(s);
-      ui.msgAt = ui.rep ? ui.rep.end : now() + (ui.anim ? animMs(ui.anim) : 0);
+      ui.msgAt = ui.rep ? ui.rep.end : now() + animLeft();
     }
     ui.canPlace = myTurn && s.hand;
-    if (!ui.canPlace) ui.place = null;
-    else if (!ui.place) {
+    // 置いた所は、自分の番の同じ1打の間は残す（裏から戻った直後など、少しの間打てないだけのときに捨てない）
+    const placing = me !== null && s.winner === null && s.turn === me && s.hand;
+    if (!placing || ui.placeN !== s.shots) ui.place = null;
+    if (placing && !ui.place) {
+      ui.placeN = s.shots;
       const c = s.balls.find(([id]) => id === 0);
       const def = c && canPlace(s, c[1] / U, c[2] / U) ? { x: c[1] / U, y: c[2] / U } : [[0.5, 1.6], [0.3, 1.6], [0.7, 1.6], [0.5, 1.7], [0.5, 1.2]].map(([x, y]) => ({ x, y })).find((q) => canPlace(s, q.x, q.y));
       ui.place = def ?? { x: 0.5, y: 1.7 };

@@ -33,6 +33,7 @@ const ids = [
 // 番の回る盤と札（2026-12-26）。局面が STALL_MS 変わらなければ「止まった」（ここに足すのは、だれかが打てばすぐ次へ進むゲームだけ。問題の締め切りを待つゲームは入れない）
 const WATCH = ['koori', 'reversi', 'connect4', 'shogi', 'mancala', 'kaisen', 'tasuu', 'kousen', 'hasami', 'dots', 'daifugo', 'colors', 'babanuki', 'sevens', 'poker', 'doubt', 'gomoku', 'cube4', 'kabe', 'akari', 'memory'];
 const STALL_MS = 15000;
+// ダウトは自動の打ち方だと決着まで2分〜9分とばらつき、上限で切れることがある（2027-01-01 に4回流して2回）。「5 局面が15秒変わらないことが無い」が OK なら、止まったのではない
 ids.push(...WATCH);
 const CHAINS = { 'chain-board1': ['reversi', 'mancala', 'dots'], 'chain-board2': ['shogi', 'tasuu', 'kousen', 'kaisen'], 'chain-board3': ['hasami', 'cube4', 'gomoku', 'kabe', 'akari'], 'chain-card1': ['daifugo', 'colors', 'sevens'], 'chain-card2': ['babanuki', 'poker', 'memory', 'doubt'] };
 // 進行の変わる詳細設定をありにした形（名前 → [ゲーム, 引数]）

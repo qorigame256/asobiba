@@ -1,0 +1,140 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/review1231-score.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "2",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/review1231-score.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "出て戻った人の成績を、新しい id に続けない（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "if (!joinBack(msg.from, dev)) joinPast(msg.from, dev);",
+   "new": "joinPast(msg.from, dev);",
+   "expect": [
+    "back"
+   ],
+   "env": {
+    "CHECK_ONLY": "back"
+   }
+  },
+  {
+   "name": "途中の席の決着を、前の id に付ける（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "const now = (id) => S.swaps?.[id] ?? id; // 途中で",
+   "new": "const now = (id) => id; // 途中で",
+   "expect": [
+    "back"
+   ],
+   "env": {
+    "CHECK_ONLY": "back"
+   }
+  },
+  {
+   "name": "お開きと部屋のまとめに、前回の分も数える（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "return Math.max(0, at(S.tally) - at(S.tally?.from));",
+   "new": "return Math.max(0, at(S.tally));",
+   "expect": [
+    "back"
+   ],
+   "env": {
+    "CHECK_ONLY": "back"
+   }
+  },
+  {
+   "name": "続きから数える札を、いちばん新しい部屋の分にする（直す前の形）",
+   "file": "app/js/main.js",
+   "old": ".sort((a, b) => here0(b) - here0(a))[0];",
+   "new": "[0];",
+   "expect": [
+    "card"
+   ],
+   "env": {
+    "CHECK_ONLY": "card"
+   }
+  },
+  {
+   "name": "遊びを決めていない部屋でも「観戦へ」を出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "S.isHost && inLobby() && GAMES[gameNow()]?.multi",
+   "new": "S.isHost && inLobby() && GAMES[S.gameId]?.multi",
+   "expect": [
+    "card"
+   ],
+   "env": {
+    "CHECK_ONLY": "card"
+   }
+  },
+  {
+   "name": "札を次の対局の途中でも出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  if (midGame()) { getsAt = Date.now() + GET_WAIT_MS; setTimeout(popGets, 500); return; }\n",
+   "new": "",
+   "expect": [
+    "pop"
+   ],
+   "env": {
+    "CHECK_ONLY": "pop"
+   }
+  },
+  {
+   "name": "札を次の対局が始まっても消さない（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  if (!res) document.querySelector('.get-pop')?.remove(); // 出ている間に次の対局が始まった\n",
+   "new": "",
+   "expect": [
+    "pop"
+   ],
+   "env": {
+    "CHECK_ONLY": "pop"
+   }
+  },
+  {
+   "name": "札を小窓より上に出す（直す前の形）",
+   "file": "app/css/style.css",
+   "old": "transform: translateX(-50%); z-index: 49; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26;",
+   "new": "transform: translateX(-50%); z-index: 60; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26;",
+   "expect": [
+    "pop"
+   ],
+   "env": {
+    "CHECK_ONLY": "pop"
+   }
+  },
+  {
+   "name": "札を盤より下に出す",
+   "file": "app/css/style.css",
+   "old": "transform: translateX(-50%); z-index: 49; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26;",
+   "new": "transform: translateX(-50%); z-index: -1; display: flex; gap: 8px; padding: 10px; border-radius: 16px; background: #2d2a26;",
+   "expect": [
+    "pop"
+   ],
+   "env": {
+    "CHECK_ONLY": "pop"
+   }
+  }
+ ]
+}

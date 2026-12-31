@@ -21,8 +21,8 @@ const PEACE_ODDS = 0.25; // ウルフがいない回になる見込み
 const NONE = -1; // 投票の「ウルフはいない」
 // 手: { p, t: 'tovote' }（p = -1 はホストの時間切れ）/ { p, t: 'vote', to（-1 は「ウルフはいない」）, v: 何回目の投票か } / { p, t: 'guess', text } / { p, t: 'giveup' } / { p, t: 'judge', ok }
 
-import { mulberry32, esc, askSure } from './util.js';
-import { kana, timeBar, since, voteArrows, pointTalk, pointStream, holdToSee } from './party.js';
+import { mulberry32, esc, askSure, tapUp } from './util.js';
+import { kana, timeBar, since, voteArrows, pointTalk, pointStream, holdToSee, renameEls } from './party.js';
 import { PAIRS } from './wordwolf-data.js';
 import { shown } from '../filter.js';
 
@@ -181,8 +181,9 @@ export default {
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const b = (p) => `<b>${esc(nameP(p))}</b>`;
     const keepInput = s.phase === 'guess' && me === s.accused && !o.watching && root.querySelector('.ww-guess input');
-    if (keepInput && ui.key === `${s.seed}:guess`) return; // 打っている途中の入力欄を作り直さない（スマホのキーボードが閉じるため）
+    if (keepInput && ui.key === `${s.seed}:guess`) { renameEls(ui.names, nameP); return; } // 打っている途中の入力欄を作り直さない（スマホのキーボードが閉じるため）
     ui.key = `${s.seed}:${s.phase}`;
+    ui.names = []; // 名前の札の字（「この人を隠す」・席の交代で字だけ替える）
     root.innerHTML = '';
     root.className = 'board ww';
 
@@ -197,6 +198,7 @@ export default {
       const name = document.createElement('div');
       name.className = 'cc-opp-name';
       name.textContent = nameP(p);
+      ui.names.push([p, name]);
       chip.append(name);
       const extra = document.createElement('div');
       extra.className = 'pt-extra';
@@ -244,7 +246,7 @@ export default {
       const timer = setInterval(() => { if (!left.isConnected) clearInterval(timer); else tick(); }, 500);
       root.append(left, timeBar(key, limit));
       note('通話などで、お題について話し合ってください。お題の言葉そのものは言わないように');
-      if (me !== null && !o.watching) row(button('話し合いを終えて投票へ', 'secondary', () => { askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote' }); }); }));
+      if (me !== null && !o.watching) row(button('話し合いを終えて投票へ', 'secondary', () => { if (ui.key === `${s.seed}:talk`) askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote' }); }); }));
     } else if (s.phase === 'vote') {
       const cand = (c) => (c === NONE ? '<b>ウルフはいない</b>' : b(c));
       if (s.vote === 2) note(`票が並んだので、${s.cands.map(cand).join('・')}の中からもう一度投票します`);
@@ -336,6 +338,6 @@ function button(text, cls, onClick) {
   b.type = 'button';
   b.className = 'btn ' + cls;
   b.textContent = text;
-  b.onclick = onClick;
+  tapUp(b, onClick); // 押している間にほかの人の票が届くと作り直される
   return b;
 }

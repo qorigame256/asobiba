@@ -639,6 +639,12 @@ function perft(board, hands, side, d) {
       const n = shogi.apply(guard, shogi.cpu(guard, 0, { cpu: 'strong' }));
       if (n && !legalMoves(n.board, n.hands, 1).some((r) => shogi.apply(n, r).result)) safe++;
     }
+    let weak = 0; // よわい CPU も、王手将棋では相手の返しまで読む（適当に指すのは 15%）
+    for (let i = 0; i < 40; i++) {
+      const n = shogi.apply(guard, shogi.cpu(guard, 0, { cpu: 'weak' }));
+      if (n && !legalMoves(n.board, n.hands, 1).some((r) => shogi.apply(n, r).result)) weak++;
+    }
+    check('王手将棋: よわい CPU も、次に王手をかけられる形をたいてい避ける', weak >= 24, `${weak}/40`);
     const can = legalMoves(guard.board, guard.hands, 0).some((m) => { const n = shogi.apply(guard, m); return !legalMoves(n.board, n.hands, 1).some((r) => shogi.apply(n, r).result); });
     check('王手将棋: つよい CPU は、防げる王手を防ぐ', !can || safe === 4, `防げる=${can} ${safe}/4`);
     check('王手将棋: 上の局面は防げる形', can);

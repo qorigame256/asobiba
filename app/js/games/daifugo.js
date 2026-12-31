@@ -43,7 +43,7 @@
 //     配りの種は対局の種と回の数から（handSeed。1回目は今までと同じ配り）。局面の match（{ of, no, pts, seed, gain: その回の点 }）。
 //     対局をまたぐ順位の引き継ぎ（carry）は合計点の順（同じ点なら最後の回の順位で決める）。1回のときは match を持たず、今までと全く同じ局面。
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, tapUp } from './util.js';
 import { JOKER, SUITS, SUIT_MARK, suitOf, rankOf, rankLabel, makeDeck, cardEl, cardLabel, fanHand, dragSort, ownOrder, setOwnOrder, peekBox } from './cards.js';
 
 const power = (c) => {
@@ -330,6 +330,7 @@ const clone = (s) => ({
 /* ---------- 画面 ---------- */
 
 let sel = { key: null, cards: [] }; // 選んでいる札（通信で描き直されても消えないよう外に持つ）
+let drawNow = null; // 最後に描いた局面で描き直す（押している間に作り直された「並べ方」のボタンが使う）
 // 出せる札が無いときの自動パス（2026-10-26 本人の依頼）。同じ局面で2回送らないよう、送った局面を覚える
 let autoPassKey = null;
 const AUTO_PASS_MS = 1200;
@@ -750,6 +751,7 @@ export default {
     const key = `${s.seed}:${s.step}:${me}`; // 種を入れないと、始め直した対局の同じ手番に、前に選んだ札が残る
     if (sel.key !== key) sel = { key, cards: [] };
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
+    drawNow = draw;
 
     root.innerHTML = '';
     root.className = 'board df';
@@ -925,12 +927,12 @@ export default {
       ord.type = 'button';
       ord.className = 'btn secondary small df-order'; // 枠のあるボタンにする（2026-11-17 見た目の点検。枠の無いボタンは中の余白だけ左がずれて見えた）
       ord.textContent = suitOrder ? '並べ方: マーク順 → 強さ順にする' : '並べ方: 強さ順 → マーク順にする';
-      ord.onclick = () => {
+      tapUp(ord, () => { // 押している間にほかの人が出すと作り直される
         suitOrder = !suitOrder;
         setOwnOrder(ownKey, null); // 指で並べ替えた順は捨てて、選んだ並べ方にする
         try { localStorage.setItem(ORDER_KEY, suitOrder ? 'suit' : 'power'); } catch { /* 覚えられなくても切り替えはできる */ }
-        draw();
-      };
+        drawNow();
+      });
       head.append(ord);
       if (suitOrder) {
         const k = document.createElement('small');

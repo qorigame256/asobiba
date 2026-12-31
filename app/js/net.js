@@ -78,7 +78,7 @@ export function connectRoom(code, myId, onMessage, onStatus, onSelf) {
   const allow = sendBudget();
   const fresh = makeSieve();
   let seq = 0, closed = false, told = null;
-  let kept = []; // 送った qos 1 の知らせ { body, at, on: 送った中継サーバー }。どこにもつながっていない間の分は、つながるまで残す
+  let kept = []; // 送った qos 1 の知らせ { body, at, kind・list（publish）, on: 送った中継サーバー }。どこにもつながっていない間の分は、つながるまで残す
 
   // どれか1つでもつながっていれば 'ready'。初めの 'connecting' は、全部がつながらないと分かってから。つながったあとは、使えるものが無くなったらすぐ（片方だけの不調では知らせない）
   const tell = () => {
@@ -108,9 +108,12 @@ export function connectRoom(code, myId, onMessage, onStatus, onSelf) {
     const down = () => { l.state = 'down'; tell(); };
     client.on('connect', () => {
       client.subscribe(topic, { qos: 1 }, (err) => {
+        const more = !err && told === 'ready'; // もう1つでつながっていたところへ、あとからつながった・切れていたのが戻った
         l.state = err ? 'error' : 'ready';
         if (!err) flush(l);
         tell();
+        // 前のつなぎでは割れていて返事が届いていないことがあるので、合わせ直してもらう（flush の送り直しは同じ番号なので、相手が先に受け取っていると捨てられ、返事が来ない）
+        if (more && !closed) onStatus('ready', true);
       });
     });
     client.on('reconnect', down);
@@ -131,8 +134,11 @@ export function connectRoom(code, myId, onMessage, onStatus, onSelf) {
     const up = links.filter((l) => l.state === 'ready');
     const body = JSON.stringify({ ...msg, from: myId, _n: [tag, seq++, qos === 0 ? 1 : 0] });
     if (qos === 0) { for (const l of up) l.client.publish(topic, body, { qos }); return; }
-    const now = Date.now(), k = { body, at: now, on: new Set() };
-    kept = kept.filter((x) => !x.on.size || now - x.at < KEEP_MS);
+    // いまの様子をまるごと送る種類（LATEST）は、種類と宛先ごとに、いちばん新しい1通だけを残す（2027-01-01）。古い分も送り直すと、つなぎ直したばかりで makeSieve の覚えが空の人が、
+    // 始まる前の部屋の様子を受け取って一瞬待合室に戻り、選びかけが消えた。手の一覧だけは、新しい一覧が古い一覧の続きのときに限る（入っていない手は、ホストが足し直す。main.js の rebase）
+    const now = Date.now(), kind = LATEST.has(msg.type) ? `${msg.type}|${msg.to ?? ''}` : null;
+    const list = msg.type === 'move' ? `${JSON.stringify(msg.moves ?? []).slice(0, -1)},` : '', k = { body, at: now, kind, list, on: new Set() };
+    kept = kept.filter((x) => (!x.on.size || now - x.at < KEEP_MS) && !(kind && x.kind === kind && list.startsWith(x.list)));
     kept.push(k);
     for (const l of up) put(l, k);
   };

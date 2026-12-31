@@ -4,7 +4,7 @@
 // 通信の遅れは「画面に出るのが遅れる」だけなので、ゲストが不利にならない。ホストはこの値を比べて順位を決める。
 // CPU の速さも、ホストの画面に出てからの経過時間で表す（cpu() はホストの端末だけで動くので、ここの時計を使ってよい）。
 
-import { esc } from './util.js';
+import { esc, tapUp } from './util.js';
 
 const shownAt = new Map();
 // 途中から開いた画面（見に来た人・読み込み直した人）に、遊んでいる人の時計を渡す（2026-12-24。前は開いた時から数え始め、「残り◯秒」や動く物が遅れていた）。
@@ -247,12 +247,13 @@ function showGain(chip, val, p, v) {
 // 低い画面（iPhone SE など）で、押す所（bottom）が画面の下にはみ出すとき、top の上の端が隠れない範囲でページを送る（2026-12-22）。
 // 収まっていれば何もしない。描き直しの途中で長さを測らない決まり（CLAUDE.md）のため、描き終わってから測る。
 // canvas の大きさは次の描き替えで決まるので、描き替えを2回待つ（すぐ測ると送り足りない）。画面が隠れて描き替えが止まっているときは 0.3秒で測る
+const adHigh = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-h')) || 0; // App Store 版の帯広告の高さ（画面の下に重なる。ウェブ版は 0）
 export function fitInView(top, bottom) {
   let done = false;
   const fit = () => {
     if (done || !top.isConnected || !bottom.isConnected) return;
     done = true;
-    const over = Math.max(bottom.getBoundingClientRect().bottom, top.getBoundingClientRect().bottom) + 8 - window.innerHeight; // 横向きでは絵とボタンが横に並ぶので、低いほうを見る
+    const over = Math.max(bottom.getBoundingClientRect().bottom, top.getBoundingClientRect().bottom) + 8 - (window.innerHeight - adHigh()); // 横向きでは絵とボタンが横に並ぶので、低いほうを見る
     const y = top.getBoundingClientRect().top - 4;
     if (over > 0) window.scrollBy(0, Math.min(over, Math.max(0, y)));
     else if (y < -4 && isLandLow()) window.scrollBy(0, y); // 横向きの低い画面では、下へ送りすぎていたときも絵の上の端に合わせる
@@ -264,10 +265,16 @@ export function fitInView(top, bottom) {
 // スマホを横にしたとき（style.css の「横向きの低い画面」と同じ条件）の、絵の横幅の上限。絵を左に画面の高さいっぱいまで、右にボタンを並べる。
 // ratio: 絵の高さ ÷ 横幅。share: 盤の横幅のうち絵が使ってよい割合。横向きの低い画面でなければ上限なし（2026-12-22 の点検）
 const isLandLow = () => typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+// 横向きの低い画面でだけ、鍵ごとに1回、押す物（bottom）が見える所までページを送る（2027-01-01。縦向きでは前から送っていない遊びで使う）
+let landFit = null;
+export function fitLand(key, top, bottom) {
+  if (landFit === key || !isLandLow()) return;
+  landFit = key;
+  fitInView(top, bottom);
+}
 export function landCap(boardW, ratio, share = 0.6) {
   if (!isLandLow()) return Infinity;
-  const ad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-h')) || 0;
-  return Math.max(160, Math.min(boardW * share, (window.innerHeight - ad - 12) / ratio));
+  return Math.max(160, Math.min(boardW * share, (window.innerHeight - adHigh() - 12) / ratio));
 }
 
 export function timeBar(key, limit, { secs = false } = {}) {
@@ -476,6 +483,7 @@ export function pointTalk(key, me, o, box, chips, canPoint) {
   svg.setAttribute('class', 'va-svg pt-svg');
   svg.setAttribute('aria-hidden', 'true');
   box.append(svg);
+  point.svg = svg;
   const drawn = new Map(); // 前に描いた矢印（向きが変わった矢印だけ引く動きを付ける）
   const draw = () => {
     if (!svg.isConnected) return;
@@ -516,15 +524,16 @@ export function pointTalk(key, me, o, box, chips, canPoint) {
     c.tabIndex = 0;
     c.setAttribute('role', 'button');
     c.setAttribute('aria-label', `${c.querySelector('.cc-opp-name')?.textContent ?? ''}を指さす（投票には数えない）`);
-    const go = (e) => {
-      if (e.target.closest('button')) return; // 札の中のボタン（人狼の推理のメモ）は今までどおり
+    const go = (e, down) => {
+      if (down.target.closest('button')) return; // 札の中のボタン（人狼の推理のメモ）は今までどおり
+      if (point.key !== key || !point.svg.isConnected || !point.can(p)) return; // 話し合いが終わった・その人が抜けた
       const on = point.to.get(me) !== p;
       if (on) point.to.set(me, p); else point.to.delete(me);
-      o.stream?.({ pt: key, to: on ? p : -1 });
-      draw();
+      point.o.stream?.({ pt: key, to: on ? p : -1 });
+      point.draw(); // 押している間にほかの人の言葉が届くと札ごと作り直されるので、いまの札に描く
     };
-    c.addEventListener('click', go);
-    c.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); go(e); } });
+    tapUp(c, go);
+    c.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === c) { e.preventDefault(); go(e, e); } });
   }
   draw();
   requestAnimationFrame(draw);

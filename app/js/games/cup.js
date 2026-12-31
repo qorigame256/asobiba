@@ -350,7 +350,7 @@ export default {
     if (s.phase === 'shown') {
       const row = document.createElement('div');
       row.className = 'cp-picks';
-      row.style.gridTemplateColumns = `repeat(${x.cups}, 1fr)`;
+      row.style.gridTemplateColumns = `repeat(${x.cups}, minmax(0, 1fr))`;
       for (let c = 0; c < x.cups; c++) {
         const col = document.createElement('div');
         col.className = 'cp-col' + (c === x.ans ? ' ans' : '');

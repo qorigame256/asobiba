@@ -22,8 +22,8 @@
 //   ほかの回答者がいない（1人で遊んでいる）ときは今までどおりすぐ答えを出す。部屋を出た人の席は CPU が「はい」と答える。みんなが同時に押すので concurrent（main.js がホストで手を足し直す）。
 //   手: { p, t: 'see', ok }（ok = はい／いいえ。押した人の ok: false は取り下げ）
 
-import { esc, askSure } from './util.js';
-import { since, kana } from './party.js';
+import { esc, askSure, tapUp } from './util.js';
+import { since, kana, renameEls } from './party.js';
 import { shown } from '../filter.js';
 import { PUZZLES, CPU_KEYS, SPELL } from './umigame-data.js';
 
@@ -49,29 +49,66 @@ const norm = (text) => SPELL.reduce((t, [re, to]) => t.replace(re, to), kana(tex
 const hit = (text, w) => (w instanceof RegExp ? w.test(text) : text.includes(kana(w)));
 const has = (text, words) => (words ?? []).some((w) => hit(text, w));
 // 打ち消しで終わる質問（「〜ない？」「〜ませんか？」「〜ないのですか？」）。kana() で記号と空白を消したあとの文に当てる
-const NEG = /(ない|ません|ませんでした|なかった)(です)?(か|の|のか|のですか|んですか|のですね|ですね|ですよね|よね|ね)?$/;
+const NEG = /(ない|ません|ませんでした|なかった)(です)?(か|の|のか|のですか|んですか|のですね|ですね|ですよね|よね|ね|ん(だ|です)(よ|ね|よね)?|(ん|の)?でしょう?)?$/;
 // 前の字を動詞・形容詞の終わりに限る（「もの」「おばあちゃん」に続く「ではない？」は本当の打ち消し）
 const GUESS = /[るただいうくぐすつぬぶむな](の|ん)(では|じゃ)(ない|なかった|ありません)(です)?(か|かな|の)?$/; // 「〜のではないですか？」は打ち消しではなく「〜ですか？」と同じ
-// 質問への CPU の答え。真相と逆の言い切り（nay）があれば「いいえ」。sure か yes の言葉があれば「はい」、ng（よくある別の推理）か no の言葉があれば「いいえ」、両方あれば「部分的にはい」。
-// 打ち消しで終わる質問は、はい・いいえを入れ替える。ただし手がかりの言葉のほうが打ち消しまで含む（「入れな（い）」「覚えていな（い）」など）ときは、そのまま
+// 「〜しか…ない？」は「〜だけ？」と同じで、打ち消しではない（「しかも」「叱られ」「うれしかった」は別の言葉）
+const ONLY = /しか(?![もしたらるけっくめ])[^。]{0,14}$/;
+// 文のつなぎ（〜から・ので・のに・ため・けど・が・とき・て・で・ず）。手がかりの言葉と文末の打ち消しの間にあれば、打ち消しているのは後ろの文だけ
+// （「電話を探していて出なかった？」「目の前にあるのに出なかった？」）。「〜ていない」「〜てくれない」の て はつなぎではない
+const LINK = new RegExp('[ただなるいうくぐすつぬぶむ](から|ので|のに)|[たるの]ため|け(ど|れど)|[っいんしえけれべてめせきり][ただ]が(?![らりるっ])|(です|ます)が|[たるい](とき|時|あと|後)|ないで(?!$|[すはも])'
+  + '|(て|[死読飲遊喜選休住運転並盗頼呼積踏産生包編進飛叫学望恨混済沈浮噛痛悩結しのよ]んで)(?!$|[いはきくみもあおなま]$|い(?!つも|え|わ)|は[いなだ]|な[いか]|き[たてま]|く[るれだ]|来(?!ら?れ)|しま|お[いかきくけらり]|あ[るっりげ]|み[るたなてよ]|も([いよかだら大問])|ま[すし]|ほし|欲し|[るたてんら]|関係|本当|必要|重要|大事)'
+  + '|(病気|喪失|障害|忘れ|違い|仕事|電話|携帯|すまほ|料理|ばかり|いっぱい|嫌い?|いや|好き|せい|そう|ぎー)で(?!$|は|も(?!う)|す|き|あ|な)'
+  + '|[かがさたなばまらわきぎじびみりえけげせてねべめれ来出見寝着得]ず(?![っいくそれらつか])', 'g');
+// つなぎがあっても、前まで打ち消している文末（「〜わけではない？」「〜したことはない？」「〜からではない？」「〜したのではないですよね？」）
+const WHOLE = /((わけ|こと|[るただいうくぐすつぬぶむな](の|ん))(では|じゃ|は|が|も)?|(から|ため|せい)(なの)?(では|じゃ))(あり)?$/;
+// 違う言葉（nay・ng・no）のすぐあとの打ち消し（「〜ではない」「〜したのではなく」「前に会ったことのない人」）。「なくなった」「なくした」は打ち消しではない
+const NOT_NAY = /^([^。]{0,3}(では|じゃ)(な|あり)|[^。]{0,12}((わけ|こと|もの)(では|じゃ)(な|あり)|(の|ん)(では|じゃ)なく)|(った|って)?い?(こと)?(が|は|も|の)?(な(い|か|く(?!な|し|さ))|ありませ))/;
+// 文の途中の「〜がない」は、それが無いことを理由にした別の推理で、打ち消しではない（「席がなかったから起こした？」「お金がなくて食べられなかった？」）
+// 「〜ないように」（そうならないように）・「〜ではないかと」（そうかもしれない）・「〜だと気づかなかった」（気づかなかっただけで、起きてはいる）も同じ
+const LACK = /^((が|も)い?(な(い|かった|く(て|なっ|なる))|ありませ)(?!(の?(です|ん))?(か|よね|ね)?$)|[^。]{0,4}ないように|[^。]{0,2}(では|じゃ)(ない|ありません)か(?!ら|な?$)|[^。]{0,6}(気づ|気付|知ら|分から))/;
+const LACKED = /たら|(が|も)い?(な(い|かった)(です)?(から|ので|のに|けれ?ど|が)|なくて)$/; // つなぎの前の「〜がないから」（「双子の妹がいないから2回祝った？」）と「〜たら ◯◯なくて」
+const UNAWARE = /(気づ|気付|知ら|分から)(か|いて|いてい)?$/; // 文末の「〜に気づいていなかった？」「〜だと知らなかった？」は、起きたことの打ち消しではない（「損をしたことに気づいていなかった？」）
+// 「〜て・で・ために ◯◯ていない？」は、理由や様子の方を打ち消している（「医者は怒って言っていない？」）。ただし、真相でも起きていない動きは別（「電話を探していて出ていない？」）
+const TRUE_NEG = /(出(てい|られ)?|受け取(ら|れ|ってい)|もら(わ|え|ってい)|食べ(てい|られ)?|怒(ら|られ|ってい)|困(ら|ってい)|入れ(てい)?|入ら|始め(られ)?|行(か|け)|覚えて(い)?|分から|知ら|見つから|来|でき|開け?られ|開か|起き(られ)?|会え|会わ|会ってい|慣れてい|見つかってい|持ってい|開いてい|閉まってい|聞こえてい|見えてい)$/;
+// つなぎで終わる文の中の打ち消し（「嘘をついていないから間違っていない？」の「嘘」は打ち消されている。「見られたくないから」は、見られることの打ち消しではない）
+const OFF_LINK = /(^|[^く])((な(い|かった)|ません(でした)?)(です)?(から|ので|のに|けれ?ど|が)|なくて|ず)$/;
+// text の中で、言葉 w が最後に当たった所の終わり（無ければ -1）
+const lastEnd = (text, w) => {
+  const re = new RegExp(w instanceof RegExp ? w.source : kana(w), 'g');
+  let at = -1;
+  for (let m = re.exec(text); m; m = re.exec(text)) { at = Math.max(at, m.index + m[0].length); re.lastIndex = m.index + 1; }
+  return at;
+};
+// 質問への CPU の答え。真相と逆の言い切り（nay）があれば「いいえ」。無ければ、sure か yes の言葉があれば「はい」、ng（よくある別の推理）か no の言葉があれば「いいえ」、両方あれば「部分的にはい」。
+// 打ち消しは、掛かっている言葉の答えだけを裏返す: 違う言葉（nay・ng・no）は、すぐあとか文末で打ち消していれば「はい」（「記憶を失っていない？」「本物の家ではないから怒られなかった？」）、
+//   合っている言葉（sure・yes）は、文末の打ち消しが掛かっていれば「いいえ」。言葉のほうが打ち消しまで含む（「入れな（い）」「覚えていな（い）」など）ときは、そのまま
 export function cpuReply(puzzle, text, partial) {
   const k = CPU_KEYS[puzzle.title];
   if (!k) return 'na';
   const t = norm(text).replace(/かもしれ(な(い|かった)|ません(でした)?)/g, 'かも'); // 「〜かもしれない？」も打ち消しではない
-  const nay = (k.nay ?? []).map((w) => (w instanceof RegExp ? w.exec(t) : t.includes(w) && { 0: w, index: t.indexOf(w) })).find(Boolean);
-  if (nay) return /^[^。]{0,3}(わけ|こと|もの)?(では|じゃ)(な|あり)/.test(t.slice(nay.index + nay[0].length)) ? 'yes' : 'no';
+  let neg = GUESS.test(t) ? null : NEG.exec(t);
+  if (neg && ONLY.test(t.slice(0, neg.index))) neg = null;
+  const head = neg ? t.slice(0, neg.index) : t;
+  const how = !!neg && /[てで]い?$/.test(head) && !TRUE_NEG.test(head); // て・で・ために の前（理由や様子）まで打ち消しているか
+  const links = neg && WHOLE.test(head) ? [] : [...head.matchAll(LINK)].filter((m) => !how || !/(て|[^の]で|ため)$/.test(m[0])).map((m) => m.index + m[0].length);
+  const denied = (end) => !!neg && end >= 0 && end <= neg.index && !links.some((at) => at >= end); // 文末の打ち消しが、end で終わる言葉に掛かっているか
+  const part = (end) => { const x = head.slice(end, links.find((at) => at >= end) ?? end); return OFF_LINK.test(x) && !LACKED.test(x); }; // つなぎまでの間で打ち消しているか
+  const unsaid = (end) => denied(end) && !UNAWARE.test(head.slice(end));
+  const off = (end) => end >= 0 && (unsaid(end) || !(LACK.test(t.slice(end)) || (/[がも]/.test(t[end - 1]) && LACK.test(t.slice(end - 1))))) && (NOT_NAY.test(t.slice(end)) || unsaid(end) || part(end)); // 違う言葉を打ち消しているか
+  const nay = (k.nay ?? []).map((w) => (w instanceof RegExp ? w.exec(t) : t.includes(w) && { 0: w, index: t.indexOf(w) })).filter(Boolean).map((m) => m.index + m[0].length);
+  if (nay.length) return nay.every(off) ? 'yes' : 'no';
   const sure = has(t, k.sure);
   const bad = !sure && has(t, k.ng);
   const yes = sure || has(t, k.yes);
   const no = bad || (!sure && has(t, k.no));
   if (!yes && !no) return 'na';
-  if (yes && no && partial) return 'part';
-  const neg = GUESS.test(t) ? null : NEG.exec(t);
-  const y = yes && !bad; // 「部分的にはい」が無いとき、別の推理の言葉もあれば「いいえ」
-  if (!neg) return y ? 'yes' : 'no';
-  const head = t.slice(0, neg.index);
-  const own = (y ? [...(k.sure ?? []), ...k.yes] : [...(k.ng ?? []), ...k.no]).some((w) => hit(t, w) && !hit(head, w));
-  return y === own ? 'yes' : 'no';
+  // その組だけを見て「はい」か。合っている言葉は1つでも打ち消されていれば「いいえ」、違う言葉は全部打ち消されていれば「はい」
+  const found = (...sets) => sets.flatMap((x) => x ?? []).filter((w) => hit(t, w)), yw = found(k.sure, k.yes);
+  const y = yes && (yw.some((w) => !hit(head, w)) || !yw.some((w) => denied(lastEnd(head, w))));
+  const n = no && found(k.ng, k.no).every((w) => off(lastEnd(head, w)));
+  if (yes && no && y !== n && partial) return 'part';
+  return (yes && !bad ? y : n) ? 'yes' : 'no'; // 「部分的にはい」が無いとき、別の推理の言葉もあれば、そちらで決める
 }
 // 文末の「〜かな」「〜なんじゃない？」「〜だと思う」「〜とか」は落としてから正誤を見る（「本物じゃない」のような本当の打ち消しは残す）
 const TAIL = /((なの|なん)?(じゃない|じゃね|じゃん|ではない|では)(か|の|かな)?|(なの|なん|の)?(かな[あぁー]?|かも(しれない|しれません|ね)?)|なんだ(と思(う|います)|よ|ね|よね)?|(だ)?と思(う|います)|(な)?気がする|だよ?ね?|とか|(なの|なん)?でしょう?か?|だろう?|(なの|なん)?です(か|ね|よね?)?|(という|って)(こと|意味)|なの|っぽい|の?はず|(に|で)(間)?違いない)$/;
@@ -144,7 +181,7 @@ function button(text, cls, onClick) {
   b.type = 'button';
   b.className = 'btn ' + cls;
   b.textContent = text;
-  b.onclick = onClick;
+  tapUp(b, onClick); // 押している間にほかの人の質問・返事が届くと作り直される
   return b;
 }
 
@@ -420,6 +457,7 @@ export default {
             const fix = document.createElement('select');
             fix.className = 'um-fix';
             fix.title = '答えを直す';
+            fix.disabled = !!o.behind; // 裏から戻って打てない間（下の lock と同じ）
             fix.innerHTML = '<option value="">直す</option>' + Object.entries(REPLY).filter(([r]) => r !== e.r && (r !== 'part' || s.partial)).map(([r, t]) => `<option value="${r}">${t}</option>`).join('');
             const i = s.log.indexOf(e);
             fix.onchange = () => { if (fix.value) o.onMove({ t: 'fix', i, r: fix.value }); };
@@ -462,16 +500,22 @@ export default {
     ui.top = top;
 
     /* 下の操作の部分は、場面が変わったときだけ作り直す */
-    const actKey = `${s.phase}:${s.turn}:${me}:${!!o.watching}:${o.canMove}:${s.pending?.text ?? ''}:${s.giveup ? s.giveup.yes.join('.') : '-'}:${s.seeNo ?? ''}:${s.final !== null}`;
-    if (ui.actKey === actKey) return;
+    const live = !!(o.canMove || o.behind); // o.behind: 裏から戻って打てない間は、書きかけの欄を閉じず、ボタンと選択欄だけ押せない形にする（lock）
+    const lock = () => { for (const e of ui.act.querySelectorAll('button, select')) e.disabled = !!o.behind; };
+    const actKey = `${s.phase}:${s.turn}:${me}:${!!o.watching}:${live}:${s.pending?.text ?? ''}:${s.giveup ? s.giveup.yes.join('.') : '-'}:${s.seeNo ?? ''}:${s.final !== null}`;
+    const handText = (p) => `${nameP(p)}に代わってもらう`;
+    if (ui.actKey === actKey) { renameEls(ui.names, handText); lock(); return; }
     ui.actKey = actKey;
+    ui.phase = s.phase;
+    ui.names = [];
     const act = document.createElement('div');
     act.className = 'um-act';
     const note = (text) => { const p = document.createElement('p'); p.className = 'cc-log'; p.textContent = text; act.append(p); };
     const row = (...els) => { const d = document.createElement('div'); d.className = 'cc-actions um-buttons'; d.append(...els); act.append(d); };
+    const sure = (text) => { if (ui.phase !== 'end') askSure(text).then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }; // 押している間に決着していたら聞かない
 
     if (s.phase === 'pick') {
-      if (isSetter && o.canMove) {
+      if (isSetter && live) {
         note('問題を選んでください。答えはあなたにだけ見えます。');
         const sel = document.createElement('select');
         sel.className = 'um-select';
@@ -510,6 +554,7 @@ export default {
           hand.className = 'um-select';
           hand.innerHTML = '<option value="">出題者を代わる…</option>' + others.map((p) => `<option value="${p}">${esc(nameP(p))}に代わってもらう</option>`).join('');
           hand.onchange = () => { if (hand.value !== '') o.onMove({ t: 'hand', to: Number(hand.value) }); };
+          ui.names = others.map((p, i) => [p, hand.options[i + 1]]);
           act.append(hand);
         }
       } else {
@@ -521,34 +566,36 @@ export default {
       const count = `（はい ${g.yes.length}/${all.length}人）`;
       if (me === g.by && !o.watching) {
         note(`みんなに「答えを見ますか？」と聞いています${count}。全員が「はい」なら答えが出ます`);
-        if (o.canMove) row(button('取り下げる', 'secondary', () => o.onMove({ t: 'see', ok: false })));
-      } else if (me !== null && all.includes(me) && !g.yes.includes(me) && o.canMove) {
+        if (live) row(button('取り下げる', 'secondary', () => o.onMove({ t: 'see', ok: false })));
+      } else if (me !== null && all.includes(me) && !g.yes.includes(me) && live) {
         note(`${nameP(g.by)}が答えを見たいと言っています。答えを見ますか？${count}`);
         row(button('まだ考える', 'secondary', () => o.onMove({ t: 'see', ok: false })), button('はい、答えを見る', 'primary', () => o.onMove({ t: 'see', ok: true })));
       } else note(`${nameP(g.by)}が答えを見たいと言っています。みんなの返事を待っています${count}`);
     } else if (s.phase === 'ask') {
       if (s.seeNo != null) note(`${nameP(s.seeNo)}がまだ考えたいので、続けます`);
-      if (me === s.turn && o.canMove) {
+      if (me === s.turn && live) {
         const last = s.final !== null; // 質問を使い切った: 最後の解答だけ
         note(last ? `${s.timeUp ? '時間切れです' : '質問は使い切りました'}。最後の解答をするか、パス（あなたの番はこれが最後）` : '「はい・いいえ」で答えられる質問をするか、真相が分かったら「答えを言う」');
         const t = textArea('ask', last ? '真相を書いてください' : '例: 男は泣いていましたか？', MAX_TEXT);
         act.append(t);
+        // 押している間に時間切れになると「最後の解答」の欄に替わる。替わる前の欄のボタンでは、送りもパスもしない
         const send = (kind) => () => {
-          if (!t.value.trim()) return;
+          if (ui.act !== act || !t.value.trim()) return;
           draft.ask = '';
           o.onMove({ t: kind, text: t.value });
         };
-        if (last) row(button('パス', 'secondary', () => o.onMove({ t: 'pass' })), button('答えを言う', 'primary', send('guess')));
-        else row(button('パス', 'secondary', () => o.onMove({ t: 'pass' })), button('答えを言う', 'secondary', send('guess')), button('質問する', 'primary', send('ask')));
+        const pass = button('パス', 'secondary', () => { if (ui.act === act) o.onMove({ t: 'pass' }); });
+        if (last) row(pass, button('答えを言う', 'primary', send('guess')));
+        else row(pass, button('答えを言う', 'secondary', send('guess')), button('質問する', 'primary', send('ask')));
         if (cpuSetter(s)) {
           note('CPU の出題者は、質問の言葉の手がかりで答えます（短くはっきり聞くと答えやすい）');
           const ask = answerers(s).length > 1;
-          row(button('降参して答えを見る', 'ghost', () => { askSure(ask ? '答えを見ますか？（ほかの人にも聞き、全員が「はい」なら答えが出ます）' : '降参して答えを見ますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
+          row(button('降参して答えを見る', 'ghost', () => sure(ask ? '答えを見ますか？（ほかの人にも聞き、全員が「はい」なら答えが出ます）' : '降参して答えを見ますか？')));
         }
       } else {
         note(`${nameP(s.turn)}が考えています…`);
       }
-      if (setting) row(button('答えを明かして終わる', 'ghost', () => { askSure('答えを明かして終わりますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
+      if (setting) row(button('答えを明かして終わる', 'ghost', () => sure('答えを明かして終わりますか？')));
     } else if (s.phase === 'reply') {
       if (setting) {
         if (s.pending.kind === 'ask') {
@@ -561,7 +608,7 @@ export default {
           note('解答は合っていますか？ 大事なところが合っていれば「正解」にしてください');
           row(button('ちがいます', 'secondary', () => o.onMove({ t: 'judge', ok: false })), button('正解！', 'primary', () => o.onMove({ t: 'judge', ok: true })));
         }
-        row(button('答えを明かして終わる', 'ghost', () => { askSure('答えを明かして終わりますか？').then((ok) => { if (ok) o.onMove({ t: 'reveal' }); }); }));
+        row(button('答えを明かして終わる', 'ghost', () => sure('答えを明かして終わりますか？')));
       } else {
         note(`${nameP(s.setter)}の返事を待っています…`);
       }
@@ -577,5 +624,6 @@ export default {
     ui.act.remove();
     if (!to) ui.wrap.append(act);
     ui.act = act;
+    lock();
   },
 };

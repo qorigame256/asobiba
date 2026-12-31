@@ -111,6 +111,7 @@ function memoRow(s, draw) {
   label.textContent = 'メモ';
   label.title = '押すたびに × → ○ → ？ → 無し（自分の画面だけ）';
   row.append(label);
+  const k = memo.key;
   for (const d of '0123456789') {
     const b = document.createElement('button');
     b.type = 'button';
@@ -118,7 +119,7 @@ function memoRow(s, draw) {
     b.className = 'hb-memo-d' + (m ? ' m-' + m : '');
     b.innerHTML = `<span>${d}</span>${m ? `<i>${MEMO_TEXT[m]}</i>` : ''}`;
     b.setAttribute('aria-label', `${d} のメモ: ${m ? MEMO_TEXT[m] : 'なし'}`);
-    b.onclick = () => { memo.d[d] = MEMO_NEXT[memo.d[d] ?? '']; draw(); };
+    tapUp(b, () => { if (memo.key !== k) return; memo.d[d] = MEMO_NEXT[memo.d[d] ?? '']; draw(); }); // 押している間にほかの人が当てると作り直される
     row.append(b);
   }
   return row;

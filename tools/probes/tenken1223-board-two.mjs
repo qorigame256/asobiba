@@ -274,7 +274,7 @@ async function reselect(ctx, sel) {
   const ready = () => q(host, (g) => { const s = window.__s, o = window.__o; return !!(o?.canMove && s?.last && (g !== 'sukumi' || (s.last.took !== null && s.last.took !== undefined)) && (g !== 'daifugo' || s.last.t === 'play')); }, game);
   for (let i = 0; i < 300 && timeLeft() > 15000 && !(await ready()); i++) {
     // 駒を取られる前に対局が終わったら、もう一回（適当に動かすので、運で先に負けることがある）
-    if (await q(host, () => !!window.__G.result(window.__s))) { await q(host, () => document.querySelector('#dock .again-ok')?.click()); await sleep(1500); continue; }
+    if (await q(host, () => !!window.__G.result(window.__s))) { await q(host, () => { const b = document.querySelector('#dock .again-ok'); if (b?.checkVisibility({ visibilityProperty: true })) b.click(); }); await sleep(1500); continue; } // 段は判子と一緒に見える。見えるまで押さない
     if (game === 'sukumi') { // CPU に取られる手が多い手を選ぶ（適当に動かすと、取られるまで運で長くかかった）
       await q(host, () => {
         const s = window.__s, o = window.__o, G = window.__G;

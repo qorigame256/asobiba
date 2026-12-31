@@ -17,7 +17,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → open → close → shown → next …（まんなかの漢字と同じ）
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ok', q, w: 並べた言葉, ms } / { p, t: 'pass', q }
 
-import { mulberry32, shuffle, esc } from './util.js';
+import { mulberry32, shuffle, esc, tapUp } from './util.js';
 import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 import { NARABE } from './narabe-data.js';
@@ -61,6 +61,7 @@ export function scramble(seed, q, word) {
 }
 const cpuPlan = new Map();
 let loc = null; // この端末で並べかけの札 { key, picked: [札の番号…] }
+let drawNow = null; // 最後に描いた札の列を描く（押している間にほかの人が答えると、列ごと作り直される）
 
 export default {
   id: 'narabe',
@@ -281,6 +282,7 @@ export default {
       else if (s.phase === 'open') note.textContent = '下の字を、言葉になる順に押そう';
       else note.textContent = '';
     };
+    drawNow = draw;
     draw();
     if (!shown) wrap.append(pool);
     if (can) {
@@ -290,12 +292,12 @@ export default {
       back.type = 'button';
       back.className = 'btn secondary';
       back.textContent = 'ぜんぶ戻す';
-      back.onclick = () => { loc.picked = []; applyHint(); draw(); };
+      tapUp(back, () => { if (loc.key !== key) return; loc.picked = []; applyHint(); drawNow(); });
       const pass = document.createElement('button');
       pass.type = 'button';
       pass.className = 'btn secondary';
       pass.textContent = 'パス';
-      pass.onclick = () => o.onMove({ t: 'pass', q: s.q });
+      tapUp(pass, () => o.onMove({ t: 'pass', q: s.q }));
       act.append(back, pass);
       wrap.append(act);
       if (s.rules.hint === true && since(key) < HINT_MS) {

@@ -117,7 +117,7 @@ export default {
     const res = this.result(s);
     const key = `${s.seed}:${s.step}`;
     const can = o.canMove && s.phase === 'play';
-    if (picked?.key !== key || !can) picked = null;
+    if (picked?.key !== key || (!can && !o.behind)) picked = null;
     const sel = picked?.cells ?? [];
     const pre = sel.length ? hitResult(s.ice, sel) : null;
     const draw = () => this.render(root, s, { ...o, fresh: false }); // 選び直しで描き直すときは、さっき落ちた氷の動きを流し直さない
@@ -193,7 +193,7 @@ export default {
     if (s.phase === 'end') msg.textContent = `${lastText()}ペンギンが落ちた！`;
     else if (pre) {
       const more = pre.fell.filter((i) => i !== mid).length;
-      msg.textContent = pre.drop ? '💦 これをたたくとペンギンが落ちる！' : `${sel.length}枚えらんだ${more ? `（ほかに${more}枚落ちる）` : ''}。「たたく」で決める`;
+      msg.textContent = pre.drop ? '💦 これをたたくとペンギンが落ちる！' : `${sel.length}枚えらんだ${more ? `（ほかに${more}枚落ちる）` : ''}。${can ? '「たたく」で決める' : ''}`; // 裏から戻って打てない間（o.behind）は「たたく」が出ていない
     } else msg.textContent = `${lastText()}${can ? '氷を1〜2枚えらぶ' : ''}`; // だれのターンかは上の見出しと順番の帯に出ている
     root.append(msg);
 

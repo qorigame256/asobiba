@@ -14,7 +14,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 打った数, ms }
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[3, '3問'], [5, '5問'], [10, '10問']];
@@ -318,6 +318,7 @@ export default {
       }
       show();
       wrap.append(pad);
+      if (todo) fitLand(key, card.querySelector('svg'), pad);
     }
     const note = document.createElement('p');
     note.className = 'cc-log';

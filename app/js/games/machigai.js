@@ -20,7 +20,7 @@
 //   → go → play（2枚目）… 最後の show のあとは end。
 // 手: { p: -1, t: 'go' | 'next' } / { p, t: 'find', r: 何枚目か, i: 何番目の違いか, ms }
 
-import { mulberry32, shuffle } from './util.js';
+import { mulberry32, shuffle, finger } from './util.js';
 import { since, scoreChips, leaders, winnersText, cpuAt } from './party.js';
 
 const READY_MS = 3000;
@@ -486,9 +486,11 @@ export default {
           // 押したかどうかは指を離したときに決める（触れた所から TAP_MOVE より動いたら、画面を動かしただけと見てお手つきにしない。2026-10-30 本人の報告）。
           // 位置と時間は触れたときのものを使う（速さは今までどおり触れた瞬間で測る）
           let down = null;
+          let late = null; // 滑っているページを止めただけかもしれない指。click が来たら効かせる（util.js の finger）
           svg.addEventListener('pointerdown', (e) => {
+            late = null;
             if (e.isPrimary === false) { down = null; return; } // 2本目の指（拡大しようとした）は押したことにしない
-            down = { id: e.pointerId, cx: e.clientX, cy: e.clientY, far: 0, ms: since(playKey(ui.cur.s)), rect: svg.getBoundingClientRect() };
+            down = { id: e.pointerId, cx: e.clientX, cy: e.clientY, far: 0, finger: finger(), ms: since(playKey(ui.cur.s)), rect: svg.getBoundingClientRect() };
           });
           // 途中で一番遠くまで動いた距離も見る（なぞって元の所へ戻してから離したのを押したことにしない）
           svg.addEventListener('pointermove', (e) => {
@@ -499,6 +501,10 @@ export default {
             const d = down;
             down = null;
             if (!d || d.id !== e.pointerId || Math.max(d.far, Math.hypot(e.clientX - d.cx, e.clientY - d.cy)) > TAP_MOVE) return;
+            if (d.finger.byClick) late = d; else decide(d);
+          });
+          svg.addEventListener('click', () => { const d = late; late = null; if (d) decide(d); });
+          const decide = (d) => {
             const { s: cur, o: co } = ui.cur;
             if (me === null || me === makerOf(cur) || cur.phase !== 'play' || !co.canMove || cur.r !== s.r) return;
             const rect = d.rect;
@@ -519,7 +525,7 @@ export default {
               return;
             }
             co.onMove({ t: 'find', r: cur.r, i, ms: Math.round(ms) });
-          });
+          };
           pics.append(svg);
           ui.svgs.push(svg);
         }

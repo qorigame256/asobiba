@@ -44,6 +44,12 @@
       "expect": [
         "割れ目の席は親を1と数えてサイコロの目だけ進む"
       ]
+    },
+    {
+      "name": "サイコロを毎局ふり直さない",
+      "file": "app/js/games/mahjong.js",
+      "old": "Math.imul(s.handNo + 1, 0x85ebca6b)",
+      "new": "Math.imul(1, 0x85ebca6b)"
     }
   ]
 }

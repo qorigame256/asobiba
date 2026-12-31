@@ -45,8 +45,8 @@
     {
       "name": "コードの欄を閉じても入る",
       "file": "app/js/main.js",
-      "old": " && !el('screen-home').hidden && el('join-fold').classList.contains('open')) joinRoom(v);",
-      "new": " && !el('screen-home').hidden) joinRoom(v);",
+      "old": " && !el('screen-home').hidden && el('join-fold').classList.contains('open')) joinRoom(v, joinLink);",
+      "new": " && !el('screen-home').hidden) joinRoom(v, joinLink);",
       "expect": ["join-fold"]
     },
     {

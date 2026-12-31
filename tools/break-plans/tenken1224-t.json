@@ -217,8 +217,8 @@
     {
       "name": "main.js: 代わった時刻を cpu に渡さない",
       "file": "app/js/main.js",
-      "old": "rulesOf(S.gameId, S.rules), S.cpuTook?.[S.order[p]])",
-      "new": "rulesOf(S.gameId, S.rules))",
+      "old": "S.cpuTook?.[S.order[p]], isCpu(S.order[p]))",
+      "new": "undefined, isCpu(S.order[p]))",
       "expect": [
         "main.js: ふつうのゲームは待たず、代わった時刻を cpu と cpuDelay に渡す"
       ]

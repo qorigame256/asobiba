@@ -1,0 +1,208 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "copy": [
+  "app/js",
+  "tools/probes/kaijo-logic.mjs",
+  "tools/probes/tenken1223-talk-logic.mjs",
+  "tools/probes/umigame-corpus.mjs",
+  "tools/probes/fake-dom.mjs"
+ ],
+ "cwd": "copy",
+ "build": [
+  "node",
+  "--input-type=module",
+  "-e",
+  "await import('./app/js/games/index.js')"
+ ],
+ "test": [
+  "node",
+  "--input-type=module",
+  "-e",
+  "await import('./tools/probes/kaijo-logic.mjs'); await import('./tools/probes/tenken1223-talk-logic.mjs')"
+ ],
+ "failPattern": "Error(?: \\[ERR_ASSERTION\\])?: (読めない行|爆弾解除: 代わった CPU が|爆弾解除: 爆発の手に載せた、最後のまちがいの数|ウミガメ|.*)",
+ "timeoutSec": 120,
+ "breaks": [
+  {
+   "name": "爆弾解除: 代打の CPU が、予定のまちがいを足す（直す前の形）",
+   "file": "app/js/games/kaijo.js",
+   "old": "own === false ? s.miss[p] : Math.max(plan.miss, s.miss[p])",
+   "new": "Math.max(plan.miss, s.miss[p])",
+   "expect": [
+    "爆弾解除: 代わった CPU が"
+   ]
+  },
+  {
+   "name": "爆弾解除: 爆発の手のまちがいの数を受け取らない（直す前の形）",
+   "file": "app/js/games/kaijo.js",
+   "old": "if (Number.isInteger(m.x) && m.x > s.miss[p] && (m.x - 1) * MISS_MS < most) s.miss[p] = m.x;",
+   "new": "",
+   "expect": [
+    "爆弾解除: 爆発の手に載せた、最後のまちがいの数"
+   ]
+  },
+  {
+   "name": "爆弾解除: 爆発の手のまちがいの数に上限が無い",
+   "file": "app/js/games/kaijo.js",
+   "old": "&& (m.x - 1) * MISS_MS < most) s.miss[p] = m.x;",
+   "new": ") s.miss[p] = m.x;",
+   "expect": [
+    "爆弾解除: 爆発の手に載せた、最後のまちがいの数"
+   ]
+  },
+  {
+   "name": "爆弾解除: 説明書の「ランプが◯つ以上」を直す前の言い方に戻す",
+   "file": "app/js/games/kaijo.js",
+   "old": "`ボタンの上のランプが${c.n}つ以上光る`",
+   "new": "`ランプが${c.n}つ以上光る`",
+   "expect": [
+    "読めない行"
+   ]
+  },
+  {
+   "name": "ウミガメ: 真相と逆の言葉を、文末で打ち消していても「いいえ」（直す前の形）",
+   "file": "app/js/games/umigame.js",
+   "old": "nay.every(off) ?",
+   "new": "nay.every((end) => NOT_NAY.test(t.slice(end))) ?",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 真相と逆の言葉の、すぐあとの打ち消しを見ない",
+   "file": "app/js/games/umigame.js",
+   "old": "(NOT_NAY.test(t.slice(end)) || unsaid(end)",
+   "new": "(unsaid(end)",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 文のつなぎより前の言葉まで打ち消す（直す前の形）",
+   "file": "app/js/games/umigame.js",
+   "old": "&& !links.some((at) => at >= end)",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「〜わけではない」が、つなぎより前に掛からない",
+   "file": "app/js/games/umigame.js",
+   "old": "neg && WHOLE.test(head) ? [] : ",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「〜しか…ない」を打ち消しと見る",
+   "file": "app/js/games/umigame.js",
+   "old": "  if (neg && ONLY.test(t.slice(0, neg.index))) neg = null;\n",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 別の推理の言葉の、すぐあとの打ち消しを見ない",
+   "file": "app/js/games/umigame.js",
+   "old": ".every((w) => off(lastEnd(head, w)))",
+   "new": ".every((w) => denied(lastEnd(head, w)))",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: つなぎで終わる文の中の打ち消し（「嘘をついていないから」）を見ない",
+   "file": "app/js/games/umigame.js",
+   "old": " || part(end))",
+   "new": ")",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「〜したのではないですよね？」の「ので」をつなぎと見る",
+   "file": "app/js/games/umigame.js",
+   "old": "|[るただいうくぐすつぬぶむな](の|ん))(では|じゃ|は|が|も)?",
+   "new": ")(では|じゃ|は|が|も)?",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「〜がないから」を打ち消しと見る",
+   "file": "app/js/games/umigame.js",
+   "old": "(unsaid(end) || !(LACK.test(t.slice(end)) || (/[がも]/.test(t[end - 1]) && LACK.test(t.slice(end - 1))))) && ",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「双子の妹がいないから」を打ち消しと見る",
+   "file": "app/js/games/umigame.js",
+   "old": " && !LACKED.test(x)",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「損をしたことに気づいていなかった？」を打ち消しと見る",
+   "file": "app/js/games/umigame.js",
+   "old": " && !UNAWARE.test(head.slice(end))",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「医者は怒って言っていない？」の「怒って」を打ち消さない",
+   "file": "app/js/games/umigame.js",
+   "old": ".filter((m) => !how || !/(て|[^の]で|ため)$/.test(m[0]))",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 真相でも起きていない動き（「探していて出ていない？」）を分けない",
+   "file": "app/js/games/umigame.js",
+   "old": " && !TRUE_NEG.test(head)",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「模型なので…ていない？」の「なので」までつなぎから外す",
+   "file": "app/js/games/umigame.js",
+   "old": "/(て|[^の]で|ため)$/",
+   "new": "/(て|で|ため)$/",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「東」だけで「はい」（直す前の形）",
+   "file": "app/js/games/umigame-data.js",
+   "old": "/(^|[^関中])東(?!京|北|海|大|日本|南|洋)/",
+   "new": "'東'",
+   "expect": [
+    "ウミガメ"
+   ]
+  },
+  {
+   "name": "ウミガメ: 「電話が壊れていた？」を逆の言葉に入れない",
+   "file": "app/js/games/umigame-data.js",
+   "old": "/(電話|携帯|すまほ)(が|は|も)?壊れ/, ",
+   "new": "",
+   "expect": [
+    "ウミガメ"
+   ]
+  }
+ ]
+}

@@ -12,11 +12,11 @@ const no = (g, s, m, why) => assert.equal(g.apply(s, m), null, `${g.name}: ${why
 
 // 進行役と CPU だけで最後まで打つ（時計は作り物。0.25秒ずつ進める）。最後に手の一覧から当て直して、同じ局面になるかも見る
 const realNow = performance.now.bind(performance);
-let clock = 1e6;
+let clock = 1e6, autoNo = 0;
 export function auto(g, n, seed, rules, see = () => {}) {
   performance.now = () => clock;
   try {
-    let s = g.init(n, seed, { rules });
+    let s = g.init(n, seed + ++autoNo * 1000, { rules }); // 種は呼ぶたびに変える（CPU の答える時刻は種と何問目かで覚えているので、同じ種で難しさだけ変えると、前の対局の覚えで動く）
     const first = s, moves = [];
     let key = null, at = 0;
     const put = (m) => { const a = s; s = g.apply(s, m); if (s) { moves.push(m); see(a, s, m); } else s = a; return s !== a; };
@@ -83,6 +83,17 @@ export function auto(g, n, seed, rules, see = () => {}) {
     }
     auto(G, 4, 3, { level, bring: true, rounds: 5 });
   }
+  // むずかしいは、選べる9つが人ごとに違う。まぜたあとは同じ数字が続かない
+  {
+    const st = { ...G.init(4, 5, { rules: { level: 'hard', bring: true } }), q: 0 };
+    assert.equal(new Set([0, 1, 2, 3].map((p) => choicesOf(st, p).join())).size, 4, 'フラッシュ暗算: むずかしいで選べる9つは人ごとに違う');
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = must(G, G.init(4, seed, { rules: { level: 'easy', bring: true } }), { p: -1, t: 'next' }, '始め');
+      for (let p = 0; p < 4; p++) s = must(G, s, { p, t: 'put', q: 0, i: p % 2 }, '1か2を入れる');
+      const nums = must(G, s, { p: -1, t: 'go' }, 'まぜる').qs[0];
+      assert.ok(nums.every((v, i) => !i || v !== nums[i - 1]), `フラッシュ暗算: まぜたあと、同じ数字が続かない（${nums}）`);
+    }
+  }
   const off = G.init(3, 9);
   assert.ok(!('put' in off) && !('by' in off) && G.apply(off, { p: -1, t: 'next' }).phase === 'open', 'フラッシュ暗算: なしでは今までと同じ');
 }
@@ -129,6 +140,18 @@ export function auto(g, n, seed, rules, see = () => {}) {
     d = must(G, paint(d, me, mix, 0), { p: -1, t: 'close' }, '締め切り');
     assert.deepEqual([d.scores[me], d.scores[by]], hit ? [3, 0] : [0, 3], '色水づくり: 2人のときの点');
   }
+  // 5人でだれも作れなくても、お手本の人は3点まで。出す順はくじ（席の順のままにしない）
+  const orders = new Set();
+  for (let seed = 1; seed <= 8; seed++) {
+    let d = must(G, G.init(5, seed, { rules: { author: 'on' } }), { p: -1, t: 'next' }, '始め');
+    for (let p = 0; p < 5; p++) d = paint(d, p, [3, 1, 0, 0], -1);
+    d = must(G, d, { p: -1, t: 'close' }, '締め切り');
+    orders.add(d.authors.join());
+    const by = d.authors[0];
+    d = must(G, d, { p: -1, t: 'close' }, 'だれも作らない');
+    assert.equal(d.scores[by], 3, '色水づくり: だれも作れなくても、お手本の人は3点まで');
+  }
+  assert.ok(orders.size > 3, '色水づくり: お手本を出す順はくじ');
   for (const n of [2, 5, 10]) auto(G, n, 20 + n, { author: 'on' });
   assert.ok(!('authors' in G.init(3, 1)), '色水づくり: なしでは今までと同じ');
 }
@@ -153,7 +176,8 @@ export function auto(g, n, seed, rules, see = () => {}) {
   assert.equal(d.adj[0], -STEAL_MS, '爆弾解除: 解除するときの最後の仕掛けでも3つ分うばう');
   const e = must(G, d, { p: 1, t: 'at', q: 0, k: 1, x: 0 }, '解除した人をねらう');
   assert.deepEqual(e.adj, d.adj, '爆弾解除: もう解除した人からは、うばえない');
-  assert.equal(must(G, s, { p: 2, t: 'done', q: 0, ms: lim - 100, x: 0 }, '行き違い').left[2] >= 1, true, '爆弾解除: 行き違っても1点は付く');
+  // うばわれた知らせと行き違いに解除した手: うばい合いのあとの残りは0より下（-6秒と+9秒で、持ち時間は lim+3秒）
+  assert.equal(must(G, s, { p: 2, t: 'done', q: 0, ms: lim + 4000, x: 0 }, '行き違い').left[2], 1, '爆弾解除: 行き違っても1点は付く');
   no(G, s, { p: 2, t: 'done', q: 0, ms: lim + 5 * STEAL_MS, x: 0 }, 'ありえない遅さ');
   const two = G.apply(G.init(2, 6, { rules: { steal: true } }), { p: -1, t: 'next' });
   assert.ok(two.phase === 'open' && two.aim[0] === 1 && two.aim[1] === 0, '爆弾解除: 2人では決める場面を飛ばす');
@@ -189,6 +213,17 @@ export function auto(g, n, seed, rules, see = () => {}) {
     assert.ok(s.hold.every((v) => v === null), '闇鍋: 取り置きは1口ごとに消える');
   }
   assert.ok(hit > 50 && bad > 10 && skip > 50, `闇鍋: 確かめた数（食べ物 ${hit}・変な物 ${bad}・となりがやめた ${skip}）`);
+  { // かいだあと、だれも引かない1口でも、取り置きは消える（残ると、次の回の具が分かる）
+    let s = G.init(3, 7, { rules: { nioi: 'on' } });
+    for (let seed = 7; ; seed++) {
+      s = must(G, must(G, G.init(3, seed, { rules: { nioi: 'on' } }), { p: -1, t: 'lid' }, 'ふた'), { p: -1, t: 'took' }, '1口目');
+      if (s.phase === 'eat' && s.out.every((v) => v === null)) break;
+    }
+    s = must(G, s, { p: 1, t: 'smell', r: 0, k: 1 }, 'かぐ');
+    for (let p = 0; p < 3; p++) s = must(G, s, { p, t: 'eat', r: 0, k: 1, go: false }, 'ごちそうさま');
+    s = must(G, s, { p: -1, t: 'close' }, 'だれも引かない');
+    assert.ok(s.hold.every((v) => v === null), '闇鍋: だれも引かない1口でも、取り置きは消える');
+  }
   let smells = 0;
   for (let i = 0; i < 12; i++) {
     auto(G, 2 + i % 9, 40 + i, { nioi: 'on', aan: i % 2 ? 'on' : 'off' }, (a, b, m) => {
@@ -239,5 +274,17 @@ export function auto(g, n, seed, rules, see = () => {}) {
     assert.deepEqual(ms.reduce((a, m) => G.apply(a, m), G.init({ rules, seed: i })), x);
   }
   assert.ok(used > 5, `かべ置き: CPU も門を使う（${used}枚）`);
+  // 同じ効き目なら、ふつうの壁を先に使う（門は壁より強いので取っておく）
+  let placed = 0, early = 0;
+  for (let i = 0; i < 8; i++) {
+    const rules = { players: 2, size: 7, gate: true, cpu: 'strong' };
+    let x = G.init({ rules, seed: i });
+    while (!G.result(x)) {
+      const m = G.cpu(x, G.turn(x), rules);
+      if (m >= 49) { placed += 1; if (m >= 49 + 72) early += 1; break; }
+      x = G.apply(x, m);
+    }
+  }
+  assert.ok(placed >= 4 && early * 2 < placed, `かべ置き: CPU は門を取っておく（最初に置いたのが門 ${early}/${placed}）`);
 }
 console.log('ideas64 OK');

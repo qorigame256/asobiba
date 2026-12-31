@@ -201,7 +201,7 @@ async function ttGive() {
   for (let i = 0; i < 30; i++) {
     const give = [...document.querySelectorAll('#controls button, #menu button, .room-menu button')].find((b) => b.textContent.includes('参りました'));
     const again = document.querySelector('button.again-ok');
-    if (again && !again.disabled) { again.click(); await sleep(2800); return 'again'; }
+    if (again?.checkVisibility({ visibilityProperty: true }) && !again.disabled) { again.click(); await sleep(2800); return 'again'; } // 判子を待つ間は段が見えない
     if (give) {
       give.click();
       await sleep(400);

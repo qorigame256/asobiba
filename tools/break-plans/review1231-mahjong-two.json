@@ -1,0 +1,175 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/review1231-mahjong.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "1",
+  "CHECK_TIMES": "{copy}/no-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/review1231-mahjong.mjs"
+ ],
+ "failPattern": "^ *(?:NG|上限)  (.*?)(?:　\\d+秒.*)?$",
+ "ranPattern": "^ *(OK|NG|上限)  ",
+ "timeoutSec": 300,
+ "breaks": [
+  {
+   "name": "サイコロ: 顔合わせの間の押しで消す",
+   "file": "app/js/games/mahjong.js",
+   "old": "if (!d.off && Date.now() < d.at) return;",
+   "new": "",
+   "expect": [
+    "顔合わせの間に1回押すと、割れ目のサイコロがすぐ出る"
+   ],
+   "env": {
+    "CHECK_ONLY": "mj-ware"
+   }
+  },
+  {
+   "name": "サイコロ: 見えたあとに押しても消えない",
+   "file": "app/js/games/mahjong.js",
+   "old": "d.off = true; document.removeEventListener('pointerdown', skip, true); };",
+   "new": "document.removeEventListener('pointerdown', skip, true); };",
+   "expect": [
+    "見えたあとにもう1回押すと、すぐ消える"
+   ],
+   "env": {
+    "CHECK_ONLY": "mj-ware"
+   }
+  },
+  {
+   "name": "割れ目の人の手を見ている観戦の人に「あなた」と出す",
+   "file": "app/js/games/mahjong.js",
+   "old": "h.ware === me && !looking ?",
+   "new": "h.ware === me ?",
+   "expect": [
+    "観戦の人には、だれの手を見ていても割れ目の人を名前で出す"
+   ],
+   "env": {
+    "CHECK_ONLY": "mj-ware"
+   }
+  },
+  {
+   "name": "たる: 滑りを止めた指を見分けない",
+   "file": "app/js/games/util.js",
+   "old": "export const finger = () => touch;",
+   "new": "export const finger = () => ({});",
+   "expect": [
+    "滑りを止めただけの指は、押したことにならない"
+   ],
+   "env": {
+    "CHECK_ONLY": "fling-taru"
+   }
+  },
+  {
+   "name": "都道府県タッチ: 滑りを止めた指を見分けない",
+   "file": "app/js/games/util.js",
+   "old": "export const finger = () => touch;",
+   "new": "export const finger = () => ({});",
+   "expect": [
+    "滑りを止めただけの指は、押したことにならない"
+   ],
+   "env": {
+    "CHECK_ONLY": "fling-todofuken"
+   }
+  },
+  {
+   "name": "ダーツ: 滑りを止めた指を見分けない",
+   "file": "app/js/games/util.js",
+   "old": "export const finger = () => touch;",
+   "new": "export const finger = () => ({});",
+   "expect": [
+    "滑りを止めただけの指は、押したことにならない"
+   ],
+   "env": {
+    "CHECK_ONLY": "fling-darts"
+   }
+  },
+  {
+   "name": "間違い探し: 滑りを止めた指を見分けない",
+   "file": "app/js/games/util.js",
+   "old": "export const finger = () => touch;",
+   "new": "export const finger = () => ({});",
+   "expect": [
+    "滑りを止めただけの指は、押したことにならない"
+   ],
+   "env": {
+    "CHECK_ONLY": "fling-machigai"
+   }
+  },
+  {
+   "name": "たる: ブラウザの click を受けない",
+   "file": "app/js/games/taru.js",
+   "old": "stage.onclick = (e) => { const h = late;",
+   "new": "stage.onclick = (e) => { const h = -1;",
+   "expect": [
+    "ページを送り終えてすぐの、普通の1回は効く"
+   ],
+   "env": {
+    "CHECK_ONLY": "fling-taru"
+   }
+  },
+  {
+   "name": "ダーツ: ブラウザの click を受けない",
+   "file": "app/js/games/darts.js",
+   "old": "if (m) throwAt(...m);",
+   "new": "",
+   "expect": [
+    "ページを送り終えてすぐの、普通の1回は効く"
+   ],
+   "env": {
+    "CHECK_ONLY": "fling-darts"
+   }
+  },
+  {
+   "name": "選んだ人の名前を折り返さない",
+   "file": "app/css/style.css",
+   "old": "rgba(128, 128, 128, .22); overflow-wrap: anywhere; }",
+   "new": "rgba(128, 128, 128, .22); white-space: nowrap; }",
+   "expect": [
+    "10人の答え合わせが、画面の横にも選択肢の外にもはみ出さない"
+   ],
+   "env": {
+    "CHECK_ONLY": "choices"
+   }
+  },
+  {
+   "name": "コップを選んだ人の名前を折り返さない",
+   "file": "app/css/style.css",
+   "old": "font-size: .78rem; text-align: center; overflow-wrap: anywhere; }",
+   "new": "font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+   "expect": [
+    "選んだ人の名前が、切れずに全部読める"
+   ],
+   "env": {
+    "CHECK_ONLY": "choices"
+   }
+  },
+  {
+   "name": "選択肢の字を、列より広くする",
+   "file": "app/css/style.css",
+   "old": ".board button.btn.mn-choice { min-height: 72px; padding: 6px; border-radius: 12px; font-size: 2rem;",
+   "new": ".board button.btn.mn-choice { min-height: 72px; padding: 6px; border-radius: 12px; font-size: 5rem;",
+   "expect": [
+    "問題を解いている間の選択肢は、場所も大きさも前と同じ"
+   ],
+   "env": {
+    "CHECK_ONLY": "choices"
+   }
+  }
+ ]
+}

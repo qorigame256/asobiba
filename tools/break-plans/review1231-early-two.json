@@ -1,0 +1,317 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/probes/uiux42.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "CHECK_LIMIT_S": "150"
+ },
+ "test": [
+  "node",
+  "tools/play-two.mjs",
+  "nim",
+  "--script",
+  "tools/probes/uiux42.mjs",
+  "--no-start",
+  "--guests",
+  "0",
+  "--timeout",
+  "150"
+ ],
+ "failPattern": "^NG  (.+)$",
+ "ranPattern": "^(OK|NG)  ",
+ "stopEarly": true,
+ "timeoutSec": 200,
+ "breaks": [
+  {
+   "name": "cross-3 直す前: 見た目が読み込めなくても、そのまま進む",
+   "file": "app/index.html",
+   "old": "l.onerror = function () { E.fail(); };",
+   "new": "l.onerror = l.onload;",
+   "expect": [
+    "1 見た目が読み込めないと、「入る」を押してあっても、一言と「↻ もう一度」が出る"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "cross-3 小窓より先に来た失敗を、出さないまま",
+   "file": "app/index.html",
+   "old": "      if (E.bad) E.show(); // この台本より先に読み込めなかった\n",
+   "new": "",
+   "expect": [
+    "1 小窓より先に読み込めなかったときも、「↻ もう一度」が出る"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "uiux42-3 直す前: 届いたのに動き出さなくても、気づかない",
+   "file": "app/index.html",
+   "old": "      window.addEventListener('load', function () { E.css.then(function () { setTimeout(function () { E.fail(true); }, 0); }); });",
+   "new": "",
+   "expect": [
+    "1 部品が途中で止まると、「入る」を押してあっても、一言と「↻ もう一度」が出る",
+    "1 「やめる」を押したあとでも、「↻ もう一度」が出る"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "uiux42-3 時間で決めて、遅いだけの人にも知らせる",
+   "file": "app/index.html",
+   "old": "      window.addEventListener('load', function () { E.css.then(function () { setTimeout(function () { E.fail(true); }, 0); }); });",
+   "new": "      setTimeout(function () { E.fail(true); }, 2000);",
+   "expect": [
+    "1 部品が遅いだけなら、「読み込めませんでした」と言わずに待って、届いたら入る",
+    "1 見た目が遅いだけなら、「読み込めませんでした」と言わずに待って、届いたら入る"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "uiux42-3 通信の部品が読み込めなくても、すぐには知らせない",
+   "file": "app/index.html",
+   "old": "      window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') E.fail(); }, true);",
+   "new": "",
+   "expect": [
+    "1 通信の部品が読み込めないと、「入る」を押してあっても、一言と「↻ もう一度」が出る"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "uiux42-3 引き継いだあとの load でも、「入る」を押せなくする",
+   "file": "app/index.html",
+   "old": "if (E.taken || E.bad) return; E.bad = mix",
+   "new": "if (E.bad) return; E.bad = mix",
+   "expect": [
+    "1 引き継いだあとの「入る」で部屋に入る"
+   ],
+   "env": {
+    "PROBE_CHECK": "early"
+   }
+  },
+  {
+   "name": "uiux42-3 知らせたあとで動き出しても、引き継がない",
+   "file": "app/js/main.js",
+   "old": "if (early?.bad === 'net') return;",
+   "new": "if (early?.bad) return;",
+   "expect": [
+    "1 知らせたあとで動き出したら、読み込み直さずに、そのまま引き継ぐ"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "uiux42-3 引き継いだあとに、取り直しが済んで読み込み直す",
+   "file": "app/index.html",
+   "old": "            if (E.taken) return; // 待っている間に、main.js が動き出して引き継いだ\n",
+   "new": "",
+   "expect": [
+    "1 知らせたあとで動き出したら、読み込み直さずに、そのまま引き継ぐ"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "uiux42-3 混ざっていても、取り直さずに読み込み直す",
+   "file": "app/index.html",
+   "old": "if (E.bad !== 'mix') { again(); return; }",
+   "new": "again(); return;",
+   "expect": [
+    "1 押すと「読み込んでいます…」に替わり、済んだ分だけ帯が伸びる",
+    "1 取り直したら読み込み直し、名前（待つ間に打ち直した分）が残ったまま先へ進む"
+   ],
+   "env": {
+    "PROBE_CHECK": "mix"
+   }
+  },
+  {
+   "name": "uiux42-3 取り直す間、帯を出さない",
+   "file": "app/index.html",
+   "old": "          bar.replaceChild(line, b);\n",
+   "new": "",
+   "expect": [
+    "1 押すと「読み込んでいます…」に替わり、済んだ分だけ帯が伸びる"
+   ],
+   "env": {
+    "PROBE_CHECK": "mix"
+   }
+  },
+  {
+   "name": "uiux42-3 同じファイルも、中身から取り直す",
+   "file": "app/index.html",
+   "old": "cache: 'no-cache'",
+   "new": "cache: 'reload'",
+   "expect": [
+    "1 全部のファイルを確かめ、中身を取り直すのは違うファイルだけ"
+   ],
+   "env": {
+    "PROBE_CHECK": "mix"
+   }
+  },
+  {
+   "name": "uiux42-3 名前を、押した時にだけ覚える",
+   "file": "app/index.html",
+   "old": "              if (clean(input.value)) store('bg-name', clean(input.value)); // 待っている間に打ち直した分も残す\n              location.reload();\n            });\n          };\n          say('読み込んでいます…');\n",
+   "new": "              location.reload();\n            });\n          };\n          if (clean(input.value)) store('bg-name', clean(input.value));\n          say('読み込んでいます…');\n",
+   "expect": [
+    "1 取り直したら読み込み直し、名前（待つ間に打ち直した分）が残ったまま先へ進む"
+   ],
+   "env": {
+    "PROBE_CHECK": "mix"
+   }
+  },
+  {
+   "name": "uiux42-3 取り直しが止まっても、待ち続ける",
+   "file": "app/index.html",
+   "old": "wait = setTimeout(again, left ? 30000 : 0);",
+   "new": "if (!left) again();",
+   "expect": [
+    "1 取り直しが止まったままなら、そこまでにして読み込み直す"
+   ],
+   "env": {
+    "PROBE_CHECK": "mix"
+   }
+  },
+  {
+   "name": "cross-2 直す前: 「ひかえめ」の決まりを写し直さない",
+   "file": "app/js/main.js",
+   "old": "  if (early) setCalm(isCalm());",
+   "new": "",
+   "expect": [
+    "1 見た目があとから届いても、「動き: ひかえめ」が効く"
+   ],
+   "env": {
+    "PROBE_CHECK": "calm"
+   }
+  },
+  {
+   "name": "cross-2 直す前: 字体の先読みが、見た目を待たずに空振りする",
+   "file": "app/js/main.js",
+   "old": "  try { for (const [f, t] of [['asobi-fude',",
+   "new": "  if (!early) try { for (const [f, t] of [['asobi-fude',",
+   "expect": [
+    "1 見た目があとから届いても、判子と帯の字体を先に読む"
+   ],
+   "env": {
+    "PROBE_CHECK": "calm"
+   }
+  },
+  {
+   "name": "uiux42-1 直す前: 1秒の差でも違う版と見る",
+   "file": "app/js/main.js",
+   "old": "const VER_GAP = 120;",
+   "new": "const VER_GAP = 0;",
+   "expect": [
+    "4 同じ公開で2秒早いだけなら、どちらの画面にも何も出さない",
+    "4 同じ公開で3秒遅いだけなら、どちらの画面にも何も出さない"
+   ],
+   "env": {
+    "PROBE_CHECK": "gap"
+   }
+  },
+  {
+   "name": "uiux42-1 幅が広すぎて、次の公開に気づかない",
+   "file": "app/js/main.js",
+   "old": "const VER_GAP = 120;",
+   "new": "const VER_GAP = 3600;",
+   "expect": [
+    "4 9分遅い（あとの公開の）人が入ると、作った人の画面に帯が出る",
+    "4 9分早い（前の公開の）人には帯が出て、作った人の画面では札が付く"
+   ],
+   "env": {
+    "PROBE_CHECK": "gap"
+   }
+  },
+  {
+   "name": "uiux42-6 直す前: 画面の本体が取れるかを見ずに読み込み直す",
+   "file": "app/js/main.js",
+   "old": "const pageThere = () => Promise.race(",
+   "new": "const pageThere = async () => true || Promise.race(",
+   "expect": [
+    "4 電波の無いときに押しても、部屋の画面が残り、すぐ元の帯に戻る"
+   ],
+   "env": {
+    "PROBE_CHECK": "gap"
+   }
+  },
+  {
+   "name": "uiux42-6 読み込み直す直前には見ない",
+   "file": "app/js/main.js",
+   "old": "  if (!await pageThere()) { stay(); return; }\n  try {",
+   "new": "  try {",
+   "expect": [
+    "4 取り直している途中で電波が切れても、部屋の画面が残る"
+   ],
+   "env": {
+    "PROBE_CHECK": "gap"
+   }
+  },
+  {
+   "name": "uiux42-6 読み込めなかったのに、押した印を残す",
+   "file": "app/js/main.js",
+   "old": "  const stay = () => { verLoad = null;",
+   "new": "  try { sessionStorage.setItem(UPD_KEY, String(to)); } catch { /* 無視 */ }\n  const stay = () => { verLoad = null;",
+   "expect": [
+    "4 電波が戻っても、帯は出たままで、また押せる"
+   ],
+   "env": {
+    "PROBE_CHECK": "gap"
+   }
+  },
+  {
+   "name": "room-5 直す前: 電波が無くても、すぐ読み込み直す",
+   "file": "app/index.html",
+   "old": "Promise.race([fetch(location.href, { cache: 'reload' }).then(function (r) { return r.ok; }), new Promise(function (r) { setTimeout(r, 10000, false); })]).catch(function () { return false; }).then(function (there) {",
+   "new": "Promise.resolve(true).then(function (there) {",
+   "expect": [
+    "1 電波の無いまま「↻ もう一度」を押しても、小窓と打った名前が残り、また押せる"
+   ],
+   "env": {
+    "PROBE_CHECK": "bad"
+   }
+  },
+  {
+   "name": "room-5 直す前: 混ざったとき、電波が無くても読み込み直す",
+   "file": "app/index.html",
+   "old": "Promise.race([fetch(location.href, { cache: 'reload' }).then(function (r) { return r.ok; }), new Promise(function (r) { setTimeout(r, 10000, false); })]).catch(function () { return false; }).then(function (there) {",
+   "new": "Promise.resolve(true).then(function (there) {",
+   "expect": [
+    "1 混ざったまま電波が無いときに押しても、小窓が残り、また押せる"
+   ],
+   "env": {
+    "PROBE_CHECK": "mix"
+   }
+  },
+  {
+   "name": "room-5 直す前: ふつうに開いた画面では、読み込んだファイルを250件までしか覚えない",
+   "file": "app/index.html",
+   "old": "if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(800);",
+   "new": "",
+   "expect": [
+    "4 ふつうに開いた画面でも、読み込んだファイルを250件より多く覚えている"
+   ],
+   "env": {
+    "PROBE_CHECK": "gap"
+   }
+  }
+ ]
+}

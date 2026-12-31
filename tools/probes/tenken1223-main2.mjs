@@ -48,8 +48,8 @@ async function review(ctx) {
   await toasts(host);
   await press(host, '#controls button', 'ふりかえり');
   await sleep(600);
-  ok('ゲストの画面も止まる（減る帯が無く、OK は押せる）', await q(a, () => !document.querySelector('.again-drain') && !!document.querySelector('#dock .again-ok') && /ふりかえり/.test(document.getElementById('status').innerText)));
-  ok('ホストのふりかえりにも OK と待合室へが出る', await q(host, () => !!document.querySelector('#dock .again-ok') && !!document.querySelector('#dock .dock-home')), await text(host, '#dock'));
+  ok('ゲストの画面も止まる（減る帯が無く、OK は押せる）', await q(a, () => !document.querySelector('.again-drain') && !!document.querySelector('#dock .again-ok')?.checkVisibility({ visibilityProperty: true }) && /ふりかえり/.test(document.getElementById('status').innerText)));
+  ok('ホストのふりかえりにも OK と待合室へが出る', await q(host, () => ['.again-ok', '.dock-home'].every((c) => document.querySelector('#dock ' + c)?.checkVisibility({ visibilityProperty: true }))), await text(host, '#dock'));
   await shot(host, 'review-host', { full: true });
   await shot(a, 'review-guest');
   await sleep(22000);

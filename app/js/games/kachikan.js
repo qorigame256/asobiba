@@ -23,7 +23,7 @@
 // 進行（ホストが時間を計って p = -1 の手を足す）: ready → next → write → close → play →（全部出た）→ done → next … → end
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'word', r: 何こ目のお題か, text } / { p, t: 'play', r }
 
-import { mulberry32, shuffle, esc, mayFocus } from './util.js';
+import { mulberry32, shuffle, esc, mayFocus, tapUp } from './util.js';
 import { since, kana, scoreChips, timeBar, winnersText, leaders, cpuAt } from './party.js';
 import { TOPICS } from './kachikan-data.js';
 import { shown as filtered } from '../filter.js';
@@ -316,12 +316,12 @@ export default {
       btn.className = 'btn primary kc-play';
       btn.textContent = `🃏 自分の札（${s.nums[me]}）を出す`;
       btn.disabled = !o.canMove;
-      btn.onclick = () => {
+      tapUp(btn, () => { // 押している間にほかの人が札を出すと作り直され、上の札の段の数が変わって場所もずれる
         if (btn.dataset.sent) return;
         btn.dataset.sent = '1';
         btn.disabled = true;
         o.onMove({ t: 'play', r: s.r });
-      };
+      });
       wrap.append(btn);
     }
     wrap.append(note);

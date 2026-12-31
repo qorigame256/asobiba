@@ -277,8 +277,8 @@
   {
    "name": "6 始まっても小窓を閉じない",
    "file": "app/js/main.js",
-   "old": "      dropPop(document.querySelector('body > :is(.picker-pop, .award-pop):not(.closing)'));",
-   "new": "      ",
+   "old": "    if (began || (mine && !sameRound)) dropForRound();",
+   "new": "    if (mine && !sameRound && !began) dropForRound();",
    "expect": [
     "vote"
    ]
@@ -313,8 +313,8 @@
   {
    "name": "9 知らせに draw を入れない",
    "file": "app/js/main.js",
-   "old": "v: againVer(), draw: draw || undefined }",
-   "new": "v: againVer() }",
+   "old": "round: S.round, v, draw: draw || undefined }",
+   "new": "round: S.round, v }",
    "expect": [
     "again"
    ]
@@ -358,7 +358,7 @@
   {
    "name": "11 決着していない部屋でもお開きを出す",
    "file": "app/js/main.js",
-   "old": "others.length > 0 && !mid && S.tally?.games > 0;",
+   "old": "others.length > 0 && !mid && hereCount('games') > 0;",
    "new": "others.length > 0 && !mid;",
    "expect": [
     "bye"
@@ -367,8 +367,8 @@
   {
    "name": "11 対局の途中でもお開きを出す",
    "file": "app/js/main.js",
-   "old": "const party = online && S.isHost && others.length > 0 && !mid && S.tally?.games > 0;",
-   "new": "const party = online && S.isHost && others.length > 0 && (mid || S.tally?.games > 0);",
+   "old": "const party = online && S.isHost && others.length > 0 && !mid && hereCount('games') > 0;",
+   "new": "const party = online && S.isHost && others.length > 0 && (mid || hereCount('games') > 0);",
    "expect": [
     "bye"
    ]

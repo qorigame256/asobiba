@@ -80,7 +80,7 @@ export default {
       hands[p] = h.filter((x) => rankOf(x) !== 7).sort((a, b) => ORDER(a) - ORDER(b));
     });
     const s = {
-      n, maxPass: rules.passes === 5 ? 5 : 3, tunnel: rules.tunnel === true, joker, jk: null, forced: rules.forced === true,
+      n, seed, maxPass: rules.passes === 5 ? 5 : 3, tunnel: rules.tunnel === true, joker, jk: null, forced: rules.forced === true,
       hands, field, turn, passes: Array(n).fill(0), done: [], outs: [], last: null, step: 0,
     };
     // 7 しか持っていなかった人は配った時点で上がり
@@ -207,7 +207,7 @@ export default {
   render(root, s, o) {
     const me = o.me >= 0 ? o.me : null;
     // ジョーカーを押したら、置く所を場から選ぶ（同じ局面の間だけ覚えておく）
-    const picking = pickJoker === `${s.step}:${me}` && o.canMove;
+    const picking = pickJoker === `${s.seed}:${s.step}:${me}` && o.canMove;
     const redraw = () => this.render(root, s, { ...o, fresh: false }); // 選んだだけの描き直しで、前の手の動きをくり返さない
     const nameP = (p) => (p === me && !o.watching ? 'あなた' : o.names[p]);
     const res = this.result(s);
@@ -318,7 +318,7 @@ export default {
           e.classList.add('usable');
           if (c === JOKER && picking) e.classList.add('picked');
           e.onclick = c === JOKER
-            ? () => { pickJoker = picking ? null : `${s.step}:${me}`; redraw(); }
+            ? () => { pickJoker = picking ? null : `${s.seed}:${s.step}:${me}`; redraw(); }
             : () => { pickJoker = null; o.onMove({ t: 'play', c }); };
         } else if (o.canMove) e.classList.add('dim');
         hand.append(e);

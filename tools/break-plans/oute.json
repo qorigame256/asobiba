@@ -56,6 +56,12 @@
       "expect": [
         "王手将棋: 5五将棋・3×4・3人・4人では効かない"
       ]
+    },
+    {
+      "name": "よわい CPU が相手の返しを読まない",
+      "file": "app/js/games/shogi.js",
+      "old": "[level] + (s.oute ? 1 : 0);",
+      "new": "[level];"
     }
   ]
 }
