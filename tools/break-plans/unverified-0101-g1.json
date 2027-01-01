@@ -1,0 +1,391 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "native/www",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/fake-broker.mjs",
+    "tools/probes/yoko-boards.mjs",
+    "tools/probes/unverified-0101-g1.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "PROBE_ROOT": "{root}",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g1.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "全画面の広告が3局たっても出ない",
+      "file": "native/www/js/ads.js",
+      "old": "const AD_EVERY = 3;",
+      "new": "const AD_EVERY = 99;",
+      "expect": [
+        "app-ads"
+      ]
+    },
+    {
+      "name": "全画面の広告が1局ごとに出る",
+      "file": "native/www/js/ads.js",
+      "old": "const AD_EVERY = 3;",
+      "new": "const AD_EVERY = 1;",
+      "expect": [
+        "app-ads"
+      ]
+    },
+    {
+      "name": "広告の間にもう一度押すと、閉じる前に進む",
+      "file": "native/www/js/ads.js",
+      "old": "  if (showing) return false;\n",
+      "new": "  if (showing) return true;\n",
+      "expect": [
+        "app-ads"
+      ]
+    },
+    {
+      "name": "「全部の遊び＋広告を消す」を買っても広告が出る",
+      "file": "native/www/js/ads.js",
+      "old": "    setNoAds(owned.has(NO_ADS_ID) || owned.has(SET_ID));\n",
+      "new": "    setNoAds(owned.has(NO_ADS_ID));\n",
+      "expect": [
+        "app-ads"
+      ]
+    },
+    {
+      "name": "お問い合わせの小窓の広告の一言が、アプリ版に出ない",
+      "file": "native/www/js/main.js",
+      "old": "${IS_APP ? '<p class=\"invite-note\">不適切な広告",
+      "new": "${!IS_APP ? '<p class=\"invite-note\">不適切な広告",
+      "expect": [
+        "app-docs"
+      ]
+    },
+    {
+      "name": "プライバシーポリシーに、選んだ色が当たらない",
+      "file": "native/www/privacy.html",
+      "old": "<script src=\"js/skin-early.js\"></script>\n",
+      "new": "",
+      "expect": [
+        "app-docs"
+      ]
+    },
+    {
+      "name": "規約の長いアドレスが折り返さず、ページが横にはみ出す",
+      "file": "native/www/css/doc.css",
+      "old": "  overflow-wrap: anywhere;\n",
+      "new": "  overflow-wrap: normal; white-space: nowrap;\n",
+      "expect": [
+        "app-docs"
+      ]
+    },
+    {
+      "name": "2色爆弾の盤を、見える所まで送らない",
+      "file": "app/js/games/bombs.js",
+      "old": "  ui.moved = true;\n  centerInView(ui.wrap, ui.spacer);\n}\n",
+      "new": "}\n",
+      "expect": [
+        "land-bombs"
+      ]
+    },
+    {
+      "name": "ビーチフラッグスの盤を、見える所まで送らない",
+      "file": "app/js/games/beach.js",
+      "old": "  ui.moved = true;\n  centerInView(ui.wrap, ui.spacer);\n}\n",
+      "new": "}\n",
+      "expect": [
+        "land-beach"
+      ]
+    },
+    {
+      "name": "題の字が左から順でなく、いっぺんにめくれる",
+      "file": "app/css/style.css",
+      "old": "animation-delay: calc(var(--i) * 70ms)",
+      "new": "animation-delay: 0ms",
+      "expect": [
+        "open-title"
+      ]
+    },
+    {
+      "name": "ホームの中身が題を待たずに出る",
+      "file": "app/css/style.css",
+      "old": "animation-delay: calc(480ms + var(--op, 0) * 28ms)",
+      "new": "animation-delay: 0ms",
+      "expect": [
+        "open-title"
+      ]
+    },
+    {
+      "name": "タイトルが1.5秒で終わらない",
+      "file": "app/js/main.js",
+      "old": "  home.addEventListener('animationstart', () => setTimeout(end, 1500), { once: true });\n",
+      "new": "  home.addEventListener('animationstart', () => setTimeout(end, 2600), { once: true });\n",
+      "expect": [
+        "open-title"
+      ]
+    },
+    {
+      "name": "タイトルの途中で押しても終わらない",
+      "file": "app/js/main.js",
+      "old": "  document.addEventListener('pointerdown', end, true);\n  // 1.5秒は、",
+      "new": "  // 1.5秒は、",
+      "expect": [
+        "open-title"
+      ]
+    },
+    {
+      "name": "同じ日に開き直してもタイトルが出る",
+      "file": "app/js/main.js",
+      "old": "    if (localStorage.getItem('bg-open-day') === day) return;\n",
+      "new": "",
+      "expect": [
+        "open-title"
+      ]
+    },
+    {
+      "name": "動きを減らす設定でもタイトルが出る",
+      "file": "app/js/main.js",
+      "old": "  if (lessMotion()) return;\n  const day = new Date().toDateString();",
+      "new": "  const day = new Date().toDateString();",
+      "expect": [
+        "open-title"
+      ]
+    },
+    {
+      "name": "広い画面でも待合室が1列のまま",
+      "file": "app/js/main.js",
+      "old": "const LOBBY_WIDE = '(min-width: 980px)';",
+      "new": "const LOBBY_WIDE = '(min-width: 9800px)';",
+      "expect": [
+        "wide"
+      ]
+    },
+    {
+      "name": "広い画面のホームが2列にならない",
+      "file": "app/css/style.css",
+      "old": "  #screen-home > :not(.home-side) { grid-column: 2; }\n",
+      "new": "  #screen-home > :not(.home-side) { grid-column: 1; }\n",
+      "expect": [
+        "wide"
+      ]
+    },
+    {
+      "name": "広い画面のホームの左の列が、下へ送ると画面から出る",
+      "file": "app/css/style.css",
+      "old": "position: sticky; top: calc(8px + env(safe-area-inset-top)); max-height: calc(100vh - 16px);",
+      "new": "position: static; max-height: calc(100vh - 16px);",
+      "expect": [
+        "wide"
+      ]
+    },
+    {
+      "name": "直し後: 部屋にいる間に開いている遊びが変わっても、ホームを描き直さない",
+      "file": "native/www/js/main.js",
+      "old": "  if (el('screen-home').hidden) homeOld = true; else renderHome();\n",
+      "new": "  if (!el('screen-home').hidden) renderHome();\n",
+      "expect": [
+        "app-day"
+      ]
+    },
+    {
+      "name": "直し後: 0時になっても知らせない",
+      "file": "native/www/js/unlock.js",
+      "old": "timer = setTimeout(() => { lastDay = dayKey(new Date()); changed(); tick(); }",
+      "new": "timer = setTimeout(() => { tick(); }",
+      "expect": [
+        "app-day"
+      ]
+    },
+    {
+      "name": "直し後: 裏から翌日に戻っても、日付を見直さない",
+      "file": "native/www/js/unlock.js",
+      "old": "      if (dayKey(new Date()) === lastDay) return;\n      lastDay = dayKey(new Date());\n      changed();\n",
+      "new": "",
+      "expect": [
+        "app-day"
+      ]
+    },
+    {
+      "name": "直し後: 🔒 が右下で、長い名前の字に重なる",
+      "file": "native/www/css/style.css",
+      "old": ".tile-lock { position: absolute; right: 5px; top: 28px;",
+      "new": ".tile-lock { position: absolute; right: 5px; bottom: 3px;",
+      "expect": [
+        "app-find"
+      ]
+    },
+    {
+      "name": "直し後: お休みの札に 🔒 が付かない",
+      "file": "native/www/js/main.js",
+      "old": "  const locked = onPick ? !roomOpen(id) : !isOpen(id);",
+      "new": "  const locked = onPick ? !roomOpen(id) : false;",
+      "expect": [
+        "app-find"
+      ]
+    },
+    {
+      "name": "直し後: 広告で開けても、さがした結果の札を作り直さない",
+      "file": "native/www/js/main.js",
+      "old": "  el('game-hits').replaceChildren();\n  filterGames();\n}\n",
+      "new": "  filterGames();\n}\n",
+      "expect": [
+        "app-find"
+      ]
+    },
+    {
+      "name": "直し後: 色の見本の ⚫ の色が、見本に合わない",
+      "file": "native/www/css/style.css",
+      "old": ".sm-c { color: var(--si);",
+      "new": ".sm-c {",
+      "expect": [
+        "app-hoshi"
+      ]
+    },
+    {
+      "name": "直し後: 買った星空が「暗いときの色」に出ない",
+      "file": "native/www/js/main.js",
+      "old": "      for (const sk of darkSkins().filter((s) => usable(s, rec))) {",
+      "new": "      for (const sk of darkSkins().filter((s) => s.kind !== 'buy' && usable(s, rec))) {",
+      "expect": [
+        "app-hoshi"
+      ]
+    },
+    {
+      "name": "直し後: 長い選び方の欄が、画面の左へはみ出す",
+      "file": "app/css/style.css",
+      "old": ".lobby-rules select { max-width: 100%;",
+      "new": ".lobby-rules select {",
+      "expect": [
+        "rule-390",
+        "rule-320"
+      ]
+    },
+    {
+      "name": "直し後: 「さっき遊んだ」が変わっても、ホームを描き直さない",
+      "file": "app/js/main.js",
+      "old": "  if (String(before.recent) !== String(after.recent)) homeOld = true;",
+      "new": "  ",
+      "expect": [
+        "home-recent"
+      ]
+    },
+    {
+      "name": "直し後: 戻る位置に、上の段が増えた分を合わせない",
+      "file": "app/js/main.js",
+      "old": "const backY = () => (homeY > homeCats ? homeY + catsTop() - homeCats : homeY);",
+      "new": "const backY = () => homeY;",
+      "expect": [
+        "home-recent"
+      ]
+    },
+    {
+      "name": "直し後: まとめの札が消えると、見ている札が動く（自分で位置を合わせないブラウザ）",
+      "file": "app/js/main.js",
+      "old": "if (window.scrollY > before && getComputedStyle(document.documentElement).overflowAnchor !== 'auto') window.scrollBy(0, catsTop() - before);",
+      "new": "",
+      "expect": [
+        "home-recent"
+      ]
+    },
+    {
+      "name": "直し後: まとめの札が消えると、自分で位置を合わせるブラウザでは2重に動く",
+      "file": "app/js/main.js",
+      "old": "if (window.scrollY > before && getComputedStyle(document.documentElement).overflowAnchor !== 'auto') window.scrollBy(0, catsTop() - before);",
+      "new": "if (window.scrollY > before) window.scrollBy(0, catsTop() - before);",
+      "expect": [
+        "home-recent"
+      ]
+    },
+    {
+      "name": "直し後: 点がはじける前に「まだ」の本数が減る",
+      "file": "app/js/main.js",
+      "old": "const isFresh = (id) => freshPlayed.has(id) || !(playedGames()[id]?.p > 0);",
+      "new": "const isFresh = (id) => !(playedGames()[id]?.p > 0);",
+      "expect": [
+        "home-recent"
+      ]
+    },
+    {
+      "name": "直し後: かぶせるマルバツの盤が、狭い横向きで右の列に重なる",
+      "file": "app/css/style.css",
+      "old": "  #screen-play.land-board > #board.gob { grid-template-columns: minmax(0, 1fr); }\n  #screen-play.land-board > #board.gob > :is(.ttt, .gob-hand) { box-sizing: border-box; width: 100%; }\n",
+      "new": "",
+      "expect": [
+        "low-2"
+      ]
+    },
+    {
+      "name": "直し後: 切り欠きのある横向きで、🔊 が次の段へ落ちる",
+      "file": "app/css/style.css",
+      "old": "    #screen-play.land-board > .play-top { column-gap: 0; }\n",
+      "new": "",
+      "expect": [
+        "low-1",
+        "low-2",
+        "low-3"
+      ]
+    },
+    {
+      "name": "直し後: 画面の左右の切り欠きを避けない",
+      "file": "app/css/style.css",
+      "old": "max(16px, env(safe-area-inset-right)) calc(32px + var(--ad-h, 0px) + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));",
+      "new": "16px calc(32px + var(--ad-h, 0px) + env(safe-area-inset-bottom)) 16px;",
+      "expect": [
+        "low-1"
+      ]
+    },
+    {
+      "name": "直し後: 横向きの盤が、右の列へはみ出す",
+      "file": "app/css/style.css",
+      "old": "display: grid; grid-template-columns: var(--board) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 16px; align-items: start;",
+      "new": "display: grid; grid-template-columns: calc(var(--board) - 60px) minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 16px; align-items: start;",
+      "expect": [
+        "low-3"
+      ]
+    },
+    {
+      "name": "直し後: 下に留めた段と画面の端のあいだに、後ろの中身が見える",
+      "file": "app/css/style.css",
+      "old": ".dock::after { content: \"\"; position: absolute;",
+      "new": ".dock::after { content: none; position: absolute;",
+      "expect": [
+        "notch"
+      ]
+    },
+    {
+      "name": "直し後: 「通信が切れました」の帯が、時計の所に隠れる",
+      "file": "app/css/style.css",
+      "old": ".net-banner { position: sticky; top: env(safe-area-inset-top);",
+      "new": ".net-banner { position: sticky; top: 0;",
+      "expect": [
+        "notch"
+      ]
+    },
+    {
+      "name": "直し後: タイトル: 1.5秒を、開いた瞬間から数える（前の形。描き始めが遅れる端末で、中身が並ぶ途中で終わる）",
+      "file": "app/js/main.js",
+      "old": "  home.addEventListener('animationstart', () => setTimeout(end, 1500), { once: true });\n",
+      "new": "  setTimeout(end, 1500);\n",
+      "expect": [
+        "open-title"
+      ]
+    }
+  ]
+}

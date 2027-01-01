@@ -612,11 +612,12 @@ function trailAt(t) {
   }) };
 }
 
-function drawReplay(g, k, s, now) {
+function drawReplay(g, k, s, st, now) {
   const rep = ui.rep;
   const e = now - rep.at;
   g.fillStyle = `rgba(0,0,0,${(0.4 * Math.min(1, e / REP_LEAD)).toFixed(3)})`;
   g.fillRect(0, 0, VW * k, VH * k);
+  drawRanks(g, k, s, st);
   const u = quiet() ? 1 : Math.max(0, Math.min(1, (e - REP_LEAD) / REP_MS));
   const t = rep.t0 + (rep.t1 - rep.t0) * u;
   const fr = trailAt(t);
@@ -650,10 +651,11 @@ function draw(now) {
   const st = viewOf();
   g.drawImage(trackCanvas(k), 0, 0, VW * k, VH * k);
   if (ui.rep) {
-    drawReplay(g, k, s, now);
+    drawReplay(g, k, s, st, now);
     drawHud(g, k, now, s, st);
     return;
   }
+  drawRanks(g, k, s, st); // 板は車より先に描く（3〜4人の板は、左のカーブで飛び出した車が止まる所にかかり、上に描くと車が暗く沈んだ。2027-01-01）
   // 車（自分の車をいちばん上に）
   const order = [...Array(st.n).keys()].sort((a, b) => (a === ui.me) - (b === ui.me));
   const poses = [];
@@ -755,11 +757,10 @@ function drawRanks(g, k, s, st) {
   }
 }
 
-// 左: 順位表。右: 速さの目盛り（赤い線がカーブの限界）。始まる前は信号
+// 右: 速さの目盛り（赤い線がカーブの限界）。始まる前は信号（左の順位表 drawRanks は、車より先に draw が描く）
 function drawHud(g, k, now, s, st) {
   const me = ui.me;
   const c = me !== null ? st.c[me] : null;
-  drawRanks(g, k, s, st);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   if (me !== null) {

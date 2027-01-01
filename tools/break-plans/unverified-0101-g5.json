@@ -1,0 +1,350 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-0101-g5.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g5.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "戦争: 「消える」でも超えた分が残る",
+      "file": "app/js/games/sensou.js",
+      "old": "v < 5 ? v : s.rules.over === 'dead' ? 0 : v - 5",
+      "new": "v < 5 ? v : v - 5",
+      "expect": [
+        "sensou-dead"
+      ]
+    },
+    {
+      "name": "ブラックジャック: 卓に、配る札の出どころの印が無い",
+      "file": "app/js/games/blackjack.js",
+      "old": "    table.dataset.flySrc = 'shoe'; // 配る札・引いた札が飛んでくる所",
+      "new": "    // 配る札・引いた札が飛んでくる所",
+      "expect": [
+        "bj-deal"
+      ]
+    },
+    {
+      "name": "ポーカー: 卓に、配る札の出どころの印が無い",
+      "file": "app/js/games/poker.js",
+      "old": "    table.dataset.flySrc = 'table'; // 配る札が飛んでくる所",
+      "new": "    // 配る札が飛んでくる所",
+      "expect": [
+        "pk-deal"
+      ]
+    },
+    {
+      "name": "ダウトの相乗り: 次の札とまとめて届くと、引き取る札が飛ばない",
+      "file": "app/js/games/doubt.js",
+      "old": "prev.phase === 'doubt' && prev.plays === s.plays - 1) {",
+      "new": "prev.phase === 'doubt' && prev.plays === s.plays - 1 && s.phase === 'play') {",
+      "expect": [
+        "join-batch"
+      ]
+    },
+    {
+      "name": "ダウトの相乗り: 飛び終えた写しを消さない",
+      "file": "app/js/games/doubt.js",
+      "old": "      an.onfinish = () => c.remove();",
+      "new": "      an.onfinish = () => {};",
+      "expect": [
+        "join-batch"
+      ]
+    },
+    {
+      "name": "鳴きなし: 鳴けるだけの牌でも聞く",
+      "file": "app/js/games/mahjong.js",
+      "old": "o.canMove && noCallOn() && !h.claim.options[me].includes('ron')) {",
+      "new": "o.canMove && false) {",
+      "expect": [
+        "mj-nocall"
+      ]
+    },
+    {
+      "name": "鳴きなし: 読み込み直すと外れる",
+      "file": "app/js/games/mahjong.js",
+      "old": "try { localStorage.setItem(NOCALL_KEY, on ? '1' : '0'); }",
+      "new": "try { localStorage.removeItem(NOCALL_KEY); }",
+      "expect": [
+        "mj-nocall"
+      ]
+    },
+    {
+      "name": "鳴きなし: ロンを聞くときに、チーのボタンも出す",
+      "file": "app/js/games/mahjong.js",
+      "old": "noCallOn() ? c.options[me].filter((a) => a === 'ron') : c.options[me];",
+      "new": "c.options[me];",
+      "expect": [
+        "mj-nocall"
+      ]
+    },
+    {
+      "name": "直し後: 割れ目: 払う点を2倍にしない",
+      "file": "app/js/games/mahjong.js",
+      "old": "(w === h.ware || q === h.ware ? pay + noHonba : pay);",
+      "new": "pay;",
+      "expect": [
+        "mj-ware"
+      ]
+    },
+    {
+      "name": "直し後: 麻雀: 最終結果の画面で、見終わった和了の欄がもう一度出直す",
+      "file": "app/js/games/mahjong.js",
+      "old": "`${s.seed}:${s.handNo - (s.over ? 1 : 0)}`",
+      "new": "`${s.seed}:${s.handNo}`",
+      "expect": [
+        "mj-ware"
+      ]
+    },
+    {
+      "name": "直し後: 点の線: 名前の横の丸が、線の終わりの高さに残る",
+      "file": "app/js/main.js",
+      "old": "{ cx: endX, cy: y, r: 3.5,",
+      "new": "{ cx: endX, cy: Y(rows.at(-1)[p]), r: 3.5,",
+      "expect": [
+        "mj-ware"
+      ]
+    },
+    {
+      "name": "直し後: 部屋のボタン: 押している間に作り直されると、マウスの押しが消える",
+      "file": "app/js/main.js",
+      "old": "  if (now && (now === under || (mid && (now.contains(mid) || mid.closest('#dock'))))) now.click();\n",
+      "new": "  if (now && (now === under || (mid && (now.contains(mid) || mid.closest('#dock'))))) now.focus();\n",
+      "expect": [
+        "press-room",
+        "press-draw"
+      ]
+    },
+    {
+      "name": "直し後: 抽選の札だけ、押している間に作り直されると押しが消える",
+      "file": "app/js/main.js",
+      "old": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m], .vote-tile';",
+      "new": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m]';",
+      "expect": [
+        "press-draw"
+      ]
+    },
+    {
+      "name": "直し後: 待合室の中と盤の下の段のボタンだけ、押している間に作り直されると押しが消える",
+      "file": "app/js/main.js",
+      "old": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m], .vote-tile';",
+      "new": "const REMADE = '#dock button, .vote-tile';",
+      "expect": [
+        "press-room"
+      ]
+    },
+    {
+      "name": "直し後: 抽選の「ほかの遊び」を、選んだ人の印まで入れた字で見分ける",
+      "file": "app/js/main.js",
+      "old": "x.dataset.slot ?? (x.querySelector('b') ?? x).textContent}`;",
+      "new": "x.dataset.slot ?? x.textContent}`;",
+      "expect": [
+        "press-draw"
+      ]
+    },
+    {
+      "name": "エイトボール: 自分の組を落としても、続けて打てない",
+      "file": "app/js/games/billiards.js",
+      "old": "if (eight ? !took && !potted.includes(8) : !potted.length)",
+      "new": "if (eight ? true : !potted.length)",
+      "expect": [
+        "bl-eight"
+      ]
+    },
+    {
+      "name": "エイトボール: 反則でなければ、8番を早く落としても負けない",
+      "file": "app/js/games/billiards.js",
+      "old": "s0.shots > 0 && (foul || targets[0] !== 8)) {",
+      "new": "s0.shots > 0 && foul) {",
+      "expect": [
+        "bl-bust"
+      ]
+    },
+    {
+      "name": "エイトボール: 手から作る局面に乱数が入り、2台でずれる",
+      "file": "app/js/games/billiards.js",
+      "old": "s.last = { p: m.p, n: s0.shots, cx: m.cx,",
+      "new": "s.last = { p: m.p, n: s0.shots, r: Math.random(), cx: m.cx,",
+      "expect": [
+        "bl-full"
+      ]
+    },
+    {
+      "name": "ババ抜き: つまんだ位置を 1.5秒 遅れて送る",
+      "file": "app/js/games/babanuki.js",
+      "old": "o.stream?.({ k: s.step, i, o: ovOf(s, from) });",
+      "new": "setTimeout(() => o.stream?.({ k: s.step, i, o: ovOf(s, from) }), 1500);",
+      "expect": [
+        "baba-peek"
+      ]
+    },
+    {
+      "name": "直し後: スピード: 盤が作り直されると、はね返りが切れる",
+      "file": "app/js/games/speed.js",
+      "old": "for (const x of bounced) bounceOne(root, x.card, x.pile, now - x.t0);",
+      "new": "for (const x of back) bounceOne(root, x.card, x.pile, 0);",
+      "expect": [
+        "speed-bounce"
+      ]
+    },
+    {
+      "name": "直し後: スピード: 盤が作り直されると、はね返りがはじめからやり直す",
+      "file": "app/js/games/speed.js",
+      "old": "duration: BOUNCE_MS, delay: -ago,",
+      "new": "duration: BOUNCE_MS, delay: 0,",
+      "expect": [
+        "speed-bounce"
+      ]
+    },
+    {
+      "name": "待合室で見ていなかった手の音と演出が、戻ったときに出る（大富豪）",
+      "file": "app/js/main.js",
+      "old": "    if (S.shownKey === S.gameId + ':' + S.round) S.shownLen = S.moves.length;",
+      "new": "    if (S.shownKey === S.gameId + ':' + S.round) S.shownLen = S.shownLen;",
+      "expect": [
+        "lobby-daifugo"
+      ]
+    },
+    {
+      "name": "待合室で見ていなかった手の音と演出が、戻ったときに出る（じゃんけん階段）",
+      "file": "app/js/main.js",
+      "old": "    if (S.shownKey === S.gameId + ':' + S.round) S.shownLen = S.moves.length;",
+      "new": "    if (S.shownKey === S.gameId + ':' + S.round) S.shownLen = S.shownLen;",
+      "expect": [
+        "lobby-kaidan"
+      ]
+    },
+    {
+      "name": "待合室で見ていなかった手の音と演出が、戻ったときに出る（神経衰弱）",
+      "file": "app/js/main.js",
+      "old": "    if (S.shownKey === S.gameId + ':' + S.round) S.shownLen = S.moves.length;",
+      "new": "    if (S.shownKey === S.gameId + ':' + S.round) S.shownLen = S.shownLen;",
+      "expect": [
+        "lobby-memory"
+      ]
+    },
+    {
+      "name": "五目並べの盤から木目が消える",
+      "file": "app/css/style.css",
+      "old": ".gm { background: var(--grain), linear-gradient(",
+      "new": ".gm { background: linear-gradient(",
+      "expect": [
+        "look-gomoku"
+      ]
+    },
+    {
+      "name": "マンカラの盤から木目が消える",
+      "file": "app/css/style.css",
+      "old": ".mc-wrap { background: var(--grain), #8a5a35;",
+      "new": ".mc-wrap { background: #8a5a35;",
+      "expect": [
+        "look-mancala"
+      ]
+    },
+    {
+      "name": "羅紗の模様が、160px ごとに切れて見える",
+      "file": "app/css/style.css",
+      "old": "%3Cfilter id='n'%3E",
+      "new": "%3Cfilter id='n' x='0' y='0' width='98%25' height='98%25'%3E",
+      "expect": [
+        "look-doubt"
+      ]
+    },
+    {
+      "name": "麻雀の卓から羅紗が消える",
+      "file": "app/css/style.css",
+      "old": ".mj-table { background: var(--felt), #1f6b4a;",
+      "new": ".mj-table { background: #1f6b4a;",
+      "expect": [
+        "look-mj"
+      ]
+    },
+    {
+      "name": "判子が筆の字体でなくなる",
+      "file": "app/css/style.css",
+      "old": ".end-stamp { font-family: \"asobi-fude\", ",
+      "new": ".end-stamp { font-family: ",
+      "expect": [
+        "look-fonts"
+      ]
+    },
+    {
+      "name": "見出しが丸ゴシックでなくなる",
+      "file": "app/css/style.css",
+      "old": ".tile-nm, .lobby-game-name { font-family: \"asobi-maru\", ",
+      "new": ".tile-nm, .lobby-game-name { font-family: ",
+      "expect": [
+        "look-fonts"
+      ]
+    },
+    {
+      "name": "直し後: 手札のすぐ下の字に、札の角が乗る（ポーカー）",
+      "file": "app/css/style.css",
+      "old": ".fan-hand + :is(.pk-help, .df-rules) { margin-top: 12px; }",
+      "new": ".fan-hand + :is(.pk-help, .df-rules) { margin-top: 0; }",
+      "expect": [
+        "fan-poker"
+      ]
+    },
+    {
+      "name": "直し後: 手札のすぐ下の字に、札の角が乗る（大富豪）",
+      "file": "app/css/style.css",
+      "old": ".fan-hand + :is(.pk-help, .df-rules) { margin-top: 12px; }",
+      "new": ".fan-hand + :is(.pk-help, .df-rules) { margin-top: 0; }",
+      "expect": [
+        "fan-daifugo"
+      ]
+    },
+    {
+      "name": "羽根つき: 6回目の黒い鼻が描かれない",
+      "file": "app/js/games/hane.js",
+      "old": "      if (k >= 6) {",
+      "new": "      if (k >= 60) {",
+      "expect": [
+        "look-hane"
+      ]
+    },
+    {
+      "name": "羽根つき: 7回目のあごのぶつぶつが描かれない",
+      "file": "app/js/games/hane.js",
+      "old": "      if (k >= 7) {",
+      "new": "      if (k >= 70) {",
+      "expect": [
+        "look-hane"
+      ]
+    },
+    {
+      "name": "数字つなぎ: 11番の線が3番の緑とほとんど同じ色",
+      "file": "app/js/games/tsunagi.js",
+      "old": "'#8fb339'",
+      "new": "'#3aa35c'",
+      "expect": [
+        "look-tsunagi"
+      ]
+    }
+  ]
+}

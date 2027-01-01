@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'try', q: 問題番号, text: 答え, ms, n: その問題で何回目の答えか } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc, mayFocus } from './util.js';
-import { since, kana, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, pickedBy, cpuAt } from './party.js';
+import { since, kana, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, speedLine, pickedBy, cpuAt, landPick, fitLand } from './party.js';
 import { KANJI } from './kanji-data.js';
 
 const ROUNDS = [[10, '10問'], [15, '15問'], [20, '20問']]; // 問題の数（詳細設定）
@@ -402,6 +402,8 @@ export default {
     }
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+    if (s.opts) landPick(key, wrap, s.phase === 'open' && me !== null && !doneOf(s, me), s.phase === 'shown');
+    else if (s.phase === 'shown') fitLand(`${key}:shown`, card, wrap); // 打ち込む出し方は縦に積んだまま、答え合わせだけ送る（打っている間はキーボードが出ていて、端末が自分で送るため。2027-01-01）
     root.append(wrap);
     this.note(s, me);
     // スマホは勝手にキーボードを出さない。選択欄や小窓（「ゲームを変える」など）を触っているときも取り上げない（util.js の mayFocus）

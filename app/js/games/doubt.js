@@ -161,7 +161,7 @@ export default {
     return false;
   },
   phaseText(s, me) {
-    if (s.phase === 'toss') return s.tossers.includes(me) ? '当たり！ 捨てる札を1枚えらぶ' : 'ダウトした人が札を1枚ずつ捨てています';
+    if (s.phase === 'toss') return s.tossers.includes(me) ? '当たり！ 捨てる札を1枚えらぶ' : 'ダウトした人が<wbr>札を1枚ずつ捨てています';
     if (s.phase !== 'doubt') return '';
     if (me === s.played.p) return 'ダウトされるか…';
     if (me < 0) return 'ダウトを待っています…';

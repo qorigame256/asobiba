@@ -22,7 +22,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 選んだ場所（左から 0〜）, ms: まざり終わってから押すまで }
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, SEAT_COLORS, cpuFrom } from './party.js';
+import { since, scoreChips, leaders, winnersText, SEAT_COLORS, cpuFrom, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 
 // 回ごとの難しさ: cups = コップの数、swaps = 入れ替えの回数、dur = 1回の入れ替えの長さ（ms）
@@ -367,6 +367,7 @@ export default {
         row.append(col);
       }
       root.append(row);
+      fitLand(`${key}:shown`, stage, row);
     }
 
     const note = document.createElement('p');
@@ -383,6 +384,7 @@ export default {
     };
     note.textContent = noteText();
     root.append(note);
+    if (s.phase === 'open') fitLand(key, head, root); // 横向きの低い画面では、答え合わせで名前が出る台の下まで先に見せておく（場所は style.css が空けている）
 
     // 動き: 各自の画面で回が始まった時刻から計る（描き直しても続きから動く）
     if (s.phase === 'shown') { place(0); return; }

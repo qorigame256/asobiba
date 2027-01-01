@@ -24,7 +24,7 @@
 
 import { esc, askSure, tapUp } from './util.js';
 import { since, kana, renameEls } from './party.js';
-import { shown } from '../filter.js';
+import { shown, isBad } from '../filter.js';
 import { PUZZLES, CPU_KEYS, SPELL } from './umigame-data.js';
 
 // 詳細設定「質問の数」（2026-10-06 本人の決定。最初は「決めない」＝今までどおり）: 20回・30回にすると、全員で合わせてその回数まで質問できる
@@ -581,7 +581,7 @@ export default {
         // 押している間に時間切れになると「最後の解答」の欄に替わる。替わる前の欄のボタンでは、送りもパスもしない
         const send = (kind) => () => {
           if (ui.act !== act || !t.value.trim()) return;
-          draft.ask = '';
+          if (!isBad(t.value, 'sentence')) draft.ask = ''; // 使えない言葉なら、言いかえられるように残す（お知らせは main.js が出す）
           o.onMove({ t: kind, text: t.value });
         };
         const pass = button('パス', 'secondary', () => { if (ui.act === act) o.onMove({ t: 'pass' }); });

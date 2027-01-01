@@ -4,11 +4,11 @@
 //   全部届けば正常。「自分には全部戻るのに、ほかへは届かない組がある」なら、友だちが部屋に入れないことがある不調（main.js の renewCheck が、つなぎ直して抜け出そうとする）。
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, startServer } from '../play-common.mjs';
+import { ROOT, startServer, modDirs } from '../play-common.mjs';
 import { BROKER_URL as OURS } from '../../app/js/net.js';
 const BROKER_URL = process.env.BROKER ?? OURS; // ほかの中継サーバーと比べるとき
 const N = Number(process.argv[2]) || 12;
-const pw = createRequire(import.meta.url)(path.join(process.env.HEADLESS_SHOT_MODULES ?? path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules'), 'playwright-core'));
+const pw = createRequire(import.meta.url)(path.join(modDirs[0], 'playwright-core'));
 const { base, stop } = await startServer(path.join(ROOT, 'app'));
 let browser = null;
 for (const channel of ['chrome', 'msedge']) { try { browser = await pw.chromium.launch({ channel, headless: true }); break; } catch { /* 次 */ } }

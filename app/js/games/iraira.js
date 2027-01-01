@@ -28,7 +28,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms } / { p, t: 'pass', q }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, cpuAt, fitInView } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, SEAT_COLORS, cpuAt, fitOnce } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -176,7 +176,6 @@ if (typeof window !== 'undefined') {
   for (const k of ['pointerup', 'pointercancel']) window.addEventListener(k, (e) => { if (lens && e.pointerId === lens.pid) dropLens(); });
 }
 let ui = null;
-let fitKey = null; // 低い画面で道まで送ったのはどの問題か
 const others = new Map(); // 席 → { key, x, y }（ほかの人の玉）
 const cpuPlan = new Map();
 let lastSend = 0, sendTimer = null;
@@ -557,7 +556,7 @@ export default {
       pass.textContent = 'あきらめる（この問題をとばす）';
       pass.onclick = () => { pass.disabled = true; loc.grab = false; o.onMove({ t: 'pass', q: s.q }); };
       wrap.append(pass);
-      if (fitKey !== key) { fitKey = key; fitInView(svg, pass); } // 低い画面でも道が全部見えるように（1問に1回だけ）
+      fitOnce(key, svg, pass); // 低い画面でも道が全部見えるように（1問に1回だけ）
     }
     paintBall();
     paintOthers();

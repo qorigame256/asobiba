@@ -64,6 +64,14 @@ export function posAt(x, tb, t) {
   const dt = Math.min(t - tb, v / ACC);
   return v * tb + v * dt - (ACC * dt * dt) / 2;
 }
+// ほかの人の車を見せる位置（2027-01-01）: ブレーキの知らせは通信の遅れの分（0.3〜0.8秒）あとに届く。それまでは走り続けて見えるので、崖に着いても LATE_MS の間はふちで待たせてから落とし、
+// 届いたら、そのとき（at）見えていた所から本当の所へなめらかに寄せる。前は、崖の手前で止まる車がいったん落ちてから戻り、届いた瞬間に後ろへ飛んでいた
+export const LATE_MS = 600;
+export function farAt(x, tb, t, at) {
+  const go = (u) => Math.max(Math.min(posAt(x, null, u), D), posAt(x, null, u - LATE_MS));
+  if (tb === null || tb === undefined || t < at) return go(t);
+  return posAt(x, tb, t) + (go(at) - posAt(x, tb, at)) * Math.exp((at - t) / 120);
+}
 // 1回ぶんの点。res[p] = { pos, fell }。fall = 落ちた人の点（ふつうは0、落ちたらマイナスでは FALL_PTS）
 export function racePoints(res, fall = 0) {
   const left = res.map((r) => (r.fell ? null : r1(D - r.pos)));
@@ -106,6 +114,7 @@ const qKey = (s, q = s.q) => `chicken:${s.seed}:${q}` + (s.order && q === s.q ? 
 const clone = (s) => ({ ...s, scores: s.scores.slice(), brakes: s.brakes.slice() });
 const cpuPlan = new Map();
 let ui = null; // { mount, chips }
+let heard = { key: null, at: {} }; // ほかの人のブレーキを、この画面が知った時刻（席ごと。farAt）。車線を作り直しても忘れない
 
 // 車の絵（右向き）
 const carSvg = (color) => `<svg viewBox="0 0 48 24" class="ck-car-svg" aria-hidden="true"><path d="M4 16 L8 9 Q10 6 15 6 L30 6 Q34 6 37 10 L42 12 Q46 13 46 17 L46 19 L4 19 Z" fill="${color}"/>`
@@ -162,7 +171,7 @@ export default {
       const stopMs = Math.ceil(vOf(x) / ACC);
       const tag = s.q + ':' + s.cur;
       if (s.brakes[r] !== null) return { key: 'all' + tag, ms: stopMs + 900, move: { t: 'close', c: s.cur } };
-      return { key: 'open' + tag, ms: GO + x.T + 900, move: { t: 'close', c: s.cur } };
+      return { key: 'open' + tag, ms: GO + x.T + LATE_MS + 900, move: { t: 'close', c: s.cur } }; // 見ている人の画面では、落ち始めるのが LATE_MS 遅い（farAt）
     }
     if (s.phase === 'open') {
       const x = s.rs[s.q];
@@ -273,6 +282,7 @@ export default {
     const x = s.order ? xOf(s, runner) : s.rs[s.q];
     const key = qKey(s);
     since(key);
+    if (heard.key !== key) heard = { key, at: Object.fromEntries(s.brakes.flatMap((tb, p) => (tb === null ? [] : [[p, tb]]))) }; // 途中から開いた画面では、もう踏んであるブレーキは踏んだ時に知ったことにする（崖の下から戻ってくるように見えていた）
     const head = document.createElement('p');
     head.className = 'cp-head ck-head';
     head.textContent = s.order && s.phase === 'open' ? `🚗 ${runner === me ? 'あなた' : o.names[runner]}の番・時速 ${kmh(x)}km` : s.order ? '🚗 全員走り終えた' : `🚗 時速 ${kmh(x)}km`;
@@ -328,7 +338,8 @@ export default {
         const done = !shown && s.order && idx < s.cur;
         const wait = !shown && s.order && idx > s.cur;
         const fin = done ? finalOf(xl, tb) : null;
-        const pos = shown ? (s.last.res[l.p].fell ? posAt(xl, tb, xl.T + 2000) : s.last.res[l.p].pos) : done ? (fin.fell ? posAt(xl, tb, xl.T + 2000) : fin.pos) : wait ? 0 : posAt(xl, tb, t);
+        if (tb !== null && tb !== undefined) heard.at[l.p] ??= t;
+        const pos = shown ? (s.last.res[l.p].fell ? posAt(xl, tb, xl.T + 2000) : s.last.res[l.p].pos) : done ? (fin.fell ? posAt(xl, tb, xl.T + 2000) : fin.pos) : wait ? 0 : l.p === me ? posAt(xl, tb, t) : farAt(xl, tb, t, heard.at[l.p]);
         const over = Math.max(0, pos - D);
         const at = Math.min(pos, D + 3);
         l.car.style.left = laneX(at);

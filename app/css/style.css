@@ -301,9 +301,9 @@ p { margin: 0; }
 .tile-vote, .tile-need { position: absolute; top: 3px; left: 4px; font-size: .68rem; font-weight: 800; line-height: 1.2; padding: 1px 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
 .tile-need { top: auto; bottom: 3px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--muted); color: var(--panel); }
 .game-picker .tile:has(.tile-need) { padding-bottom: 20px; }
-/* 日替わりの遊び（2026-12-04。main.js の「日替わりの遊びを開ける」と unlock.js）: 閉じた札は薄くして右下に 🔒。押せるまま（開け方の小窓が出る） */
+/* 日替わりの遊び（2026-12-04。main.js の「日替わりの遊びを開ける」と unlock.js）: 閉じた札は薄くして絵の右に 🔒。押せるまま（開け方の小窓が出る） */
 .tile.locked > :is(.tile-ic, .tile-nm) { opacity: .38; filter: grayscale(.7); }
-.tile-lock { position: absolute; right: 5px; bottom: 3px; font-size: .78rem; line-height: 1; }
+.tile-lock { position: absolute; right: 5px; top: 28px; /* 絵の右。右下に置くと、8文字の名前の最後の字に重なった（2027-01-01） */ font-size: .78rem; line-height: 1; }
 .unlock-bar { display: flex; gap: 8px; flex: none; }
 /* 今日の遊びの見出しを1行に（2026-12-18。main.js の unlockBar）: 見出しの右に 📺・🛒 の丸。📺 の下に今日の残りの回数の点 */
 .cat-h.today-h { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
@@ -406,6 +406,9 @@ p { margin: 0; }
   /* 点と線のパスあり（下にパスの行 40px）: 横向きでは高さを盤の枠（--board）に収め、幅をパスの行の分だけ狭めて四角を正方形に保つ（2026-12-17 の Codex の点検。
      前は高さが縦向きの幅 min(92vw, 420px) から決まり、四角が縦長になって画面の下にはみ出した） */
   #screen-play.land-board > #board.dt.pass { width: calc(var(--board) - 40px); height: var(--board); }
+  /* かぶせるマルバツの盤と手元の駒は自分の幅（min(80vw, 360px) など）を持つので、左の列の幅に合わせる（2027-01-01。幅740pxより狭い低い横向きで、題名と「← ホーム」に重なった） */
+  #screen-play.land-board > #board.gob { grid-template-columns: minmax(0, 1fr); }
+  #screen-play.land-board > #board.gob > :is(.ttt, .gob-hand) { box-sizing: border-box; width: 100%; }
   #screen-play.land-board > :not(#board) { grid-column: 2; min-width: 0; }
   /* 盤のほかに持ち駒・時計・ボタンの行などを縦に積むゲーム（2026-12-22。前は積んだ分だけ盤の下が画面の外へ切れていた）: 盤の右に細い列（--side）を作り、盤（frame・grid など。下の一覧）のほかをそこへ並べる。
      --board を盤の縦横の比で割って、盤そのものも画面の高さに収める（--tall = 盤の高さ ÷ 幅、--over = 比で決まらない縁などの高さ）。
@@ -434,15 +437,23 @@ p { margin: 0; }
     #screen-play.land-board > #board.sg4 .sg-hand { min-height: 0; }
     #screen-play.land-board > #board.sg4 .sg-hand-label { font-size: .68rem; margin: 0; }
     #screen-play.land-board > #board#board > .sg-oute { width: auto; grid-column: 1 / 2; font-size: min(4rem, calc(var(--bd) * .16)); } /* 「王手！」は盤の列のまんなかに（終わりの線まで書かないと、横の列も入れたまんなかになる） */
-    #screen-play.land-board > #board > .gob-hand { flex-wrap: wrap; align-content: center; gap: 4px 6px; min-height: 150px; padding: 0 4px; box-sizing: border-box; } /* 手元の6つを2つずつ3段に。減っても高さを変えない（相手の段が動かないように） */
+    #screen-play.land-board > #board > .gob-hand { flex-wrap: wrap; align-content: center; gap: 4px 6px; min-height: min(150px, calc(var(--bd) / 2 - 3px)); padding: 0 4px; box-sizing: border-box; } /* 手元の6つを2つずつ3段に。減っても高さを変えない（相手の段が動かないように） */
+    /* 高さの低い横向き（Safari の帯が出ているとき）では、下の手元（自分の駒）が画面の外へ出た（2027-01-01）: 空の行のすき間をやめ、駒を盤の高さの半分に3段で収まる大きさにする */
+    #screen-play.land-board > #board#board:has(> .gob-hand) { row-gap: 0; }
+    #screen-play.land-board > #board > .gob-hand ~ .gob-hand { margin-top: 6px; }
+    #screen-play.land-board > #board#board .gob-slot { width: min(46px, calc((var(--bd) / 2 - 14px) / 3)); height: min(46px, calc((var(--bd) / 2 - 14px) / 3)); }
     #screen-play.land-board > #board > .ksn-pick { flex-wrap: wrap; }
     #screen-play.land-board > #board > .ksn-pick span { width: 100%; text-align: center; }
     #screen-play.land-board > #board:not(.cb-free) > .cb-layers { grid-template-columns: repeat(2, 1fr); }
     #screen-play.land-board > #board > :is(.kw-bar, .yj-bar, .sio-bar) .btn { width: 100%; padding: 8px 4px; font-size: .88rem; }
     #screen-play.land-board > #board .om-row { grid-template-columns: 1fr; gap: 2px; }
+    /* 上のボタン（ホーム・遊び方・🔰・🔊）を1段に収める（2027-01-01。切り欠きのある iPhone では右の列が 224px ほどになり、🔊 だけが次の段へ落ちた） */
+    #screen-play.land-board > .play-top { column-gap: 0; }
+    #screen-play.land-board > .play-top > :is(#btn-leave, .howto-btn) { padding-left: 6px; padding-right: 6px; }
   }
   #screen-play.land-board > #controls { margin-top: 10px; }
   #screen-play.land-board > #dock { position: static; margin: 10px 0 0; padding: 0; background: none; backdrop-filter: none; border: 0; } /* 結果の画面の「✅ もう一回」の段（2026-12-10）: 横向きでは右の列の下の段の下にそのまま並べる */
+  #screen-play.land-board > #dock::after { content: none; }
   #screen-play.land-board > #dock.again-dock, #screen-play.land-board > #dock .again-acts { flex-wrap: wrap; } /* 右の列が狭いゲーム（持ち駒を横へ回した形）では、2つのボタンの字が入りきらず横にはみ出すので段を分ける（2026-12-22） */
 }
 /* 題名はいつもボタンの段の下に1行で出す（2026-11-17 本人の選択。room.md「本人が決めたこと」。同じ段に並べるとスマホ幅で6文字ほどしか入らず、長い名前が2〜3行に割れた） */
@@ -546,7 +557,7 @@ main.slow-zoom > section > #board { position: relative; z-index: 2; } /* 下へ�
 .review-bar { display: flex; gap: 8px; justify-content: center; width: 100%; } /* 対局のふりかえり */
 .review-bar .btn { min-width: 52px; font-size: 1rem; }
 /* 形勢の帯・ふりかえりの形勢の線（2026-11-12。main.js の judgeBar・judgeChart）。色は席の色（--p0・--p1）で、どの色の組でも変えない。続けて遊ぶ間に色が入れ替わった席は main.js が --jb0・--jb1 で直す */
-.judge-bar { width: min(100%, 360px); margin: 6px auto 0; display: grid; gap: 3px; }
+.judge-bar { width: min(100%, 360px); margin: 6px auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; } /* 列の幅を決めないと、折り返さない名前の長さまで広がって画面からはみ出す（2027-01-01） */
 .judge-bar .jb-lab { display: flex; justify-content: space-between; gap: 8px; font-size: .78rem; font-weight: 700; }
 .judge-bar .jb-lab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .judge-bar .jb-mid { color: var(--muted); flex: none; }
@@ -1323,6 +1334,9 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 /* このゲームがはじめて（2026-12-03。main.js の isNewTo）。若葉の緑は字も地も直に書く（どの色の組でも同じ見た目） */
 .face-new { margin-left: 6px; font-size: .72rem; font-weight: 700; color: #1e6b37; background: #dff3e5; border: 1px solid #9fd4ae; border-radius: 999px; padding: 0 7px; white-space: nowrap; }
 .face-old { margin-left: 6px; font-size: .72rem; font-weight: 700; color: var(--chip-ink); background: var(--chip); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+/* 3チームの列では札がせまい（幅320で約79px）ので、「🌱 はじめて」「↻ 古い画面」は余白をつめ、入らなければ中で折り返す（2027-01-01。札の外へ出て隣の札に重なった） */
+.lobby-list.team-cols:has(> li[data-team="2"]) > li { padding-right: 6px; }
+.lobby-list.team-cols:has(> li[data-team="2"]) :is(.face-new, .face-old) { display: inline-block; margin-left: 0; padding: 0 4px; line-height: 1.35; white-space: normal; word-break: keep-all; text-align: center; border-radius: 9px; }
 .lobby-total { font-weight: 700; text-align: center; margin-top: 8px; }
 /* 画面をまたいでゲームの絵がつながる（2026-12-10。main.js の flyIcon）: 飛ぶ絵の写しは小窓（.qr-full の 90）より上。元と行き先の絵は飛ぶ間だけ隠す */
 .ic-fly { position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none; line-height: 1; white-space: nowrap; will-change: transform; }
@@ -1433,6 +1447,8 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .dock { position: sticky; bottom: calc(var(--ad-h, 0px) + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; justify-content: center; gap: 12px;
   margin: 14px -16px -32px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--line);
   padding-bottom: calc(10px + min(var(--ad-h, 0px), 16px)); border-bottom: min(var(--ad-h, 0px), 1px) solid var(--line); } /* 広告の帯が出ている間は、押しまちがえないようボタンとの間をあけて線で区切る */
+/* 段の下の端から画面の端まで（iPhone のホームの線の所と、広告の帯の左右）も地で埋める（2027-01-01。段の下に、後ろの中身が切れて見えていた） */
+.dock::after { content: ""; position: absolute; left: 0; right: 0; top: calc(100% + min(var(--ad-h, 0px), 1px)); height: calc(var(--ad-h, 0px) + env(safe-area-inset-bottom)); background: var(--bg); }
 /* 下の -32px は main の下の余白（padding-bottom の 32px）を打ち消す（2026-12-08）。無いと、待合室をいちばん下まで動かしたとき段が 32px 持ち上がり、
    段の高さ（--dock-h）から置くお知らせ（.toast）が段に重なった。main の余白を変えたら、ここも同じ数にする */
 /* 待合室の中身が画面より短いときも、段を画面のいちばん下に着ける（2026-12-22。UI・UX の38回目で待合室が短くなり、段が中身のすぐ下に浮いて、段の高さから置くお知らせ（.toast）が重なったため）。
@@ -1446,7 +1462,11 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .dock .btn { min-width: 9em; }
 .dock-ready { font-size: .9rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dock-ready.all { color: var(--up-ink, #2e7d32); }
-.dock .btn.dock-nudge { min-width: 0; padding-left: 12px; padding-right: 12px; white-space: nowrap; } /* 準備OK の催促（2026-11-22。main.js の nudgeButton） */
+.dock .btn.dock-nudge { flex: none; min-width: 0; padding-left: 12px; padding-right: 12px; white-space: nowrap; } /* 準備OK の催促（2026-11-22。main.js の nudgeButton） */
+/* 催促の字がボタンから出ないように、隣のボタンが幅をゆずる（2027-01-01。幅320で、かなの幅が広い字体（iPhone）だと「📣 始めよう」の字が「準備をやめる」に重なった） */
+.dock:has(.dock-nudge) .btn:not(.dock-nudge) { flex: 0 1 9em; min-width: 0; }
+@media (max-width: 380px) { .dock:has(.dock-nudge) { gap: 8px; } .dock:has(.dock-nudge) .btn:not(.dock-nudge) { padding-inline: 12px; } }
+@media (max-width: 350px) { .dock .btn.dock-nudge, .dock:has(.dock-nudge) .btn:not(.dock-nudge) { padding-inline: 8px; } }
 /* 幅のせまい画面（320px。iPhone の「拡大表示」など）と、せまめの画面で字を「大きい」にしたとき（2026-12-22）: 部屋の帯が1段に収まるように間をつめ（せまい画面では 🔑 の絵も外す）、
    「ゲームを変える」と「せかす」の字がはみ出さないように、隣のボタンに幅をゆずってもらう */
 @media (max-width: 350px) {
@@ -1463,7 +1483,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
   .big-text .room-bar.one .rc-k { display: none; }
   .big-text .room-bar.one .room-code-box strong { margin-left: 0; letter-spacing: .08em; }
 }
-.btn.nudged { animation: ic-buzz .45s linear 3; }
+.btn.nudged, .btn.ready-go.nudged { animation: ic-buzz .45s linear 3; } /* 光り（.ready-go）より揺れが先 */
 .btn.ready-go { animation: ready-go 1.2s ease-in-out infinite; } /* 全員の準備ができたら「始める」を目立たせる */
 @keyframes ready-go { 50% { box-shadow: 0 0 0 6px rgba(255, 170, 0, .45); } }
 @media (prefers-reduced-motion: reduce) { .btn.ready-go { animation: none; box-shadow: 0 0 0 3px rgba(255, 170, 0, .6); } }
@@ -1820,7 +1840,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 
 .lobby-rules label.choice { flex-wrap: wrap; justify-content: space-between; align-items: center; }
 .lobby-rules label.choice span { flex: 1 1 200px; }
-.lobby-rules select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); }
+.lobby-rules select { max-width: 100%; /* 長い選び方の欄が、狭い画面で左へはみ出さないように（2027-01-01） */ font: inherit; padding: 4px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: var(--ink); }
 
 /* ---------- ポーカー ---------- */
 [data-game="poker"] .board { width: min(100%, 680px); }
@@ -2103,7 +2123,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 /* ---------- 指スマ ---------- */
 [data-game="yubisuma"] .board { width: min(100%, 600px); }
 .ys { display: flex; flex-direction: column; gap: 12px; }
-.ys-last { background: var(--cool, #eef3f8); border-radius: var(--radius); padding: 8px 12px; text-align: center; font-size: .9rem; font-weight: 700; }
+.ys-last { background: var(--cool, #eef3f8); border-radius: var(--radius); padding: 8px 12px; text-align: center; font-size: .9rem; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; } /* 句読点で折る（「は／ずれ」「当た／り！」と割れないように） */
 .ys-last.hit { background: var(--hi, #fff1c2); }
 .ys-last.pop, .ys-thumbs.pop { animation: pop .3s ease-out; }
 @media (prefers-reduced-motion: reduce) { .ys-last.pop, .ys-thumbs.pop, .tb-last.pop, .tb-act.pop { animation: none; } } /* 動きを減らす設定では弾ませない（2026-11-26 の Codex の点検） */
@@ -2173,6 +2193,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .cc-steady > .cc-opp:first-child { margin-left: auto; }
 .cc-steady > .cc-opp:last-child { margin-right: auto; }
 .cc-steady .pt-extra { height: 1.5em; line-height: 1.5em; overflow: hidden; white-space: nowrap; }
+.cc-steady .pt-extra::before { content: "\2060"; } /* 名前・点と横に並べる札（.ac・.tg）では、空の行の箱が上にずれて置かれ、字が入ると札の段が 2.7px 縮む。幅の無い字を1つ置いて、空でも字のある行と同じ所に置く */
 .pt-ok { color: var(--up-ink, #2f8a4a); font-weight: 700; }
 .pt-ng { color: var(--red-ink, #c0392b); font-weight: 700; }
 .pt-timebar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 10px; }
@@ -2278,7 +2299,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .et .kj-word.et-word { font-size: clamp(1.8rem, 9vw, 2.8rem); }
 .et-blanks { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.3rem; letter-spacing: .05em; }
 .kj-answer { font-size: 1.3rem; font-weight: 700; color: var(--up-ink, #2f8a4a); margin-top: 6px; }
-.kj-hint { margin-top: 6px; min-height: 1.4em; font-weight: 700; color: var(--tan-ink, #b06a00); } /* 難読漢字のヒント（しばらくたつと読みの1文字目） */
+.kj-hint { margin-top: 6px; min-height: 1.6em; font-weight: 700; color: var(--tan-ink, #b06a00); } /* 難読漢字のヒント（しばらくたつと読みの1文字目） */
 .kj-form { display: flex; gap: 8px; }
 .kj-form input { flex: 1; min-width: 0; font: inherit; font-size: 1.2rem; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
 .kj-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -2297,7 +2318,7 @@ button.room-code-box strong { border-bottom: 2px dotted color-mix(in srgb, var(-
 .mk-num.mk-pop { animation: mk-pop .32s ease-out; }
 .mk-num.mk-done { background: #fff5cf; border-color: #d9a400; color: #2d2a26; box-shadow: 0 0 0 5px rgba(243, 199, 75, .45); }
 .mk-merge-op { position: absolute; top: -14px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; font-size: 1.1rem; animation: mk-pop .25s ease-out; z-index: 1; }
-.mk-step { margin-top: 4px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 1.5em; }
+.mk-step { margin-top: 4px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 1.6em; }
 @keyframes mk-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .mk-merging .mk-num, .mk-num.mk-pop, .mk-merge-op { transition: none; animation: none; } }
 .mk-pad { display: flex; flex-direction: column; gap: 8px; touch-action: manipulation; }
@@ -2607,6 +2628,7 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .board .fan-hand.fan-up { translate: 0 -4px; }
 .board .fan-hand.fan-up > :is(.playable, .usable) { translate: 0 calc(var(--fy, 0px) - 8px); }
 .board .fan-hand.fan-down { translate: 0 6px; filter: brightness(.9) saturate(.8); }
+.fan-hand + :is(.pk-help, .df-rules) { margin-top: 12px; } /* 両端の札の角は下へ約13pxはみ出す。自分の番でない間はすぐ下に字が続き、角が字に乗っていた（2027-01-01） */
 @media (prefers-reduced-motion: reduce) { .board .fan-hand, .board .fan-hand > * { transition: none; } }
 .bb-hand .pcard.pop { animation: pop .3s ease-out; box-shadow: 0 0 0 3px var(--accent); }
 /* 引く札を見せる（ババ抜きの詳細設定）: つままれている札を持ち上げて黄色の枠 */
@@ -2782,7 +2804,7 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 /* ---------- せりあい ---------- */
 [data-game="seri"] .board { width: min(100%, 620px); }
 .sr { display: flex; flex-direction: column; gap: 10px; }
-.sr-last { background: var(--cool, #eef3f8); border-radius: var(--radius); padding: 8px 12px; text-align: center; font-size: .9rem; }
+.sr-last { background: var(--cool, #eef3f8); border-radius: var(--radius); padding: 8px 12px; text-align: center; font-size: .9rem; word-break: keep-all; overflow-wrap: anywhere; } /* 同じ */
 .sr-last.pop { animation: pop .3s ease-out; }
 .sr-bids { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 4px; }
 .sr-bid { background: var(--field); border-radius: 999px; padding: 0 10px; border: 1px solid var(--line); }
@@ -2827,16 +2849,17 @@ html:has(.tg-field.live), html:has(.tg-field.live) body { overflow: hidden; over
 .mc-who { font-size: .7rem; font-weight: 700; color: #f3e3cf; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: .1em; } /* upright: 「2番手」の数字だけ横に倒れないように */
 .mc-pit.store .mc-stones { display: none; }
 /* 3人のマンカラ（三角形の盤）。穴とゴールは mancala.js が % で置く */
-.mc-tri { position: relative; width: 100%; aspect-ratio: 100 / 90; touch-action: manipulation; }
+.mc-tri { position: relative; width: 100%; aspect-ratio: 100 / 90; touch-action: manipulation; container-type: inline-size; }
 .mc-tri svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mc-tri polygon { fill: #8a5a35; stroke: #8a5a35; stroke-width: 15; stroke-linejoin: round; }
 .mc-tri .mc-pit { position: absolute; border: 2px solid transparent; }
 .mc-tri .mc-pit.store { aspect-ratio: 1; border-radius: 50%; gap: 0; }
-.mc-tri .mc-who { writing-mode: horizontal-tb; letter-spacing: 0; font-size: .62rem; }
+.mc-tri .mc-who { writing-mode: horizontal-tb; letter-spacing: 0; font-size: min(.62rem, 3.6cqw); line-height: 1.2; }
 .mc-tri .mc-pit.p0 { border-color: color-mix(in srgb, var(--p0) 75%, transparent); }
 .mc-tri .mc-pit.p1 { border-color: color-mix(in srgb, var(--p1) 75%, transparent); }
 .mc-tri .mc-pit.p2 { border-color: color-mix(in srgb, var(--p2) 75%, transparent); }
 .mc-tri .mc-num { font-size: .7rem; }
+.mc-tri .mc-pit.store .mc-num { font-size: min(1.1rem, 5cqw); line-height: 1.3; } /* 盤が小さいとき（幅320・低い横向き）に、数と「1番手」が丸より高くなってゴールが縦に伸び、盤からはみ出したため、盤の幅に合わせて縮める（2027-01-01） */
 .mc-pit.store.p2 .mc-num { color: var(--p2); }
 /* 4人の正方形の盤（mancala.js。三角形と同じ置き方） */
 .mc-tri.mc-sq { aspect-ratio: 1; }
@@ -3078,7 +3101,7 @@ html:has(.ac-live), html:has(.ac-live) body { overflow: hidden; overscroll-behav
 /* ---------- ためてビーム ---------- */
 [data-game="tamebeam"] .board { width: min(100%, 600px); }
 .tb { display: flex; flex-direction: column; gap: 12px; }
-.tb-last { background: var(--cool, #eef3f8); border-radius: var(--radius); padding: 8px 12px; text-align: center; font-size: .88rem; font-weight: 700; line-height: 1.5; }
+.tb-last { background: var(--cool, #eef3f8); border-radius: var(--radius); padding: 8px 12px; text-align: center; font-size: .88rem; font-weight: 700; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; } /* 同じ */
 .tb-last.hit { background: var(--soft, #ffe1dc); } /* 暗い色の組で字が読めなかった（CLAUDE.md のスキンの決まり。2026-11-26 の Codex の点検） */
 .tb-last-head { font-size: .78rem; color: var(--muted); }
 .tb-last.pop, .tb-act.pop { animation: pop .3s ease-out; }
@@ -3255,7 +3278,7 @@ cpu-n { white-space: nowrap; } /* 顔と名前を、行の折り返しで分け�
 .skin-mini.dark { --si: #eef1f7; --sp: rgba(255, 255, 255, .1); --sl: rgba(255, 255, 255, .18); }
 .skin-mini i { font-style: normal; }
 .sm-t { grid-column: 1 / -1; height: 5px; width: 52%; border-radius: 3px; background: var(--si); opacity: .85; }
-.sm-c { display: grid; place-items: center; height: 17px; border-radius: 4px; border: 1px solid var(--sl); background: var(--sp); font-size: 9px; line-height: 1; }
+.sm-c { color: var(--si); display: grid; place-items: center; height: 17px; border-radius: 4px; border: 1px solid var(--sl); background: var(--sp); font-size: 9px; line-height: 1; }
 .sm-b { grid-column: 1 / -1; justify-self: center; height: 10px; width: 62%; border-radius: 999px; background: var(--sa); }
 .skin-need-bar { display: grid; gap: 2px; width: 100%; }
 .snb-track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
@@ -3881,7 +3904,7 @@ cpu-n { white-space: nowrap; } /* 顔と名前を、行の折り返しで分け�
 /* ビリヤード */
 [data-game="billiards"] .board { width: min(100%, 560px); }
 .bl { display: flex; flex-direction: column; gap: 6px; }
-.bl-info { min-height: 1.4em; text-align: center; margin: 0; }
+.bl-info { min-height: 1.6em; text-align: center; margin: 0; } /* 字の1行と同じ高さ（低いと、字が出入りするたびに台が約3px 動く） */
 /* エイトボールの残りの玉（2026-12-29 の UI・UX の41回目。billiards.js の trayEl）。灰色 = 組がまだ・.on = 残っている・.off = 落とした */
 .bl .cc-opp:has(.bl-tray) { flex-direction: column; align-items: center; gap: 3px; padding: 4px 8px; }
 .bl-tray { display: flex; gap: 2px; }
@@ -4173,7 +4196,7 @@ cpu-n { white-space: nowrap; } /* 顔と名前を、行の折り返しで分け�
 .nq-rv { flex: 1 1 12em; font-size: .85rem; overflow-wrap: anywhere; }
 /* 順番に答える（2026-12-09）: 答える順の札・同じ数の知らせ */
 .nq-big.dup { color: var(--red-ink, #c0392b); text-decoration: line-through; text-decoration-thickness: .06em; }
-.nq-dup { min-height: 1.3em; color: var(--red-ink, #c0392b); font-weight: 700; }
+.nq-dup { min-height: 1.6em; color: var(--red-ink, #c0392b); font-weight: 700; }
 .nq-order { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 4px 0 8px; }
 .nq-oi { display: flex; flex-direction: column; align-items: center; min-width: 5.5em; max-width: 9em; padding: 3px 10px; border-radius: 10px; border: 2px solid var(--c); background: var(--field); line-height: 1.2; opacity: .75; }
 .nq-oi span { font-size: .72rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4504,6 +4527,7 @@ h1, h2, .sheet-head h3, .picker-head h3, .game-banner, .cat-h, .tile-nm, .lobby-
 .board .tap-ghost > *, .board .peek-ghost > * { opacity: .45; }
 .board .tap-ghost { outline: 2.5px solid var(--accent); outline-offset: -3px; animation: tap-ghost 1.1s ease-in-out infinite; }
 .board .peek-ghost { outline: 2.5px dashed #7a5cc2; outline-offset: -3px; }
+.board .tsu-tally:is(.tap-ghost, .peek-ghost) { outline: none; } /* 多数決の陣地の下の数は、枠が字に重なって読めないので付けない（枠は石の置き場だけ） */
 .board .tap-ghost-ring { outline: 2.5px solid var(--accent); outline-offset: -2px; }
 @keyframes tap-ghost { 0%, 100% { outline-color: var(--accent); } 50% { outline-color: transparent; } }
 .status-sub.tap-hint { color: var(--muted); }
@@ -4913,7 +4937,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .board button.gj-ch.picked { border-color: #e8a913; }
 .board button.gj-ch.ok { background: #2f8a4a; border-color: #2f8a4a; color: #fff; }
 .board button.gj-ch.ng { background: #d9534f; border-color: #d9534f; color: #fff; }
-.board button.gj-ch[data-fix]::before { content: attr(data-fix); position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -2px); padding: 0 5px; border-radius: 6px; background: var(--panel); color: var(--up-ink, #2f8a4a); border: 1.5px solid #2f8a4a; font-size: 1rem; }
+.board button.gj-ch[data-fix]::before { content: attr(data-fix); position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, 4.5px); padding: 0 5px; border-radius: 6px; background: var(--panel); color: var(--up-ink, #2f8a4a); border: 1.5px solid #2f8a4a; font-size: .9rem; line-height: 1.05; } /* 2行目以降でも上の行の字にかぶらないよう、上の字と下の字の間（19px ほど）のまん中に収める（高さ 17px） */
 /* 数のきまり当て */
 .sq-row { display: flex; justify-content: center; gap: 4px; margin: 8px 0; } /* 6つの数をスマホの幅でも1行に収める（2026-12-24 本人が見本から選んだ） */
 .sq-n { min-width: 2.4em; padding: 6px 4px; border: 2px solid var(--line); border-radius: 10px; background: var(--field); font-size: clamp(1.2rem, 5.5vw, 1.6rem); font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -5157,6 +5181,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* ---------- UI・UX の11回目（2026-11-24 本人の選択。docs/出した案の一覧.md） ---------- */
 /* 連続で正解している人に炎（party.js の scoreChips の log）。札の段は横に送れて上が切れ、名前の行に置くと名前に重なるので、札の中の点の行の右に置く */
 .cc-tag.pt-fire { position: absolute; top: 1.7rem; right: 3px; margin: 0; padding: 0 5px; background: #e8590c; color: #fff; font-weight: 700; font-size: .66rem; line-height: 1.5; pointer-events: none; }
+.cc-opp:has(> .pt-fire) > .pt-score { padding-right: 28px; } /* 印のある間だけ点を左へ寄せる（寄せないと、2けたの点の「点」の字に印が重なる。2027-01-01） */
 .cc-tag.pt-fire.pop { animation: pt-fire .35s ease-out; }
 @keyframes pt-fire { from { transform: scale(0); } 70% { transform: scale(1.3); } }
 /* みんなの答えが選択肢に並ぶ（party.js の pickedBy）。ボタンの字の色を引き継ぐ（正解の緑・まちがいの赤の上でも読めるように） */
@@ -5171,17 +5196,19 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .ww-card, .jr-role { position: relative; }
 .hold-tip { display: none; font-size: .78rem; color: var(--muted); }
 .hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
-.hold-shut .hold-tip { display: block; }
+.hold .hold-tip { display: block; visibility: hidden; } /* 押している間も場所は残す（消すと札が縮み、押すたびに下の物がずれる。役の札の枠も同じ） */
+.hold-shut .hold-tip { visibility: visible; }
 .hold-shut > :not(.hold-tgl):not(.hold-tip) { filter: blur(14px); opacity: .25; }
-.jr-role.hold-shut { background: var(--field); border-color: var(--line); color: inherit; border-style: dashed; }
+.jr-role.hold { border: 3px dashed transparent; }
+.jr-role.hold-shut { background: var(--field); border-color: var(--line); color: inherit; }
 .ww-card.hold-shut { border-style: dashed; }
 /* あと1回でおしまいのとき、盤のふちが赤く光る（雪合戦・弾幕回避。本人の言葉は「もっと控えめに」: 見本の濃さ 0.7・幅 26px を、濃さ 0.4・幅 10px に、周期を 1.1秒から 2秒にした） */
 .ac-canvas.pinch { animation: ac-pinch 2s ease-in-out infinite; }
 @keyframes ac-pinch { 0%, 100% { box-shadow: 0 0 0 0 rgba(210, 59, 59, 0); } 50% { box-shadow: 0 0 0 2px rgba(210, 59, 59, .4), 0 0 10px 1px rgba(210, 59, 59, .4); } }
 @media (prefers-reduced-motion: reduce) { .ac-canvas.pinch { animation: none; box-shadow: 0 0 0 2px rgba(210, 59, 59, .4); } }
-/* だれかが脱落したら「のこり◯人」（party.js の leftFlash）。本人の言葉は「文字を透過させる」: いちばん濃いときで 0.45 */
-.left-flash { position: fixed; z-index: 40; transform: translate(-50%, -50%); font-weight: 900; font-size: clamp(1.9rem, 10vw, 3.2rem); color: var(--ink, #222); white-space: nowrap; pointer-events: none; text-shadow: 0 0 10px var(--panel, #fff), 0 0 10px var(--panel, #fff); animation: left-flash 1.25s ease-out forwards; }
-.left-flash.on-dark { color: #fff; text-shadow: 0 0 10px #000, 0 0 10px #000; } /* 地の暗い盤（2色爆弾・弾幕回避）。どの色の組でも盤の色は同じなので、色は直に書く */
+/* だれかが脱落したら「のこり◯人」（party.js の leftFlash）。本人の言葉は「文字を透過させる」: いちばん濃いときで 0.45。出すゲームの盤はどの色の組でも同じ色なので、字の色も直に書く */
+.left-flash { position: fixed; z-index: 40; transform: translate(-50%, -50%); font-weight: 900; font-size: clamp(1.9rem, 10vw, 3.2rem); color: #2d2a26; white-space: nowrap; pointer-events: none; text-shadow: 0 0 10px #fffdf8, 0 0 10px #fffdf8; animation: left-flash 1.25s ease-out forwards; }
+.left-flash.on-dark { color: #fff; text-shadow: 0 0 10px #000, 0 0 10px #000; } /* 地の暗い盤（2色爆弾・弾幕回避） */
 @keyframes left-flash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(1.4); } 15%, 70% { opacity: .45; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .left-flash { animation-name: left-flash-calm; } }
 @keyframes left-flash-calm { 0%, 80% { opacity: .45; } 100% { opacity: 0; } }
@@ -5240,6 +5267,7 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 /* 夜の盤に色の灯り。陣地はその人の色で薄く照らす。地の色はどの色の組でも同じ（夜の盤なので字も白で直に書く） */
 .ak .ak-grid { display: grid; grid-template-columns: repeat(var(--n, 9), 1fr); gap: 3px; aspect-ratio: 1; padding: 8px; box-sizing: border-box; background: #161b2c; border-radius: 10px; touch-action: manipulation; }
 .ak .p0 { --pc: var(--p0); } .ak .p1 { --pc: var(--p1); } .ak .p2 { --pc: var(--p2); } .ak .p3 { --pc: var(--p3); }
+@media (max-width: 359px) { .big-text .ak-br { display: block; height: 0; overflow: hidden; } } /* 4人の点の段の折れ目（akari.js の info） */
 .board .ak-cell { position: relative; display: grid; place-items: center; min-width: 0; padding: 0; background: #262d45; border-radius: 3px; transition: background-color .35s; }
 .board .ak-cell.own { background: color-mix(in srgb, var(--pc) 42%, #262d45); }
 .board .ak-cell.tie { background: repeating-linear-gradient(45deg, #2c3350 0 4px, #3a425f 4px 8px); }
@@ -6316,6 +6344,123 @@ button.pres-sig::after { content: ""; position: absolute; inset: -14px -10px; }
   .board.swr:has(> .swr-canvas), .board.sko:has(> .sko-canvas), .board.ynb:has(.ynb-stage) { width: 100%; }
   .swr-pad, .swr-res { margin-top: 4px; }
   .board button.btn.swr-btn { font-size: .92rem; padding: 6px 2px; }
+}
+
+/* 選択肢の早押し（2027-01-01）: スマホを横にしたとき、問題の札を左、押す物を右に並べる。縦に積むと、答え合わせに出る物（選んだ人の名前・速さの線）が画面の下に隠れたまま次の問題へ進んだ。
+   .land-pick を付けるのと、ページを送るのは party.js の landPick。札の次に並ぶ部品を「押す物」と見る。--land-h は札の上からいちばん下までに使える高さ */
+@media (orientation: landscape) and (max-height: 560px) {
+  .land-pick { --land-h: calc(100dvh - 12px - var(--ad-h, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(3, auto) 1fr auto; gap: 0 14px; align-items: start; }
+  .board.land-pick, .board:has(> .land-pick) { width: 100%; }
+  main:has(.land-pick) { max-width: 860px; }
+  .land-pick > * { grid-column: var(--under, 1); min-width: 0; margin-block: 10px 0; }
+  .land-pick > .cc-opps { grid-column: 1 / -1; margin-top: 0; }
+  .land-pick > :is(.kj-card, .fl-card) { grid-column: var(--card, 1); grid-row: var(--card-row, 2); padding: 8px 14px; }
+  .land-pick > :is(.kj-card, .fl-card) + :not(.cc-log) { grid-column: var(--pad, 2); grid-row: var(--pad-row, 2 / 5); width: 100%; }
+  .land-pick > .cc-log { grid-row: 3; }
+  .land-pick > .cc-log:empty { display: none; }
+  .land-pick > .speed-line { grid-row: 4 / -1; }
+  .land-pick > :is(.kj-pass, .fl-others) { grid-column: 2; grid-row: 5; justify-self: center; }
+  /* 問題の札の背が高い遊び（まんなかの漢字・シルエット・錯覚クイズ・なぞなぞ・○×クイズ）と、押す物が低い遊び（色ちがい・後出し・音当て）は、案内と速さの線を右の押す物の下に */
+  .land-pick:has(> :is(.sk-choices, .sak-choices, .nz-choices, .ox-pad, .ir-pad, .aj-pad, .ot-keys), .mn-cross) { --under: 2; --card-row: 2 / -1; --pad-row: 2; }
+  /* 多いのはどっち: 箱が絵なので、箱を左に大きく */
+  .land-pick:has(> .oi-pad) { --under: 2; --card: 2; --pad: 1; --pad-row: 2 / -1; grid-template-columns: min(420px, 58%) minmax(0, 1fr); }
+  /* まちがい字さがし: 文の字を押すので分けない。文が2行に収まる字の大きさにする */
+  .land-pick:has(.gj-line) { grid-template-columns: minmax(0, 1fr); }
+  .land-pick .kj-card > .gj-line { row-gap: 8px; } /* 2行目の字の上に出る正しい字が、1行目の字にかからない間 */
+  .land-pick .kj-card > .gj-line > .gj-ch { min-height: 38px; font-size: clamp(1.2rem, 3vw, 1.7rem); }
+  .land-pick .kj-card > .gj-line:has(~ .ox-ans) { margin-bottom: 2px; } /* この行と次の行: 説明が2行になる問題でも、帯広告のある低い画面に入るように */
+  .land-pick .kj-card > .gj-line ~ .ox-ans { margin-top: 2px; line-height: 1.35; }
+  /* 切り紙あて: 4つの紙を2段に、画面の高さまで */
+  .land-pick:has(> .kg-pad) { grid-template-columns: minmax(0, 1fr) min(47%, var(--land-h)); }
+  .land-pick .kg-show { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); max-width: calc(2 * (var(--land-h) - 165px - var(--crowd, 0px)) + 46px); margin: 0 auto; }
+  .land-pick .kg-show > :is(.kg-paper, .kg-qmark) { width: 100%; height: auto; aspect-ratio: 1; }
+  .land-pick > :is(.kg-pad, .mn-choices, .sq-choices) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .land-pick .tn-solid { height: min(140px, calc(var(--land-h) - 196px - var(--crowd, 0px))); margin-block: 2px; }
+  .land-pick .tn-odd ~ .tn-solid { height: min(140px, calc(var(--land-h) - 232px - var(--crowd, 0px))); }
+  .land-pick .tn-name { line-height: 1.3; }
+  .land-pick .kj-word { line-height: 1.1; } /* 難読漢字・英単語クイズ: 字が2行になる問題（「烏滸がましい」など）でも入るように */
+  .land-pick .mn-cross { margin: 2px auto; }
+  .land-pick .mn-c { width: 50px; height: 50px; }
+  .land-pick .mn-c.arw { width: auto; height: auto; line-height: 1.2; }
+  /* 漢字たし算: 3つの字の式を1行に */
+  .land-pick .kp-eq:has(> :nth-child(7)) { gap: 3px; }
+  .land-pick .kp-eq:has(> :nth-child(7)) > .kp-c { min-width: 46px; }
+  .land-pick .kp-eq:has(> :nth-child(7)) .kp-ch { font-size: 2.3rem; }
+  .land-pick .kp-eq:has(> :nth-child(7)) > .kp-op { font-size: 1.1rem; }
+  .land-pick .ot-keys > .ot-key { font-size: min(1.1rem, 2.4vw); }
+  .land-pick .ot-keys > .ot-key.bk { font-size: .62rem; }
+  /* 旗揚げ: ほかの人の旗は、自分の旗の下に */
+  .fl.land-pick { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .land-pick .fl-sub { margin-top: 2px; font-size: .8rem; line-height: 1.35; }
+  /* 6人から: 答え合わせに出る名前が増えるので、問題の絵・選んだ人の名前・旗の上下を詰め、ほかの人の旗は3列に（人数は対局の間変わらないので、答える場面と同じ大きさのまま） */
+  .land-pick:has(> .cc-opps > :nth-child(6)) { --crowd: 30px; --tok: .62rem; }
+  .land-pick:has(> .cc-opps > :nth-child(6)) .pk-tok { padding-inline: 3px; }
+  .land-pick:has(> .cc-opps > :nth-child(6)):has(> .six) { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } /* 6択は札が3列で狭いので広く */
+  .land-pick:has(> .cc-opps > :nth-child(6)) .fl-flags > .fl-btn { padding-block: 4px; }
+  .land-pick .fl-others:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; justify-self: stretch; }
+  .land-pick .fl-others:has(> :nth-child(5)) > .fl-o { padding: 2px 7px; font-size: .74rem; }
+  .land-pick .fl-others:has(> :nth-child(5)) .fl-on { flex: 1; max-width: none; }
+  .land-pick :is(.kj-sub, .fl-sub, .sak-ans, .sq-rule) { word-break: keep-all; overflow-wrap: anywhere; } /* 「友だ／ち1」のように、名前や数の途中で折り返さない */
+  /* 秒の数字は、残り時間の帯の右に */
+  .land-pick > .kj-card > div:has(> .pt-secs) { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .land-pick > .kj-card > div > :is(.pt-timebar, .pt-secs) { margin-top: 0; }
+  .land-pick > .kj-card > div > .pt-timebar { flex: 1; }
+  /* 選んだ人の名前は段の間を詰め、正解しなかった人の名前は列の幅いっぱいに（1人7字まで） */
+  .land-pick > * > .btn { line-height: 1.25; }
+  .land-pick .pk-who { margin-top: 2px; gap: 2px 4px; font-size: var(--tok, .72rem); line-height: 1.35; }
+  .land-pick .sl-outs { margin-inline: -28px; gap: 1px 8px; line-height: 1.35; }
+  .land-pick .sl-out { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .land-pick .sl-out::before { display: inline-block; margin-right: 4px; vertical-align: -1px; }
+}
+
+/* 絵と地図の遊び（2027-01-01）: 人ごみさがし・道案内早押し・時計あわせ・てんびん当て・角度あわせ・水はかり・都道府県タッチ・かたち描き・コップのどれ？。
+   スマホを横にしたとき、絵（.land-fig を付けた部品）を左に画面の高さまで、時間・知らせ・押す物・答え合わせに出る物を右に並べる（2026-12-22 に本人が選んだ形）。縦に積むと絵だけで画面より高く、答え合わせが画面の下に隠れたまま次の問題へ進んだ。
+   右の列を広く使うため、札（.kj-card）の枠は外す（display: contents。fitLand には札でなく絵を渡すこと）。--tall は絵の高さ ÷ 横幅、--over は絵の上に出る物の高さ */
+.tb-main { display: contents; } /* てんびん・ボタン・玉の台のまとまり。横向きのときだけ1つの列になる */
+.board button.wq-jar { height: calc(var(--h) * 1px); } /* --h は mizu.js */
+@media (orientation: landscape) and (max-height: 560px) {
+  .kj-wrap:has(.land-fig), .board:has(> .land-fig, > .kt-row) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: repeat(8, auto) 1fr; gap: 6px 14px; align-items: start; }
+  .kj-wrap:has(.land-fig) > .kj-card, .board > .kt-row { display: contents; }
+  .kj-wrap:has(.land-fig) > *, .kj-wrap:has(.land-fig) > .kj-card > *, .board:has(> .land-fig, > .kt-row) > *, .board > .kt-row > * { grid-column: 2 / -1; min-width: 0; margin-block: 0; }
+  .kj-wrap:has(.land-fig) > .cc-opps, .board:has(> .land-fig, > .kt-row) > .cc-opps { grid-column: 1 / -1; }
+  .board:has(.land-fig) .land-fig { grid-column: 1; grid-row: 2 / -1; margin: var(--over, 0px) 0 0; width: min(50vw, 420px, calc((100dvh - 12px - var(--over, 0px) - var(--ad-h, 0px)) / var(--tall, 1))); max-width: none; }
+  .board:has(.land-fig) { width: 100%; }
+  /* 速さの線: 右の列が狭いので、左右の余白を詰める。名前は余白から 28px まで外へ出る作り（party.js の spreadNames）なので、列のすき間（14px）より詰めると絵にかかる */
+  .kj-wrap:has(.land-fig) > .speed-line { padding-inline: 14px; }
+  .kj-wrap:has(.land-fig) .sl-axis:has(> :nth-child(10)) .sl-nm { max-width: 8.3em; font-size: .65rem; } /* 7人分から並ぶとき（はじめの3つは秒の目盛り）。CPU の名前なら秒まで出る幅 */
+  .mch-map { --over: 18px; } /* 地図の上の「北↑」 */
+  .board button.mch-cell { font-size: min(1.7rem, calc((100dvh - 30px - var(--ad-h, 0px)) / 12)); line-height: 1; } /* 絵が大きいままだと、マスが横幅より高くなる */
+  .tf-map { --tall: .97; }
+  /* てんびん当て: 左の列に、てんびん・ボタン・玉を縦のときと同じ順で。列の幅は、玉27個（9列）でも1つが38pxを切らない大きさ */
+  .board:has(.land-fig) .tb-main { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(57vw, 400px); }
+  .tb-main > .tb-box { width: min(100%, calc((100dvh - 200px - var(--ad-h, 0px)) / .55)); }
+  .tb-main > .tb-btns { flex-wrap: nowrap; gap: 6px; }
+  .tb-main > .tb-btns .btn { padding: 8px 12px; white-space: nowrap; }
+  .tb-hist { width: 100%; font-size: .78rem; line-height: 1.35; }
+  /* 水はかり: 入れ物は、下に並ぶボタン3つまで画面に入る高さに縮める */
+  .board button.wq-jar { height: calc(var(--h) * min(1px, (100dvh - 172px - var(--ad-h, 0px)) / 180)); }
+  .board button.btn.wq-btn { padding: 7px 4px; }
+  /* かたち描き: お手本の右に見出しと知らせ、その下にみんなの絵 */
+  .board > .kt-row > .kt-sample { grid-column: 2; grid-row: 2 / span 2; }
+  .board:has(> .kt-row) > :is(.cp-head, .cc-log) { grid-column: 3; }
+  .board > .kt-all { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .board > .kt-all b { overflow-wrap: anywhere; white-space: normal; line-height: 1.2; } /* 幅が狭いので、名前は切らずに折り返す */
+  /* 5人からは2列に。名前は絵の横に */
+  .board > .kt-all:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; }
+  .board > .kt-all:has(> :nth-child(7)) { --mini: 34px; }
+  .kt-all:has(> :nth-child(5)) > .kt-mini { display: grid; grid-template-columns: var(--mini, 48px) minmax(0, 1fr); align-content: center; gap: 0 5px; padding: 0 3px; line-height: 1.2; }
+  .kt-all:has(> :nth-child(5)) > .kt-mini > svg { grid-row: 1 / span 2; }
+  /* コップのどれ？: 台が横に長いので左右には分けず、見出しと知らせを台の上の1行に並べる。台の下は、答え合わせで名前が出る場所として先に空けておく（出たときにページが動かないように） */
+  .board.cp:has(> .cp-stage) { --stage: max(118px, calc(170px - var(--ad-h, 0px))); width: min(100%, 700px); display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto minmax(calc(100dvh - 55px - var(--stage) - var(--ad-h, 0px)), auto); gap: 6px 14px; align-items: start; }
+  .board.cp:has(> .cc-opps > :nth-child(5)) { --stage: 118px; } /* 5人から: 名前が並ぶ分だけ、台を低く（コップが切れない高さまで） */
+  .board.cp:has(> .cp-stage) > * { grid-column: 1 / -1; margin: 0; }
+  .board.cp:has(> .cp-stage) > .cp-head { grid-column: 1; grid-row: 2; }
+  .board.cp:has(> .cp-stage) > .cc-log { grid-column: 2; grid-row: 2; }
+  .cp-stage { height: var(--stage); }
+  .cp-col { flex-flow: row wrap; place-content: flex-start center; gap: 2px 3px; }
+  .cp-who { line-height: 1.25; }
+  .cp-who .cp-ms { display: inline; margin-left: 4px; }
+  .cp-picks:has(.cp-col > :nth-child(5)) :is(.cp-who, .cp-ms) { padding: 0 3px; border-width: 1px; font-size: .66rem; } /* 1つのコップに5人から並ぶとき */
 }
 
 /* 爆弾解除（2026-12-28。kaijo.js）: 爆弾は暗い金属・説明書は紙。どの色の組でも同じ見た目の物なので、地も字も直に書く */

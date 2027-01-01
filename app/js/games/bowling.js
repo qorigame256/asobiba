@@ -294,7 +294,7 @@ function drawLane() {
   ctx.fillStyle = '#fff';
   let line = '';
   if (me === null) line = '観戦中';
-  else if (s.pl[me].done) line = 'おしまい！ ほかの人を待っています';
+  else if (s.pl[me].done) line = s.pl.every((P) => P.done) ? 'おしまい！' : 'おしまい！ ほかの人を待っています';
   else {
     const P = s.pl[me];
     line = `${P.f + 1}フレーム目・${P.frames[P.f]?.length ? P.frames[P.f].length + 1 : 1}投目`;
@@ -435,7 +435,7 @@ export default {
     return `${res.winners.map((p) => (p === me ? 'あなた' : pn(p))).join('・')}が同点で1位！（${top}点）`;
   },
   phaseText(s, me) {
-    if (me >= 0 && s.pl[me].done) return 'ほかの人が投げ終わるのを待っています…';
+    if (me >= 0 && s.pl[me].done) return 'ほかの人が投げ終わるのを<wbr>待っています…';
     return '玉を前へなでて投げよう！';
   },
   sound() { return null; }, // 自分の音は投げ終わった画面で鳴らす。ほかの人の手は鳴らさない

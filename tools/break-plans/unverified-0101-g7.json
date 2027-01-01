@@ -1,0 +1,515 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-1222c.mjs",
+    "tools/probes/unverified-0101-g7.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g7.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "展開図を選択肢ごとの大きさで描く",
+      "file": "app/js/games/tenkai.js",
+      "old": "b.append(netSvg(net, x.color, frame));",
+      "new": "b.append(netSvg(net, x.color));",
+      "expect": [
+        "tenkai-size"
+      ],
+      "env": {
+        "CHECK_ONLY": "tenkai-size"
+      }
+    },
+    {
+      "name": "直し後: 正しい字の札を、字の上に丸ごと出す",
+      "file": "app/css/style.css",
+      "old": "transform: translate(-50%, 4.5px);",
+      "new": "transform: translate(-50%, -16px);",
+      "expect": [
+        "goji-fix"
+      ],
+      "env": {
+        "CHECK_ONLY": "goji-fix"
+      }
+    },
+    {
+      "name": "残りの枚数をお金の字の上に置く",
+      "file": "app/css/style.css",
+      "old": ".ok-n { position: absolute; right: -10px; bottom: -8px;",
+      "new": ".ok-n { position: absolute; right: 16px; bottom: 12px;",
+      "expect": [
+        "okane-narrow"
+      ],
+      "env": {
+        "CHECK_ONLY": "okane-narrow"
+      }
+    },
+    {
+      "name": "品物の行が狭い",
+      "file": "app/css/style.css",
+      "old": "width: min(100%, 320px); font-size: 1.05rem; }",
+      "new": "width: 150px; font-size: 1.05rem; }",
+      "expect": [
+        "okane-narrow"
+      ],
+      "env": {
+        "CHECK_ONLY": "okane-narrow"
+      }
+    },
+    {
+      "name": "同じ直し方でも、おまけが付く",
+      "file": "app/js/games/matchbo.js",
+      "old": "if (seen.size && !seen.has(s.ways[p])) out[p] = 1;",
+      "new": "if (seen.size) out[p] = 1;",
+      "expect": [
+        "matchbo-bonus"
+      ],
+      "env": {
+        "CHECK_ONLY": "matchbo-bonus"
+      }
+    },
+    {
+      "name": "届かなかった数字の行が「0点」だけ",
+      "file": "app/js/games/kaburi.js",
+      "old": "`+${v}点`) : '届かず 0点';",
+      "new": "`+${v}点`) : '0点';",
+      "expect": [
+        "kaburi-top"
+      ],
+      "env": {
+        "CHECK_ONLY": "kaburi-top"
+      }
+    },
+    {
+      "name": "名前の札に「届かず」が出ない",
+      "file": "app/js/games/kaburi.js",
+      "old": "'かぶり' : '届かず'}</span>`",
+      "new": "'かぶり' : ''}</span>`",
+      "expect": [
+        "kaburi-top"
+      ],
+      "env": {
+        "CHECK_ONLY": "kaburi-top"
+      }
+    },
+    {
+      "name": "脱落した問題の番号が1つずれる",
+      "file": "app/js/games/flags.js",
+      "old": "`<span class=\"pt-ng\">脱落（第${s.out[p] + 1}問）</span>`",
+      "new": "`<span class=\"pt-ng\">脱落（第${s.out[p]}問）</span>`",
+      "expect": [
+        "flags-out"
+      ],
+      "env": {
+        "CHECK_ONLY": "flags-out"
+      }
+    },
+    {
+      "name": "1人だけになっても続く",
+      "file": "app/js/games/flags.js",
+      "old": "(outMode(s) && alive(s).length <= 1)",
+      "new": "(outMode(s) && alive(s).length <= 0)",
+      "expect": [
+        "flags-out"
+      ],
+      "env": {
+        "CHECK_ONLY": "flags-out"
+      }
+    },
+    {
+      "name": "空の行が高さを取らない（1）",
+      "file": "app/css/style.css",
+      "old": ".cc-steady .pt-extra { height: 1.5em; line-height: 1.5em;",
+      "new": ".cc-steady .pt-extra { height: auto; min-height: 0; line-height: 1.5em;",
+      "expect": [
+        "steady-1"
+      ],
+      "env": {
+        "CHECK_ONLY": "steady-1",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "空の行が高さを取らない（3）",
+      "file": "app/css/style.css",
+      "old": ".cc-steady .pt-extra { height: 1.5em; line-height: 1.5em;",
+      "new": ".cc-steady .pt-extra { height: auto; min-height: 0; line-height: 1.5em;",
+      "expect": [
+        "steady-3"
+      ],
+      "env": {
+        "CHECK_ONLY": "steady-3",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "空の行が高さを取らない（4）",
+      "file": "app/css/style.css",
+      "old": ".cc-steady .pt-extra { height: 1.5em; line-height: 1.5em;",
+      "new": ".cc-steady .pt-extra { height: auto; min-height: 0; line-height: 1.5em;",
+      "expect": [
+        "steady-4"
+      ],
+      "env": {
+        "CHECK_ONLY": "steady-4",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "空の行が高さを取らない（oogiri）",
+      "file": "app/css/style.css",
+      "old": ".cc-steady .pt-extra { height: 1.5em; line-height: 1.5em;",
+      "new": ".cc-steady .pt-extra { height: auto; min-height: 0; line-height: 1.5em;",
+      "expect": [
+        "steady-oogiri"
+      ],
+      "env": {
+        "CHECK_ONLY": "steady-oogiri"
+      }
+    },
+    {
+      "name": "直し後: 1列の札で、空の行に幅の無い字を置かない",
+      "file": "app/css/style.css",
+      "old": ".cc-steady .pt-extra::before { content: \"\\2060\"; }",
+      "new": ".cc-steady .pt-extra::before { content: none; }",
+      "expect": [
+        "steady-2"
+      ],
+      "env": {
+        "CHECK_ONLY": "steady-2",
+        "STEADY_IDS": "keshigomu,tsunagi"
+      }
+    },
+    {
+      "name": "残り3秒まで脈打たない",
+      "file": "app/js/games/party.js",
+      "old": "leftMs <= 5000;",
+      "new": "leftMs <= 3000;",
+      "expect": [
+        "bar-ox"
+      ],
+      "env": {
+        "CHECK_ONLY": "bar-ox"
+      }
+    },
+    {
+      "name": "動きを減らす設定でも脈打つ",
+      "file": "app/css/style.css",
+      "old": "@media (prefers-reduced-motion: reduce) { .pt-timebar.hurry > div { animation: none; } }",
+      "new": "",
+      "expect": [
+        "bar-ox"
+      ],
+      "env": {
+        "CHECK_ONLY": "bar-ox"
+      }
+    },
+    {
+      "name": "短い帯でも数字が出る",
+      "file": "app/js/games/party.js",
+      "old": "limit >= 8000 && left > 0",
+      "new": "limit >= 3000 && left > 0",
+      "expect": [
+        "bar-tour"
+      ],
+      "env": {
+        "CHECK_ONLY": "bar-tour",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "秒の字のある帯にも数字を重ねる",
+      "file": "app/js/games/party.js",
+      "old": "if (!num) bar.dataset.sec = hurry",
+      "new": "bar.dataset.sec = hurry",
+      "expect": [
+        "bar-tour"
+      ],
+      "env": {
+        "CHECK_ONLY": "bar-tour",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "直し後: 話し合いの残り時間の字を、切り捨てで出す",
+      "file": "app/js/games/wordwolf.js",
+      "old": "const sec = Math.ceil(Math.max(0, limit - since(key)) / 1000);",
+      "new": "const sec = Math.floor(Math.max(0, limit - since(key)) / 1000);",
+      "expect": [
+        "bar-part"
+      ],
+      "env": {
+        "CHECK_ONLY": "bar-part"
+      }
+    },
+    {
+      "name": "戻ってまた進むと、埋めかけが消える",
+      "file": "app/js/games/nanpure.js",
+      "old": "loc = locs.get(lkey);",
+      "new": "loc = loc?.key === lkey ? loc : null;",
+      "expect": [
+        "np-late"
+      ],
+      "env": {
+        "CHECK_ONLY": "np-late"
+      }
+    },
+    {
+      "name": "届いた順で速さを決める（a）",
+      "file": "app/js/games/mikiri.js",
+      "old": "s.acts[m.p] = v;",
+      "new": "s.acts[m.p] = v < 0 ? v : 200 + 100 * s.acts.filter((x) => x !== null).length;",
+      "expect": [
+        "mikiri-a"
+      ],
+      "env": {
+        "CHECK_ONLY": "mikiri-a",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "届いた順で速さを決める（a2）",
+      "file": "app/js/games/mikiri.js",
+      "old": "s.acts[m.p] = v;",
+      "new": "s.acts[m.p] = v < 0 ? v : 200 + 100 * s.acts.filter((x) => x !== null).length;",
+      "expect": [
+        "mikiri-a2"
+      ],
+      "env": {
+        "CHECK_ONLY": "mikiri-a2",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "遅い人が3点（b）",
+      "file": "app/js/games/mikiri.js",
+      "old": "ok.filter((q) => acts[q] < acts[p]).length",
+      "new": "ok.filter((q) => acts[q] > acts[p]).length",
+      "expect": [
+        "mikiri-b"
+      ],
+      "env": {
+        "CHECK_ONLY": "mikiri-b",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "遅い人が3点（b2）",
+      "file": "app/js/games/mikiri.js",
+      "old": "ok.filter((q) => acts[q] < acts[p]).length",
+      "new": "ok.filter((q) => acts[q] > acts[p]).length",
+      "expect": [
+        "mikiri-b2"
+      ],
+      "env": {
+        "CHECK_ONLY": "mikiri-b2",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "締め切りまでの待ちが短い",
+      "file": "app/js/games/mikiri.js",
+      "old": "const GRACE = 2500;",
+      "new": "const GRACE = 500;",
+      "expect": [
+        "mikiri-late"
+      ],
+      "env": {
+        "CHECK_ONLY": "mikiri-late",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "なでた向きと逆へすべる",
+      "file": "app/js/games/slide.js",
+      "old": "(dx > 0 ? 'R' : 'L')",
+      "new": "(dx > 0 ? 'L' : 'R')",
+      "expect": [
+        "slide-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "slide-two",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "1回なでる間に何回も動く",
+      "file": "app/js/games/slide.js",
+      "old": "if (!swipe || swipe.id !== e.pointerId || swipe.done) return;",
+      "new": "if (!swipe || swipe.id !== e.pointerId) return;",
+      "expect": [
+        "slide-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "slide-two",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "なでるとページが動く",
+      "file": "app/css/style.css",
+      "old": ".sl-grid.live { touch-action: none;",
+      "new": ".sl-grid.live { touch-action: auto;",
+      "expect": [
+        "slide-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "slide-two",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "押した人の隣の人が選ばれる",
+      "file": "app/js/games/hitogomi.js",
+      "old": "onPick(pickAt(e, i)); });",
+      "new": "onPick((pickAt(e, i) + 1) % x.people.length); });",
+      "expect": [
+        "hito-walk"
+      ],
+      "env": {
+        "CHECK_ONLY": "hito-walk",
+        "SHORT": "1"
+      }
+    },
+    {
+      "name": "なぞっても押したことになる",
+      "file": "app/js/games/machigai.js",
+      "old": "const TAP_MOVE = 12;",
+      "new": "const TAP_MOVE = 400;",
+      "expect": [
+        "machi-nazo"
+      ],
+      "env": {
+        "CHECK_ONLY": "machi-nazo"
+      }
+    },
+    {
+      "name": "元の所へ戻して離すと、押したことになる",
+      "file": "app/js/games/machigai.js",
+      "old": "if (down && down.id === e.pointerId) down.far = Math.max(down.far, Math.hypot(e.clientX - down.cx, e.clientY - down.cy));",
+      "new": "",
+      "expect": [
+        "machi-nazo"
+      ],
+      "env": {
+        "CHECK_ONLY": "machi-nazo"
+      }
+    },
+    {
+      "name": "絵の上では縦になぞってもページが動かない",
+      "file": "app/css/style.css",
+      "old": "border: 2px solid #0002; touch-action: manipulation;",
+      "new": "border: 2px solid #0002; touch-action: none;",
+      "expect": [
+        "machi-nazo"
+      ],
+      "env": {
+        "CHECK_ONLY": "machi-nazo"
+      }
+    },
+    {
+      "name": "直し後: 画面より短いページの余りを、いつも0と数える",
+      "file": "app/js/games/action.js",
+      "old": "(page.scrollHeight > window.innerHeight ? page.scrollHeight : page.offsetHeight)",
+      "new": "page.scrollHeight",
+      "expect": [
+        "mato-mid"
+      ],
+      "env": {
+        "CHECK_ONLY": "mato-mid"
+      }
+    },
+    {
+      "name": "直し後: 場を画面のまん中へ送らない",
+      "file": "app/js/games/targets.js",
+      "old": "if (s.phase !== 'end') setTimeout(() => centerInView(field, spacer), 0);",
+      "new": "",
+      "expect": [
+        "mato-mid"
+      ],
+      "env": {
+        "CHECK_ONLY": "mato-mid"
+      }
+    },
+    {
+      "name": "スタートに戻る設定が効かない",
+      "file": "app/js/games/iraira.js",
+      "old": "const toStart = (r) => r.back === 'start';",
+      "new": "const toStart = () => false;",
+      "expect": [
+        "ira-start"
+      ],
+      "env": {
+        "CHECK_ONLY": "ira-start"
+      }
+    },
+    {
+      "name": "棒に当たると、いつもスタートへ戻る",
+      "file": "app/js/games/iraira.js",
+      "old": "const back = loc.cp >= 0 && flags.length ? c.pts[c.cps[loc.cp]] : c.pts[0];",
+      "new": "const back = c.pts[0];",
+      "expect": [
+        "ira-bar"
+      ],
+      "env": {
+        "CHECK_ONLY": "ira-bar"
+      }
+    },
+    {
+      "name": "棒が太くて通れない",
+      "file": "app/js/games/iraira.js",
+      "old": "Math.max(c.w * 0.2, c.w * 0.85 - 2 * c.r);",
+      "new": "c.w * 0.85;",
+      "expect": [
+        "ira-bar"
+      ],
+      "env": {
+        "CHECK_ONLY": "ira-bar"
+      }
+    },
+    {
+      "name": "待合室で指を離しても、丸い窓が残る",
+      "file": "app/js/games/iraira.js",
+      "old": "window.addEventListener(k, (e) => { if (lens && e.pointerId === lens.pid) dropLens(); });",
+      "new": "void k;",
+      "expect": [
+        "ira-lens"
+      ],
+      "env": {
+        "CHECK_ONLY": "ira-lens"
+      }
+    },
+    {
+      "name": "直し後: すれ違い: 通信が遅い部屋でも、自分の手を1.5秒で画面から消す（前の形。出た結果が消えてまた出る）",
+      "file": "app/js/main.js",
+      "old": "Math.min(6000, Math.max(1500, (S.rtt ?? 0) + (rttOf[S.members[0]] ?? 0) + 500))",
+      "new": "1500",
+      "expect": [
+        "mikiri-late"
+      ]
+    }
+  ]
+}

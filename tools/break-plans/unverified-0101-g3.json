@@ -1,0 +1,658 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-0101-g3.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g3.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "2連勝では炎が付かない",
+      "file": "app/js/main.js",
+      "old": "const on = Number.isInteger(n) && n >= 2;",
+      "new": "const on = Number.isInteger(n) && n >= 3;",
+      "expect": [
+        "flame-three"
+      ],
+      "env": {
+        "CHECK_ONLY": "flame-three"
+      }
+    },
+    {
+      "name": "描き直すと炎の動きが始めから",
+      "file": "app/js/main.js",
+      "old": "if (grow) f.style.setProperty('--fd', `${-ago}ms`);",
+      "new": "if (grow) f.style.setProperty('--fd', '0ms');",
+      "expect": [
+        "flame-three"
+      ],
+      "env": {
+        "CHECK_ONLY": "flame-three"
+      }
+    },
+    {
+      "name": "負けても煙が出ない",
+      "file": "app/js/main.js",
+      "old": "  } else if (ago < SMOKE_MS && flameFx.smoke.has(id)) {",
+      "new": "  } else if (ago < 0 && flameFx.smoke.has(id)) {",
+      "expect": [
+        "flame-three"
+      ],
+      "env": {
+        "CHECK_ONLY": "flame-three"
+      }
+    },
+    {
+      "name": "勝ち残りで、先に待っていた人が入らない",
+      "file": "app/js/main.js",
+      "old": "const enter = out.map(() => queue.shift() ?? 'cpu');",
+      "new": "const enter = out.map(() => queue.pop() ?? 'cpu');",
+      "expect": [
+        "stay-three"
+      ],
+      "env": {
+        "CHECK_ONLY": "stay-three"
+      }
+    },
+    {
+      "name": "順位の点が1ずつ少ない",
+      "file": "app/js/games/index.js",
+      "old": "  return st.map((v) => st.filter((x) => x < v).length);",
+      "new": "  return st.map((v) => Math.max(0, st.filter((x) => x < v).length - 1));",
+      "expect": [
+        "pts-sevens"
+      ],
+      "env": {
+        "CHECK_ONLY": "pts-sevens"
+      }
+    },
+    {
+      "name": "2局目の点が足されない",
+      "file": "app/js/main.js",
+      "old": "for (const [id, v] of Object.entries(got)) pts[id] = (pts[id] ?? 0) + v;",
+      "new": "for (const [id, v] of Object.entries(got)) pts[id] = v;",
+      "expect": [
+        "pts-sevens"
+      ],
+      "env": {
+        "CHECK_ONLY": "pts-sevens"
+      }
+    },
+    {
+      "name": "最高記録が低い順に並ぶ",
+      "file": "app/js/main.js",
+      "old": "list = list.sort((a, b) => b.v - a.v).slice(0, 3);",
+      "new": "list = list.sort((a, b) => a.v - b.v).slice(0, 3);",
+      "expect": [
+        "best-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "best-two"
+      }
+    },
+    {
+      "name": "じゃま石が画面ごとに違う",
+      "file": "app/js/games/gomoku.js",
+      "old": "const grid = rules.blocks ? blockers(size, seed) :",
+      "new": "const grid = rules.blocks ? blockers(size, (Math.random() * 1e9) | 0) :",
+      "expect": [
+        "jama-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "jama-two"
+      }
+    },
+    {
+      "name": "見ていない札にもヒントが出る",
+      "file": "app/js/games/memory.js",
+      "old": "if (s.hint && s.seen[i] && s.taken[i] === null",
+      "new": "if (s.hint && s.taken[i] === null",
+      "expect": [
+        "hint-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "hint-two"
+      }
+    },
+    {
+      "name": "時計が隠れるのが1.5秒遅い",
+      "file": "app/js/games/pittari.js",
+      "old": "if (t < peekMs(s)) {",
+      "new": "if (t < peekMs(s) + 1500) {",
+      "expect": [
+        "peek-one"
+      ],
+      "env": {
+        "CHECK_ONLY": "peek-one"
+      }
+    },
+    {
+      "name": "初心者マークがほかの人に届かない",
+      "file": "app/js/main.js",
+      "old": "if (S.isHost) { setBeg(S.myId, on); sendState(); } else askState();",
+      "new": "if (S.isHost) setBeg(S.myId, on);",
+      "expect": [
+        "beg-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "beg-two"
+      }
+    },
+    {
+      "name": "相手の迷いが届いても描き直さない（重さの手番）",
+      "file": "app/js/main.js",
+      "old": "  if (S.peekIn.k === ghostKey() && peekOn()) render();",
+      "new": "",
+      "expect": [
+        "mayoi-omosa"
+      ],
+      "env": {
+        "CHECK_ONLY": "mayoi-omosa"
+      }
+    },
+    {
+      "name": "相手の迷いが届いても描き直さない（色うつり四目）",
+      "file": "app/js/main.js",
+      "old": "  if (S.peekIn.k === ghostKey() && peekOn()) render();",
+      "new": "",
+      "expect": [
+        "mayoi-utsuri"
+      ],
+      "env": {
+        "CHECK_ONLY": "mayoi-utsuri"
+      }
+    },
+    {
+      "name": "相手の迷いが届いても描き直さない（多数決の陣地）",
+      "file": "app/js/main.js",
+      "old": "  if (S.peekIn.k === ghostKey() && peekOn()) render();",
+      "new": "",
+      "expect": [
+        "mayoi-tasuu"
+      ],
+      "env": {
+        "CHECK_ONLY": "mayoi-tasuu"
+      }
+    },
+    {
+      "name": "持ち越しの点が次の回に乗らない",
+      "file": "app/js/games/heitai.js",
+      "old": "s.values = s.values.map((v, f) => v + s.bonus[f]);",
+      "new": "",
+      "expect": [
+        "heitai-carry"
+      ],
+      "env": {
+        "CHECK_ONLY": "heitai-carry"
+      }
+    },
+    {
+      "name": "戦場に持ち越しの「+点」が出ない",
+      "file": "app/js/games/heitai.js",
+      "old": "${bonus ? `<b class=\"ht-carry\">+${bonus}</b>` : ''}",
+      "new": "",
+      "expect": [
+        "heitai-carry"
+      ],
+      "env": {
+        "CHECK_ONLY": "heitai-carry"
+      }
+    },
+    {
+      "name": "ほかの人のためが見える",
+      "file": "app/js/games/tamebeam.js",
+      "old": "(s.rules.hide && me !== null",
+      "new": "(s.rules.hide && me === null",
+      "expect": [
+        "tame-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "tame-hide"
+      }
+    },
+    {
+      "name": "撃つ相手の札にためが出る",
+      "file": "app/js/games/tamebeam.js",
+      "old": "() => send(sel.a, q), false, `ため ${chargeText(q)}`);",
+      "new": "() => send(sel.a, q), false, `ため ${s.charge[q]}`);",
+      "expect": [
+        "tame-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "tame-hide"
+      }
+    },
+    {
+      "name": "決着してもためが隠れたまま",
+      "file": "app/js/games/tamebeam.js",
+      "old": "p !== me && !res ? '？'",
+      "new": "p !== me ? '？'",
+      "expect": [
+        "tame-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "tame-hide"
+      }
+    },
+    {
+      "name": "落ちても0点",
+      "file": "app/js/games/chicken.js",
+      "old": "racePoints(res, s.rules.minus === true ? FALL_PTS : 0);",
+      "new": "racePoints(res, 0);",
+      "expect": [
+        "chicken-minus"
+      ],
+      "env": {
+        "CHECK_ONLY": "chicken-minus"
+      }
+    },
+    {
+      "name": "お手本が1つずれて光る",
+      "file": "app/js/games/kioku.js",
+      "old": "t - i * STEP_MS < ON_MS && s.seq[i] === k));",
+      "new": "t - i * STEP_MS < ON_MS && s.seq[(i + 1) % len] === k));",
+      "expect": [
+        "kioku-two"
+      ],
+      "env": {
+        "CHECK_ONLY": "kioku-two"
+      }
+    },
+    {
+      "name": "くじで出たコースを使わない",
+      "file": "app/js/games/golf.js",
+      "old": "COURSES[s.order ? s.order[h] : h]",
+      "new": "COURSES[h]",
+      "expect": [
+        "golf-random"
+      ],
+      "env": {
+        "CHECK_ONLY": "golf-random"
+      }
+    },
+    {
+      "name": "前と同じ数字も選べる",
+      "file": "app/js/games/kaburi.js",
+      "old": "  if (!s.rules.norepeat || s.r < 1) return null;",
+      "new": "  if (s.r < 99) return null;",
+      "expect": [
+        "kaburi-norepeat"
+      ],
+      "env": {
+        "CHECK_ONLY": "kaburi-norepeat"
+      }
+    },
+    {
+      "name": "前と同じ数字のボタンが押せる形のまま",
+      "file": "app/js/games/kaburi.js",
+      "old": "b.disabled = !canNow() || v === ban;",
+      "new": "b.disabled = !canNow();",
+      "expect": [
+        "kaburi-norepeat"
+      ],
+      "env": {
+        "CHECK_ONLY": "kaburi-norepeat"
+      }
+    },
+    {
+      "name": "おにの間が 0.46秒",
+      "file": "app/js/games/anzan.js",
+      "old": "k: 15, gap: 400, cpu: 0.35",
+      "new": "k: 15, gap: 460, cpu: 0.35",
+      "expect": [
+        "anzan-oni"
+      ],
+      "env": {
+        "CHECK_ONLY": "anzan-oni"
+      }
+    },
+    {
+      "name": "おにが14個",
+      "file": "app/js/games/anzan.js",
+      "old": "k: 15, gap: 400, cpu: 0.35",
+      "new": "k: 14, gap: 400, cpu: 0.35",
+      "expect": [
+        "anzan-oni"
+      ],
+      "env": {
+        "CHECK_ONLY": "anzan-oni"
+      }
+    },
+    {
+      "name": "英単語を選ぶで、英単語が問題に出る",
+      "file": "app/js/games/eitango.js",
+      "old": "s.opts && !isRev(s) ? words[0] : mean;",
+      "new": "s.opts ? words[0] : mean;",
+      "expect": [
+        "eitango-reverse"
+      ],
+      "env": {
+        "CHECK_ONLY": "eitango-reverse"
+      }
+    },
+    {
+      "name": "隠し線が1本しか引けない",
+      "file": "app/js/games/amida.js",
+      "old": "const hidCount = (s) => s.hides ?? 1;",
+      "new": "const hidCount = (s) => Math.min(1, s.hides ?? 1);",
+      "expect": [
+        "amida-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "amida-hide"
+      }
+    },
+    {
+      "name": "はずれが0点のまま",
+      "file": "app/js/games/amida.js",
+      "old": "(minus && v === 0 ? MINUS : v)",
+      "new": "v",
+      "expect": [
+        "amida-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "amida-hide"
+      }
+    },
+    {
+      "name": "ほかの人の隠し線が先に見える",
+      "file": "app/js/games/amida.js",
+      "old": "const mine = self !== null && s.phase === 'hide' ? hidList(s.hidden[self]) : [];",
+      "new": "const mine = self !== null && s.phase === 'hide' ? s.hidden.flatMap((h) => hidList(h)) : [];",
+      "expect": [
+        "amida-hide"
+      ],
+      "env": {
+        "CHECK_ONLY": "amida-hide"
+      }
+    },
+    {
+      "name": "ぬしが出ない",
+      "file": "app/js/games/kingyo.js",
+      "old": "if (nushi && rnd() < NUSHI_RATE)",
+      "new": "if (nushi && rnd() < 0)",
+      "expect": [
+        "kingyo-nushi"
+      ],
+      "env": {
+        "CHECK_ONLY": "kingyo-nushi"
+      }
+    },
+    {
+      "name": "ポイが3枚のまま",
+      "file": "app/js/games/kingyo.js",
+      "old": "if (POIS.some(([v]) => v === rules.poi) && rules.poi !== 3) s.poi = rules.poi;",
+      "new": "",
+      "expect": [
+        "kingyo-nushi"
+      ],
+      "env": {
+        "CHECK_ONLY": "kingyo-nushi"
+      }
+    },
+    {
+      "name": "ヒントが5秒で出る",
+      "file": "app/js/games/narabe.js",
+      "old": "const HINT_MS = 10000;",
+      "new": "const HINT_MS = 5000;",
+      "expect": [
+        "narabe-hint"
+      ],
+      "env": {
+        "CHECK_ONLY": "narabe-hint"
+      }
+    },
+    {
+      "name": "ヒントの字を押せる形のまま",
+      "file": "app/js/games/narabe.js",
+      "old": "b.disabled = !canNow() || fixed || k >= loc.picked.length;",
+      "new": "b.disabled = !canNow() || k >= loc.picked.length;",
+      "expect": [
+        "narabe-hint"
+      ],
+      "env": {
+        "CHECK_ONLY": "narabe-hint"
+      }
+    },
+    {
+      "name": "お手本を5秒見せる",
+      "file": "app/js/games/fukuwarai.js",
+      "old": "const PEEK_MS = 3000;",
+      "new": "const PEEK_MS = 5000;",
+      "expect": [
+        "fukuwarai-hint"
+      ],
+      "env": {
+        "CHECK_ONLY": "fukuwarai-hint"
+      }
+    },
+    {
+      "name": "お手本を見せている間に置ける",
+      "file": "app/js/games/fukuwarai.js",
+      "old": "loc.pts.length >= LABELS.length || peekLeft() > 0) return;",
+      "new": "loc.pts.length >= LABELS.length) return;",
+      "expect": [
+        "fukuwarai-hint"
+      ],
+      "env": {
+        "CHECK_ONLY": "fukuwarai-hint"
+      }
+    },
+    {
+      "name": "当たった玉の線が短いまま",
+      "file": "app/js/games/billiards.js",
+      "old": "const len = long ? 0.35 : 0.12;",
+      "new": "const len = 0.12;",
+      "expect": [
+        "billiards-long"
+      ],
+      "env": {
+        "CHECK_ONLY": "billiards-long"
+      }
+    },
+    {
+      "name": "当たったあとの手玉の線が出ない",
+      "file": "app/js/games/billiards.js",
+      "old": "const after = afterLine(balls, hit, dx, dy);",
+      "new": "const after = null;",
+      "expect": [
+        "billiards-long"
+      ],
+      "env": {
+        "CHECK_ONLY": "billiards-long"
+      }
+    },
+    {
+      "name": "相手の画面にねらいが出ない",
+      "file": "app/js/games/billiards.js",
+      "old": "if (seen?.a && cue && guide !== 'none') {",
+      "new": "if (seen?.a && cue && guide === 'none') {",
+      "expect": [
+        "billiards-long"
+      ],
+      "env": {
+        "CHECK_ONLY": "billiards-long"
+      }
+    },
+    {
+      "name": "落とした人の次の人から始まる",
+      "file": "app/js/games/seesaw.js",
+      "old": "s.turn = s0.last.fell ? s0.last.p : (s0.last.p + 1) % s.n;",
+      "new": "s.turn = (s0.last.p + 1) % s.n;",
+      "expect": [
+        "seesaw-three"
+      ],
+      "env": {
+        "CHECK_ONLY": "seesaw-three"
+      }
+    },
+    {
+      "name": "次の回戦まで6秒",
+      "file": "app/js/games/seesaw.js",
+      "old": "const GAP_MS = 3000;",
+      "new": "const GAP_MS = 6000;",
+      "expect": [
+        "seesaw-three"
+      ],
+      "env": {
+        "CHECK_ONLY": "seesaw-three"
+      }
+    },
+    {
+      "name": "直し後: 線を寄せた倍率のまま測る",
+      "file": "app/js/games/util.js",
+      "old": "const Z = R.width / box.offsetWidth || 1;",
+      "new": "const Z = 1;",
+      "expect": [
+        "line-redraw"
+      ],
+      "env": {
+        "CHECK_ONLY": "line-redraw"
+      }
+    },
+    {
+      "name": "直し後: 数の字にも枠が付く",
+      "file": "app/css/style.css",
+      "old": ".board .tsu-tally:is(.tap-ghost, .peek-ghost) { outline: none; }",
+      "new": "",
+      "expect": [
+        "tally-frame"
+      ],
+      "env": {
+        "CHECK_ONLY": "tally-frame"
+      }
+    },
+    {
+      "name": "直し後: ボウリングの決着後も待つ字",
+      "file": "app/js/games/bowling.js",
+      "old": "s.pl.every((P) => P.done) ? 'おしまい！' :",
+      "new": "s.pl.length > 99 ? 'おしまい！' :",
+      "expect": [
+        "end-line"
+      ],
+      "env": {
+        "CHECK_ONLY": "end-line"
+      }
+    },
+    {
+      "name": "直し後: ミニゴルフの決着後も待つ字",
+      "file": "app/js/games/golf.js",
+      "old": "s.pl.every((X) => X.done) ? 'おしまい！' :",
+      "new": "s.pl.length > 99 ? 'おしまい！' :",
+      "expect": [
+        "end-line"
+      ],
+      "env": {
+        "CHECK_ONLY": "end-line"
+      }
+    },
+    {
+      "name": "直し後: 爆弾の決着後も待つ字",
+      "file": "app/js/games/bombs.js",
+      "old": "(s.phase === 'end' ? '脱落…' :",
+      "new": "(s.phase === 'none' ? '脱落…' :",
+      "expect": [
+        "end-line"
+      ],
+      "env": {
+        "CHECK_ONLY": "end-line"
+      }
+    },
+    {
+      "name": "直し後: 画面にだけ足した自分の手を見ずに次の手を調べる",
+      "file": "app/js/main.js",
+      "old": "  const st = withMine(game, replay(S), add);",
+      "new": "  const st = replay(S);",
+      "expect": [
+        "next-press"
+      ],
+      "env": {
+        "CHECK_ONLY": "next-press"
+      }
+    },
+    {
+      "name": "直し後: 印のある札の点を寄せる幅が足りない",
+      "file": "app/css/style.css",
+      "old": ".cc-opp:has(> .pt-fire) > .pt-score { padding-right: 28px; }",
+      "new": ".cc-opp:has(> .pt-fire) > .pt-score { padding-right: 20px; }",
+      "expect": [
+        "fire-gap"
+      ],
+      "env": {
+        "CHECK_ONLY": "fire-gap"
+      }
+    },
+    {
+      "name": "直し後: ビリヤードの一言の行が低い",
+      "file": "app/css/style.css",
+      "old": ".bl-info { min-height: 1.6em;",
+      "new": ".bl-info { min-height: 1.4em;",
+      "expect": [
+        "row-gap"
+      ],
+      "env": {
+        "CHECK_ONLY": "row-gap"
+      }
+    },
+    {
+      "name": "直し後: 難読漢字のヒントの行が低い",
+      "file": "app/css/style.css",
+      "old": ".kj-hint { margin-top: 6px; min-height: 1.6em;",
+      "new": ".kj-hint { margin-top: 6px; min-height: 1.4em;",
+      "expect": [
+        "row-gap"
+      ],
+      "env": {
+        "CHECK_ONLY": "row-gap"
+      }
+    },
+    {
+      "name": "直し後: ニアピンの「もう言われています」の行が低い",
+      "file": "app/css/style.css",
+      "old": ".nq-dup { min-height: 1.6em;",
+      "new": ".nq-dup { min-height: 1.3em;",
+      "expect": [
+        "row-gap"
+      ],
+      "env": {
+        "CHECK_ONLY": "row-gap"
+      }
+    },
+    {
+      "name": "直し後: 10を作れの途中の式の行が低い",
+      "file": "app/css/style.css",
+      "old": "font-variant-numeric: tabular-nums; min-height: 1.6em; }",
+      "new": "font-variant-numeric: tabular-nums; min-height: 1.5em; }",
+      "expect": [
+        "row-gap"
+      ],
+      "env": {
+        "CHECK_ONLY": "row-gap"
+      }
+    }
+  ]
+}

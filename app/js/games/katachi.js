@@ -21,7 +21,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'draw', q: 何回目, pts: [x0, y0, x1, y1, …]（0〜PAD の整数。4〜MAX_PTS 点） }
 
 import { mulberry32, shuffle } from './util.js';
-import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt } from './party.js';
+import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt, fitLand } from './party.js';
 
 export const PAD = 200; // 描く場の大きさ（手の座標の範囲）
 const MAX_PTS = 240;
@@ -358,12 +358,13 @@ export default {
     sample.innerHTML = `<span>お手本</span><svg viewBox="0 0 ${PAD} ${PAD}" aria-label="お手本の${name}"><path d="${pathOf(sampleFlat(shape), true)}"/></svg>`;
     const pad = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     pad.setAttribute('viewBox', `0 0 ${PAD} ${PAD}`);
-    pad.setAttribute('class', 'kt-pad');
+    pad.setAttribute('class', 'kt-pad land-fig');
     row.append(sample, pad);
     root.append(row);
     const note = document.createElement('p');
     note.className = 'cc-log';
     root.append(note);
+    if (s.phase === 'open') fitLand(key, pad, note);
 
     const mine = me !== null ? s.draws[me] : null;
     if (s.phase === 'shown') {
@@ -386,6 +387,7 @@ export default {
         all.append(c);
       });
       root.append(all);
+      fitLand(`${key}:shown`, pad, all);
       return;
     }
 

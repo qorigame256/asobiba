@@ -1,0 +1,260 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-0101-g4.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g4.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "引っ越しの元のマスに輪が付かない",
+      "file": "app/js/games/akari.js",
+      "old": "e.classList.add('ak-was'); // 引っ越す前",
+      "new": "e.title = ''; // 引っ越す前",
+      "expect": [
+        "akari-move3"
+      ]
+    },
+    {
+      "name": "マウスを外しても、取れる範囲が消えない",
+      "file": "app/js/games/akari.js",
+      "old": "if (ev.pointerType === 'mouse') clearPv(); });",
+      "new": "if (ev.pointerType === 'mouse') ev.stopPropagation(); });",
+      "expect": [
+        "akari-move4"
+      ]
+    },
+    {
+      "name": "灯りの陣取りが「2回押して置く」から外れる",
+      "file": "app/js/main.js",
+      "old": "'dots', 'akari', 'tasuu', 'yajirushi', 'shio', 'katamuki', 'kousen']);",
+      "new": "'dots', 'tasuu', 'yajirushi', 'shio', 'katamuki', 'kousen']);",
+      "expect": [
+        "akari-move4"
+      ]
+    },
+    {
+      "name": "「先」の印が、光り終わっても滑らない",
+      "file": "app/js/games/kousen.js",
+      "old": "const senFrom = anim && !s.won ? 1 - firstNow : firstNow;",
+      "new": "const senFrom = firstNow;",
+      "expect": [
+        "kousen-again"
+      ]
+    },
+    {
+      "name": "壁が、置いた人の丸から飛んでこない",
+      "file": "app/js/games/kabe.js",
+      "old": "e.dataset.flyFrom = `kw:${s.last.p}`;",
+      "new": "e.dataset.flyFrom = `kw:${1 - s.last.p}`;",
+      "expect": [
+        "kabe-fly"
+      ]
+    },
+    {
+      "name": "はさみ将棋の駒が浮かない",
+      "file": "app/js/games/hasami.js",
+      "old": "flySlide: '', flyLift: '' }",
+      "new": "flySlide: '' }",
+      "expect": [
+        "hasami-slide"
+      ]
+    },
+    {
+      "name": "色うつりの駒が滑らずに現れる",
+      "file": "app/js/games/utsuri.js",
+      "old": "disc.dataset.fly = moved ? `mv:${s.ply}` : `sq:${i}`;",
+      "new": "disc.dataset.fly = moved ? `xx:${s.ply}` : `sq:${i}`;",
+      "expect": [
+        "utsuri-slide"
+      ]
+    },
+    {
+      "name": "考えた時間の字が大きい（3人の盤）",
+      "file": "app/css/style.css",
+      "old": "white-space: nowrap; font-size: .74rem; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; pointer-events: none; }",
+      "new": "white-space: nowrap; font-size: 1.3rem; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; pointer-events: none; }",
+      "expect": [
+        "time-3"
+      ],
+      "env": {
+        "G4_SCENE": "kabe"
+      }
+    },
+    {
+      "name": "考えた時間の字が大きい（4人の盤）",
+      "file": "app/css/style.css",
+      "old": "white-space: nowrap; font-size: .74rem; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; pointer-events: none; }",
+      "new": "white-space: nowrap; font-size: 1.3rem; line-height: 1.2; color: var(--ink); font-variant-numeric: tabular-nums; pointer-events: none; }",
+      "expect": [
+        "time-4"
+      ],
+      "env": {
+        "G4_SCENE": "gomoku"
+      }
+    },
+    {
+      "name": "詰みの × の白いふちが無い",
+      "file": "app/css/style.css",
+      "old": "line-height: 1; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; z-index: 3; }",
+      "new": "line-height: 1; pointer-events: none; z-index: 3; }",
+      "expect": [
+        "marks-dark"
+      ],
+      "env": {
+        "G4_SCENE": "頭金の詰み"
+      }
+    },
+    {
+      "name": "エイトボールの玉の番号が小さい丸からはみ出す",
+      "file": "app/css/style.css",
+      "old": ".bl-tray i { width: 11px;",
+      "new": ".bl-tray i { width: 21px;",
+      "expect": [
+        "dark-billiards"
+      ],
+      "env": {
+        "G4_SCENE": "途中"
+      }
+    },
+    {
+      "name": "割れ目のサイコロの板が暗い地に沈む字になる",
+      "file": "app/css/style.css",
+      "old": ".mj-dice > b { min-width: 1.3em; text-align: center; color: #fff;",
+      "new": ".mj-dice > b { min-width: 1.3em; text-align: center; color: #1d4d3a;",
+      "expect": [
+        "dark-mahjong"
+      ],
+      "env": {
+        "G4_SCENE": "サイコロ"
+      }
+    },
+    {
+      "name": "麻雀の「割」の印が隣の点数に重なる",
+      "file": "app/css/style.css",
+      "old": ".mj-ware { display: inline-grid;",
+      "new": ".mj-ware { margin-left: -14px; display: inline-grid;",
+      "expect": [
+        "dark-mahjong2"
+      ],
+      "env": {
+        "G4_SCENE": "途中"
+      }
+    },
+    {
+      "name": "麻雀の最終の順位が、暗い地に沈む色になる",
+      "file": "app/js/games/mahjong.js",
+      "old": "`${i + 1}位 ${pn(p)} ${res.scores[p].toLocaleString()}点`",
+      "new": "`<span style=\"color:#2b3350\">${i + 1}位</span> ${pn(p)} ${res.scores[p].toLocaleString()}点`",
+      "expect": [
+        "dark-mahjong3"
+      ],
+      "env": {
+        "G4_SCENE": "結果"
+      }
+    },
+    {
+      "name": "直し後: 描き直されると、飛んでいる写しを残したまま本物の灯りがすぐ出る",
+      "file": "app/js/games/akari.js",
+      "old": "const flying = root.isConnected ? flyFx : null;",
+      "new": "const flying = root.isConnected && moveFx ? flyFx : null;",
+      "expect": [
+        "akari-cut"
+      ]
+    },
+    {
+      "name": "直し後: 引っ越しの一言の行を、書くことがあるときだけ出す",
+      "file": "app/js/games/akari.js",
+      "old": "      html += '<br><small>' + (note || '　') + '</small>';",
+      "new": "      if (note) html += '<br><small>' + note + '</small>';",
+      "expect": [
+        "akari-rows"
+      ]
+    },
+    {
+      "name": "直し後: 隠し灯りの一言の行を、書くことがあるときだけ出す",
+      "file": "app/js/games/akari.js",
+      "old": "else if (!over && s.hide) html +=",
+      "new": "else if (!over && s.hide && v !== s) html +=",
+      "expect": [
+        "akari-rows"
+      ]
+    },
+    {
+      "name": "直し後: 結果の帯が言葉の途中で折れる",
+      "file": "app/css/style.css",
+      "old": "text-align: center; font-size: .9rem; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }",
+      "new": "text-align: center; font-size: .9rem; font-weight: 700; }",
+      "expect": [
+        "yubi-say"
+      ]
+    },
+    {
+      "name": "直し後: 形勢の帯の列が、名前の長さまで広がる",
+      "file": "app/css/style.css",
+      "old": "display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; } /* 列の幅を決めないと",
+      "new": "display: grid; gap: 3px; } /* 列の幅を決めないと",
+      "expect": [
+        "watch-long",
+        "watch-long2"
+      ],
+      "env": {
+        "G4_SCENE": "shogi,tictactoe,connect4"
+      }
+    },
+    {
+      "name": "直し後: 「王手！」の字が盤より広い",
+      "file": "app/css/style.css",
+      "old": "font-weight: 800; font-size: clamp(2.2rem, 13vw, 4rem);",
+      "new": "font-weight: 800; font-size: clamp(2.2rem, 32vw, 9rem);",
+      "expect": [
+        "dark-shogi"
+      ],
+      "env": {
+        "G4_SCENE": "結果"
+      }
+    },
+    {
+      "name": "直し後: 灯りの陣取り: 4人のとき、点の間を広いままにする（大きい字で2段に折れる）",
+      "file": "app/js/games/akari.js",
+      "old": "let html = s.n > 3 ? ",
+      "new": "let html = false ? ",
+      "expect": [
+        "akari-rows"
+      ]
+    },
+    {
+      "name": "直し後: 灯りの陣取り: 幅320・大きい字の4人で、点の段が途中で2段に折れる",
+      "file": "app/css/style.css",
+      "old": ".big-text .ak-br { display: block;",
+      "new": ".big-text .ak-br { display: inline;",
+      "expect": [
+        "akari-rows"
+      ]
+    }
+  ]
+}

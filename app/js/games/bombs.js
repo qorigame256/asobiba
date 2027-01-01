@@ -459,7 +459,7 @@ function draw() {
   ctx.font = `bold ${Math.max(13, k * 0.05)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
   if (ui.me !== null) {
     const life = Math.max(0, livesOf(s) - s.boom[ui.me]);
-    ctx.fillText(s.out[ui.me] !== null ? '脱落… ほかの人を待っています' : `ライフ ${'❤'.repeat(life)}${'♡'.repeat(livesOf(s) - life)}`, k / 2, k * 0.06);
+    ctx.fillText(s.out[ui.me] !== null ? (s.phase === 'end' ? '脱落…' : '脱落… ほかの人を待っています') : `ライフ ${'❤'.repeat(life)}${'♡'.repeat(livesOf(s) - life)}`, k / 2, k * 0.06);
   } else ctx.fillText('観戦中', k / 2, k * 0.06);
   if (ui.flash && now - ui.flash.at < 1600) {
     ctx.font = `bold ${k * 0.055}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;

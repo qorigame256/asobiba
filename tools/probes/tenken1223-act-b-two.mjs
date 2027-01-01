@@ -1,5 +1,5 @@
 // 2026-12-23 の網羅点検の直しのうち、画面・操作の確認（node tools/run-checks.mjs tools/probes/tenken1223-act-b-two.mjs [名前]。形は tools/probe-kit.mjs）。
-//   danmaku-touch 2本目の指・矢印とスペース・抜けて戻った席の位置の送り ／ danmaku-watch 観戦で選んだ人の機体 ／ tsoccer-touch 2本目の指 ／
+//   danmaku-touch 2本目の指・矢印とスペース・抜けて戻った席の位置の送り ／ danmaku-watch 観戦の人の画面の、部屋の人の機体とスロー ／ tsoccer-touch 2本目の指 ／
 //   hane-any 絵の外を押しても打てる ／ darts-cross 投げた直後にほかの人の一覧とすれ違っても狙いが切れない・消えた手を送り直す
 import { kit, q, waitFor, startGame, grabState } from '../probe-kit.mjs';
 
@@ -92,17 +92,15 @@ async function danmakuTouch(ctx) {
 }
 
 async function danmakuWatch(ctx) {
-  const { host, guests, ok, sleep, shot, join } = ctx;
+  const { host, ok, sleep, shot, join } = ctx;
   await grabState(host, 'danmaku');
   await startGame(ctx);
   const w = await join('みる人');
   await grabState(w, 'danmaku');
   await phase(host, 'play');
-  await w.waitForSelector('select', { state: 'visible', timeout: 10000 });
-  const id = await q(w, () => { const e = [...document.querySelectorAll('#controls select')].find((x) => [...x.options].some((o) => o.textContent.endsWith(' の画面'))); const op = [...e.options].filter((o) => o.textContent.endsWith(' の画面')); e.value = op[0].value; e.dispatchEvent(new Event('change', { bubbles: true })); e.blur(); return op.map((o) => o.textContent); });
+  await waitFor(w, () => window.__s?.phase === 'play', null, 10000); // 「👀 見る画面」の欄は、選んでも見え方が変わらない弾幕回避には出さない（2026-12-25 本人の決定）ので、部屋を作った人の機体を見る
   await sleep(500);
-  const seat = await q(w, () => window.__o.me);
-  const p = seat === (await q(host, () => window.__o.me)) ? host : guests[0];
+  const seat = await q(host, () => window.__o.me), p = host;
   // 見ている画面で、その人の名前の字（機体の下に出る）を描いた位置を拾う
   await q(w, (seat) => {
     const f = CanvasRenderingContext2D.prototype.fillText;
@@ -115,12 +113,12 @@ async function danmakuWatch(ctx) {
     await sleep(1500);
     seen.push(await q(w, () => window.__at ?? null));
   }
-  ok('弾幕回避: 観戦で選んだ人の機体が、その人の動いた所へ動く', seen.every(Boolean) && Math.abs(seen[0][0] - 0.25) < 0.08 && Math.abs(seen[1][0] - 0.75) < 0.08, { id, seat, seen });
-  // 見ている人がスローを使うと、観戦の弾の時計も合わせる（まん中の字で見る）。暗やみの案内は出さない
+  ok('弾幕回避: 観戦の人の画面で、機体がその人の動いた所へ動く', seen.every(Boolean) && Math.abs(seen[0][0] - 0.25) < 0.08 && Math.abs(seen[1][0] - 0.75) < 0.08, { seat, seen });
+  // 部屋の人がスローを使うと、だれが使ったかが観戦の画面にも出る（弾が遅くなるのは使った人の画面だけ）。暗やみの案内は出さない
   await q(w, () => { const f = CanvasRenderingContext2D.prototype.fillText; window.__txt = new Set(); CanvasRenderingContext2D.prototype.fillText = function (t) { window.__txt.add(String(t).slice(0, 7)); return f.apply(this, arguments); }; });
   await p.locator('.dm-slow-btn').click();
-  await waitFor(w, () => [...window.__txt].some((t) => t.startsWith('⏱ スロー あ')), null, 12000); // 途中から見に来た人の時計は、来た時に始まるので遅れて効く
-  ok('弾幕回避: 観戦でも、見ている人のスローが出る', await q(w, () => [...window.__txt].some((t) => t.startsWith('⏱ スロー あ'))), await q(w, () => [...window.__txt]));
+  await waitFor(w, () => [...window.__txt].some((t) => t.startsWith('⏱ ホスト')), null, 12000);
+  ok('弾幕回避: 観戦の画面に、だれがスローを使ったかが出る', await q(w, () => [...window.__txt].some((t) => t.startsWith('⏱ ホスト')) && ![...window.__txt].some((t) => t.startsWith('⏱ スロー'))), await q(w, () => [...window.__txt]));
   ok('弾幕回避: 観戦では暗やみの案内を出さない', await q(w, () => !document.querySelector('#status').textContent.includes('暗やみ')), await q(w, () => document.querySelector('#status').textContent));
   await shot(w, 'danmaku-watch');
   return seen;

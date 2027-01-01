@@ -1,0 +1,195 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/review0101-act.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/review0101-act.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "エアホッケー: 位置を直したばかりのパックを、ゴールまでに追いつかせない（前の形）",
+      "file": "app/js/games/hockey.js",
+      "old": "const k = g === null ? fade : Math.min(",
+      "new": "const k = true ? fade : Math.min(",
+      "expect": [
+        "hk-fast"
+      ]
+    },
+    {
+      "name": "エアホッケー: 届いたときにもう入っているパックは、台の途中で消えて失点になる（前の形）",
+      "file": "app/js/games/hockey.js",
+      "old": "if (q.wait < GOAL_WAIT) {",
+      "new": "if (false) {",
+      "expect": [
+        "hk-fast"
+      ]
+    },
+    {
+      "name": "エアホッケー: 失点を待つ間、口まで速めて寄せない",
+      "file": "app/js/games/hockey.js",
+      "old": "g = q.goal !== undefined ? 0.01 : off",
+      "new": "g = q.goal !== undefined ? null : off",
+      "expect": [
+        "hk-fast"
+      ]
+    },
+    {
+      "name": "エアホッケー: 追いつかせるとき、1コマで一気に飛ばす",
+      "file": "app/js/games/hockey.js",
+      "old": "const HURRY = 11;",
+      "new": "const HURRY = 1000;",
+      "expect": [
+        "hk-fast"
+      ]
+    },
+    {
+      "name": "エアホッケー: 流し直しに、ゴールの口までの続きを足さない（前の形）",
+      "file": "app/js/games/hockey.js",
+      "old": "for (let j = 1; j <= (far ? 10 : 1); j++) {",
+      "new": "for (let j = 1; j <= 0; j++) {",
+      "expect": [
+        "hk-fast"
+      ]
+    },
+    {
+      "name": "エアホッケー: 決着の1点は、描いたパックが口へ着くのを待たずに決まる",
+      "file": "app/js/games/hockey.js",
+      "old": "if (q.wait < GOAL_WAIT) {",
+      "new": "if (false) {",
+      "expect": [
+        "hk-last"
+      ]
+    },
+    {
+      "name": "エアホッケー: 時間切れの間ぎわでも失点を待ち、入った点が数えられない",
+      "file": "app/js/games/hockey.js",
+      "old": "(!limit || st.timeUp || st.played + GOAL_WAIT < limit)",
+      "new": "true",
+      "expect": [
+        "hk-time"
+      ]
+    },
+    {
+      "name": "エアホッケー: ゴールに入って待っているパックが、後ろのパックを弾き返す",
+      "file": "app/js/games/hockey.js",
+      "old": " && st.pucks[i].goal === undefined));",
+      "new": "));",
+      "expect": [
+        "hk-pale"
+      ]
+    },
+    {
+      "name": "エアホッケーのパック2つ: 流し直しの ◀◀ に縁を付けない（前の形）",
+      "file": "app/js/games/hockey.js",
+      "old": "if (!replay.dim) {",
+      "new": "if (false) {",
+      "expect": [
+        "hk-pale"
+      ]
+    },
+    {
+      "name": "チキンレース: 途中から開いた画面で、止まっている車が崖の下から戻ってくる（前の形）",
+      "file": "app/js/games/chicken.js",
+      "old": "at: Object.fromEntries(s.brakes.flatMap((tb, p) => (tb === null ? [] : [[p, tb]]))) };",
+      "new": "at: {} };",
+      "expect": [
+        "chicken-join"
+      ]
+    },
+    {
+      "name": "チキンレース: 踏んだ時刻より前の時計でも、止まる所へ寄せる計算をする（前の形）",
+      "file": "app/js/games/chicken.js",
+      "old": "if (tb === null || tb === undefined || t < at) return go(t);",
+      "new": "if (tb === null || tb === undefined) return go(t);",
+      "expect": [
+        "chicken-join"
+      ]
+    },
+    {
+      "name": "的の早押し: 「スタート！」の作り直しで、下の余白を引き継がない（前の形）",
+      "file": "app/js/games/targets.js",
+      "old": "spacer.style.height = ui.spacer.style.height;",
+      "new": "spacer.hidden = false;",
+      "expect": [
+        "targets-start"
+      ]
+    },
+    {
+      "name": "ストラックアウト: 結果の場面でも送る（前の形）",
+      "file": "app/js/games/strike.js",
+      "old": "if (s.phase === 'play' && (me !== null || landCap(1, 1) !== Infinity)) fitInView(cv, note);",
+      "new": "if ((s.phase === 'play' && me !== null) || landCap(1, 1) !== Infinity) fitInView(cv, note);",
+      "expect": [
+        "strike-end"
+      ]
+    },
+    {
+      "name": "ストラックアウト: 縦向きでも、決着でページを頭へ戻す（的の下の段が隠れる）",
+      "file": "app/js/games/party.js",
+      "old": "  if (lobby || (isLandLow() && !guide)) { pageSent = false; window.scrollTo(0, 0); return; }\n",
+      "new": "  if (true) { pageSent = false; window.scrollTo(0, 0); return; }\n",
+      "expect": [
+        "strike-end"
+      ]
+    },
+    {
+      "name": "雪合戦: 下のふちでも、名前を足もとに出す（前の形）",
+      "file": "app/js/games/yuki.js",
+      "old": "(nameUp(y, p) ? y - PR - 0.03 : y + PR + underOf(p)) * k",
+      "new": "(y + PR + underOf(p)) * k",
+      "expect": [
+        "low-yuki"
+      ]
+    },
+    {
+      "name": "雪合戦: 下のふちで、「◯◯の雪玉！」の帯を名前に重ねる",
+      "file": "app/js/games/yuki.js",
+      "old": "(nameUp(b[1], hitMe ? ui.me : ui.fx.to) ? 0.08 : 0.05)",
+      "new": "0.05",
+      "expect": [
+        "low-yuki"
+      ]
+    },
+    {
+      "name": "弾幕回避: 下のふちでも、名前を機体の下に出す（前の形）",
+      "file": "app/js/games/danmaku.js",
+      "old": "ly + 3 > H * k ? (y - SHIP_R * 1.3 - 0.012) * k : ly",
+      "new": "ly",
+      "expect": [
+        "low-danmaku"
+      ]
+    },
+    {
+      "name": "消しゴム落とし: 下のふちでも、名前を消しゴムの下に出す（前の形）",
+      "file": "app/js/games/keshigomu.js",
+      "old": "const low = q[1] + EH / 2 + 18 + 36 > H + M,",
+      "new": "const low = false,",
+      "expect": [
+        "low-keshi"
+      ]
+    }
+  ]
+}

@@ -10,6 +10,23 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 export function fail(msg) { console.error(msg); process.exit(1); }
 
+// ---------- 隣のフォルダの共通の道具（Claudeの使い道/tools/）の場所 ----------
+// 本体のフォルダの1つ上にあるが、作業用コピー（.claude/worktrees/<名前>/）からは1つ上に無いので、上へ順にさかのぼって探す
+// （2027-01-01。台本ごとに1つ上と決め打ちしていて、作業用コピーで直すたびに場所だけ書き換えた写しを作っていた）。
+// 環境変数 HEADLESS_SHOT_MODULES（playwright-core の入った node_modules）・HEADLESS_SHOT（headless-shot.js）があれば先に見る。
+// 壊す確認の計画（tools/break-plans/）は一時フォルダの写しで流すので、この2つで {root}/../ を指している。作業用コピーから流すとそこにも無いので、指した場所からもさかのぼる。
+const upTo = (from) => {
+  for (let d = path.resolve(from); ; d = path.dirname(d)) {
+    const t = path.join(d, 'Claudeの使い道', 'tools');
+    if (fs.existsSync(t)) return t;
+    if (path.dirname(d) === d) return null;
+  }
+};
+const SHARED_TOOLS = [ROOT, process.env.HEADLESS_SHOT_MODULES, process.env.HEADLESS_SHOT].filter(Boolean).map(upTo).find(Boolean) ?? path.resolve(ROOT, '..', 'Claudeの使い道', 'tools');
+export const sharedTool = (...names) => path.join(SHARED_TOOLS, ...names);
+export const modDirs = [process.env.HEADLESS_SHOT_MODULES, sharedTool('screen-check', 'node_modules')].filter(Boolean);
+export const HS = [process.env.HEADLESS_SHOT, sharedTool('headless-shot.js')].filter(Boolean).find((f) => fs.existsSync(f)) ?? sharedTool('headless-shot.js');
+
 // ---------- ゲームと詳細設定 ----------
 export const { GAMES } = await import(pathToFileURL(path.join(ROOT, 'app', 'js', 'games', 'index.js')).href);
 export const findGame = (word) => {

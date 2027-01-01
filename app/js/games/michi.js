@@ -12,7 +12,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: ますの番号（左上から 0〜35）, ms }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -242,7 +242,7 @@ export default {
     const can = todo && since(key) < LIMIT;
     const mine = me !== null ? s.said[me] : null;
     const map = document.createElement('div');
-    map.className = 'mch-map' + (can ? ' can' : '');
+    map.className = 'mch-map land-fig' + (can ? ' can' : '');
     map.insertAdjacentHTML('beforeend', '<span class="mch-north" aria-hidden="true">北↑</span>');
     const onPath = new Set(shown ? x.path : []);
     const cells = x.b.map((bld, c) => {
@@ -279,6 +279,7 @@ export default {
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
     if (todo) timeUp(map, note, untilOver(key, LIMIT, AFTER_MS));
+    fitLand(shown ? `${key}:shown` : key, map.firstElementChild, wrap); // 地図の上の「北↑」から
   },
 
   review(s, me, o) {

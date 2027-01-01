@@ -28,7 +28,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, path: [点…], ms } / { p, t: 'pass', q }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps, fitInView, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, replaySteps, fitInView, fitOnce, cpuAt } from './party.js';
 import { pointsOf } from './make10.js';
 
 const READY_MS = 3000;
@@ -179,7 +179,6 @@ export const degreesOf = (fig) => {
 let pen = null; // 問題を描く: この端末で描いている図 { key, path, sent }
 let loc = null; // この端末で描いている道 { key, path, sent }
 let ui = null;
-let fitKey = null; // 低い画面で盤まで送ったのはどの問題か
 const cpuPlan = new Map();
 
 export default {
@@ -503,7 +502,7 @@ export default {
       pass.onclick = () => { pass.disabled = true; o.onMove({ t: 'pass', q: s.q }); };
       row.append(back, clear, pass);
       wrap.append(row);
-      if (fitKey !== key) { fitKey = key; fitInView(svg, row); } // 低い画面でも図が全部見えるように（1問に1回だけ）
+      fitOnce(key, svg, row); // 低い画面でも図が全部見えるように（1問に1回だけ）
     }
   },
 

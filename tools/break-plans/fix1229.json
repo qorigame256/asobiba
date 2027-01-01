@@ -129,8 +129,8 @@
     {
       "name": "数字つなぎで盤まで送らない",
       "file": "app/js/games/tsunagi.js",
-      "old": "fitInView(svg, row); }",
-      "new": "}",
+      "old": "fitOnce(key, svg, row);",
+      "new": "",
       "expect": [
         "数字つなぎ: 問題が始まったときに1回だけ、盤まで送る"
       ]
@@ -138,8 +138,8 @@
     {
       "name": "福笑いで描き直すたびに送る",
       "file": "app/js/games/fukuwarai.js",
-      "old": "if (playing && fitKey !== key)",
-      "new": "if (playing)",
+      "old": "if (playing) fitOnce(key, next, board);",
+      "new": "if (playing) fitOnce(Math.random(), next, board);",
       "expect": [
         "福笑い: 問題が始まったときに1回だけ、盤まで送る"
       ]
@@ -147,8 +147,8 @@
     {
       "name": "一筆書きで盤まで送らない",
       "file": "app/js/games/hitofude.js",
-      "old": "fitKey = key; fitInView(svg, row); }",
-      "new": "}",
+      "old": "fitOnce(key, svg, row);",
+      "new": "",
       "expect": [
         "一筆書き: 問題が始まったときに1回だけ、盤まで送る"
       ]
@@ -156,8 +156,8 @@
     {
       "name": "イライラ棒で盤まで送らない",
       "file": "app/js/games/iraira.js",
-      "old": "fitKey = key; fitInView(svg, pass); }",
-      "new": "}",
+      "old": "fitOnce(key, svg, pass);",
+      "new": "",
       "expect": [
         "イライラ棒: 問題が始まったときに1回だけ、盤まで送る"
       ]

@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 押した人の番号, ms }
 
 import { mulberry32 } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 
 const ROUNDS = [[3, '3問'], [5, '5問'], [10, '10問']];
@@ -383,6 +383,8 @@ export default {
     if (mine !== null) fig.querySelector(`.hg-p[data-i="${mine}"]`)?.classList.add(mine === x.target ? 'ok' : 'ng');
     if (shown) fig.querySelector(`.hg-p[data-i="${x.target}"]`)?.classList.add('ans');
     if (!canNow()) fig.classList.add('locked');
+    fig.classList.add('land-fig');
+    fig.style.setProperty('--tall', x.h / W); // 横向きの並べ方（style.css の「絵と地図の遊び」）が見る、絵の高さ ÷ 横幅
     card.append(fig);
     if (!shown) {
       since(key);
@@ -406,6 +408,7 @@ export default {
     wrap.append(note);
     if (shown) wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
     if (todo) timeUp(fig, note, untilOver(key, limit, AFTER_MS), () => fig.classList.add('locked'));
+    fitLand(shown ? `${key}:shown` : key, fig, wrap.lastElementChild);
   },
 
   review(s, me, o) {

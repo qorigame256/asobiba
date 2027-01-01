@@ -30,7 +30,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, fitLand, secText, SEAT_COLORS, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitOnce, fitLand, secText, SEAT_COLORS, cpuAt } from './party.js';
 import { NEARPIN } from './nearpin-data.js';
 
 export const ROUNDS = 10;
@@ -74,7 +74,6 @@ export function closestOf(ans, right) {
   return got.filter((x) => x.d === best.d && x.ms === best.ms).map((x) => x.p);
 }
 
-let fitKey = null; // 画面の下へ送ったのはどの問題か
 let keyHandler = null;
 let keysHooked = false;
 const typed = new Map(); // 打ちかけの答え（描き直しで消えないように）
@@ -352,7 +351,7 @@ export default {
     }
     show();
     wrap.append(pad);
-    if (me !== null && fitKey !== tkey) { fitKey = tkey; fitInView(card, pad); } // 低い画面でも「答える」まで見えるように（1問に1回だけ）
+    if (me !== null) fitOnce(tkey, card, pad); // 低い画面でも「答える」まで見えるように（1問に1回だけ）
     const msg = document.createElement('p');
     msg.className = 'cc-log';
     if (me === null) msg.textContent = '観戦中';

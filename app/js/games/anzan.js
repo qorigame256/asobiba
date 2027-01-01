@@ -23,7 +23,7 @@
 //   q が今の問題と同じで、その人がまだ答えていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, shuffle, keyForGame, tapUp, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitInView, fitLand, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, fitOnce, fitLand, secText, speedLine, cpuAt } from './party.js';
 
 export const LEVELS = {
   easy: { label: 'やさしい', lo: 1, hi: 9, k: 5, gap: 1000, cpu: 0.85 },
@@ -90,7 +90,6 @@ const qKey = (s, q = s.q) => `anzan:${s.seed}:${s.rules.level}:${q}`; // 難し�
 const clone = (s) => ({ ...s, scores: s.scores.slice(), ans: s.ans.slice() });
 const cpuPlan = new Map();
 const typed = new Map(); // この端末で打ちかけの答え（描き直しても消えないように問題ごとに覚える）
-let fitKey = null; // 画面の下へ送ったのはどの問題か
 let keyHandler = null; // PC のキーで打つときの受け口（いま出ている問題の分だけ）
 let keysHooked = false;
 // 読み込んだときでなく最初に描くときに1回だけ付ける（tools/test-logic.mjs は Node で読むので window が無い）
@@ -354,7 +353,7 @@ export default {
     tick();
     show();
     wrap.append(pad);
-    if (me !== null && fitKey !== key) { fitKey = key; fitInView(card, pad); } // 低い画面でも「答える」まで見えるように（1問に1回だけ）
+    if (me !== null) fitOnce(key, card, pad); // 低い画面でも「答える」まで見えるように（1問に1回だけ）
     const note = document.createElement('p');
     note.className = 'cc-log';
     if (me === null) note.textContent = '観戦中';
@@ -405,7 +404,7 @@ export default {
       hookKeys();
       timeUp(pad, note, PICK_MS - since(key));
     }
-    if (fitKey !== key) { fitKey = key; fitInView(card, pad); }
+    fitOnce(key, card, pad);
   },
 
   review(s, me, o) {

@@ -10,11 +10,10 @@
 // ブラウザの部品は play-two.mjs と同じ場所（別の場所なら環境変数 HEADLESS_SHOT_MODULES）。
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, startServer } from './play-common.mjs';
+import { startServer, modDirs } from './play-common.mjs';
 import { BROKER_URL } from '../app/js/net.js'; // 測る先はアプリと同じ中継サーバー（別々に書くと、替えたときに古い方を測る。2026-11-20 の Codex の点検）
 const ver = Number(process.argv[2] ?? 4);
 const require = createRequire(import.meta.url);
-const modDirs = [process.env.HEADLESS_SHOT_MODULES, path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules')].filter(Boolean);
 let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) { console.error(`playwright-core が見つかりません（探した場所: ${modDirs.join(' / ')}）`); process.exit(3); }

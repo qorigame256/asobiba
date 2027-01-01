@@ -6,10 +6,9 @@
 // ブラウザの部品と確認用サーバーは play-two.mjs と同じ（playwright-core・tools/serve.js）。
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, startServer } from '../play-common.mjs';
+import { startServer, modDirs } from '../play-common.mjs';
 
 const require = createRequire(import.meta.url);
-const modDirs = [process.env.HEADLESS_SHOT_MODULES, path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules')].filter(Boolean);
 let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) { console.error('playwright-core が見つかりません'); process.exit(3); }

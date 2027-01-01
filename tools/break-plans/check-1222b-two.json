@@ -50,8 +50,8 @@
     {
       "name": "闇鍋の描き直しのたびにページを送る",
       "file": "app/js/games/yaminabe.js",
-      "old": "me !== null && fitKey !== fk && landCap",
-      "new": "me !== null && landCap",
+      "old": "fitLand(`yaminabe:",
+      "new": "fitLand(`${Math.random()}:",
       "expect": [
         "yaminabe-land"
       ]

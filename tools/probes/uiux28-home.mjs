@@ -9,9 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT, ownerMark, startServer } from '../play-common.mjs';
+import { ownerMark, startServer, HS } from '../play-common.mjs';
 
-const HS = process.env.HEADLESS_SHOT || path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'headless-shot.js');
 const i = process.argv.indexOf('--out');
 const out = i > 0 ? path.resolve(process.argv[i + 1]) : fs.mkdtempSync(path.join(os.tmpdir(), 'uiux28-home-'));
 fs.mkdirSync(out, { recursive: true });

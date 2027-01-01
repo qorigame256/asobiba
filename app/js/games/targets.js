@@ -341,8 +341,9 @@ export default {
       + (s.rules.bombs ? ' <span class="tg-dot bomb">☠</span>−2点' : '')
       + (s.rules.sizes ? '<br>赤と青の的は小さく出ると点が2倍・3倍' : '') + '<br>的が無いときに押すと −1点';
 
-    ui = { mount, field, chips, clock, els: new Map(), shown: new Map(), tapped: new Set(), n: 0, visible: 0, cur: { s, o } };
     const spacer = document.createElement('div'); // ページの下が足りずに真ん中まで送れないときの余白
+    if (s.phase !== 'end' && ui?.mount.startsWith(`${s.seed}:`)) spacer.style.height = ui.spacer.style.height; // 「スタート！」で作り直すときは引き継ぐ（0 からだと、場が1コマだけ下へ跳ねた。2027-01-01）
+    ui = { mount, field, chips, clock, spacer, els: new Map(), shown: new Map(), tapped: new Set(), n: 0, visible: 0, cur: { s, o } };
     top.append(chips, clock);
     root.append(top, field, legend, spacer);
     // 始まる前に、的の出る場所が画面の真ん中に来るように送る（遊んでいる間はページを動かさない。2026-10-30 本人の依頼で、上へ戻すのから替えた）。

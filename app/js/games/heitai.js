@@ -400,7 +400,7 @@ export default {
     note.className = 'cc-log';
     if (me === null) note.textContent = '観戦中';
     else if (mine !== null) note.textContent = 'ほかの人が決めるのを待っています…';
-    else note.textContent = (s.pool ? '時間内に決めないと、のこりを残りの回の数で割った人数を均等に配ったことになります' : '時間内に決めないと、20人ずつ配ったことになります')
+    else note.textContent = (s.pool ? '時間内に決めないと、のこりを残りの回の数で割った人数を\u200B均等に配ったことになります' : '時間内に決めないと、20人ずつ配ったことになります')
       + (s.kessen ? '（決戦場はいちばん点の高い戦場）' : '');
     wrap.append(note);
     if (todo) timeUp(box, note, LIMIT - since(key), () => { [go, ...tools.children].forEach((b) => { b.disabled = true; }); });

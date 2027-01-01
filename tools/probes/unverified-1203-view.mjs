@@ -6,13 +6,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ROOT, fail, startServer } from '../play-common.mjs';
+import { ROOT, fail, startServer, HS } from '../play-common.mjs';
 
 const args = process.argv.slice(2);
 const get = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const name = get('--run');
 if (!name) fail('使い方: node tools/probes/unverified-1203-view.mjs --run <名前> [--out <フォルダ>]');
-const HS = process.env.HEADLESS_SHOT || path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'headless-shot.js');
 if (!fs.existsSync(HS)) fail(`headless-shot.js がありません: ${HS}`);
 const { base, stop } = await startServer(ROOT);
 const done = "new Promise((ok) => { const t0 = Date.now(); const f = () => (window.__done || Date.now() - t0 > 9000 ? ok(!!window.__done) : setTimeout(f, 200)); f(); })";

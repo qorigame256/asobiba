@@ -17,7 +17,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, a: 開いた角度（0〜359 の整数）, ms }
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, SEAT_COLORS, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, SEAT_COLORS, cpuAt, fitLand } from './party.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [20, '20問']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === Number(r.rounds)) ? Number(r.rounds) : 10);
@@ -239,7 +239,7 @@ export default {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 300 300');
-    svg.setAttribute('class', 'kdo-fig');
+    svg.setAttribute('class', 'kdo-fig land-fig');
     const mine = me !== null ? s.ans[me] : null;
     const tk = key + ':' + me;
     if (shown) {
@@ -260,6 +260,7 @@ export default {
       const near = s.last.near.map((p) => (p === me ? 'あなた' : o.names[p]));
       t.textContent = near.length ? `いちばん近かったのは ${near.join('・')}${mine ? `・あなたの角度 ${effOf(mine.a, hard)}°` : ''}` : 'だれも決めませんでした';
       card.append(t);
+      fitLand(`${key}:shown`, svg, t);
       return;
     }
     since(key);
@@ -324,6 +325,7 @@ export default {
     else if (mine) msg.textContent = `✔ 決めました（${secText(mine.ms)}）。ほかの人を待っています`;
     else msg.textContent = '棒を回して「決定」（決められるのは1回だけ）';
     wrap.append(msg);
+    fitLand(key, svg, msg);
     if (canNow()) {
       keyHandler = (e) => {
         if (!svg.isConnected || !keyForGame(e, wrap)) return;

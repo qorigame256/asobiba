@@ -1122,7 +1122,7 @@ function button(text, cls, fn) {
 const REVEAL_LEAD = 950; // 大きな字が出ている間は待つ
 let reveal = { key: null, start: -Infinity };
 function revealAt(s, o) {
-  const key = `${s.seed}:${s.handNo}`;
+  const key = `${s.seed}:${s.handNo - (s.over ? 1 : 0)}`; // 対局の終わり（proceed）でも局の番号が進むので、最終結果の画面で見終わった和了をもう一度出さないよう戻す
   if (reveal.key !== key) {
     const go = !!o.fresh && s.h.end.type !== 'draw' && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     reveal = { key, start: go ? Date.now() : -Infinity };

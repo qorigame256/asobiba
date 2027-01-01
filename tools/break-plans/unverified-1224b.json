@@ -95,8 +95,8 @@
     {
       "name": "ことばさがし: 低い画面で盤まで送らない",
       "file": "app/js/games/kotoba.js",
-      "old": "fitKey = key; fitInView(list, grid);",
-      "new": "fitKey = key;",
+      "old": "if (playing) fitOnce(key, list, grid);",
+      "new": "",
       "expect": [
         "kt-still"
       ]

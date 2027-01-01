@@ -27,8 +27,10 @@ export function centerInView(el, spacer) {
   if (!el.isConnected) return;
   const r = el.getBoundingClientRect();
   const want = window.scrollY + r.top + r.height / 2 - window.innerHeight / 2;
-  const max = document.documentElement.scrollHeight - window.innerHeight;
-  if (want > max) spacer.style.height = Math.ceil(want - max) + 'px';
+  // 画面より短いページの scrollHeight は画面の高さのままなので、ページの本当の高さ（offsetHeight）で数える（余白が足りず、真ん中まで送れなかった）
+  const page = document.documentElement;
+  const max = (page.scrollHeight > window.innerHeight ? page.scrollHeight : page.offsetHeight) - window.innerHeight;
+  if (want > Math.max(0, max)) spacer.style.height = Math.ceil(want - max) + 'px';
   window.scrollTo(0, Math.max(0, want));
 }
 

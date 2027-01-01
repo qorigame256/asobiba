@@ -1,0 +1,385 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g6.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g6.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "指さし: 下ろした知らせを捨てる",
+      "file": "app/js/games/party.js",
+      "old": "if (d.to < 0) point.to.delete(from); else point.to.set(from, d.to);",
+      "new": "if (d.to >= 0) point.to.set(from, d.to);",
+      "expect": [
+        "point-seven"
+      ]
+    },
+    {
+      "name": "指さし: 2段目の札へも、1段目の高さで矢印を引く",
+      "file": "app/js/games/party.js",
+      "old": "ey = z.top - r0.top - 1;",
+      "new": "ey = a.top - r0.top - 1;",
+      "expect": [
+        "point-seven"
+      ]
+    },
+    {
+      "name": "人狼の指さしが、ほかの人に届かない",
+      "file": "app/js/games/jinro.js",
+      "old": "onStream(d, from) { pointStream(d, from); }, // 話し合いの間の指さし",
+      "new": "onStream() {}, // 話し合いの間の指さし",
+      "expect": [
+        "point-jinro"
+      ]
+    },
+    {
+      "name": "人狼: やられた人も指させる",
+      "file": "app/js/games/jinro.js",
+      "old": "Number.isInteger(p) && p >= 0 && p < s.n && s.alive[p]);",
+      "new": "Number.isInteger(p) && p >= 0 && p < s.n);",
+      "expect": [
+        "point-jinro"
+      ]
+    },
+    {
+      "name": "人狼: 投票が始まっても指さしを残す",
+      "file": "app/js/games/jinro.js",
+      "old": "if (s.phase === 'day') pointTalk(",
+      "new": "if (s.phase !== 'night') pointTalk(",
+      "expect": [
+        "point-jinro"
+      ]
+    },
+    {
+      "name": "ふるい: ウミガメの自分で作る問題を見ない",
+      "file": "app/js/main.js",
+      "old": "umigame: [['text', 'sentence'], ['q', 'sentence'], ['a', 'sentence']]",
+      "new": "umigame: [['text', 'sentence']]",
+      "expect": [
+        "bad-umi"
+      ]
+    },
+    {
+      "name": "ふるい: ウミガメの質問と解答を見ない",
+      "file": "app/js/main.js",
+      "old": "umigame: [['text', 'sentence'], ['q', 'sentence'],",
+      "new": "umigame: [['q', 'sentence'],",
+      "expect": [
+        "bad-umi"
+      ]
+    },
+    {
+      "name": "ふるい: ワードウルフの最後の答えを見ない",
+      "file": "app/js/main.js",
+      "old": " wordwolf: [['text', 'short']],",
+      "new": "",
+      "expect": [
+        "bad-ww"
+      ]
+    },
+    {
+      "name": "お絵描き当て: 止まった答えも欄から消す",
+      "file": "app/js/games/oekaki.js",
+      "old": "if (!isBad(text)) input.value = '';",
+      "new": "input.value = '';",
+      "expect": [
+        "bad-oekaki"
+      ]
+    },
+    {
+      "name": "ウミガメ: 2つ目からの質問を数えない",
+      "file": "app/js/games/umigame.js",
+      "old": "        s.asked += 1;\n",
+      "new": "        s.asked = 1;\n",
+      "expect": [
+        "umi-left"
+      ]
+    },
+    {
+      "name": "ウミガメ: 質問を使い切っても最後の解答へ進まない",
+      "file": "app/js/games/umigame.js",
+      "old": "s.asked >= s.limit)",
+      "new": "s.asked > s.limit)",
+      "expect": [
+        "umi-last"
+      ]
+    },
+    {
+      "name": "以心伝心: 隠した人の答えの札をそのまま出す",
+      "file": "app/js/games/ishin.js",
+      "old": "flipCard(x ? filtered(x, o.hidden?.[p]) : '―'",
+      "new": "flipCard(x ? filtered(x) : '―'",
+      "expect": [
+        "hide-ishin"
+      ]
+    },
+    {
+      "name": "以心伝心: 「隠すのをやめる」を押しても隠したまま",
+      "file": "app/js/main.js",
+      "old": "S.hidden = was ? S.hidden.filter((x) => !ids.includes(x)) :",
+      "new": "S.hidden = was ? S.hidden :",
+      "expect": [
+        "hide-ishin"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 仕返しの落書きを数えない",
+      "file": "app/js/games/ousama.js",
+      "old": "if (revenge) s.marks[kingOf(s0)] += 1;",
+      "new": "",
+      "expect": [
+        "king-revenge"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 仕返しの一言を王様にだけ出す",
+      "file": "app/js/games/ousama.js",
+      "old": "(x.revenge ? `<br>",
+      "new": "(x.revenge && nameP(x.king) === 'あなた' ? `<br>",
+      "expect": [
+        "king-revenge"
+      ]
+    },
+    {
+      "name": "王様ゲーム: 仕返しの落書きを描く動きが出ない",
+      "file": "app/js/games/ousama.js",
+      "old": "s.last.revenge ? s.last.king : -1)",
+      "new": "-1)",
+      "expect": [
+        "king-revenge"
+      ]
+    },
+    {
+      "name": "直し後: 札を隠す: 押すと案内の字の場所が消えて、札が縮む",
+      "file": "app/css/style.css",
+      "old": ".hold .hold-tip { display: block; visibility: hidden; }",
+      "new": ".hold-shut .hold-tip { display: block; }",
+      "expect": [
+        "hold-ww",
+        "hold-jinro"
+      ]
+    },
+    {
+      "name": "直し後: 札を隠す: 押しても見えない",
+      "file": "app/js/games/party.js",
+      "old": "holding = true; card.classList.remove('hold-shut'); });",
+      "new": "holding = true; });",
+      "expect": [
+        "hold-ww"
+      ]
+    },
+    {
+      "name": "直し後: 札を隠す: 押したまま描き直されると隠れる",
+      "file": "app/js/games/party.js",
+      "old": "card.classList.toggle('hold-shut', holdOn && !holding);",
+      "new": "card.classList.toggle('hold-shut', holdOn);",
+      "expect": [
+        "hold-ww"
+      ]
+    },
+    {
+      "name": "直し後: 札を隠す: 2本目の指の番号で上書きする",
+      "file": "app/js/games/party.js",
+      "old": "if (!holding) holdPid = e.pointerId;",
+      "new": "holdPid = e.pointerId;",
+      "expect": [
+        "hold-jinro"
+      ]
+    },
+    {
+      "name": "直し後: 札を隠す: 役の札の枠が、伏せた時だけ付く",
+      "file": "app/css/style.css",
+      "old": ".jr-role.hold { border: 3px dashed transparent; }",
+      "new": ".jr-role.hold-shut { border: 3px dashed; }",
+      "expect": [
+        "hold-jinro"
+      ]
+    },
+    {
+      "name": "直し後: ウミガメ: 止まった文の控えを空にする",
+      "file": "app/js/games/umigame.js",
+      "old": "if (!isBad(t.value, 'sentence')) draft.ask = '';",
+      "new": "draft.ask = '';",
+      "expect": [
+        "bad-umi-late"
+      ]
+    },
+    {
+      "name": "直し後: ためてビーム: かばう帯とビームが同時に出る",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const BAND_LEAD = 320;",
+      "new": "const BAND_LEAD = 0;",
+      "expect": [
+        "beam-cover"
+      ]
+    },
+    {
+      "name": "直し後: ためてビーム: 防いでも ため が増えない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "const gain = s.rules.cover ? saved.sort((x, y) => x - y) : [];",
+      "new": "const gain = [];",
+      "expect": [
+        "beam-cover"
+      ]
+    },
+    {
+      "name": "直し後: ためてビーム: かばいを破った印が付かない",
+      "file": "app/js/games/tamebeam.js",
+      "old": "if (pt.a !== 'guard' && cv.length) { e.broke = 'cover'; e.by = cv[0]; }",
+      "new": "",
+      "expect": [
+        "beam-cover"
+      ]
+    },
+    {
+      "name": "直し後: ためてビーム: 線と帯の位置を、CPU の名前が顔の絵に替わる前に測る",
+      "file": "app/js/games/tamebeam.js",
+      "old": "if (beaming) queueMicrotask(() => this.beams(grid, L, bt, lead));",
+      "new": "if (beaming) this.beams(grid, L, bt, lead);",
+      "expect": [
+        "beam-cover"
+      ]
+    },
+    {
+      "name": "直し後: 輪投げ: 盤の上の行に、輪が着く前に結果を出す",
+      "file": "app/js/games/wanage.js",
+      "old": "if (!ui.anim && ui.info.textContent !== ui.line)",
+      "new": "if (ui.info.textContent !== ui.line)",
+      "expect": [
+        "wanage-steal"
+      ]
+    },
+    {
+      "name": "直し後: 輪投げ: 札の点が、輪が着く前に動く",
+      "file": "app/js/games/wanage.js",
+      "old": "const hideK = ui.anim ? ui.anim.k : -1;",
+      "new": "const hideK = -1;",
+      "expect": [
+        "wanage-steal"
+      ]
+    },
+    {
+      "name": "直し後: 輪投げ: 「あなたのターン」の帯が、輪の飛ぶ間に出る",
+      "file": "app/js/games/wanage.js",
+      "old": "turnLag() { const a = ui?.anim; return a ?",
+      "new": "turnLag() { const a = null; return a ?",
+      "expect": [
+        "wanage-steal"
+      ]
+    },
+    {
+      "name": "直し後: クロス引き: つかんだ知らせを送らない",
+      "file": "app/js/games/cloth.js",
+      "old": "ui.grabSent = now(); ui.send?.({ g: 1 });",
+      "new": "ui.grabSent = now();",
+      "expect": [
+        "cloth-grab"
+      ]
+    },
+    {
+      "name": "直し後: クロス引き: 「あなたのターン」の帯が、引いている間に出る",
+      "file": "app/js/games/cloth.js",
+      "old": "turnLag() { return ui?.anim ?",
+      "new": "turnLag() { return ui?.anim && false ?",
+      "expect": [
+        "cloth-grab"
+      ]
+    },
+    {
+      "name": "直し後: 椅子取り: 取られたあと、押し直せない",
+      "file": "app/js/games/isutori.js",
+      "old": "    ui.sent = null;\n    ui.bumped = `",
+      "new": "    ui.bumped = `",
+      "expect": [
+        "isu-bump"
+      ]
+    },
+    {
+      "name": "直し後: 椅子取り: 後から届いた速い手で、座っていた人がはじき出されない",
+      "file": "app/js/games/isutori.js",
+      "old": "if (q >= 0 && (s.acts[q] < ms || (s.acts[q] === ms && q < p))) bump(p, q);",
+      "new": "if (q >= 0) bump(p, q);",
+      "expect": [
+        "isu-bump"
+      ]
+    },
+    {
+      "name": "直し後: 椅子取り: 全部ふさがっても、なかなか締めない",
+      "file": "app/js/games/isutori.js",
+      "old": "const FULL_WAIT = 1500;",
+      "new": "const FULL_WAIT = 2600;",
+      "expect": [
+        "isu-bump"
+      ]
+    },
+    {
+      "name": "直し後: 椅子取り: 「のこり◯人」が出ない",
+      "file": "app/js/games/isutori.js",
+      "old": "    leftFlash(root, 'isutori:' + s.seed, alives(s).length);",
+      "new": "   ",
+      "expect": [
+        "isu-bump"
+      ]
+    },
+    {
+      "name": "直し後: 大縄とび: 「のこり◯人」が出ない",
+      "file": "app/js/games/nawa.js",
+      "old": "    leftFlash(root, 'nawa:' + s.seed, s.out.filter((v) => v === null).length);",
+      "new": "   ",
+      "expect": [
+        "left-nawa"
+      ]
+    },
+    {
+      "name": "直し後: 「のこり◯人」の字が、色の組の字の色で出る",
+      "file": "app/css/style.css",
+      "old": "color: #2d2a26; white-space: nowrap; pointer-events: none; text-shadow:",
+      "new": "color: var(--ink, #222); white-space: nowrap; pointer-events: none; text-shadow:",
+      "expect": [
+        "left-nawa"
+      ]
+    },
+    {
+      "name": "直し後: 砂山崩し: 「あなたのターン」の帯が、なぞりの間に出る",
+      "file": "app/js/games/sunayama.js",
+      "old": "turnLag() { return ui?.rep ?",
+      "new": "turnLag() { return ui?.rep && false ?",
+      "expect": [
+        "lag-suna"
+      ]
+    },
+    {
+      "name": "直し後: すごろく: 「あなたのターン」の帯が、コマの動く間に出る",
+      "file": "app/js/games/sugoroku.js",
+      "old": "turnLag() { return anim ?",
+      "new": "turnLag() { return anim && false ?",
+      "expect": [
+        "lag-sugo"
+      ]
+    }
+  ]
+}

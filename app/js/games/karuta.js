@@ -13,7 +13,7 @@
 
 import { mulberry32, shuffle, esc } from './util.js';
 import { KOTOWAZA } from './karuta-data.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, speedLine, cpuAt, landPick } from './party.js';
 import { speak, preloadVoice } from '../sound.js';
 
 const FIELD = 8;
@@ -265,6 +265,7 @@ export default {
     wrap.append(note);
     if (mine) timeUp(grid, note, limitOf(s) - since(key));
     if (s.phase === 'shown') wrap.append(speedLine(o, s.got, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）。お手つきの人は線の外
+    landPick(key, wrap, mine, s.phase === 'shown');
   },
 
   // ふりかえり: 読んだことわざと、取った人

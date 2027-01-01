@@ -180,6 +180,7 @@ export default {
   cpuDelay(s) { return (s.phase === 'swap' ? 1200 : 900) + (planOf(s.last)?.total ?? 0); },
   // CPU だけになった早送り（main.js）でも、前の手の演出は見せ終わる（目は種で決まるので、CPU が次で上がる局面は人が残っていても「CPU だけ」と見られる）
   ffDelay(s) { return 200 + (planOf(s.last)?.total ?? 0); },
+  turnLag() { return anim ? Math.max(0, anim.t0 + anim.total - Date.now()) : 0; }, // 「あなたのターン」の音と帯は、前の人のコマが止まってから
   cpu(s, p) {
     if (s.phase === 'swap') {
       const others = [...Array(s.n).keys()].filter((q) => q !== p);
@@ -201,7 +202,7 @@ export default {
     animTimer = null;
     const L = s.last;
     const key = `${s.seed}:${s.step}`;
-    if (o.fresh && L && !reduced()) anim = planOf(L) ? { key, t0: Date.now(), said: false } : null;
+    if (o.fresh && L && !reduced()) anim = planOf(L) ? { key, t0: Date.now(), total: planOf(L).total, said: false } : null;
     const plan = anim?.key === key ? planOf(L) : null;
     const t0 = plan ? Date.now() - anim.t0 : Infinity;
     const moving = !!plan && t0 < plan.total;

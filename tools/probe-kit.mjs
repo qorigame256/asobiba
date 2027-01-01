@@ -16,6 +16,31 @@
 //   決着まで続ける繰り返しは while (timeLeft() > 0) で回し、抜けたあと決着していなければ overTime('決着まで') を呼ぶ。
 //   「上限  決着まで」と出て、NG とは分けて数えられる（台本の上限で打ち切っただけで、ゲームが悪いとは限らないため）。
 //   timeLeft() は run-checks.mjs が決めた上限（CHECK_LIMIT_S 秒）から、play-two.mjs が後始末に使う 20秒を引いた残り（ミリ秒）。直に流したときは --timeout が分からないので 150秒から数える。
+//
+// ■ 場面の作り方の見本（前に書いた台本の、どの部品を写せばよいか。ファイルはどれも tools/probes/ の中。同じ確かめが前に無いかも、書く前に見る物の言葉で検索する）
+//   いちばん新しい8本: unverified-0101-g1（アプリ版のふり・ホーム・画面の幅・切り欠き・時計を進める）-g2（待合室と知らせ・全部のゲームの見出しを早送りで見る）-g3（連勝・成績・交代・詳細設定を変えて最後まで）
+//     -g4（盤）-g5（札・牌・玉・押している間に描き直す）-g6（話す遊び・人7人）-g7（早押し・パズル・指の合図）-g8（アクション・描く重さ）。先頭に、確かめの名前と見る物の一覧がある。
+//   横向き: 選択肢の早押しは yoko-choices、絵と地図は yoko-figures、盤は yoko-boards（812x375）と unverified-0101-g1 の low-1〜3（高さ300・切り欠き）。
+//   局面を作る: init を包んで作った局面から始める from・play（ply か count を持つ局面だけ。ほかは unverified-1229c の act・turnAct）は unverified-1229b ／ 作った局面を部屋の画面に描いて止める paint は unverified-1222b、
+//     重ねて描く stage は unverified-1224b ／ apply を使って目当ての局面に着く手の並びを探す race-crash は unverified-1210b ／ 種を選ぶ・CPU の手を決める arm は unverified-1209c、席順の乱数を決めるのは unverified-1209e の baba-clash ／
+//     部屋を使わず描かせるページは unverified-1211-page（麻雀を種を変えて進めて局面を探す mjFind。CPU は役牌しかポンしないので、喰いタンは pick で打ち方を差し替える）を unverified-1203-view.mjs --page <ページ> で開く
+//     （ページに <base href="../../app/"> を置かないと、牌と札の絵が空になる）。
+//   最後まで打つ: 2台で自動で打つのは auto-two（新しいゲームは id を足す）／ CPU の間を詰めて決着まで進めるのは unverified-1224 の begin の fast ／ 人2〜7人を同時に動かすのは unverified-1211c ／ 人5人と観戦は unverified-1210b の oni-two ／
+//     人2人が見るだけで CPU に打たせるのは unverified-1209c の bench ／ もう一回で同じ手にする・開き直して続きから・2連勝して待合室へ戻る・鍵のかかった部屋は unverified-1230。
+//   動きを見る: 描き替えごとに好きな値を書き留める watch・steps は unverified-1229c、位置・傾き・濃さの record と裏返りの turns・途中で描き直す redraw は unverified-1224（描き直しで物が作り直されても同じ場面の続きと数える record・take・split は
+//     unverified-1223。重い検査と同時に流すと1こま飛ぶので、1回の進みは全体の6割まで許す）／ 動きの名前の一覧 armAnims・盤が作り直されたかの armFx・字と地の明るさの差 contrast は unverified-1209b ／ 決着の判子とスローの順 armEnd は unverified-1209a ／
+//     ゲストと観戦の画面で駒を見るのは unverified-1222d ／ canvas の輪と字は描く命令を包む armCanvas（unverified-1222）、切り抜いた広さは armKg・areaOf（unverified-1210c）。
+//     ゲームの render を描き直させるには「👓 見やすさ」の字の大きさを切り替える（盤の印 boardSig が変わる。「もう一回」の票や画面の幅では呼ばれない）。
+//   押す・なぞる: 本物の指の合図（2本指・離さずなぞる）は CDP のタッチで送る fingers（unverified-1222b）、2本指を重ねる連打・押した指を滑らせるは unverified-1224b、マウスでつまむ dragTo は unverified-1209a、
+//     番号つきの指の合図 fire と数字を入れる npTools は unverified-1209d、本物のキーは unverified-1211c の make10-keys。鳴った音の名前を書き留めるのは unverified-1209d の oto-leave。
+//   通信: 届かない手は受け取る画面の JSON.parse を包んで捨てる armNet・dropMoves（unverified-1222。捨てるのは最初の1通だけ。送り直しまで捨てると運で落ち、捨て続けても次の手で一覧ごと届く）／ 遅らせる・ためて渡す __drop は unverified-1209、
+//     つなぎを切る __clients は unverified-1210a、受け取りの登録を遅らせる __netDelay は unverified-1210c ／ 部屋を作った人の画面を止める・つなぎを切る・空いた席に入る・ほぼ同時に押す・観戦の名前は unverified-1226-u1〜u6 ／
+//     画面の JavaScript を丸ごと止めるのは CDP の Debugger.pause（unverified-1223 の freeze-yield）／ 決まった時刻に答えを渡す cupClock は unverified-1210a（遅れを一律に足すと本物の遅れが乗って運で落ちる）／ ゲストの時計だけ進める slideLate は unverified-1209c。
+//   中の状態を出す: 読み込むファイルに1行足すのは page.route で差し替える hkArm（unverified-1222c。写しは要らない）。hockey.js の __hk と hold・concede・release、yuki.js の __yui は unverified-1210b、sumo.js の __sm は unverified-1210c。
+//   色と字: ゲストを暗い色の組で始める startWith は unverified-1209a ／ 全部のゲームの結果の画面を大きい字と暗い色で測るのは unverified-1226-u6 の tour-1〜6 を別々の命令で同時に
+//     （U6_SCENES=end U6_JUMP=1 U6_SHORT=1 U6_LIMIT=20000 U6_JOBS=2。3分ほど・約9GB。ダウトは U6_LIMIT=80000 で別に。エアホッケーと紙相撲は hockey-dark・sumo-dark）。
+//   持ち主でない端末のホームでは「🔑 コードで入る」が隠れ、コードの欄は開いたまま（閉じる操作は持ち主の端末だけ）。
+//   まとめて流すとき: 名前ごとに別の run-checks.mjs を5つまで同時に（CPU が埋まっているときは3つまで。6つでは確認用サーバーが起きずに落ちた）。壊す確認で狙いが早く落ちると、同時に流していて途中だった確かめまで NG と数えられることがある（止め方のせいと見ているが未確認）。
 import fs from 'node:fs';
 
 export const q = (p, fn, arg) => p.evaluate(fn, arg);

@@ -384,7 +384,7 @@ export default {
       grid.append(box);
     }
     root.append(grid);
-    if (beaming) this.beams(grid, L, bt, lead);
+    if (beaming) queueMicrotask(() => this.beams(grid, L, bt, lead)); // CPU の名前の 🤖 が顔の絵に替わって（main.js の見張り）、札の高さが決まってから測る
     if (wonLive && o.fresh) grid.dataset.endHold = String(Math.max(0, Math.round(GLOW_AT + 600 - bb))); // 起き上がって光るまで、判子を待たせる
     else if (res && beaming && o.fresh && L.ev.length) grid.dataset.endHold = String(Math.max(0, Math.round(BEAM_END - bb))); // 最後のビームが飛び終わるまで
     // チーム戦の始まりに、名前の札が赤と白へ分かれる（玉入れ・綱引きと同じ。party.js の teamIntro）

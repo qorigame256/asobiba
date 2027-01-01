@@ -219,7 +219,7 @@ function mount(root, opts) {
   let seenAlive = ring.w.map(() => true);
 
   function showStatus() {
-    const tally = Array.from({ length: n }, (_, p) => `<span style="color:${COLORS[p]}">${PLAYERS[p]}</span> ${esc(seatName(p))} ${'★'.repeat(game.wins[p])}`).join(' ／ ');
+    const tally = Array.from({ length: n }, (_, p) => `<span class="nowrap"><span style="color:${COLORS[p]}">${PLAYERS[p]}</span> ${esc(seatName(p))} ${'★'.repeat(game.wins[p])}</span>`).join(' ／ ');
     let main;
     if (game.over) {
       const rk = ranksOf(game.wins);
@@ -414,8 +414,12 @@ function mount(root, opts) {
     // 名札は全部の駒を描いてから、白い下地を付けて手前に描く（2026-11-17 見た目の点検。近くの駒の上に名札が重なって読めなかった）
     g.font = 'bold 12px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif';
     g.textAlign = 'center';
-    for (const [t, tx, ty] of tags) {
+    for (const [t, x, y] of tags) {
       const w = g.measureText(t).width + 10;
+      // 絵は丸く切り抜いて見せている（style.css の .sm-canvas）ので、ふちの近くの名札は丸の中へ寄せる（下へ押し出された自分の名札が、ふちで切れて読めなかった。2027-01-01）
+      const R = SIZE / 2, ty = Math.min(y, R + Math.sqrt(R * R - (w * w) / 4) - 6);
+      const side = Math.sqrt(R * R - Math.max(Math.abs(ty - 12 - R), Math.abs(ty + 4 - R)) ** 2) - w / 2;
+      const tx = R + Math.max(-side, Math.min(side, x - R));
       g.fillStyle = 'rgba(255, 255, 255, .82)';
       g.beginPath();
       if (g.roundRect) g.roundRect(tx - w / 2, ty - 12, w, 16, 8);
@@ -461,7 +465,8 @@ function mount(root, opts) {
   let prevPhase = game.phase;
   function keepTrail(now, ws) {
     if (prevPhase === 'fight' && game.phase === 'show') { // 決まった瞬間の位置（倒れた・落ちた形）も足してから流す
-      trail.push({ t: now, w: ws.map((w) => [w.x, w.y, w.alive]) });
+      // ゲストの画面では、描く位置が本当の位置へまだ寄せている途中なので、寄せ切るまでの続きも足す（足さないと、押し出された力士が土俵の外へ出る手前で流し直しが終わった。2027-01-01）
+      for (let i = 0; i <= (host ? 0 : 10); i++) trail.push({ t: now, w: ws.map((w, p) => { const q = ring.w[p], e = Math.exp(-i * 0.35); return [q.x + (w.x - q.x) * e, q.y + (w.y - q.y) * e, w.alive]; }) });
       startReplay(now);
     }
     prevPhase = game.phase;
@@ -517,7 +522,7 @@ function mount(root, opts) {
     g.textAlign = 'left';
     g.shadowColor = 'rgba(0, 0, 0, .6)';
     g.shadowBlur = 3;
-    g.fillText('◀◀', 10, 22);
+    g.fillText('◀◀', 66, 64); // 隅は丸く切り抜かれて見えない（style.css の .sm-canvas）ので、丸の内側に（2027-01-01）
     g.restore();
   }
 

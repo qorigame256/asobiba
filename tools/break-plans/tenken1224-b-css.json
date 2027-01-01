@@ -116,8 +116,8 @@
     {
       "name": "かたち描きの絵の決まりを顔にも当てる",
       "file": "app/css/style.css",
-      "old": ".kt-mini > svg {",
-      "new": ".kt-mini svg {",
+      "old": ".kt-mini > svg { width: 100%;",
+      "new": ".kt-mini svg { width: 100%;",
       "expect": [
         "かたち描き: 顔の後ろに白い四角が出ない"
       ]

@@ -12,7 +12,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, i: 押した字の位置（0から）, ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt, landPick } from './party.js';
 import { pointsOf } from './make10.js';
 import { GOJI } from './goji-data.js';
 
@@ -232,6 +232,7 @@ export default {
     else if (s.phase === 'open') note.textContent = 'まちがった字を押してください（押せるのは1回だけ）';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key)); // 早押しの速さの線（2026-11-17。party.js の speedLine）
+    landPick(key, wrap, todo, s.phase === 'shown');
     if (todo) timeUp(line, note, untilOver(key, LIMIT, AFTER_MS));
   },
 

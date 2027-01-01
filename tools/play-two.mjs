@@ -39,7 +39,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { ROOT, GAMES, fail, findGame, ruleEvals, ownerMark, startServer } from './play-common.mjs';
+import { ROOT, GAMES, fail, findGame, ruleEvals, ownerMark, startServer, modDirs } from './play-common.mjs';
 
 // ---------- 引数 ----------
 const argv = process.argv.slice(2);
@@ -73,7 +73,6 @@ const { ownerKey, storeKey } = ownerMark();
 
 // ---------- ブラウザの部品 ----------
 const require = createRequire(import.meta.url);
-const modDirs = [process.env.HEADLESS_SHOT_MODULES, path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules')].filter(Boolean);
 let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) { console.error(`playwright-core が見つかりません（探した場所: ${modDirs.join(' / ')}）`); process.exit(3); }

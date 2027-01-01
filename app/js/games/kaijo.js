@@ -28,7 +28,7 @@
 //   at の k と x は通算の数で送る（同じ手が2回届いても2回目は弾ける）。ms は問題が出てから解除までの時間で、まちがいの分は入れない。
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, cutName, cpuAt, cpuFrom, fitInView } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, cutName, cpuAt, cpuFrom, fitInView, fitOnce } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -206,7 +206,6 @@ export function cpuPlan(s, q, p) {
 
 let loc = null; // この端末の進み { key, k, x, sent, lock, st: いまの仕掛けの途中（切った線・押した数 など） }
 let ui = null;
-let aimFit = null; // 低い画面で、ねらう相手のボタンまでページを送った回（1回に1度だけ）
 
 export default {
   id: 'kaijo',
@@ -602,7 +601,7 @@ export default {
     note.textContent = s.aim[me] === null ? '決めなければ、次の席の人をねらいます' : `${o.names[s.aim[me]]} をねらいます。みんなを待っています…`;
     wrap.append(list, note);
     if (!can) return;
-    if (aimFit !== key) { aimFit = key; fitInView(card, list); }
+    fitOnce(key, card, list); // 低い画面でも、ねらう相手のボタンまで見えるように
     timeUp(list, note, AIM_MS - since(key));
   },
 

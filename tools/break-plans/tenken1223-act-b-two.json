@@ -1,0 +1,51 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/tenken1223-act-b-two.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/tenken1223-act-b-two.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "弾幕回避: 観戦の人の画面で、ほかの人の機体が始めの所から動かない",
+      "file": "app/js/games/danmaku.js",
+      "old": "      g.x = clamp(Number(e[1]) || 0, 0, 1);\n",
+      "new": "      g.x ??= clamp(Number(e[1]) || 0, 0, 1);\n",
+      "expect": [
+        "danmaku-watch"
+      ]
+    },
+    {
+      "name": "弾幕回避: だれがスローを使ったかを、ほかの人の画面に出さない",
+      "file": "app/js/games/danmaku.js",
+      "old": "          if (p !== me) ui.slowNote = { p, at: performance.now() };\n",
+      "new": "",
+      "expect": [
+        "danmaku-watch"
+      ]
+    }
+  ]
+}

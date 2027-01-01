@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ROOT, fail, startServer } from '../play-common.mjs';
+import { ROOT, fail, startServer, modDirs } from '../play-common.mjs';
 import { startBroker, wire, sleepPhone } from './fake-broker.mjs';
 
 const argv = process.argv.slice(2);
@@ -27,7 +27,6 @@ fs.mkdirSync(out, { recursive: true });
 if (build && spawnSync(process.execPath, [path.join(ROOT, 'tools', 'build-native.mjs')], { stdio: 'inherit' }).status !== 0) fail('native/www を作れませんでした');
 
 const require = createRequire(import.meta.url);
-const modDirs = [process.env.HEADLESS_SHOT_MODULES, path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules')].filter(Boolean);
 let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) fail('playwright-core が見つかりません');

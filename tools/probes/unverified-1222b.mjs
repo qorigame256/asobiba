@@ -6,8 +6,8 @@
 //   suika-low    … スイカ割り: 高さ 667 の画面で、見ている人の声のボタン5つが画面に収まる
 //   mizu-leaf    … 水切りの葉っぱは早い者勝ち（人2人）: 先に取られた葉っぱが消え、そこに着水すると「🍃 取られた」で +1 にならない
 //   mizu-nums    … 水切り: ぴったり押し続けた長い投げで、跳ねた所の番号が 1 から順に出て重ならず、はんこの数と合う
-//   mizu-finger  … 水切り: 1本目で引いている途中に2本目を置いて離しても投げない（指の合図は CDP のタッチ）
-//   beach-two    … ビーチフラッグス: 指を2本目に持ち替えて1本目を離しても走り続け、2本目を離すと止まる・取れなかった人が、相手の画面の結果の砂浜で止まった所に立つ
+//   mizu-finger  … 水切り: 1本目で引いている途中に2本目を置いて引いて離しても投げず、1本目を離すと投げる（引いている間の2本目の指には持ち替えない。12-26。指の合図は CDP のタッチ）
+//   beach-two    … ビーチフラッグス: 走っている間に2本目の指が触れて離れても走り続け、1本目を離すと止まる・取れなかった人が、相手の画面の結果の砂浜で止まった所に立つ
 //   meiro-finger … 迷路（近道の鍵）: 指を離さずに鍵のマスと扉を通って、ゴールまでなぞり切れる（扉を通った直後に、玉が扉の上の指へ走って戻らない）
 //   dots-ring    … 点と線のパス: 「2回押して置く」の端末で、1回目は輪だけ付いて番が動かず、2回目でパスになる
 //   seri-pile    … せりあいの2枚から選ぶ: 持ち越しが重なっても、隠れた札の数が見え、画面からはみ出さない（局面を作って描く）
@@ -373,23 +373,13 @@ async function mizuFinger(ctx) {
   await sleep(150);
   ok('前提: 引いている間の一言が出る', (await note()).includes('離すと投げる'), await note());
   await f.down(2, x + 20, y + 40);
+  for (let i = 1; i <= 5; i++) await f.move(2, x + 20 - i * 18, y + 40 + i * 5);
   await sleep(100);
   await f.up(2);
   await sleep(300);
-  ok('1 2本目を置いて離しても、投げない', !(await note()).includes('水に当たる'), await note());
+  ok('1 2本目を置いて、引いて離しても、投げない', (await note()).includes('離すと投げる'), await note());
   await f.up(1);
-  await sleep(300);
-  ok('2 そのあと1本目を離しても、投げない（2本目に持ち替わっている）', !(await note()).includes('水に当たる'), await note());
-  // 2本目で引き直して、1本目を先に離す
-  await f.down(1, x, y);
-  await f.move(1, x - 60, y + 15);
-  await f.down(2, x, y + 40);
-  for (let i = 1; i <= 5; i++) await f.move(2, x - i * 18, y + 40 + i * 5);
-  await f.up(1);
-  await sleep(300);
-  ok('3 2本目で引いている間に1本目を離しても、投げない', !(await note()).includes('水に当たる'), await note());
-  await f.up(2);
-  ok('4 引いた2本目を離すと、投げる', await waitFor(host, () => document.querySelector('#board .cc-log').textContent.includes('水に当たる'), null, 1500), await note());
+  ok('2 そのあと1本目を離すと、投げる（2本目に持ち替わっていない）', await waitFor(host, () => document.querySelector('#board .cc-log').textContent.includes('水に当たる'), null, 1500), await note());
   return {};
 }
 
@@ -406,24 +396,24 @@ async function beachTwo(ctx) {
   await sleep(200);
   const f = await fingers(g), gb = await canvasBox(g);
   const side = flag.x > 0.5 ? 0.12 : 0.88; // 旗と反対の端へ
-  await f.down(1, ...pt(gb, side, 0.95));
+  await f.down(1, ...pt(gb, side, 0.45));
   await sleep(700);
   const a = await mine(g);
-  await f.down(2, ...pt(gb, side, 0.45));
+  await f.down(2, ...pt(gb, side, 0.95));
   await sleep(100);
-  await f.up(1);
+  await f.up(2);
   await sleep(150);
   const b0 = await mine(g);
   await sleep(500);
   const b1 = await mine(g);
   const d = (p, q2) => Math.hypot(p.x - q2.x, p.y - q2.y);
-  ok('1 2本目に持ち替えて1本目を離しても、走り続ける', a && b0 && b1 && d(b0, b1) > 0.08, { a, b0, b1 });
-  await f.up(2);
+  ok('1 走っている間に2本目の指が触れて離れても、走り続ける', a && b0 && b1 && d(b0, b1) > 0.08, { a, b0, b1 });
+  await f.up(1);
   await sleep(150);
   const c0 = await mine(g);
   await sleep(500);
   const c1 = await mine(g);
-  ok('2 2本目を離すと、止まる', d(c0, c1) < 0.005, { c0, c1 });
+  ok('2 1本目を離すと、止まる', d(c0, c1) < 0.005, { c0, c1 });
   // ホストが旗を取る
   const hb = await canvasBox(host);
   await host.mouse.move(...pt(hb, flag.x, flag.y)); await host.mouse.down();

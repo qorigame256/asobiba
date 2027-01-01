@@ -283,17 +283,23 @@ let drag = null; // つかんでいる札 { id, card, x0, y0, dx, dy, moved }
 // 届いた手の一覧では札が手元に戻る。そのとき、戻った札を台札の所から手元へはね返して見せる。
 // 見分け方（Claude の判断）: 出した札を sent に覚え、台札に乗ったのを見たあとで（landed）、3秒以内にその札が手元にまた現れたら弾かれたとみなす（出した札が手元に戻ることはほかに無い）
 const BOUNCE_WAIT = 3000;
+const BOUNCE_MS = 650;
 // 返事を待つ間に次の札を出しても1枚目を見失わないよう、出した札は1枚ずつ別に覚える（2026-11-19 の Codex の点検。前は最後の1枚だけだった）
 let sent = []; // 出した札 { card, pile, at, landed }
+// はね返っている札（t0 = 始めた時刻）。ホストは弾いたあとに同じ一覧をもう一度送るので、0.1〜0.2秒後に盤が作り直される。そこで切れないよう、続きから動かす（2027-01-01）
+let bounced = [];
 function bounceBack(root, s, me) {
-  if (me === null) { sent = []; return; }
-  sent = sent.filter((x) => Date.now() - x.at <= BOUNCE_WAIT);
+  if (me === null) { sent = []; bounced = []; return; }
+  const now = Date.now();
+  sent = sent.filter((x) => now - x.at <= BOUNCE_WAIT);
   for (const x of sent) if (s.piles[x.pile]?.includes(x.card)) x.landed = true;
   const back = sent.filter((x) => x.landed && s.fields[me]?.includes(x.card));
   sent = sent.filter((x) => !back.includes(x));
-  for (const x of back) bounceOne(root, x.card, x.pile);
+  bounced = [...bounced, ...back.map((x) => ({ card: x.card, pile: x.pile, t0: now }))]
+    .filter((x) => now - x.t0 < BOUNCE_MS && s.fields[me]?.includes(x.card) && drag?.card !== x.card);
+  for (const x of bounced) bounceOne(root, x.card, x.pile, now - x.t0);
 }
-function bounceOne(root, card, pile) {
+function bounceOne(root, card, pile, ago) {
   const e = root.querySelector(`.sp-side.mine [data-card="${card}"]`);
   const p = root.querySelector(`.sp-pile[data-pile="${pile}"]`);
   if (!e || !p || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
@@ -305,7 +311,7 @@ function bounceOne(root, card, pile) {
     { transform: 'translate(0, 0) rotate(5deg)', offset: 0.7 },
     { transform: 'translate(0, 0) rotate(-3deg)', offset: 0.85 },
     { transform: 'translate(0, 0)' },
-  ], { duration: 650, easing: 'ease-out' });
+  ], { duration: BOUNCE_MS, delay: -ago, easing: 'ease-out' });
 }
 
 function cardNode() { return drag && cur?.root.querySelector(`.sp-side.mine [data-card="${drag.card}"]`); }

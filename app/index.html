@@ -26,6 +26,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <!-- 先に出す名前の小窓（2026-12-29 本人の選択。room.md「UI・UX の42回目」の1）: 招待のリンクで来て名前を聞く人にだけ、残りの約200ファイルを読み込んでいる間に、名前の小窓だけを先に出す。
        - ふつうに開いたときは今までどおり、色の組（js/skin-early.js。規約の2枚も読む）と style.css を画面を描く前に読む（ちらつかないように）。document.write で書くのは、読み終わるまで描かせない読み方のままにするため。
+         動き出せなかったときだけ、招待のときと同じ「読み込めませんでした」「↻ もう一度」を出す（earlyHome。2027-01-01）。
        - 先に出すときだけ、style.css を画面を描くのを止めない読み方にし、小窓の見た目は #early-css（style.css からの写し）で描く。
        - 小窓の土台は下の template（main.js の askName も同じものを使う）。main.js の用意ができたら takeEarly が、打ちかけの欄を作り直さずに引き継ぐ。
        - #early-css と /*early-…*/ の行は tools/make-early.mjs が書く（手で直さない） -->
@@ -37,6 +38,7 @@
     .early-bar i::before { content: ""; display: block; height: 100%; width: var(--w, 4%); border-radius: 99px; background: var(--accent); transition: width .3s; }
     .early-bar span { color: var(--muted); }
     .early-bar .btn { justify-self: start; padding: 4px 14px; }
+    .early-home .early-bar span { color: var(--ink); }
   </style>
   <script>
     (function () {
@@ -51,13 +53,13 @@
         if (code.length === 5 && q.get('app') !== '1' && localStorage.getItem('bg-kicked-' + code) !== '1'
           && !sessionStorage.getItem('bg2-room-' + code) && !(last && last.code === code && last.data && last.data.isHost)) E = {};
       } catch (e) { E = null; }
-      if (!E) { document.write('<script src="js/skin-early.js"><\/script><link rel="stylesheet" href="css/style.css">'); return; }
-      window.earlyAsk = E;
-      document.documentElement.classList.add('early');
-      /*early-skin*/ try { var sk = localStorage.getItem('bg-skin'), dm = localStorage.getItem('bg-dark'); if (dm === 'on' || (dm === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) sk = localStorage.getItem('bg-skin-dark') || 'yoru'; if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}
-      try { if (JSON.parse(localStorage.getItem('bg-view') || '{}').big) document.documentElement.classList.add('big-text'); } catch (e) {}
+      var home = !E;
+      if (home) E = window.earlyHome = { home: true }; else window.earlyAsk = E;
       // 読み込めなかった印（mix = 届いたのに動き出さなかった。公開をまたいで、控えの古いファイルと新しいファイルが混ざったとき など）。下の台本より先に来ることがあるので、出すのは E.show に任せる
       E.fail = function (mix) { if (E.taken || E.bad) return; E.bad = mix ? 'mix' : 'net'; E.go = false; if (E.show) E.show(); };
+      if (home) { document.write('<script src="js/skin-early.js"><\/script><link rel="stylesheet" href="css/style.css" onerror="earlyHome.fail()">'); return; }
+      document.documentElement.classList.add('early');
+      /*early-skin*/ try { var sk = localStorage.getItem('bg-skin'), dm = localStorage.getItem('bg-dark'); if (dm === 'on' || (dm === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) sk = localStorage.getItem('bg-skin-dark') || 'yoru'; if (sk && /^[a-z]+$/.test(sk) && sk !== 'std') document.documentElement.dataset.skin = sk; } catch (e) {}
       E.css = new Promise(function (ok) {
         var l = document.createElement('link');
         l.rel = 'stylesheet';
@@ -82,9 +84,9 @@
     <div class="invite-actions"></div>
   </form></template>
   <script>
-    (function () {
-      var E = window.earlyAsk;
-      if (!E) return;
+    // 先に出す名前の小窓を組み立てる。ふつうに開いたとき（E.home）は読み込めなかったときだけ呼び、帯（「読み込めませんでした」と「↻ もう一度」）だけを出す（2027-01-01）
+    function earlyPop(E) {
+      try { if (JSON.parse(localStorage.getItem('bg-view') || '{}').big) document.documentElement.classList.add('big-text'); } catch (e) {}
       /*early-data*/ var MARKS = ['', '🐱', '🐶', '🐰', '🐻', '🐼', '🦊', '🐸', '🐧', '🦁', '🐯', '🐨', '🐙', '🦄', '🐢', '🚀', '⭐', '🌸', '🍙', '⚽'], FILES = 203;
       var store = function (k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) {} return ''; };
       var clean = function (t) { return String(t).replace(/\s+/g, ' ').trim().slice(0, 10); };
@@ -180,6 +182,19 @@
         };
         bar.replaceChild(b, line);
       };
+      if (E.home) {
+        pop.setAttribute('aria-label', '読み込めませんでした');
+        form.innerHTML = '';
+        form.appendChild(bar);
+        if (E.bad === 'net') document.documentElement.classList.add('early'); // style.css が無いと、後ろのホームがくずれて見えるので隠す
+        // 1つ包んで足す。main.js が途中まで動いていると、body に直に足した小窓には「下へ引いて閉じる」「戻るで閉じる」が付く（閉じても使えないため）
+        E.pop = document.createElement('div');
+        E.pop.className = 'early-home';
+        E.pop.appendChild(pop);
+        document.body.appendChild(E.pop);
+        E.show();
+        return;
+      }
       window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') E.fail(); }, true);
       // 全部届いたのに main.js が引き継がなかった（書き出しの食い違い・読み込みの途中の例外）。引き継ぎは style.css が済んだ直後なので、そのあとで見る
       window.addEventListener('load', function () { E.css.then(function () { setTimeout(function () { E.fail(true); }, 0); }); });
@@ -195,7 +210,15 @@
       E.ok = ok;
       E.no = no;
       if (E.bad) E.show(); // この台本より先に読み込めなかった
-    })();
+    }
+    if (window.earlyAsk) earlyPop(window.earlyAsk);
+    else (function (E) {
+      E.show = function () { earlyPop(E); };
+      // 読み終わったのに動き出していない。届かないときも、無くなったファイルを控えの古い main.js が読もうとしたのかもしれないので、いつも取り直してから読み込み直す（true）。
+      // E.taken は main.js が、動き始めに false・動き出せたら true にする。付けない前の版の main.js が控えから動いたときは、画面が動いた跡（.sky-tint）で見る
+      window.addEventListener('load', function () { if (E.taken === false || !document.querySelector('.sky-tint')) E.fail(true); });
+      if (E.bad) E.show(); // style.css が、この台本より先に届かなかった
+    })(window.earlyHome);
   </script>
   <main>
     <section id="screen-home" class="screen">

@@ -132,8 +132,8 @@
     {
       "name": "タワー: 「落とす！」まで送らない",
       "file": "app/js/games/tower.js",
-      "old": "loc.fit = true; fitInView(card, btn);",
-      "new": "loc.fit = true;",
+      "old": "if (btn) fitOnce(tk, card, btn);",
+      "new": "",
       "expect": [
         "haba-tower"
       ]

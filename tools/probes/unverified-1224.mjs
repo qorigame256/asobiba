@@ -147,7 +147,7 @@ async function turnMm(ctx) {
 
 /* ---------- ブラックジャック ---------- */
 async function turnBj(ctx) {
-  const { ok, sleep, shot, pages, overTime } = ctx;
+  const { ok, sleep, pages, overTime } = ctx;
   await begin(ctx, { fast: true });
   for (const p of pages) await record(p, { turn: '.bj-dealer .pcard.turn-up', tot: '.bj-dealer .bj-tot' });
   let drawn = false, was = -1;
@@ -155,7 +155,7 @@ async function turnBj(ctx) {
     const v = await q(pages[0], () => ({ ph: window.__s.phase, r: window.__s.round, d: window.__s.dealer?.length ?? 0 }));
     if (v.ph !== 'result' || v.r === was) return false;
     was = v.r;
-    if (v.d >= 3) { await sleep(250); for (const p of pages) await redraw(p); await shot(pages[0], 'turn-bj-mid'); drawn = true; await sleep(2600); return true; }
+    if (v.d >= 3) { await sleep(250); for (const p of pages) await redraw(p); drawn = true; await sleep(2600); return true; } // 途中の絵は撮らない（撮っている間めくりが進まず、2枚目が0.1〜0.2秒遅れて測れた。2027-01-02）
     await sleep(1500);
     for (const p of pages) await clear(p); // 親が2枚の回は順番が見られないので次の回へ
     return false;

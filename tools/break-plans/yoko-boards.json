@@ -68,6 +68,34 @@
         "yoko-akari",
         "yoko-katapin"
       ]
+    },
+    {
+      "name": "かぶせるマルバツ: 高さの低い横向きで、手元の駒を縮めない（前の形。自分の駒が画面の下へ出る）",
+      "file": "app/css/style.css",
+      "old": "    #screen-play.land-board > #board#board .gob-slot { width: min(46px, calc((var(--bd) / 2 - 14px) / 3)); height: min(46px, calc((var(--bd) / 2 - 14px) / 3)); }\n",
+      "new": "",
+      "expect": [
+        "yoko-gobble"
+      ]
+    },
+    {
+      "name": "かぶせるマルバツ: 手元の空の行のすき間をやめない",
+      "file": "app/css/style.css",
+      "old": "#board#board:has(> .gob-hand) { row-gap: 0; }",
+      "new": "#board#board:has(> .gob-hand) { row-gap: 6px; }",
+      "expect": [
+        "yoko-gobble"
+      ]
+    },
+    {
+      "name": "マンカラの3・4人: 小さい盤で、ゴールの中の字を縮めない（前の形。丸が縦に伸びて盤からはみ出す）",
+      "file": "app/css/style.css",
+      "old": ".mc-tri .mc-pit.store .mc-num { font-size: min(1.1rem, 5cqw); line-height: 1.3; } /* 盤が小さいとき（幅320・低い横向き）に、数と「1番手」が丸より高くなってゴールが縦に伸び、盤からはみ出したため、盤の幅に合わせて縮める（2027-01-01） */\n",
+      "new": "",
+      "expect": [
+        "yoko-mancala3",
+        "yoko-mancala4"
+      ]
     }
   ]
 }

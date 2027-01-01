@@ -248,29 +248,74 @@ function showGain(chip, val, p, v) {
 // 収まっていれば何もしない。描き直しの途中で長さを測らない決まり（CLAUDE.md）のため、描き終わってから測る。
 // canvas の大きさは次の描き替えで決まるので、描き替えを2回待つ（すぐ測ると送り足りない）。画面が隠れて描き替えが止まっているときは 0.3秒で測る
 const adHigh = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ad-h')) || 0; // App Store 版の帯広告の高さ（画面の下に重なる。ウェブ版は 0）
-export function fitInView(top, bottom) {
+let pageSent = false; // ページを送った（読んでいて送れなかったときも入れる。fitBack で戻すまで）
+let waiting = null; // 読んでいる間に送れなかった分（見終わったら fitLate で送る）
+let held = null; // その分の鍵（fitOnce）。同じ鍵の描き直しでは送らない（遊び方を開けたまま自分で盤まで送って遊んでいる人の、指の下が動いた）
+let lastFit = null; // いま画面にある盤の [top, bottom]（「？遊び方」を閉じたときに、もう一度送る）
+// 「？遊び方」か、開いた「⚙ 部屋のメニュー」が見えている間と、選択欄を開いている間は送らない（2027-01-01。問題が替わるたびに、読んでいる所が消え、押そうとした指の下が盤に替わった）。
+// 見終わったとき（fitLate）か、次の問題で送る
+export const reading = () => document.activeElement?.tagName === 'SELECT' || [...document.querySelectorAll('#howto:not([hidden]), .play-menu[open]')].some((e) => { const r = e.getBoundingClientRect(); return Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0) > 60; });
+export function fitInView(top, bottom, go = () => true, key = null) { // go: 測る直前に呼び、false なら送らない（fitOnce）
   let done = false;
+  lastFit = [top, bottom];
   const fit = () => {
     if (done || !top.isConnected || !bottom.isConnected) return;
+    if (reading() || (key !== null && held === key)) { held = key; waiting = fit; pageSent = true; return; }
+    if (!go()) return;
     done = true;
-    const over = Math.max(bottom.getBoundingClientRect().bottom, top.getBoundingClientRect().bottom) + 8 - (window.innerHeight - adHigh()); // 横向きでは絵とボタンが横に並ぶので、低いほうを見る
-    const y = top.getBoundingClientRect().top - 4;
-    if (over > 0) window.scrollBy(0, Math.min(over, Math.max(0, y)));
-    else if (y < -4 && isLandLow()) window.scrollBy(0, y); // 横向きの低い画面では、下へ送りすぎていたときも絵の上の端に合わせる
+    waiting = held = null; // 前の問題で送れなかった分は、もう要らない
+    sendTo(top, bottom);
   };
   requestAnimationFrame(() => requestAnimationFrame(fit));
   setTimeout(fit, 300);
+}
+function sendTo(top, bottom) {
+  const over = Math.max(bottom.getBoundingClientRect().bottom, top.getBoundingClientRect().bottom) + 8 - (window.innerHeight - adHigh()); // 横向きでは絵とボタンが横に並ぶので、低いほうを見る
+  const y = top.getBoundingClientRect().top - 4;
+  if (over > 0) window.scrollBy(0, Math.min(over, Math.max(0, y)));
+  else if (y < -4 && isLandLow()) window.scrollBy(0, y); // 横向きの低い画面では、下へ送りすぎていたときも絵の上の端に合わせる
+  else return;
+  pageSent = true;
+}
+// main.js が、「？遊び方」を閉じたときと「⚙ 部屋のメニュー」を畳んだときに呼ぶ: 読んでいる間に送れなかった分を、その場で送る（2027-01-01。次の描き直しまで待つと、押そうとしたときに動く）
+// again（「？遊び方」を閉じたとき）: もう送ってあった問題の途中で頭へ戻って開けた人も、盤の所へ送り直す
+export function fitLate(again = false) {
+  const f = waiting;
+  waiting = held = null;
+  if (f) f();
+  else if (again && lastFit?.every((e) => e.isConnected) && !reading()) sendTo(...lastFit);
+}
+// 上で送ったページを戻す。main.js が、決着したとき（判子と一緒に）と、対局の画面から待合室へ移ったとき（lobby。いつも頭へ）に呼ぶ
+// （2027-01-01。戻さないと、「◯◯の勝ち！」の見出しと待合室の頭が画面の上に隠れた）。決着では、ここで送っていないページは動かさず、横向きの低い画面はいちばん上へ。ほかの画面（iPhone SE・背の低い PC の窓 など）は、見出しが画面の上に隠れたときだけ、見出しの所まで（いつも頭まで戻すと盤の下が隠れる）。
+// busy: 決着の前から遊び方やメニューを見ていた（決着の盤は低くなるので、描き直したあとで見ると、前の対局で開いたままの下のメニューが画面に入ってきて「見ている」になる）
+export function fitBack(lobby = false, busy = reading()) {
+  waiting = held = lastFit = null;
+  if (lobby) fitDone = null; // 対局の途中で見に行った待合室から戻ったら、もう一度送る
+  else if (!pageSent || busy) return;
+  const guide = !document.getElementById('howto').hidden; // 「？遊び方」を開いたまま下へ送って遊んでいた人は、頭まで戻すと、遊び方が画面をうめて見出しが見えない
+  if (lobby || (isLandLow() && !guide)) { pageSent = false; window.scrollTo(0, 0); return; }
+  const top = document.querySelector('#status .status-main')?.getBoundingClientRect().top;
+  if (top < 0 || isLandLow()) window.scrollBy(0, top - 8);
 }
 
 // スマホを横にしたとき（style.css の「横向きの低い画面」と同じ条件）の、絵の横幅の上限。絵を左に画面の高さいっぱいまで、右にボタンを並べる。
 // ratio: 絵の高さ ÷ 横幅。share: 盤の横幅のうち絵が使ってよい割合。横向きの低い画面でなければ上限なし（2026-12-22 の点検）
 const isLandLow = () => typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 560;
-// 横向きの低い画面でだけ、鍵ごとに1回、押す物（bottom）が見える所までページを送る（2027-01-01。縦向きでは前から送っていない遊びで使う）
-let landFit = null;
+// 鍵（1問・1回）ごとに1度だけ、押す物（bottom）が見える所までページを送る（描き直すたびに送ると、自分で動かした画面が引き戻される）
+let fitDone = null; // 送り終えた鍵。描いてすぐ盤が作り直されると、先に描いた盤は画面から外れていて測れないので、測れたときに「済み」にする
+export function fitOnce(key, top, bottom) {
+  if (fitDone !== key) fitInView(top, bottom, () => fitDone !== key && !!(fitDone = key), key);
+  else lastFit = [top, bottom];
+}
+// 同じことを、横向きの低い画面でだけする（2027-01-01。縦向きでは前から送っていない遊びで使う）
 export function fitLand(key, top, bottom) {
-  if (landFit === key || !isLandLow()) return;
-  landFit = key;
-  fitInView(top, bottom);
+  if (isLandLow()) fitOnce(key, top, bottom);
+}
+// 選択肢の早押しの、横向きの低い画面での並べ方と送り（2027-01-01。並べ方は style.css の「選択肢の早押し」= .land-pick）。盤を作るたびに呼ぶ。
+// 送るのは、まだ答えていない人（todo）の問題が出たときと、答え合わせ（shown）になったときの1回ずつ。問題の札の上から、盤のいちばん下まで
+export function landPick(key, wrap, todo, shown) {
+  wrap.classList.add('land-pick');
+  if (todo || shown) fitLand(shown ? `${key}:shown` : key, wrap.querySelector('.kj-card, .fl-card'), wrap);
 }
 export function landCap(boardW, ratio, share = 0.6) {
   if (!isLandLow()) return Infinity;

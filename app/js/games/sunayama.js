@@ -726,7 +726,7 @@ function logText(s, nameP, asking = false) {
   const L = limOfMax(x.mx ?? TAKE_MAX);
   // 量を決める ありでは、決まった量の中での多い少ないを言うと「たくさん」と食い違って読めるので言わない
   const much = s.amt ? '' : x.taken >= L.max * 0.95 ? '手いっぱい' : x.taken >= (L.min + L.max) / 2 ? 'たっぷり' : x.taken <= L.min * 1.2 ? 'ちょっとだけ' : '';
-  const t = `${nameP(x.p)}が砂を${much}すくった${s.pts ? `（+${ptsOf(x.taken)}点）` : ''}${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
+  const t = `${nameP(x.p)}が\u200B砂を${much}すくった${s.pts ? `（+${ptsOf(x.taken)}点）` : ''}${x.slid > x.taken * 2 ? '（ざざっと崩れた）' : ''}。`;
   if (!s.amt) return t;
   if (s.phase === 'pick') return asking ? t : `${t} 次の人の量を選んでいる…`;
   return x.a === undefined ? t : `${t} ${nameP(s.turn)}の量は「${AMOUNTS[x.a].name}」。`;
@@ -772,6 +772,7 @@ export default {
     return `🏖️ ${pn(res.loser)}が棒を倒した！${me !== null && me >= 0 ? 'セーフ！あなたの勝ち🎉' : ''}`;
   },
   sound() { return null; }, // すくう音・倒れる音は動きを見せる中で鳴らす
+  turnLag() { return ui?.rep ? Math.round(ui.rep.dur + 250) : 0; }, // 「あなたのターン」の音と帯は、前の人のなぞりを流し終わってから
 
   apply(s0, m) {
     if (!m || !this.canAct(s0, m.p)) return null;

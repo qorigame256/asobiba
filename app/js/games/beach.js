@@ -361,7 +361,8 @@ function drawRunner(ctx, k, p, q, isMe, name) {
   }
   ctx.font = `bold ${Math.max(10, k * 0.03)}px ${FONT}`;
   ctx.fillStyle = '#3d3020';
-  ctx.fillText(name, x, y + (PR + 0.034) * k);
+  const nw = ctx.measureText(name).width / 2 + 2; // 横は盤のふちで切れないよう中へ寄せる（2027-01-01）
+  ctx.fillText(name, clamp(x, nw, k - nw), y + (PR + 0.034) * k);
 }
 
 function draw() {

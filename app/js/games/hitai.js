@@ -211,7 +211,7 @@ function logText(s, nameP) {
   if (L.t === 'bet') return `${nameP(L.p)}は勝負！（${L.amount}点）`;
   if (L.t === 'fold') return `${nameP(L.p)}は降りた`;
   if (L.t === 'swap') return `${nameP(L.p)}は札を取り替えた`;
-  if (L.t === 'force') return `${nameP(L.p)}は${nameP(L.q)}の札を取り替えさせた！`;
+  if (L.t === 'force') return `${nameP(L.p)}は\u200B${nameP(L.q)}の札を取り替えさせた！`;
   if (L.t === 'next') return `第${s.round}回を始めます`;
   return '';
 }

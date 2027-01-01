@@ -196,7 +196,7 @@ export default {
     if (s.setting) {
       const set = s.secrets.filter((g) => g !== null).length;
       if (me < 0) return `みんなが答えの数を決めています…（${set}/${s.n}人が決めた）`;
-      if (s.secrets[me] !== null) return `ほかの人が答えを決めるのを待っています…（${set}/${s.n}人）`;
+      if (s.secrets[me] !== null) return `ほかの人が答えを決めるのを<wbr>待っています…（${set}/${s.n}人）`;
       return `あなたの答えの数を決めてください（${set}/${s.n}人が決めた）`;
     }
     const done = s.pending.filter((g) => g !== null).length;

@@ -102,7 +102,7 @@ async function again(ctx) {
       for (const e of hits) {
         const mark = document.createElement('i');
         T.el.append(mark);
-        e.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: e.classList.contains('tr-hole') ? 0 : 1 }));
+        e.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: e.onpointerdown || e.classList.contains('tr-hole') ? 0 : 1 })); // 離したときに決まる札（util.js の tapUp）は、キーの押し（detail 0）の形で
         await new Promise((r) => setTimeout(r, 30));
         const redrawn = !mark.isConnected;
         mark.remove();

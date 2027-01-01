@@ -1,0 +1,422 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1222c.mjs",
+    "tools/probes/unverified-0101-g2.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "",
+    "LINES": "hanabi,sugoroku,taru,kioku,sunayama"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g2.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "部屋の名前の欄が部屋コードに重なって出る",
+      "file": "app/css/style.css",
+      "old": ".lobby-roomname { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex-basis: 100%; font-size: .9rem; }",
+      "new": ".lobby-roomname { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .9rem; }",
+      "expect": [
+        "room-name"
+      ]
+    },
+    {
+      "name": "部屋の名前が16文字より長く打てる",
+      "file": "app/js/main.js",
+      "old": "input.maxLength = 16;",
+      "new": "input.maxLength = 30;",
+      "expect": [
+        "room-name"
+      ]
+    },
+    {
+      "name": "名前の帯が滑らず、ぱっと出て消える",
+      "file": "app/css/style.css",
+      "old": "cursor: pointer; transition: transform .35s cubic-bezier(.2, .8, .2, 1); }",
+      "new": "cursor: pointer; }",
+      "expect": [
+        "game-banner"
+      ]
+    },
+    {
+      "name": "名前の帯がすぐ消える",
+      "file": "app/js/main.js",
+      "old": "const GAME_BANNER_MS = 2500;",
+      "new": "const GAME_BANNER_MS = 1200;",
+      "expect": [
+        "game-banner"
+      ]
+    },
+    {
+      "name": "名前の帯が長い名前でも1行のまま",
+      "file": "app/css/style.css",
+      "old": ".game-banner b { font-size: 1.25rem; overflow-wrap: anywhere; }",
+      "new": ".game-banner b { font-size: 1.25rem; }\n.game-banner { white-space: nowrap; }",
+      "expect": [
+        "game-banner"
+      ]
+    },
+    {
+      "name": "玉入れの名前の札が逆の側へ分かれる",
+      "file": "app/js/games/party.js",
+      "old": "c.style.left = (((t + 0.5) / k) * 100) + '%';",
+      "new": "c.style.left = (((k - t - 0.5) / k) * 100) + '%';",
+      "expect": [
+        "team-intro"
+      ]
+    },
+    {
+      "name": "玉入れの名前の札に逆の組が出る",
+      "file": "app/js/games/party.js",
+      "old": "const t = teamOf(p);",
+      "new": "const t = k - 1 - teamOf(p);",
+      "expect": [
+        "team-intro"
+      ]
+    },
+    {
+      "name": "玉入れの名前の札が始まっても消えない",
+      "file": "app/js/games/party.js",
+      "old": "setTimeout(() => box.remove(), 2650);",
+      "new": "",
+      "expect": [
+        "team-intro"
+      ]
+    },
+    {
+      "name": "せかされても振動しない",
+      "file": "app/js/main.js",
+      "old": "  haptic('turn');\n  if (S.isHost) { // ゲストからの",
+      "new": "  if (S.isHost) { // ゲストからの",
+      "expect": [
+        "nudge-app"
+      ]
+    },
+    {
+      "name": "せかされると2回振動する",
+      "file": "app/js/main.js",
+      "old": "  haptic('turn');\n  if (S.isHost) { // ゲストからの",
+      "new": "  haptic('turn');\n  haptic('turn');\n  if (S.isHost) { // ゲストからの",
+      "expect": [
+        "nudge-app"
+      ]
+    },
+    {
+      "name": "振動を切っても振動する",
+      "file": "app/js/native.js",
+      "old": "if (!h || !hapticsOn()) return;",
+      "new": "if (!h) return;",
+      "expect": [
+        "nudge-app"
+      ]
+    },
+    {
+      "name": "指で触っている間も盤へ戻る",
+      "file": "app/js/main.js",
+      "old": "if (touching || idle < BOARD_IDLE_MS) {",
+      "new": "if (idle < BOARD_IDLE_MS) {",
+      "expect": [
+        "board-back"
+      ]
+    },
+    {
+      "name": "指を離すとすぐ盤へ戻る",
+      "file": "app/js/main.js",
+      "old": "const BOARD_IDLE_MS = 900;",
+      "new": "const BOARD_IDLE_MS = 100;",
+      "expect": [
+        "board-back"
+      ]
+    },
+    {
+      "name": "盤へ一瞬で飛ぶ",
+      "file": "app/js/main.js",
+      "old": "window.scrollTo({ top: Math.max(0, top), behavior: lessMotion() ? 'auto' : 'smooth' });",
+      "new": "window.scrollTo({ top: Math.max(0, top) });",
+      "expect": [
+        "board-back"
+      ]
+    },
+    {
+      "name": "番が終わっていても盤へ戻る",
+      "file": "app/js/main.js",
+      "old": "if (!S?.myTurnNow || el('screen-play').hidden) return;",
+      "new": "if (el('screen-play').hidden) return;",
+      "expect": [
+        "board-back"
+      ]
+    },
+    {
+      "name": "番が来てもタブの名前が変わらない",
+      "file": "app/js/main.js",
+      "old": "const want = (turnTitleOn ? TURN_TITLE : tabNote",
+      "new": "const want = (tabNote",
+      "expect": [
+        "ttt-news"
+      ]
+    },
+    {
+      "name": "番が来てもタブの絵に点が付かない",
+      "file": "app/js/main.js",
+      "old": "  if (!iconLink || IS_APP) return;\n  iconOn = on;",
+      "new": "  return;\n  iconOn = on;",
+      "expect": [
+        "ttt-news"
+      ]
+    },
+    {
+      "name": "対局の時間がゲストに届かない",
+      "file": "app/js/main.js",
+      "old": "  S.timer = tm && typeof tm.key === 'string'",
+      "new": "  S.timer = false && typeof tm.key === 'string'",
+      "expect": [
+        "ttt-news"
+      ]
+    },
+    {
+      "name": "ゲストのマークがホストに届かない",
+      "file": "app/js/main.js",
+      "old": "  setMark(msg.from, msg.mark);\n",
+      "new": "",
+      "expect": [
+        "ttt-news"
+      ]
+    },
+    {
+      "name": "くじの結果がゲストの画面に出ない",
+      "file": "app/js/main.js",
+      "old": "  lotToast(game, msg.pick);\n",
+      "new": "",
+      "expect": [
+        "ttt-undo"
+      ]
+    },
+    {
+      "name": "断られた待ったの知らせが出ない",
+      "file": "app/js/main.js",
+      "old": "    if (a.by === S.myId) toast('待ったは断られました');\n",
+      "new": "",
+      "expect": [
+        "ttt-undo"
+      ]
+    },
+    {
+      "name": "待ったに「いいよ」を押しても戻らない",
+      "file": "app/js/main.js",
+      "old": "  if (ok && S.isHost) { doUndo(a.len); render(); return; }",
+      "new": "  if (ok && S.isHost) { render(); return; }",
+      "expect": [
+        "ttt-undo"
+      ]
+    },
+    {
+      "name": "12ボンバーでだれが何枚捨てたかが出ない",
+      "file": "app/js/games/daifugo.js",
+      "old": "を指定（${hits || 'だれも持っていなかった'}）",
+      "new": "を指定",
+      "expect": [
+        "fugo-bomber"
+      ]
+    },
+    {
+      "name": "12ボンバーを選ぶ間、ほかの人の画面に何も出ない",
+      "file": "app/js/games/daifugo.js",
+      "old": "w.textContent = `💣 ${nameP(s.turn)}が 12ボンバーの数字を選んでいます…`;",
+      "new": "",
+      "expect": [
+        "fugo-bomber"
+      ]
+    },
+    {
+      "name": "観戦の人が入っても人数が出ない",
+      "file": "app/js/main.js",
+      "old": "  if (!ids.length) return '';\n  return `👀",
+      "new": "  return '';\n  return `👀",
+      "expect": [
+        "fugo-bomber"
+      ]
+    },
+    {
+      "name": "「次の色」までの帯の字が暗い色のまま",
+      "file": "app/css/style.css",
+      "old": "max-width: 26rem; font-size: .85rem; }",
+      "new": "max-width: 26rem; font-size: .85rem; color: #333; }",
+      "expect": [
+        "dark-bands"
+      ]
+    },
+    {
+      "name": "成績表の棒が溝と同じ色",
+      "file": "app/css/style.css",
+      "old": "width: 0; border-radius: 4px; background: var(--muted);",
+      "new": "width: 0; border-radius: 4px; background: var(--line);",
+      "expect": [
+        "dark-bands"
+      ]
+    },
+    {
+      "name": "対局の札の番号が暗い色のまま",
+      "file": "app/css/style.css",
+      "old": "bottom: 1px; font-size: .6rem; color: var(--muted); }",
+      "new": "bottom: 1px; font-size: .6rem; color: #333; }",
+      "expect": [
+        "dark-bands"
+      ]
+    },
+    {
+      "name": "通信を待つ帯の地が明るくて字が読めない",
+      "file": "app/css/style.css",
+      "old": ".net-banner.host-wait { background: #8a6a12;",
+      "new": ".net-banner.host-wait { background: #d8c89a;",
+      "expect": [
+        "dark-wait"
+      ]
+    },
+    {
+      "name": "直し後: 「↩ さっきの部屋へ」がタブを閉じた自分も数える",
+      "file": "app/js/main.js",
+      "old": "n: S.members.filter((id) => id !== me).length",
+      "new": "n: S.members.length",
+      "expect": [
+        "last-live"
+      ]
+    },
+    {
+      "name": "直し後: 「↩ さっきの部屋へ」が対局中でも「待合室」と出す",
+      "file": "app/js/main.js",
+      "old": "p: !!S.order || undefined, lk:",
+      "new": "p: undefined, lk:",
+      "expect": [
+        "last-live"
+      ]
+    },
+    {
+      "name": "直し後: 「↩ さっきの部屋へ」の様子を聞き直さない",
+      "file": "app/js/main.js",
+      "old": "      timer = setTimeout(probe, LAST_RECHECK_MS);\n    }, (status, more) => {",
+      "new": "    }, (status, more) => {",
+      "expect": [
+        "last-live"
+      ]
+    },
+    {
+      "name": "直し後: 3チームの列で「🌱 はじめて」が折り返さない",
+      "file": "app/css/style.css",
+      "old": ":is(.face-new, .face-old) { display: inline-block;",
+      "new": ":is(.face-none, .face-nil) { display: inline-block;",
+      "expect": [
+        "team-three"
+      ]
+    },
+    {
+      "name": "直し後: 3チームでも2列に並ぶ",
+      "file": "app/css/style.css",
+      "old": ".lobby-list.team-cols { grid-template-columns: repeat(var(--teams, 2), minmax(0, 1fr));",
+      "new": ".lobby-list.team-cols { grid-template-columns: repeat(2, minmax(0, 1fr));",
+      "expect": [
+        "team-three"
+      ]
+    },
+    {
+      "name": "直し後: 催促のボタンがせまい画面で縮む",
+      "file": "app/css/style.css",
+      "old": ".dock .btn.dock-nudge { flex: none; min-width: 0;",
+      "new": ".dock .btn.dock-nudge { min-width: 0;",
+      "expect": [
+        "dock-fit"
+      ]
+    },
+    {
+      "name": "直し後: せかされても音が鳴らない",
+      "file": "app/js/main.js",
+      "old": "  play('turn');\n  haptic('turn');\n  if (S.isHost) { // ゲストからの",
+      "new": "  haptic('turn');\n  if (S.isHost) { // ゲストからの",
+      "expect": [
+        "nudge"
+      ]
+    },
+    {
+      "name": "直し後: 10秒以内にせかされても、また鳴る",
+      "file": "app/js/main.js",
+      "old": "  if (Date.now() - last < NUDGE_MS - 500) return;\n",
+      "new": "",
+      "expect": [
+        "nudge"
+      ]
+    },
+    {
+      "name": "直し後: 下の段が作り直されると揺れが止まる",
+      "file": "app/js/main.js",
+      "old": "  if (!readyIds().includes(S.myId)) shake(btn); // 催促の揺れの続き\n",
+      "new": "",
+      "expect": [
+        "nudge"
+      ]
+    },
+    {
+      "name": "直し後: 「始めよう」を受けても「始める」が揺れない",
+      "file": "app/css/style.css",
+      "old": ".btn.nudged, .btn.ready-go.nudged {",
+      "new": ".btn.nudged {",
+      "expect": [
+        "nudge"
+      ]
+    },
+    {
+      "name": "直し後: 見出しの「◯◯が」「◯◯の」のうしろで折れない",
+      "file": "app/js/main.js",
+      "old": "/<\\/b>[がのはをにとも]/g, '$&<wbr>')",
+      "new": "/<\\/b>[がのはをにとも]/g, '$&')",
+      "expect": [
+        "lines-1"
+      ]
+    },
+    {
+      "name": "直し後: 打ち上げ花火の見出しに折れる所が無い",
+      "file": "app/js/games/hanabi.js",
+      "old": "の<wbr>花火が<wbr>いちばん高く上がった！（",
+      "new": "の花火がいちばん高く上がった！（",
+      "expect": [
+        "lines-1"
+      ]
+    },
+    {
+      "name": "直し後: 先に投げ終えて待つ見出しに折れる所が無い",
+      "file": "app/js/games/bowling.js",
+      "old": "投げ終わるのを<wbr>待っています…",
+      "new": "投げ終わるのを待っています…",
+      "expect": [
+        "lines-made"
+      ]
+    },
+    {
+      "name": "直し後: 砂山崩しの一言に折れる所が無い",
+      "file": "app/js/games/sunayama.js",
+      "old": "が\\u200B砂を",
+      "new": "が砂を",
+      "expect": [
+        "lines-1"
+      ]
+    }
+  ]
+}

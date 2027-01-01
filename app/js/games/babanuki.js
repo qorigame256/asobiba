@@ -301,7 +301,7 @@ function logText(s, nameP, me) {
     const n = me !== null ? s.start[me] : 0;
     return me !== null ? `配られた札のうち、そろっていた ${n}組を捨てました` : '配られた札のそろっていた組を捨てました';
   }
-  const who = `${nameP(l.p)}が${nameP(l.from)}から1枚引いた`;
+  const who = `${nameP(l.p)}が\u200B${nameP(l.from)}から1枚引いた`;
   if (l.pair) return `${who}。${cardLabel(l.pair[0])} と ${cardLabel(l.pair[1])} がそろって捨てた`;
   if (l.p === me) return `${who}。引いたのは ${cardLabel(l.card)}（そろわず）`;
   if (l.from === me) return `${who}。引かれたのは ${cardLabel(l.card)}`;

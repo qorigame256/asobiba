@@ -26,7 +26,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'ans', q, c: 0〜6（ド〜シ）・7〜11（ド♯〜ラ♯。黒い鍵盤もありのとき）か、和音のときは2つの違う音の配列, ms }
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, timeUp, secText, speedLine, cpuAt, landPick } from './party.js';
 import { pointsOf } from './make10.js';
 import { play, isMuted, wantSounds } from '../sound.js';
 
@@ -377,6 +377,7 @@ export default {
     else if (s.phase === 'open') note.textContent = '答えられるのは1回だけ';
     wrap.append(note);
     if (s.phase === 'shown') wrap.append(speedLine(o, s.solved, key));
+    landPick(key, wrap, todo, s.phase === 'shown');
     if (canNow && !open) setTimeout(() => { if (keys.isConnected && !keys.dataset.sent) btns.forEach((y) => { y.disabled = false; }); }, askOf(s) - t);
     if (todo) timeUp(keys, note, untilOver(key, limitOf(s), AFTER_MS));
   },

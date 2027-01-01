@@ -516,8 +516,9 @@ function drawNames(g, k, order, at) {
     g.lineWidth = Math.max(2, 6 * k);
     g.strokeStyle = 'rgba(40,25,10,.8)';
     g.fillStyle = p === ui.me ? '#ffd34d' : '#fff';
-    g.strokeText(name, (q[0] + M) * k, (q[1] + M + EH / 2 + 18) * k);
-    g.fillText(name, (q[0] + M) * k, (q[1] + M + EH / 2 + 18) * k);
+    const low = q[1] + EH / 2 + 18 + 36 > H + M, y = q[1] + M + (low ? -EH / 2 - 18 - 30 : EH / 2 + 18); // 机の下のふちでは、字が切れるので消しゴムの上に出す（2027-01-01）
+    g.strokeText(name, (q[0] + M) * k, y * k);
+    g.fillText(name, (q[0] + M) * k, y * k);
   }
   g.textBaseline = 'alphabetic';
 }

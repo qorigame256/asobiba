@@ -31,7 +31,7 @@
 // 手: { p: -1, t: 'next' | 'close' | 'pass' } / { p, t: 'ans', q, b, w, ms, k } / みんなで1台は上のとおり
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, cpuAt, fitLand } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -566,8 +566,10 @@ export default {
     clearBtn.onclick = () => { if (!playing() || loc.busy) return; loc.at.fill(0); loc.tilt = ''; paint(); };
     pickBtn.onclick = () => { if (!playing() || loc.busy) return; loc.pick = !loc.pick; paint(); };
 
-    wrap.append(scale.box, btnBox, tray, note, hist);
+    const main = mainBox(scale.box, btnBox, tray);
+    wrap.append(main, note, hist);
     paint();
+    fitLand(s.phase === 'shown' ? `${key}:shown` : key, main, hist);
     if (s.phase === 'open') {
       const tick = () => {
         if (!wrap.isConnected || ui?.wrap !== wrap) return;
@@ -711,8 +713,10 @@ export default {
     clearBtn.onclick = () => { if (!playing()) return; loc.at.fill(0); paint(); };
     pickBtn.onclick = () => { if (!playing()) return; loc.pick = !loc.pick; paint(); };
 
-    wrap.append(scale.box, btnBox, tray, note, hist);
+    const main = mainBox(scale.box, btnBox, tray);
+    wrap.append(main, note, hist);
     paint();
+    fitLand(s.phase === 'shown' ? `${qKey(s)}:shown` : qKey(s), main, hist);
     // 新しい結果は、まっすぐの状態から傾ける（同じ結果を描き直すときは傾けたまま）
     if (s.phase === 'open' && lastW && tiltedKey !== wKey) {
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -757,6 +761,14 @@ function mkBtn(text, cls) {
   b.className = 'btn ' + cls;
   b.textContent = text;
   return b;
+}
+
+// てんびん・ボタン・玉の台のまとまり。横向きのスマホでだけ1つの列になり、ふだんは無いのと同じ（style.css の .tb-main。2027-01-01）
+function mainBox(...parts) {
+  const e = document.createElement('div');
+  e.className = 'tb-main land-fig';
+  e.append(...parts);
+  return e;
 }
 
 // 玉の並ぶ台

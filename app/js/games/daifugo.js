@@ -406,7 +406,7 @@ function logText(s, nameP) {
     return no + (s.prevRank ? '前の大貧民から始めます' : '♦3 を持っている人から始めます');
   }
   let t;
-  if (L.t === 'give' || L.t === 'seven') t = `${nameP(L.p)}が${nameP(L.to)}に${L.n}枚渡した${L.t === 'seven' ? '（7渡し）' : ''}`;
+  if (L.t === 'give' || L.t === 'seven') t = `${nameP(L.p)}が\u200B${nameP(L.to)}に${L.n}枚渡した${L.t === 'seven' ? '（7渡し）' : ''}`;
   else if (L.t === 'ten') t = `${nameP(L.p)}が${L.n}枚捨てた（10捨て）`;
   else if (L.t === 'pass') t = `${nameP(L.p)}はパス`;
   else if (L.t === 'bomb') {

@@ -35,7 +35,7 @@
 // 前は k を届いた局面から付けたので、送った滴がまだ入っていないホストの一覧が届くと次の滴が同じ k になり、ゲストの滴が消えた）。局面の ops は読み込み直したときに一覧を作り直すため
 
 import { mulberry32, shuffle, tapUp, esc } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, cpuAt, fitInView } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, cpuAt, fitOnce } from './party.js';
 
 export const PAINTS = [['赤', '#d8312f'], ['黄', '#f2c81c'], ['青', '#2861b8'], ['白', '#ffffff']];
 const ROUNDS = [[3, '3回'], [5, '5回'], [8, '8回']];
@@ -144,7 +144,6 @@ export const mixOf = (ops) => ops.reduce((m, x) => (x === 'reset' ? [0, 0, 0, 0]
 // 端末の一覧 mine と、届いた局面の一覧 got。got が mine の途中までなら、まだ届いていないだけなので mine のまま。違っていれば局面に合わせる（席を CPU が代わりに打ったあと など）
 export const joinOps = (mine, got) => (got.length <= mine.length && got.every((x, i) => x === mine[i]) ? mine : got.slice());
 const moveOf = (x, r, k) => (typeof x === 'number' ? { t: 'drop', r, c: x, k } : { t: x, r, k });
-let fitKey = null; // 低い画面で、絵の具のボタンまでページを送った回（1回に1度だけ）
 let loc = null; // この端末の操作 { key, ops, timer, s, me, o, wrap }（s から後は最後に描いたもの）
 const waiting = (L) => L.ops.length > L.s.ops[L.me].length;
 function sendOwn(L) {
@@ -415,7 +414,7 @@ export default {
         tapUp(ok, () => send('ok'));
         act.append(reset, ok);
         wrap.append(act);
-        if (fitKey !== mk) { fitKey = mk; fitInView(row, act); }
+        fitOnce(mk, row, act); // 低い画面でも、絵の具のボタンまで見えるように
         const off = () => [...pad.querySelectorAll('button'), reset, ok].forEach((b) => { b.disabled = true; });
         if (!inTime(key)) off();
         else setTimeout(off, LIMIT - since(key));

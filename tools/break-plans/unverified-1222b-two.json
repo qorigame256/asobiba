@@ -100,6 +100,15 @@
       "expect": [
         "beach-two"
       ]
+    },
+    {
+      "name": "ビーチ: 走っている間に触れた2本目の指に持ち替える",
+      "file": "app/js/games/beach.js",
+      "old": "if (!ui.ptr?.down || ui.ptr.id === e.pointerId || e.isPrimary) ui.ptr = ",
+      "new": "ui.ptr = ",
+      "expect": [
+        "beach-two"
+      ]
     }
   ]
 }

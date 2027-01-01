@@ -259,7 +259,7 @@ export default {
   resultText(res, me, pn) {
     if (res.heights) {
       const w = res.winners[0];
-      return `🎆 ${w === me ? 'あなた' : pn(w)}の花火がいちばん高く上がった！（${meters(res.heights[w])}m）${w === me ? '🎉' : ''}`;
+      return `🎆 ${w === me ? 'あなた' : pn(w)}の<wbr>花火が<wbr>いちばん高く上がった！（${meters(res.heights[w])}m）${w === me ? '🎉' : ''}`;
     }
     return winnersText(res.winners, me, pn);
   },

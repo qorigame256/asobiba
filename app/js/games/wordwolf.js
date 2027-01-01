@@ -96,7 +96,7 @@ export default {
   phaseText(s, me) {
     if (s.phase === 'talk') return '話し合いの時間です';
     if (s.phase === 'vote') return me in s.votes || me < 0 ? 'みんなの投票を待っています…' : 'ウルフだと思う人に投票してください';
-    if (s.phase === 'guess') return me === s.accused ? 'ばれました！ みんなのお題を当てれば逆転です' : 'ウルフがみんなのお題を考えています…';
+    if (s.phase === 'guess') return me === s.accused ? 'ばれました！ みんなのお題を当てれば逆転です' : 'ウルフがみんなのお題を<wbr>考えています…';
     if (s.phase === 'judge') return me < 0 || isWolf(s, me) ? '答え合わせを待っています…' : 'ウルフの答えは合っていますか？';
     return '';
   },
@@ -239,11 +239,11 @@ export default {
       const left = document.createElement('div');
       left.className = 'ww-left';
       const tick = () => {
-        const ms = Math.max(0, limit - since(key));
-        left.textContent = `残り ${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+        const sec = Math.ceil(Math.max(0, limit - since(key)) / 1000); // 切り上げ（帯の右上に出る数字（timeBar）と同じ数え方。切り捨てだと、最後の5秒に1つ違う数字が並ぶ）
+        left.textContent = `残り ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
       };
       tick();
-      const timer = setInterval(() => { if (!left.isConnected) clearInterval(timer); else tick(); }, 500);
+      const timer = setInterval(() => { if (!left.isConnected) clearInterval(timer); else tick(); }, 200);
       root.append(left, timeBar(key, limit));
       note('通話などで、お題について話し合ってください。お題の言葉そのものは言わないように');
       if (me !== null && !o.watching) row(button('話し合いを終えて投票へ', 'secondary', () => { if (ui.key === `${s.seed}:talk`) askSure('投票に進みますか？（全員の画面が投票に変わります）').then((ok) => { if (ok) o.onMove({ t: 'tovote' }); }); }));

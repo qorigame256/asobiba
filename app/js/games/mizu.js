@@ -22,7 +22,7 @@
 //   f = 入れる・e = 捨てる・p = 移す（p01 は 0 番から 1 番へ）。数字は入れ物の番号（左から 0）
 
 import { mulberry32, esc, tapUp } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, replaySteps, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, secText, replaySteps, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 
 const LEVELS = [['easy', 'やさしい'], ['normal', 'ふつう'], ['hard', 'むずかしい']];
@@ -290,7 +290,7 @@ export default {
     const amountsNow = () => (st && !shown ? st.a : fixed);
     const big = Math.max(...x.caps);
     const row = document.createElement('div');
-    row.className = 'wq-row';
+    row.className = 'wq-row land-fig';
     const send = () => {
       o.onMove({ t: 'done', q: s.q, ops: st.ops.slice(), ms: Math.round(since(key)) });
     };
@@ -316,7 +316,7 @@ export default {
         jar.type = 'button';
         const pick = st && st.sel !== null && st.sel !== i;
         jar.className = 'wq-jar' + (amounts[i] === x.goal ? ' hit' : '') + (pick ? ' pick' : '') + (st && st.sel === i ? ' from' : '');
-        jar.style.height = `${Math.round(60 + 120 * (cap / big))}px`;
+        jar.style.setProperty('--h', Math.round(60 + 120 * (cap / big))); // 高さ（px）。横向きの低い画面では style.css が画面の高さに合わせて縮める
         // 入れ物を押して、別の入れ物を押しても移せる（2026-11-22 本人の依頼）。1つ目に押した入れ物が「移す元」（もう一度押すとやめる）。
         // 移せない組（元が空・先がいっぱい）は act の stepOf が null を返し、手数に数えずに選びを解く（「➡️ 移す」ボタンと同じ）
         const canFrom = st && amounts[i] > 0;
@@ -395,6 +395,7 @@ export default {
     else if (s.phase === 'open') note.textContent = '入れる・捨てる・移すで、どれかの入れ物にちょうどの量を作ろう';
     wrap.append(note);
     if (todo && !st.a.includes(x.goal)) timeUp(row, note, LIMIT - since(key));
+    fitLand(shown ? `${key}:shown` : key, row, note);
   },
 
   review(s, me, o) {

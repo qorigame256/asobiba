@@ -239,7 +239,7 @@ function logText(s, nameP) {
   let t = L.n > 1 ? `${nameP(L.p)}が「${kindOf(L.card)}」を${L.n}枚まとめて出した（一番上は${COLOR_NAME[L.color]}）` : `${nameP(L.p)}が「${cardName(L.card)}」を出した`;
   if (L.card[0] === 'W') t += `（次の色: ${COLOR_NAME[L.color]}）`;
   const k = kindOf(L.card);
-  if (L.swap !== undefined) t += ` → ${nameP(L.p)}と${nameP(L.swap)}が手札を交換`;
+  if (L.swap !== undefined) t += ` → ${nameP(L.p)}と\u200B${nameP(L.swap)}が手札を交換`;
   else if (L.rotate) t += ' → 全員が手札を次の人へ渡した';
   else if (L.victim !== undefined && (k === 'S' || k === 'R')) t += ` → ${nameP(L.victim)}は1回休み`;
   else if (k === 'R') t += ' → 回る向きが反対に';

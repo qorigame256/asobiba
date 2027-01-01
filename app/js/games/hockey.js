@@ -87,11 +87,19 @@ const HIT_SEND = 0.3; // これより強い当たり（打った音が鳴る強�
 const HIT_GAP_MS = 150;
 // 2026-11-03 本人の声「まだラグい、パックがワープする」への対策（Claude の判断。本物の中継サーバーでは測れていない）:
 //   - ほかの端末から位置が届いて直すとき、計算に使う位置はすぐ直し、画面に描く位置だけを前の見た目から OFFSET_T 秒ほどでなめらかに寄せる（q.ox・q.oy）。
-//     前は差の半分ずつ寄せ、0.15 より離れていたら飛び移っていた（相手が打ったパックは遅れの分だけ大きくずれるので、飛び移って見えた）。SNAP_FAR より離れていたら飛び移る。
+//     前は差の半分ずつ寄せ、0.15 より離れていたら飛び移っていた（相手が打ったパックは遅れの分だけ大きくずれるので、飛び移って見えた）。
+//     0.6 より離れていたら飛び移る決まりも、2027-01-01 にやめた（本物の中継サーバーの4人（往復 約0.55秒）で測ると、1つの画面で30秒に20回ほど、台の幅の3割以上を1コマで飛んでいた）。
 //   - 先取り: ほかの端末が持っているパックが、こちらの見込みの動きで自分の陣地に入ってきたら、渡す知らせを待たずに持ち主になる（net.pred）。
 //     前は知らせが届くまで自分のマレットがパックをすり抜け、届いた瞬間に位置が飛んでいた。前の持ち主がまだ自分の陣地で持っていると知らせてきたら（向こうで打ち返していた）譲る。
 const OFFSET_T = 0.09;
-const SNAP_FAR = 0.6;
+//     そのままゴールへ入るパックだけは、入るまでに追いつくように速める（onlineTick の toGoal。1秒に HURRY まで）。速める前は、相手の速い一打が入ると、決められた側の画面でパックが台の途中で消えて失点になった
+//     （往復 約0.55秒で、失点16のうち11。2027-01-01）。それでも追いつかなかった分は、流し直しの通り道にだけ足す（serveAt）
+//     届いたときにはもうゴールへ入っているパック（相手の前に置き直した所から、すぐ強く打たれたとき）は、追いつかせる時間が無いので、描いたパックが口から GOAL_OFF より近くへ来るまで失点にするのを待つ
+//     （onlineTick の q.goal。長くて GOAL_WAIT 秒。自分の陣地の失点を決めるのは自分の端末だけなので、点は食い違わない。時間切れの間ぎわは待たない）
+const GOAL_NEAR = 0.3;
+const HURRY = 11;
+const GOAL_OFF = 0.1;
+const GOAL_WAIT = 0.2;
 const PRED_MS = 1000; // 先取りのあと、前の持ち主から受け取ったと分かる知らせを待つ長さ（過ぎたら先取りは確かなものとして扱う）
 // 2026-11-16 本人の報告「プレイヤーごとに球の位置が違う」「ゴールのあと、Aの画面ではBのエリアに、Bの画面ではAのエリアに球が静止して試合が進まなくなった」への対策（Claude の判断）:
 //   - 原因: 先取りが確かなものになったあとも前の持ち主が持ち続けていると、2台が別々にパックを動かす（画面ごとに位置が違う）。そのまま2台が
@@ -871,6 +879,11 @@ function mount(root, opts) {
     const q = T.serve(c);
     const other = st.pucks[1 - i];
     if (other && Math.hypot(other.x - q.x, other.y - q.y) < 2 * R_P + 0.03) q.x += other.x > q.x ? -0.15 : 0.15;
+    const was = st.pucks[i], far = Math.hypot(was?.ox ?? 0, was?.oy ?? 0) > 0.02;
+    for (let j = 1; j <= (far ? 10 : 1); j++) { // 描いた所からゴールの口までの続き（OFFSET_T の説明）
+      const e = Math.exp(-0.35 * j);
+      trail.push({ t: performance.now(), p: st.pucks.map((x, m) => x && [x.x + (x.ox ?? 0) * (m === i ? e : 1), x.y + (x.oy ?? 0) * (m === i ? e : 1)]) });
+    }
     st.pucks[i] = q;
   }
   // 失点が増えたあと: 点数・決着・ゴールの表示（パック1つは少し止める。2つは止めずに続ける＝2026-10-06 本人の決定）
@@ -1185,7 +1198,7 @@ function mount(root, opts) {
       } else if (!net.started) main = n === 2 ? '相手を待っています…' : 'ほかの人を待っています…';
       const lag = net.rtt === null ? '測っています…' : `往復 ${Math.round(net.rtt)}ms（直近10回の最大 ${Math.round(net.rttMax)}ms）`;
       const quiet = net.quietShown ? `・<b>${n === 2 ? '相手' : 'ほかの人'}の応答がありません</b>` : '';
-      const who = seats().map((p) => `<span style="color:${COLORS[p]}">${PLAYERS[p]}</span> ${seatName(p)}`).join(' ／ ');
+      const who = seats().map((p) => `<span class="nowrap"><span style="color:${COLORS[p]}">${PLAYERS[p]}</span> ${seatName(p)}</span>`).join(' ／ ');
       if (!st.over && net.started) main += timeHtml();
       status.innerHTML = `<div class="status-main">${main}</div><div class="status-sub">${who}・${goalText()}<br>通信の遅れ: ${lag}${quiet}</div>`;
       return;
@@ -1260,6 +1273,12 @@ function mount(root, opts) {
     return q;
   }
   const lead = () => (net.rtt ?? 100) / 2000;
+  // パック p が、このまま進むと何秒後にゴールへ入るか（GOAL_NEAR 秒のうちに入らなければ null）
+  function toGoal(p) {
+    const q = { ...p };
+    for (let t = STEP; t < GOAL_NEAR; t += STEP) if (T.step(q, [], STEP) !== null) return t;
+    return null;
+  }
 
   // 失点の知らせ（ゴールの知らせと、毎回の位置の知らせの両方に付いている）を合わせる。
   // 席 c の失点を増やすのは席 c を動かしている端末だけなので、大きい方を取れば全員そろう
@@ -1449,21 +1468,22 @@ function mount(root, opts) {
     return done;
   }
 
-  // 届いた位置に直す。計算に使う位置はすぐ直し、描く位置は前の見た目から OFFSET_T 秒ほどでなめらかに寄せる（遠すぎるときは飛び移る）
+  // 届いた位置に直す。計算に使う位置はすぐ直し、描く位置は前の見た目から OFFSET_T 秒ほどでなめらかに寄せる（遠くても飛び移らない）
   function setPuck(i, next) {
     const q = st.pucks[i];
-    if (q) {
-      const dx = q.x + (q.ox ?? 0) - next.x;
-      const dy = q.y + (q.oy ?? 0) - next.y;
-      if (Math.hypot(dx, dy) < SNAP_FAR) { next.ox = dx; next.oy = dy; }
-    }
+    if (q) { next.ox = q.x + (q.ox ?? 0) - next.x; next.oy = q.y + (q.oy ?? 0) - next.y; }
     st.pucks[i] = next;
   }
 
   function onlineTick(dt, now) {
     const dv = driven();
     const fade = Math.exp(-dt / OFFSET_T);
-    for (const q of st.pucks) if (q.ox || q.oy) { q.ox = (q.ox ?? 0) * fade; q.oy = (q.oy ?? 0) * fade; if (Math.hypot(q.ox, q.oy) < 0.002) { q.ox = 0; q.oy = 0; } }
+    for (const q of st.pucks) if (q.ox || q.oy) {
+      const off = Math.hypot(q.ox ?? 0, q.oy ?? 0), g = q.goal !== undefined ? 0.01 : off > 0.05 ? toGoal(q) : null;
+      const k = g === null ? fade : Math.min(fade, Math.max(Math.exp((-3 * dt) / g), 1 - (HURRY * dt) / off));
+      q.ox = (q.ox ?? 0) * k; q.oy = (q.oy ?? 0) * k;
+      if (off * k < 0.002) { q.ox = 0; q.oy = 0; }
+    }
     for (let i = 0; i < st.pucks.length; i++) if (net.pred[i] && performance.now() - net.pred[i].at > PRED_MS) net.pred[i] = null;
     if (dv.length) {
       if (!net.started && now - net.lastHi > 500) { net.lastHi = now; opts.send({ k: 'hi', c: dv }); }
@@ -1488,7 +1508,7 @@ function mount(root, opts) {
       if (!st.over) for (let p = 0; p < n; p++) if (!glided.includes(p)) moveMallet(st.mallets[p], p, targets[p], !dv.includes(p) ? MALLET_V * 2 : bots.includes(p) ? level.speed : MALLET_V, h, T.clamp, T.keep); // 決着したあとは動かさない
       if (!net.started || st.over || st.pause > 0) continue;
       // パックどうしは、両方ともこの端末が動かしているときだけぶつける（片方がほかの端末のときは、すり抜ける）。壁より先に見る
-      bumpPucks(ev, st.pucks.map((_, i) => i).filter((i) => dv.includes(net.owners[i])));
+      bumpPucks(ev, st.pucks.map((_, i) => i).filter((i) => dv.includes(net.owners[i]) && st.pucks[i].goal === undefined)); // ゴールに入って待っているパック（下の q.goal）は、後ろから来たパックを弾かない
       for (let i = 0; i < st.pucks.length && !st.over; i++) {
         const q = st.pucks[i];
         if (!dv.includes(net.owners[i])) {
@@ -1498,7 +1518,11 @@ function mount(root, opts) {
           if (dv.includes(z) && net.owners[i] >= 0) { net.pred[i] = { from: net.owners[i], at: performance.now(), ver: net.ver[i] }; net.owners[i] = z; bumpVer(i); net.handed[i] = -1; }
           continue;
         }
-        const c = T.step(q, dv.map((p) => st.mallets[p]), h, ev);
+        const c = q.goal ?? T.step(q, dv.map((p) => st.mallets[p]), h, ev);
+        if (c !== null && Math.hypot(q.ox ?? 0, q.oy ?? 0) > GOAL_OFF && (!limit || st.timeUp || st.played + GOAL_WAIT < limit)) { // 描いたパックが、まだゴールの口に着いていない
+          q.wait = (q.wait ?? 0) + h;
+          if (q.wait < GOAL_WAIT) { q.goal = c; q.vx = 0; q.vy = 0; continue; }
+        }
         if (c !== null) { // この端末が動かしている陣地のゴールに入った（＝決められた）
           st.lost[c]++;
           st.goalPuck[c] = i;
@@ -1574,7 +1598,7 @@ function mount(root, opts) {
   function keepTrail(now) {
     // パック2つは止めずに続けるので、流している間も覚える（流している間に次のゴールが決まったら、そのゴールの分を流し直す。2026-11-19 の Codex の点検）
     if ((replay && replay.dim) || st.over || st.pause > 0) return;
-    trail.push({ t: now, p: st.pucks.map((q) => (q ? [q.x, q.y] : null)) });
+    trail.push({ t: now, p: st.pucks.map((q) => (q ? [q.x + (q.ox ?? 0), q.y + (q.oy ?? 0)] : null)) }); // 描いた位置（計算の位置だと、ほかの人が打った所で流し直しのパックが飛んだ。2027-01-01）
     while (trail.length && now - trail[0].t > 1000) trail.shift();
   }
   function startReplay() {
@@ -1626,7 +1650,10 @@ function mount(root, opts) {
     ctx.font = `bold ${Math.round(Math.max(12, view.s * 0.05))}px sans-serif`;
     ctx.shadowColor = 'rgba(0, 0, 0, .6)';
     ctx.shadowBlur = 3;
-    ctx.fillText('◀◀', 10, Math.max(20, view.s * 0.07));
+    ctx.textAlign = 'left'; // 盤を描いたときの中央ぞろえのままだと、印の左半分が盤の外へ切れた（2027-01-01）
+    const my = Math.max(20, view.s * 0.07);
+    if (!replay.dim) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, .6)'; ctx.strokeText('◀◀', 10, my); } // 暗くしないとき（パック2つ）は、明るい地に白い印が見えないので縁を付ける（2027-01-01）
+    ctx.fillText('◀◀', 10, my);
     ctx.restore();
   }
   // 画面が隠れて描き替えが止まっても（ほかのアプリへ切り替えたときなど）、オンラインでは位置のやり取りを続ける
@@ -1638,7 +1665,7 @@ function mount(root, opts) {
   resize();
   if (online) {
     if (opts.me < 0) panel.append(el('p', 'hk-note', '観戦中です。'));
-    else panel.append(el('p', 'hk-note', 'オンラインは試作です。下の通信の遅れの数字と、打ったときの感触を教えてください。'));
+    else panel.append(el('p', 'hk-note', 'オンラインは試作です。上の通信の遅れの数字と、打ったときの感触を教えてください。'));
     showStatus();
   } else showSetup();
   raf = requestAnimationFrame(frame);

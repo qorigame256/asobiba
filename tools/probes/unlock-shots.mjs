@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { ROOT, fail, ruleEvals, startServer } from '../play-common.mjs';
+import { ROOT, fail, ruleEvals, startServer, modDirs } from '../play-common.mjs';
 
 const argv = process.argv.slice(2);
 const opt = { build: !argv.includes('--no-build'), only: argv.includes('--only') ? argv[argv.indexOf('--only') + 1] : '' };
@@ -24,7 +24,6 @@ const out = path.join(ROOT, 'tools', 'out', 'unlock-shots');
 fs.mkdirSync(out, { recursive: true });
 
 const require = createRequire(import.meta.url);
-const modDirs = [process.env.HEADLESS_SHOT_MODULES, path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules')].filter(Boolean);
 let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) fail(`playwright-core が見つかりません（探した場所: ${modDirs.join(' / ')}）`);

@@ -1,0 +1,374 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/yoko-choices.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "BEFORE_GIT": "{root}",
+    "TEMP": "{copy}",
+    "TMP": "{copy}"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/yoko-choices.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "並べ方: 問題と押す物を左右に並べない（前の形）",
+      "file": "app/css/style.css",
+      "old": "display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(3, auto) 1fr auto;",
+      "new": "display: block; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(3, auto) 1fr auto;",
+      "env": {
+        "IDS": "oxquiz karuta suretsu",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "four"
+      ]
+    },
+    {
+      "name": "並べ方: 絵の大きさから、広告の帯の高さを引かない",
+      "file": "app/css/style.css",
+      "old": "--land-h: calc(100dvh - 12px - var(--ad-h, 0px));",
+      "new": "--land-h: calc(100dvh - 12px);",
+      "env": {
+        "IDS": "tenkai",
+        "SIZES": "667x375x50"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "並べ方: 背の高い問題でも、速さの線を問題の下に置く",
+      "file": "app/css/style.css",
+      "old": ".land-pick:has(> :is(.sk-choices, .sak-choices, .nz-choices, .ox-pad, .ir-pad, .aj-pad, .ot-keys), .mn-cross)",
+      "new": ".land-pick:has(> :is(.ir-pad, .aj-pad, .ot-keys))",
+      "env": {
+        "IDS": "oxquiz",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "まちがい字さがし: 押す字を 38px より低くする",
+      "file": "app/css/style.css",
+      "old": ".gj-ch { min-height: 38px;",
+      "new": ".gj-ch { min-height: 30px;",
+      "env": {
+        "IDS": "goji",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "four"
+      ]
+    },
+    {
+      "name": "まちがい字さがし: 行の間をなくす（2行目の上の正しい字が、1行目の字にかかる）",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .kj-card > .gj-line { row-gap: 8px; }",
+      "new": "  .land-pick .kj-card > .gj-line { row-gap: 0; }",
+      "env": {
+        "IDS": "goji",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "漢字たし算: 3つの字の式を1行に収めない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .kp-eq:has(> :nth-child(7)) > .kp-c { min-width: 46px; }\n",
+      "new": "",
+      "env": {
+        "IDS": "kanjiplus?level=three",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "難読漢字: 2行になる言葉の行の間を詰めない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .kj-word { line-height: 1.1; }",
+      "new": " ",
+      "env": {
+        "IDS": "kanji?choice=true&level=expert",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "展開図あて: 立体を画面の高さに合わせない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .tn-solid { height: min(140px, calc(var(--land-h) - 196px - var(--crowd, 0px)));",
+      "new": "  .land-pick .tn-solid { height: 140px;",
+      "env": {
+        "IDS": "tenkai",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "切り紙あて: 4つの紙を画面の高さで止めない",
+      "file": "app/css/style.css",
+      "old": "min(47%, var(--land-h))",
+      "new": "47%",
+      "env": {
+        "IDS": "kirigami",
+        "SIZES": "844x390x50"
+      },
+      "expect": [
+        "four"
+      ]
+    },
+    {
+      "name": "旗揚げ: 正解の知らせの字を詰めない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .fl-sub { margin-top: 2px; font-size: .8rem; line-height: 1.35; }",
+      "new": "  .land-pick .fl-sub { margin-top: 2px; }",
+      "env": {
+        "IDS": "flags?yellow=on&contrary=all",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "sweep"
+      ]
+    },
+    {
+      "name": "音当て: 黒い鍵盤の字を、狭い鍵盤に合わせない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .ot-keys > .ot-key.bk { font-size: .62rem; }\n",
+      "new": "",
+      "env": {
+        "IDS": "oto?black=on",
+        "SIZES": "667x375"
+      },
+      "expect": [
+        "four"
+      ]
+    },
+    {
+      "name": "6人から: 問題の絵と、選んだ人の名前を詰めない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick:has(> .cc-opps > :nth-child(6)) { --crowd: 30px; --tok: .62rem; }",
+      "new": " ",
+      "env": {
+        "IDS": "tenkai kage?choice=6 mannaka kanjiplus",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "ten"
+      ]
+    },
+    {
+      "name": "旗揚げ: 10人の旗を3列に並べない",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .fl-others:has(> :nth-child(5)) { display: grid;",
+      "new": "  .land-pick .fl-others:has(> :nth-child(5)) { display: flex;",
+      "env": {
+        "IDS": "flags",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "ten"
+      ]
+    },
+    {
+      "name": "送る: 答え合わせでページを送らない（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  if (todo || shown) fitLand(shown ?",
+      "new": "  if (todo) fitLand(shown ?",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 問題が出たときにページを送らない（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  if (todo || shown) fitLand(shown ?",
+      "new": "  if (shown) fitLand(shown ?",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 観戦の人の画面も、問題が出るたびに送る",
+      "file": "app/js/games/party.js",
+      "old": "  if (todo || shown) fitLand(shown ?",
+      "new": "  fitLand(shown ?",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 描いてすぐ盤が作り直されると送らない（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  if (fitDone !== key) fitInView(top, bottom, () => fitDone !== key && !!(fitDone = key), key);\n",
+      "new": "  if (fitDone !== key) { fitDone = key; fitInView(top, bottom); }\n",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 盤を描き直すたびに送る",
+      "file": "app/js/games/party.js",
+      "old": "() => fitDone !== key && !!(fitDone = key)",
+      "new": "() => true",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 縦向きでも送る",
+      "file": "app/js/games/party.js",
+      "old": "  if (isLandLow()) fitOnce(key, top, bottom);\n",
+      "new": "  fitOnce(key, top, bottom);\n",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "縦向きにも、左右の並べ方を当てる",
+      "file": "app/css/style.css",
+      "old": "札の上からいちばん下までに使える高さ */\n@media (orientation: landscape) and (max-height: 560px) {\n",
+      "new": "札の上からいちばん下までに使える高さ */\n@media (orientation: portrait), (max-height: 560px) {\n",
+      "env": {
+        "IDS": "goji karuta",
+        "SIZES": "390x844 320x568"
+      },
+      "expect": [
+        "same"
+      ]
+    },
+    {
+      "name": "PC にも、左右の並べ方を当てる",
+      "file": "app/css/style.css",
+      "old": "札の上からいちばん下までに使える高さ */\n@media (orientation: landscape) and (max-height: 560px) {\n",
+      "new": "札の上からいちばん下までに使える高さ */\n@media (orientation: landscape) {\n",
+      "env": {
+        "IDS": "goji karuta",
+        "SIZES": "1280x800"
+      },
+      "expect": [
+        "same"
+      ]
+    },
+    {
+      "name": "○×クイズに、並べ方の印を付けない（前の形）",
+      "file": "app/js/games/oxquiz.js",
+      "old": "    landPick(key, wrap, todo, s.phase === 'shown');\n",
+      "new": "",
+      "expect": [
+        "real"
+      ]
+    },
+    {
+      "name": "送る: 決着しても、頭へ戻さない",
+      "file": "app/js/main.js",
+      "old": "const busy = readingWas; setTimeout(() => { if (resultUp) fitBack(false, busy); }, wait);",
+      "new": "",
+      "expect": [
+        "real"
+      ]
+    },
+    {
+      "name": "送る: 途中で待合室へ戻っても、頭へ戻さない",
+      "file": "app/js/main.js",
+      "old": "  if (view === 'lobby' && moved) fitBack(true); // 対局の画面から待合室へ移ったら、待合室の頭から見せる（party.js）\n",
+      "new": "",
+      "expect": [
+        "real"
+      ]
+    },
+    {
+      "name": "送る: 待合室を見て戻っても、送り直さない",
+      "file": "app/js/games/party.js",
+      "old": "  if (lobby) fitDone = null; // 対局の途中で見に行った待合室から戻ったら、もう一度送る\n",
+      "new": "  if (lobby) {}\n",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 人が自分で送ったページも、頭へ戻す",
+      "file": "app/js/games/party.js",
+      "old": "  else if (!pageSent || busy) return;\n",
+      "new": "  else if (busy) return;\n",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 遊び方やメニューを見ている間も送る（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "    if (reading() || (key !== null && held === key)) { held = key; waiting = fit; pageSent = true; return; }\n",
+      "new": "",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: メニューを見ている間も、決着で頭へ戻す",
+      "file": "app/js/games/party.js",
+      "old": "  else if (!pageSent || busy) return;\n",
+      "new": "  else if (!pageSent) return;\n",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: 縦向きでも、決着で頭へ戻す",
+      "file": "app/js/games/party.js",
+      "old": "  if (lobby || (isLandLow() && !guide)) { pageSent = false; window.scrollTo(0, 0); return; }\n",
+      "new": "  if (true) { pageSent = false; window.scrollTo(0, 0); return; }\n",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "送る: メニューを畳んでも、見ている間に送れなかった分を送らない",
+      "file": "app/js/main.js",
+      "old": " if (!det.open) fitLate(); };",
+      "new": " };",
+      "expect": [
+        "send"
+      ]
+    },
+    {
+      "name": "まちがい字さがし: 説明が2行になる問題の答え合わせで、行の間を詰めない（前の形。帯広告のある低い画面で下がはみ出す）",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .kj-card > .gj-line ~ .ox-ans { margin-top: 2px; line-height: 1.35; }\n",
+      "new": "",
+      "expect": [
+        "sweep"
+      ]
+    }
+  ]
+}

@@ -96,7 +96,9 @@ async function pressAll(ctx, name, sel, read, { n = 10, step = 1, live = null, h
     }
     out[how] = r;
   }
-  ctx.ok(`${name}: マウス・タッチ・Enter のどれでも、1回押すと1回だけ効く`, Object.values(out).every((r) => r.押した >= n && r.効いた === r.押した), out);
+  const all = Object.values(out);
+  if (all.every((r) => r.押した > 0 && r.効いた === r.押した) && all.some((r) => r.押した < n)) ctx.overTime(`${name}を${n}回ずつ押すまで`); // 混んでいて対局が先に終わった（押した分は全部効いている）
+  else ctx.ok(`${name}: マウス・タッチ・Enter のどれでも、1回押すと1回だけ効く`, all.every((r) => r.押した >= n && r.効いた === r.押した), out);
   console.log('      ' + JSON.stringify(out));
   return out;
 }

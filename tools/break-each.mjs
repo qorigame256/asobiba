@@ -9,10 +9,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { ROOT, sharedTool } from './play-common.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TOOL = path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'break-check.js');
+const TOOL = sharedTool('break-check.js');
 const plans = [];
 let only = null, jobs = 4;
 for (let i = 2; i < process.argv.length; i++) {

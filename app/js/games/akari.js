@@ -209,15 +209,19 @@ function bounceBack(hit, p) {
 
 // 引っ越した灯り（2026-12-01 の UI・UX の16回目。Claude の判断）: 先のマスの灯り（ak-arrive で隠してある）の形を、元のマスから弧を描いて飛ばし、着いたら本物を出す。
 // 元の陣地は飛んでいる間にしぼみ、新しい陣地は着いてから広がる（render の --wd）。飛ばせなければ（画面が変わった・測れない）その場で出す
+// 途中で描き直されたら（次の手が届いた など）、始めた時刻からの続きで飛ばす（前は、すぐ出た本物と飛び続ける写しで灯りが2つに見えた。2027-01-01 に人2人の部屋で見つけた）
 const FLY_MS = 820;
-function flyLamp(fromCell, lamp, p) {
-  const show = () => { if (lamp.isConnected) { lamp.classList.remove('ak-arrive'); lamp.classList.add('pop'); } };
-  if (!lamp.isConnected || !fromCell.isConnected) return show();
+let flyFx = null; // 飛んでいる灯り（{ from, to, p, seed, t0: 飛び始める時刻, wrap: 写し }）
+function flyLamp(fromCell, lamp, fx) {
+  if (!lamp.isConnected) return; // また描き直された（そちらが続きを飛ばす）
+  fx.wrap?.remove(); // 描き直す前の写し
+  const show = () => { if (flyFx === fx) flyFx = null; if (lamp.isConnected) { lamp.classList.remove('ak-arrive'); lamp.classList.add('pop'); } };
+  const ago = Math.max(0, Date.now() - fx.t0);
   const a = fromCell.getBoundingClientRect();
   const b = lamp.getBoundingClientRect();
-  if (!a.width || !b.width) return show();
+  if (!a.width || !b.width || ago >= FLY_MS) return show();
   const fly = document.createElement('span');
-  fly.className = 'ak-lamp ak-flying p' + col(p);
+  fly.className = 'ak-lamp ak-flying p' + col(fx.p);
   const x0 = a.left + a.width / 2 - b.width / 2;
   const y0 = a.top + a.height / 2 - b.height / 2;
   Object.assign(fly.style, { position: 'fixed', left: x0 + 'px', top: y0 + 'px', width: b.width + 'px', height: b.height + 'px', margin: '0', zIndex: '60', pointerEvents: 'none' });
@@ -225,6 +229,7 @@ function flyLamp(fromCell, lamp, p) {
   wrap.className = 'ak';
   wrap.append(fly);
   document.body.append(wrap);
+  fx.wrap = wrap;
   const dx = b.left - x0;
   const dy = b.top - y0;
   const up = Math.min(70, 20 + Math.hypot(dx, dy) * 0.25);
@@ -232,11 +237,11 @@ function flyLamp(fromCell, lamp, p) {
     { transform: 'none' },
     { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - up}px) scale(1.35)`, offset: 0.5 },
     { transform: `translate(${dx}px, ${dy}px)` },
-  ], { duration: FLY_MS, easing: 'ease-in-out' });
+  ], { duration: FLY_MS, delay: -ago, easing: 'ease-in-out' });
   const done = () => { wrap.remove(); show(); };
   anim.onfinish = done;
   anim.oncancel = done;
-  setTimeout(() => { if (wrap.isConnected) done(); }, FLY_MS + 400); // 画面が隠れていて終わりの知らせが遅れても、本物を出す
+  setTimeout(() => { if (wrap.isConnected) done(); }, FLY_MS - ago + 400); // 画面が隠れていて終わりの知らせが遅れても、本物を出す
 }
 
 const COUNT_GAP = 260; // 数え上げで人が替わる間
@@ -354,18 +359,20 @@ export default {
     const sc = scoresOf(v);
     const left = (p) => s.per - s.order.filter((c) => s.lamps[c] === p).length;
     // data-roll: 置いて広さが変わったら数字が回り「+4」「−1」が浮かぶ（main.js の rollNums。決着の数え上げの間は render が待たせる）。data-left: はね返った灯りが飛んでいく先（render）
-    let html = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}">${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`).join('　');
+    const rows = sc.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="ak${p}" data-v="${x}">${x}</span></b><small class="ak-left" data-left="${p}">🏮${left(p)}</small>`);
+    // 4人は間を半分に（4人とも2けたになると、字「大きい」・幅360で2段に折れ、盤が27px下がった。2027-01-01）。それでも入らない幅320では、始めから2人ずつの2段にする（style.css の .ak-br）
+    let html = s.n > 3 ? `${rows[0]}\u2002${rows[1]}<i class="ak-br">\u2002</i>${rows[2]}\u2002${rows[3]}` : rows.join('　');
     // 引っ越し（詳細設定 move）: 直前の手が引っ越しならそう出し、まだ使っていない人を並べる
     if (s.mv && !over) {
       // 使えるのは、まだ使っていず、手持ちの灯りが残り、移せる灯り（隠し灯りでない）を置いてある人（render の canMv と同じ。前は手持ちが無い人も「使える」と出た。
       // 2026-12-01 の Codex の点検のあと本人が推奨を承認。だれも使えなければ「🚚 引っ越し」の部分を出さない）
       const can = s.mv.map((u, p) => (!u && left(p) > 0 && s.order.some((c) => s.lamps[c] === p && !(s.hide && s.hide[p] === c)) ? p : -1)).filter((p) => p >= 0);
       const note = (s.moved ? `${this.players[col(s.lamps[s.moved.to])]}が灯りを引っ越した　` : '')
-        + (can.length ? '🚚 引っ越し ' + can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + ' が使える' : '');
-      if (note) html += '<br><small>' + note + '</small>';
+        + (can.length ? `🚚 ${s.moved ? 'あと' : '引っ越し'} ` + can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + (s.moved ? '' : ' が使える') : ''); // 2つ並ぶときは短く（4人・字「大きい」・幅360で、行の幅が残り2px。かなの幅が広い iPhone の字では折れる）
+      html += '<br><small>' + (note || '　') + '</small>'; // 書くことが無くても1行空けておく（前は1手目で行が増え、みんなが使うと消えて、盤が約24pxずつ動いた。2027-01-01）
     }
     if (s.found) html += `<br>${this.players[col(s.found.q)]}の隠し灯りが見つかった`;
-    else if (!over && v !== s) html += '<br><small>隠し灯りは数えていない（終わったら開く）</small>';
+    else if (!over && s.hide) html += `<br><small>${v !== s ? '隠し灯りは数えていない（終わったら開く）' : '　'}</small>`; // だれも隠していない間も1行空けておく（同じ）
     return html;
   },
 
@@ -410,6 +417,12 @@ export default {
         if (!quiet) moveFx = { from: s.moved.from, to: s.moved.to, p: v.lamps[s.moved.to] };
       } else if (s.last !== null && v.order[v.order.length - 1] === s.last) { src = s.last; before = field(v, v.order.slice(0, -1)).who; }
     }
+    // 飛んでいる灯り。途中の描き直しでは続きから飛ばし、その灯りが無くなった（待った など）・決着したら写しを消す。画面に付いていない盤（2回押しの薄い灯り）では触らない
+    if (root.isConnected) {
+      if (moveFx || (flyFx && (res || flyFx.seed !== s.seed || v.lamps[flyFx.to] !== flyFx.p))) { flyFx?.wrap?.remove(); flyFx = null; }
+      if (moveFx) flyFx = { ...moveFx, seed: s.seed, t0: Date.now() + 30 };
+    }
+    const flying = root.isConnected ? flyFx : null;
     const fromBg = (p) => (p >= 0 ? `color-mix(in srgb, var(--p${col(p)}) 42%, #262d45)` : v.order.length > 1 ? '#33395a' : '#262d45');
     // 終わったら陣地を数え上げる（同じ14回目）: 決着の手が届いたとき、1人ずつ自分の陣地が1マスずつ灯り、盤の下の数が0から数え上がる。
     // 判子と勝ち負けの音は数え終わるまで待たせる（grid の data-end-hold。main.js の render が見る）
@@ -469,7 +482,7 @@ export default {
         const l = document.createElement('span');
         const hid = s.hide && s.hide[lp] === c; // 隠し灯り（置いた人の画面と、見つかったあと・決着のあと）
         const shown = hid && (res || s.open[lp]); // 開いた隠し灯り
-        l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (moveFx?.to === c ? ' ak-arrive' : o.fresh && c === s.last ? ' pop' : '') // 引っ越した灯りは飛んで着くまで隠す
+        l.className = 'ak-lamp p' + col(lp) + (c === s.last ? ' last' : '') + (flying?.to === c ? ' ak-arrive' : o.fresh && c === s.last ? ' pop' : '') // 引っ越した灯りは飛んで着くまで隠す
           // 参りましたで決着したときも隠し灯りが開く。決着で開くのはまだ見つかっていない灯りだけ（見つかった灯りがもう一度開いていた。2026-12-01 の Codex の点検）
           + (hid && !shown ? ' hid' : '') + (shown && ((o.fresh && s.found?.c === c) || ((o.fresh || o.gaveNow) && res && !s.open[lp])) ? ' pop open' : '');
         if (c === s.last) l.dataset.last = '';
@@ -519,9 +532,8 @@ export default {
       };
       if (lose) pm(moveFx.from, '−' + lose, 0);
       if (gain) pm(moveFx.to, '+' + gain, FLY_MS);
-      const lamp = cells[moveFx.to].querySelector('.ak-lamp');
-      if (lamp) setTimeout(() => flyLamp(cells[moveFx.from], lamp, moveFx.p), 30); // 測るのは描き直しが済んでから
     }
+    if (flying) setTimeout(() => flyLamp(cells[flying.from], cells[flying.to].querySelector('.ak-lamp'), flying), 30); // 測るのは描き直しが済んでから
     // 決着のあとの盤の下の数（数え上げの間は0から増える）
     if (res) {
       const row = document.createElement('div');

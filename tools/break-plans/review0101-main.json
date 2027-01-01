@@ -1,0 +1,308 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-0101-g4.mjs",
+    "tools/probes/review0101-main.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/review0101-main.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "すれ違いの間に自分の手で開いた局面を、新しい手に数えない",
+      "file": "app/js/main.js",
+      "old": "const list = s.moves = [...real, ...add], n = list.length;",
+      "new": "const list = s.moves = [...real, ...add], n = list.length; s.shownLen = n;",
+      "expect": [
+        "cross-1",
+        "cross-2",
+        "cross-end"
+      ]
+    },
+    {
+      "name": "足し直した一覧が届くと、同じ局面がもう一度新しい手になる（前の見え方）",
+      "file": "app/js/main.js",
+      "old": "if (s.moves === list && list.length === n) s.moves = real; }",
+      "new": "if (s.moves === list && list.length === n) { s.moves = real; s.shownLen = real.length; } }",
+      "expect": [
+        "cross-1",
+        "cross-2"
+      ]
+    },
+    {
+      "name": "待合室の丸・席の枠・見出し・名前の札は、押している間に作り直されると押しが消える（前の形）",
+      "file": "app/js/main.js",
+      "old": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m], .vote-tile';",
+      "new": "const REMADE = '#dock button, #controls button, .lobby button, .vote-tile';",
+      "expect": [
+        "press-lobby",
+        "press-seat",
+        "press-menu"
+      ]
+    },
+    {
+      "name": "段がずれたとき、字だけで見分けて、離した所の別の設定を押す",
+      "file": "app/js/main.js",
+      "old": "const heldKey = (x) => `${x.closest('[data-rule]')?.dataset.rule}/${",
+      "new": "const heldKey = (x) => `/${",
+      "expect": [
+        "press-shift"
+      ]
+    },
+    {
+      "name": "段が下へずれると、その場で離しても押したことにしない",
+      "file": "app/js/main.js",
+      "old": "Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10 ? list[",
+      "new": "false ? list[",
+      "expect": [
+        "press-shift"
+      ]
+    },
+    {
+      "name": "押したまま離れた所まで動かしても、押したことにする",
+      "file": "app/js/main.js",
+      "old": "Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10 ? list[",
+      "new": "Math.hypot(e.clientX - h.x, e.clientY - h.y) < 1e9 ? list[",
+      "expect": [
+        "press-shift"
+      ]
+    },
+    {
+      "name": "席決めの CPU の札だけ、押している間に作り直されると押しが消える",
+      "file": "app/js/main.js",
+      "old": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m], .vote-tile';",
+      "new": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"]), .turn-card[data-m], .vote-tile';",
+      "expect": [
+        "press-seat"
+      ]
+    },
+    {
+      "name": "対局中のメニューの「部屋の人」の名前だけ、押している間に作り直されると押しが消える",
+      "file": "app/js/main.js",
+      "old": "const REMADE = '#dock button, :is(#controls, .lobby) :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m], .vote-tile';",
+      "new": "const REMADE = '#dock button, #controls :is(button, summary), .lobby :is(button, summary, [role=\"button\"], li[data-tag], li[data-cpu]), .turn-card[data-m], .vote-tile';",
+      "expect": [
+        "press-menu"
+      ]
+    },
+    {
+      "name": "折りたたみの見出しを、字で見分ける（字が替わると押しが消える）",
+      "file": "app/js/main.js",
+      "old": "x.matches('summary') ? x.parentElement.className : ",
+      "new": "",
+      "expect": [
+        "press-lobby"
+      ]
+    },
+    {
+      "name": "押している間に開いた小窓の下に隠れた物も、押したことにする",
+      "file": "app/js/main.js",
+      "old": "  if (now && (now === under || (mid && (now.contains(mid) || mid.closest('#dock'))))) now.click();\n",
+      "new": "  now?.click();\n",
+      "expect": [
+        "press-shift"
+      ]
+    },
+    {
+      "name": "下の段に半分隠れた物は、見えている所を押していても、作り直されると押しが消える",
+      "file": "app/js/main.js",
+      "old": "  if (now && (now === under || (mid && (now.contains(mid) || mid.closest('#dock'))))) now.click();\n",
+      "new": "  if (mid && now.contains(mid)) now.click();\n",
+      "expect": [
+        "press-cut"
+      ]
+    },
+    {
+      "name": "段が下へずれて下の段の後ろへ入った札は、その場で離しても押したことにしない",
+      "file": "app/js/main.js",
+      "old": "  if (now && (now === under || (mid && (now.contains(mid) || mid.closest('#dock'))))) now.click();\n",
+      "new": "  if (now && (now === under || (mid && (now.contains(mid))))) now.click();\n",
+      "expect": [
+        "press-cut"
+      ]
+    },
+    {
+      "name": "席に座っている CPU を、上から数えた番号で見分ける（押していない CPU と席が入れ替わる）",
+      "file": "app/js/main.js",
+      "old": "(x.dataset.tag && x.closest('.seat-slot') ? `cpu@${x.closest('.seat-slot').dataset.slot}` : x.dataset.tag)",
+      "new": "x.dataset.tag",
+      "expect": [
+        "press-renum"
+      ]
+    },
+    {
+      "name": "前の部屋の遊びがページを送った印を、次の部屋へ持ち越す",
+      "file": "app/js/main.js",
+      "old": "  fitBack(true); // 前の部屋の遊びがページを下へ送った印（party.js）を持ち越さない\n",
+      "new": "",
+      "expect": [
+        "next-room",
+        "next-refit"
+      ]
+    },
+    {
+      "name": "待合室を見て戻っても、1問に1回だけ送る遊びでは送り直さない（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  if (lobby) fitDone = null; // 対局の途中で見に行った待合室から戻ったら、もう一度送る\n",
+      "new": "  if (lobby) {}\n",
+      "expect": [
+        "refit-1",
+        "refit-2",
+        "refit-3"
+      ]
+    },
+    {
+      "name": "遊び方を閉じても、読んでいる間に送れなかった分を送らない",
+      "file": "app/js/main.js",
+      "old": "  if (box.hidden) fitLate(true);\n",
+      "new": "",
+      "expect": [
+        "refit-1",
+        "refit-2",
+        "refit-3"
+      ]
+    },
+    {
+      "name": "遊び方を開けたまま自分で盤まで送って遊んでも、次の描き直しでページが動く（前の形。続けて押した指が「水を捨てて最初から」に当たった）",
+      "file": "app/js/games/party.js",
+      "old": "    if (reading() || (key !== null && held === key)) { held = key; waiting = fit; pageSent = true; return; }\n",
+      "new": "    if (reading()) { held = key; waiting = fit; pageSent = true; return; }\n",
+      "expect": [
+        "howto-play"
+      ]
+    },
+    {
+      "name": "遊び方を開けたまま遊んだ人の画面は、ページを送る機会が1回しか無い遊びでは、決着しても見出しへ戻らない（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "    if (reading() || (key !== null && held === key)) { held = key; waiting = fit; pageSent = true; return; }\n",
+      "new": "    if (reading() || (key !== null && held === key)) { held = key; waiting = fit; return; }\n",
+      "expect": [
+        "howto-once"
+      ]
+    },
+    {
+      "name": "問題の途中で頭へ戻って遊び方を開けた人は、閉じても盤の所へ送られない（前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (box.hidden) fitLate(true);\n",
+      "new": "  if (box.hidden) fitLate();\n",
+      "expect": [
+        "howto-back"
+      ]
+    },
+    {
+      "name": "盤が作り直されたあとで遊び方を閉じると、盤の所へ送られない",
+      "file": "app/js/games/party.js",
+      "old": "  else lastFit = [top, bottom];\n",
+      "new": "",
+      "expect": [
+        "howto-back"
+      ]
+    },
+    {
+      "name": "決着しても、「◯◯の勝ち！」の見出しが画面の上に隠れたままになる（縦向きと PC。前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  if (top < 0 || isLandLow()) window.scrollBy(0, top - 8);\n",
+      "new": "",
+      "expect": [
+        "end-1",
+        "end-2"
+      ]
+    },
+    {
+      "name": "前の対局で開けたままのメニューが画面に入ってくると、決着で見出しへ戻さない",
+      "file": "app/js/main.js",
+      "old": "const busy = readingWas; setTimeout(() => { if (resultUp) fitBack(false, busy); }, wait);",
+      "new": "setTimeout(() => { if (resultUp) fitBack(); }, wait);",
+      "expect": [
+        "menu-left"
+      ]
+    },
+    {
+      "name": "みんなで待合室へ移ったとき、下まで読んでいた人の画面は途中から始まる（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  else if (!pageSent || busy) return;\n",
+      "new": "  if (!pageSent || (!lobby && busy)) return;\n",
+      "expect": [
+        "menu-left"
+      ]
+    },
+    {
+      "name": "遊び方を開いたまま決着すると、遊び方の頭まで戻って、見出しがボタンに隠れる（前の形）",
+      "file": "app/js/games/party.js",
+      "old": "  if (lobby || (isLandLow() && !guide)) { pageSent = false; window.scrollTo(0, 0); return; }\n",
+      "new": "  if (lobby || (isLandLow())) { pageSent = false; window.scrollTo(0, 0); return; }\n",
+      "expect": [
+        "howto-left"
+      ]
+    },
+    {
+      "name": "決着の前からメニューを見ていても、見出しへ戻す",
+      "file": "app/js/main.js",
+      "old": "const busy = readingWas; setTimeout",
+      "new": "const busy = false; setTimeout",
+      "expect": [
+        "menu-left"
+      ]
+    },
+    {
+      "name": "さがした結果から部屋へ入って出ると、ホームがいちばん上へ戻る（前の形）",
+      "file": "app/js/main.js",
+      "old": "const h = el('game-hits'), s = h.hidden ? el('game-list').querySelector('.foldable:not([hidden])') : h; return s?.offsetParent ?",
+      "new": "const s = el('game-list').querySelector('.foldable:not([hidden])'); return s ?",
+      "expect": [
+        "home-hit",
+        "home-sum"
+      ]
+    },
+    {
+      "name": "さがした結果から1局遊んで出ると、足された「部屋のまとめ」の札の分だけずれる（前の形）",
+      "file": "app/js/main.js",
+      "old": "const h = el('game-hits'), s = h.hidden ? el('game-list').querySelector('.foldable:not([hidden])') : h; return s?.offsetParent ?",
+      "new": "const s = el('game-list').querySelector('.foldable:not([hidden])'); return s?.offsetParent ?",
+      "expect": [
+        "home-sum"
+      ]
+    },
+    {
+      "name": "部屋を作った人が自分の招待のリンクを開くと、「だれかいます」としか出ない（前の形）",
+      "file": "app/js/main.js",
+      "old": " && !was.data?.isHost ? was.data?.myId",
+      "new": " ? was.data?.myId",
+      "expect": [
+        "invite-host"
+      ]
+    },
+    {
+      "name": "名前の小窓の人数に、出ていった自分も数える（前の形）",
+      "file": "app/js/main.js",
+      "old": "const was = readJson(LAST_KEY), me = was?.code === code && !was.data?.isHost ? was.data?.myId : undefined;",
+      "new": "const me = undefined;",
+      "expect": [
+        "invite-count"
+      ]
+    }
+  ]
+}

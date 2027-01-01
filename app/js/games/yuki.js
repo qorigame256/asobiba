@@ -186,6 +186,9 @@ function draw() {
   const ctx = ui.ctx;
   const k = ui.scale;
   const now = performance.now();
+  // 名前は足もとに出す（自分は雪玉の用意の輪の外側。2026-11-17 見た目の点検）。下のふちに立つと盤の外へ切れるので、そのときは頭の上（ライフの点の上）に出す（2027-01-01）
+  const underOf = (p) => (p === ui.me ? 0.042 : 0.032);
+  const nameUp = (y, p) => (y + PR + underOf(p)) * k + 3 > H * k;
   // あと1回でおしまいのとき、盤のふちが赤く光る（2026-11-24 本人の選択「もっと控えめに」。style.css の .ac-canvas.pinch）。ライフが2つ以上の設定のときだけ
   ui.canvas.classList.toggle('pinch', playing(s) && ui.me !== null && !ui.out && !s.dead[ui.me] && livesOf(s) > 1 && capOf(s, ui.me) - ui.hits.length === 1);
   // 雪原
@@ -291,7 +294,8 @@ function draw() {
     ctx.textAlign = 'center';
     ctx.fillStyle = '#334';
     const nm = p === ui.me ? 'あなた' : cutName(o.names?.[p], 6);
-    ctx.fillText(nm, x * k, (y + PR + (p === ui.me ? 0.042 : 0.032)) * k); // 自分は雪玉の用意の輪の外側に（2026-11-17 見た目の点検。輪に字が重なっていた）
+    const nw = ctx.measureText(nm).width / 2 + 2; // 横は盤のふちで切れないよう中へ寄せる（2027-01-01）
+    ctx.fillText(nm, clamp(x * k, nw, k - nw), (nameUp(y, p) ? y - PR - 0.03 : y + PR + underOf(p)) * k);
     // 雪玉の用意（自分だけ。輪が一周したら投げられる）
     if (p === ui.me && playing(s)) {
       const r = clamp((now - ui.lastThrow) / RELOAD_MS, 0, 1);
@@ -353,8 +357,8 @@ function draw() {
       ctx.font = `bold ${Math.max(12, k * 0.04)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
       ctx.textAlign = 'center';
       const w = ctx.measureText(label).width + k * 0.03;
-      // 上のふちにいる人の上では盤の外へ出るので、横と同じく盤の中へ寄せる（2026-11-24 の2回目の Codex の点検）
-      const lx = clamp(b[0] * k, w / 2 + 2, k - w / 2 - 2); const ly = Math.max(k * 0.034 + 2, (b[1] - PR - 0.05) * k);
+      // 横は盤の中へ寄せる（2026-11-24 の2回目の Codex の点検）。上のほうの人では名前の下に出す（頭の上だと、左の隅のチームのライフの字と重なって名前が読めない・上のふちで本人が隠れる。2027-01-01）
+      const lx = clamp(b[0] * k, w / 2 + 2, k - w / 2 - 2); const ly = (b[1] < 0.2 ? b[1] + PR + 0.085 : b[1] - PR - (nameUp(b[1], hitMe ? ui.me : ui.fx.to) ? 0.08 : 0.05)) * k;
       ctx.fillStyle = '#e8590c';
       ctx.fillRect(lx - w / 2, ly - k * 0.034, w, k * 0.048);
       ctx.fillStyle = '#fff';

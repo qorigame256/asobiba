@@ -457,8 +457,9 @@ async function calmLobby(ctx) {
   const ringR = await take();
   await shot(host, 'lobby-1-calm-alone');
   const inv = await q(host, () => { const b = document.querySelector('#dock .dock-inv'), r0 = b?.getBoundingClientRect(); return b && { txt: b.textContent.trim(), shadow: getComputedStyle(b).boxShadow, w: Math.round(r0.width) }; });
-  // 動きを減らす設定のまま1人入る → ふつうに戻してもう1人入る
-  await join('はなこ');
+  // 動きを減らす設定のまま1人入る → ふつうに戻してもう1人入る。PC が混んでいると届くのが遅れるので、丸が増えるのを待ってから測る
+  const seated = (n) => waitFor(host, (n) => document.querySelectorAll('.seat-dots .seat.man').length >= n, n, 12000);
+  await join('はなこ'); await seated(2);
   await sleep(1200);
   const joinR = await take();
   const left1 = await q(host, () => ({ 人の丸: document.querySelectorAll('.seat-dots .seat.man').length, あと: document.querySelector('.seat-left b')?.textContent ?? null, 濃さ: [...document.querySelectorAll('.seat-dots .seat.man')].map((e) => getComputedStyle(e).opacity) }));
@@ -478,7 +479,7 @@ async function calmLobby(ctx) {
   await calm(host, false);
   await sleep(200);
   await take();
-  await join('たろう');
+  await join('たろう'); await seated(3);
   await sleep(1200);
   const joinN = await take();
   await host.click('#btn-invite');

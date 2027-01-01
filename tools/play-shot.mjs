@@ -33,9 +33,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ROOT, GAMES, fail, findGame, showSettings, ruleEvals, ownerMark, startServer } from './play-common.mjs'; // 2人で動かす play-two.mjs と共に使う部品
+import { ROOT, GAMES, fail, findGame, showSettings, ruleEvals, ownerMark, startServer, HS } from './play-common.mjs'; // 2人で動かす play-two.mjs と共に使う部品
 
-const HS = process.env.HEADLESS_SHOT || path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'headless-shot.js');
 
 // ---------- 引数 ----------
 const argv = process.argv.slice(2);

@@ -307,7 +307,7 @@ export default {
       return `${nameP(s.last.p)}が重さ${s.last.w}を${s.last.x < 0 ? '左' : '右'}の${Math.abs(s.last.x)}にのせた。`;
     };
     if (over) {
-      msg.textContent = fallen ? `${nameP(s.last.p)}が重さ${s.last.w}を${s.last.x < 0 ? '左' : '右'}の${Math.abs(s.last.x)}にのせて落ちた！` : 'ぴったり釣り合いました！';
+      msg.textContent = fallen ? `${nameP(s.last.p)}が\u200B重さ${s.last.w}を${s.last.x < 0 ? '左' : '右'}の${Math.abs(s.last.x)}にのせて落ちた！` : 'ぴったり釣り合いました！';
     } else if (picked) {
       msg.textContent = willFall ? `💥 ここにのせると落ちる！（傾き ${Math.abs(preview)}・限界 ${L}）` : `ここなら大丈夫（傾き ${Math.abs(preview)}・限界 ${L}）。${can ? 'もう一度押すとのせる' : ''}`; // 裏から戻って打てない間（o.behind）は、押してものらない
     } else {

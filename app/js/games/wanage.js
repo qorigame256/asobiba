@@ -259,6 +259,7 @@ function loop(token) {
   }
   if (ui.anim && ui.anim.peg >= 0 && now() - ui.anim.at > FLIGHT + settleMs()) landed(ui.anim);
   countStep();
+  showLine();
   draw();
   requestAnimationFrame(() => loop(token));
 }
@@ -298,6 +299,8 @@ function chipPts() {
   if (ui.pending) pts[ui.pending.p] -= ui.pending.v;
   return pts;
 }
+// 盤の上の行（投げた結果の一言・のこりの本数）も、輪が飛んでいる・下りている間は前のままにする
+function showLine() { if (!ui.anim && ui.info.textContent !== ui.line) ui.info.textContent = ui.line; }
 function refreshChips(fresh) {
   const { s, o } = ui.cur;
   const fin = pointsOf(s);
@@ -392,7 +395,7 @@ function tossMsg(s, nameP) {
   if (!x) return '';
   if (x.peg < 0) return `${nameP(x.p)}: ${nearPeg(x.x / U, x.y / U) ? 'おしい！' : 'はずれ'}`;
   const v = PEGS[x.peg].v;
-  if (x.from !== null && x.from !== x.p) return `${nameP(x.p)}が${nameP(x.from)}から${v}点を横取り！`;
+  if (x.from !== null && x.from !== x.p) return `${nameP(x.p)}が\u200B${nameP(x.from)}から${v}点を横取り！`;
   return `${nameP(x.p)}: ${v}点の棒にかかった！`;
 }
 
@@ -427,6 +430,7 @@ export default {
   },
   resultText(res, me, pn) { return res.draw ? '全員0点で引き分け' : winnersText(res.winners, me, pn); },
   sound() { return null; }, // 投げる音・かかる音は輪の動きを見せる中で鳴らす
+  turnLag() { const a = ui?.anim; return a ? Math.round(a.at + FLIGHT + (a.peg < 0 ? 0 : settleMs()) - now()) : 0; }, // 「あなたのターン」の音と帯は、前の人の輪が止まってから
   // CPU は前の輪が落ちるのを見せ終わってから投げる
   cpuDelay() { return 1300 + FLIGHT + SETTLE_MS; },
   // CPU だけになったら早送り（main.js）でも、前の輪が落ちるのは見せ終わってから投げる（2026-12-04 の Codex の点検）
@@ -469,11 +473,9 @@ export default {
     const me = meOf(o);
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const res = this.result(s);
-    const info = document.createElement('p');
-    info.className = 'cc-log wn-info';
     const myTurn = me !== null && o.canMove && this.canAct(s, me);
     const left = me !== null ? roundsOf(s.rules) - thrownBy(s, me) : 0;
-    info.textContent = s.phase === 'end' ? '' : `${tossMsg(s, nameP)}${s.last ? '　' : ''}${me !== null ? `のこり ${left} 本` : ''}`;
+    const line = s.phase === 'end' ? '' : `${tossMsg(s, nameP)}${s.last ? '　' : ''}${me !== null ? `のこり ${left} 本` : ''}`;
     const key = `${s.seed}:${me}`;
     const fresh = !(ui?.key === key && root.contains(ui.canvas));
     if (fresh) {
@@ -485,17 +487,18 @@ export default {
       canvas.className = 'ac-canvas';
       wrap.append(canvas);
       const chips = document.createElement('div'); // 下の refreshChips で差し替える
+      const info = document.createElement('p');
+      info.className = 'cc-log wn-info';
       root.append(chips, info, wrap);
-      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, msg: '', msgAt: -1e9, shown: s.k, handX: 0.5, handY: START_Y, drag: null,
+      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, line, wrap, me, cur: { s, o }, scale: 300, anim: null, msg: '', msgAt: -1e9, shown: s.k, handX: 0.5, handY: START_Y, drag: null,
         fx: null, virt: null, pending: null, count: null, countWant: false, counted: false, calmAt: -1e9,
         lastMsgK: s.last?.k ?? -1 }; // 盤を作った時（待合室から戻った・読み込み直した）の最後の投げは、見ていない手なので一言を出さない（room.md。2026-12-03 の Codex の点検）
       resize();
       hook(canvas);
       loop(ui);
     } else {
-      ui.info.replaceWith(info);
-      ui.info = info;
       ui.cur = { s, o };
+      ui.line = line;
     }
     // ほかの人（CPU を含む）が投げた輪: 飛ぶ様子を見せてから場に置く
     if (s.k > ui.shown) {
@@ -521,6 +524,7 @@ export default {
       ui.wrap.dataset.endHold = String(Math.round(left + 700 + 700 + 250 +pegs * COUNT_STEP + COUNT_FLY + 200));
     }
     refreshChips(o.fresh);
+    showLine();
     ui.mine = myTurn;
   },
 };

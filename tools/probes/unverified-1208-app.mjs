@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ROOT, fail, startServer, ownerMark } from '../play-common.mjs';
+import { ROOT, fail, startServer, ownerMark, modDirs } from '../play-common.mjs';
 
 const argv = process.argv.slice(2);
 let out = path.join(os.tmpdir(), 'unverified-1208-app', new Date().toISOString().replace(/[:.]/g, '-'));
@@ -29,7 +29,6 @@ if (!fs.existsSync(path.join(www, 'vendor', 'capacitor.js'))) fail(`${www} に�
 fs.mkdirSync(out, { recursive: true });
 
 const require = createRequire(import.meta.url);
-const modDirs = [process.env.HEADLESS_SHOT_MODULES, path.resolve(ROOT, '..', 'Claudeの使い道', 'tools', 'screen-check', 'node_modules')].filter(Boolean);
 let pw = null;
 for (const d of modDirs) { try { pw = require(path.join(d, 'playwright-core')); break; } catch { /* 次を試す */ } }
 if (!pw) fail('playwright-core が見つかりません');

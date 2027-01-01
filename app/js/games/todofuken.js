@@ -22,7 +22,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'tap', q: 何問目, x, y, ms }（x, y は地図の座標の整数。ms は問題が出てから押すまで）
 
 import { mulberry32, shuffle, finger } from './util.js';
-import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt } from './party.js';
+import { since, leaders, winnersText, scoreChips, SEAT_COLORS, cpuAt, fitLand } from './party.js';
 import { PREFS, BOX, OKI_BOX } from './todofuken-data.js';
 
 const ROUND_CHOICES = [[5, '5問'], [10, '10問'], [20, '20問']];
@@ -278,7 +278,7 @@ export default {
     const svgNS = 'http://www.w3.org/2000/svg';
     const map = document.createElementNS(svgNS, 'svg');
     map.setAttribute('viewBox', VIEW.join(' '));
-    map.setAttribute('class', 'tf-map');
+    map.setAttribute('class', 'tf-map land-fig');
     map.setAttribute('role', 'img');
     map.setAttribute('aria-label', '日本地図');
     const shown = s.phase === 'shown';
@@ -298,6 +298,7 @@ export default {
     const note = document.createElement('p');
     note.className = 'cc-log';
     root.append(note);
+    if (!shown) fitLand(key, map, note);
 
     if (shown) {
       const names = document.createElement('div');
@@ -310,6 +311,7 @@ export default {
         names.append(tag);
       });
       root.append(names);
+      fitLand(`${key}:shown`, map, names);
       const quick = s.last.fast?.includes(me) ? '　⚡ いちばん速い！' : '';
       if (me === null) note.textContent = '';
       else if (!mine) note.textContent = '押せませんでした…';

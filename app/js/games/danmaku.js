@@ -566,7 +566,9 @@ function draw() {
       ctx.font = `bold ${Math.max(11, k * 0.032)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff';
-      ctx.fillText(label, x * k, (y + SHIP_R * 2.6) * k);
+      const w = ctx.measureText(label).width / 2 + 2; // 横は盤のふちで切れないよう中へ寄せる（2027-01-01）
+      const ly = (y + SHIP_R * 2.6) * k;
+      ctx.fillText(label, clamp(x * k, w, k - w), ly + 3 > H * k ? (y - SHIP_R * 1.3 - 0.012) * k : ly); // 下のふちでは機体の上に出す
     }
     ctx.globalAlpha = 1;
   };

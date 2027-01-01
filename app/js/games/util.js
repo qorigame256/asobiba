@@ -423,11 +423,12 @@ export function winLine(box, cells, fresh, key, delay = 160) {
   requestAnimationFrame(() => {
     if (!box.isConnected || cells.some((c) => !c.isConnected)) return; // 描き直しで外れた
     const R = box.getBoundingClientRect();
-    const ox = R.left + box.clientLeft;
-    const oy = R.top + box.clientTop;
+    const Z = R.width / box.offsetWidth || 1; // 決め手のスローで盤が寄っている間（main.js の slowFinish の scale）に描き直されたら、寄せた倍率を割り戻す（2027-01-01。前は線がずれたまま残った）
+    const ox = R.left + box.clientLeft * Z;
+    const oy = R.top + box.clientTop * Z;
     const pts = cells.map((c) => {
       const r = c.getBoundingClientRect();
-      return { x: r.left + r.width / 2 - ox, y: r.top + r.height / 2 - oy, w: Math.min(r.width, r.height) };
+      return { x: (r.left + r.width / 2 - ox) / Z, y: (r.top + r.height / 2 - oy) / Z, w: Math.min(r.width, r.height) / Z };
     });
     let a = pts[0];
     let b = pts[1];

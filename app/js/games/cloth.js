@@ -470,6 +470,7 @@ export default {
   },
   resultText(res, me, pn) { return res.draw ? '全員0点で引き分け' : winnersText(res.winners, me, pn); },
   sound() { return null; }, // 引く音・割れる音は動きを見せる中で鳴らす
+  turnLag() { return ui?.anim ? Math.round(this.cpuDelay(ui.cur.s) - 900) : 0; }, // 「あなたのターン」の音と帯は、前の人の結果と並べ直しを見せ終わってから（それまで引けない）
   // CPU は前の人の結果を見せ終わってから引く（スロー・数え上げと、回が変わったときに手が並べる分も待つ）
   cpuDelay(s) {
     const x = s?.last;

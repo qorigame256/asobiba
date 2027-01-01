@@ -25,7 +25,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms }
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -323,8 +323,10 @@ export default {
       clock.svg.onpointerup = release;
       clock.svg.onpointercancel = release;
     }
+    clock.box.classList.add('land-fig');
     wrap.append(clock.box, note);
     paint();
+    fitLand(s.phase === 'shown' ? `${key}:shown` : key, clock.box, note);
   },
 
   review(s, me, o) {

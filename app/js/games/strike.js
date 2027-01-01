@@ -289,7 +289,7 @@ export default {
     note.className = 'cc-log';
     root.append(cv, note);
     fit(cv); // 描く前から大きさを決める（既定の150pxの間に、ページの送りが切り詰められないように）
-    if ((s.phase === 'play' && me !== null) || landCap(1, 1) !== Infinity) fitInView(cv, note); // 低い画面でも、手の玉と強さの目盛りまで見えるように（2026-12-22 の点検）
+    if (s.phase === 'play' && (me !== null || landCap(1, 1) !== Infinity)) fitInView(cv, note); // 低い画面でも、手の玉と強さの目盛りまで見えるように（2026-12-22 の点検）。結果の場面では送らない（見出しが隠れる）
 
     // 自分の板（届いている局面に、まだ局面に入っていない自分の球を当てたもの）
     const localOut = () => {

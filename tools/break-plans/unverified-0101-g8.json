@@ -1,0 +1,420 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g8.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-0101-g8.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "雪合戦: 「◯◯に当てた！」が 0.4秒で消える",
+      "file": "app/js/games/yuki.js",
+      "old": "if (ui.fx && now - ui.fx.at < 1300) {",
+      "new": "if (ui.fx && now - ui.fx.at < 400) {",
+      "expect": [
+        "yuki-hit"
+      ]
+    },
+    {
+      "name": "雪合戦: 当てた人の画面に出さない",
+      "file": "app/js/games/yuki.js",
+      "old": "if (me !== null && String(s.hitB[p]).split(':')[0] === String(me)) ui.fx = { from: me, to: p, at: now };",
+      "new": "",
+      "expect": [
+        "yuki-hit"
+      ]
+    },
+    {
+      "name": "雪合戦: 字の帯を横に寄せない（隅の人で盤の外へ出る）",
+      "file": "app/js/games/yuki.js",
+      "old": "const lx = clamp(b[0] * k, w / 2 + 2, k - w / 2 - 2);",
+      "new": "const lx = b[0] * k;",
+      "expect": [
+        "yuki-hit"
+      ]
+    },
+    {
+      "name": "雪合戦: 残り1回でも盤のふちが光らない",
+      "file": "app/js/games/yuki.js",
+      "old": "ui.canvas.classList.toggle('pinch', ",
+      "new": "ui.canvas.classList.toggle('pinch', false && ",
+      "expect": [
+        "yuki-hit"
+      ]
+    },
+    {
+      "name": "直し後: 雪合戦: 上のほうの人でも、字の帯を頭の上に出す",
+      "file": "app/js/games/yuki.js",
+      "old": "const ly = (b[1] < 0.2 ? b[1] + PR + 0.085 : b[1] - PR - (nameUp(b[1], hitMe ? ui.me : ui.fx.to) ? 0.08 : 0.05)) * k;",
+      "new": "const ly = Math.max(k * 0.034 + 2, (b[1] - PR - 0.05) * k);",
+      "expect": [
+        "yuki-corner"
+      ]
+    },
+    {
+      "name": "雪合戦: 味方の当たりまで自分が当てたことにする",
+      "file": "app/js/games/yuki.js",
+      "old": "if (me !== null && String(s.hitB[p]).split(':')[0] === String(me)) ui.fx = { from: me, to: p, at: now };",
+      "new": "if (me !== null && Number(String(s.hitB[p]).split(':')[0]) % 2 === me % 2) ui.fx = { from: me, to: p, at: now };",
+      "expect": [
+        "yuki-mate"
+      ]
+    },
+    {
+      "name": "雪合戦: ライフ1の設定でも盤のふちが光る",
+      "file": "app/js/games/yuki.js",
+      "old": "livesOf(s) > 1 && capOf(s, ui.me) - ui.hits.length === 1",
+      "new": "capOf(s, ui.me) - ui.hits.length === 1",
+      "expect": [
+        "yuki-one"
+      ]
+    },
+    {
+      "name": "スイカ割り: 割る人の位置を 0.9秒おきにしか送らない",
+      "file": "app/js/games/suika.js",
+      "old": "const SEND_MS = 200;",
+      "new": "const SEND_MS = 900;",
+      "expect": [
+        "suika-walk"
+      ]
+    },
+    {
+      "name": "スイカ割り: 届いた位置へなめらかに寄せず、飛び移る",
+      "file": "app/js/games/suika.js",
+      "old": "  v.x += (live.x - v.x) * 0.25;\n  v.y += (live.y - v.y) * 0.25;",
+      "new": "  v.x = live.x;\n  v.y = live.y;",
+      "expect": [
+        "suika-walk"
+      ]
+    },
+    {
+      "name": "チキンレース: ブレーキを押した時刻を 0.3秒おそく覚える",
+      "file": "app/js/games/chicken.js",
+      "old": "      const t = Math.round(since(key) - GO);\n      if (t < 0 || t >= x.T) return;",
+      "new": "      const t = Math.round(since(key) - GO) + 300;\n      if (t < 0 || t >= x.T) return;",
+      "expect": [
+        "chicken-two"
+      ]
+    },
+    {
+      "name": "チキンレース: ブレーキのあとも同じ速さで進む",
+      "file": "app/js/games/chicken.js",
+      "old": "  return v * tb + v * dt - (ACC * dt * dt) / 2;",
+      "new": "  return v * tb + (v * dt) / 2;",
+      "expect": [
+        "chicken-two"
+      ]
+    },
+    {
+      "name": "直し後: チキンレース: ほかの人のブレーキが届いた瞬間に、本当の所へ飛ぶ",
+      "file": "app/js/games/chicken.js",
+      "old": "  return posAt(x, tb, t) + (go(at) - posAt(x, tb, at)) * Math.exp((at - t) / 120);",
+      "new": "  return posAt(x, tb, t);",
+      "expect": [
+        "chicken-late"
+      ]
+    },
+    {
+      "name": "直し後: チキンレース: ほかの人の車を、知らせを待たずに崖で落とす",
+      "file": "app/js/games/chicken.js",
+      "old": "  if (tb === null || tb === undefined || t < at) return go(t);",
+      "new": "  if (tb === null || tb === undefined || t < at) return posAt(x, null, t);",
+      "expect": [
+        "chicken-late"
+      ]
+    },
+    {
+      "name": "直し後: すれ違いで消えた自分の手を、画面の局面に足さない",
+      "file": "app/js/main.js",
+      "old": "if (s.order && mineJust.list.length) withMine(GAMES[s.gameId], replay(s), add);",
+      "new": "if (s.order && mineJust.list.length) replay(s);",
+      "expect": [
+        "chicken-cross"
+      ]
+    },
+    {
+      "name": "直し後: チキンレース: 落ちた人の車を、崖のふちで5秒待たせる",
+      "file": "app/js/games/chicken.js",
+      "old": "const LATE_MS = 600;",
+      "new": "const LATE_MS = 5000;",
+      "expect": [
+        "chicken-turn"
+      ]
+    },
+    {
+      "name": "直し後: すれ違い: いちど断られた自分の手を、あとで画面に出す",
+      "file": "app/js/main.js",
+      "old": "    if (!next) return false; // 断られた手は忘れる",
+      "new": "    if (!next) return true; // 断られた手は忘れる",
+      "expect": [
+        "mine-keep"
+      ]
+    },
+    {
+      "name": "直し後: すれ違い: 届かなかった手をいつまでも画面に出す",
+      "file": "app/js/main.js",
+      "old": "    if (x.at <= old) return false;\n",
+      "new": "",
+      "expect": [
+        "mine-keep"
+      ]
+    },
+    {
+      "name": "直し後: 雪合戦: ふちの人の名前を、盤の中へ寄せない",
+      "file": "app/js/games/yuki.js",
+      "old": "ctx.fillText(nm, clamp(x * k, nw, k - nw), ",
+      "new": "ctx.fillText(nm, x * k, ",
+      "expect": [
+        "yuki-corner"
+      ]
+    },
+    {
+      "name": "直し後: 弾幕回避: ふちの機体の名前を、盤の中へ寄せない",
+      "file": "app/js/games/danmaku.js",
+      "old": "ctx.fillText(label, clamp(x * k, w, k - w), ",
+      "new": "ctx.fillText(label, x * k, ",
+      "expect": [
+        "edge-danmaku"
+      ]
+    },
+    {
+      "name": "直し後: ビーチフラッグス: ふちの自分の名前を、盤の中へ寄せない",
+      "file": "app/js/games/beach.js",
+      "old": "ctx.fillText(name, clamp(x, nw, k - nw), ",
+      "new": "ctx.fillText(name, x, ",
+      "expect": [
+        "edge-beach"
+      ]
+    },
+    {
+      "name": "直し後: 人の番号: 「cpu」で始まる番号を引き直さない",
+      "file": "app/js/main.js",
+      "old": "return id.startsWith('cpu') ? newId() : id; };",
+      "new": "return id; };",
+      "expect": [
+        "id-cpu"
+      ]
+    },
+    {
+      "name": "直し後: スロットカー: 順位表の板を車の上に描く",
+      "file": "app/js/games/slotcar.js",
+      "old": "  const c = me !== null ? st.c[me] : null;\n  g.textAlign = 'center';",
+      "new": "  const c = me !== null ? st.c[me] : null;\n  drawRanks(g, k, s, st);\n  g.textAlign = 'center';",
+      "expect": [
+        "slot-board"
+      ]
+    },
+    {
+      "name": "紙相撲: 時間切れの決着でも、直前に倒れた人がいれば流し直す",
+      "file": "app/js/games/sumo.js",
+      "old": "    if (frames.at(-1).w.filter((a) => a[2]).length > 1) return;\n",
+      "new": "",
+      "expect": [
+        "sumo-time"
+      ]
+    },
+    {
+      "name": "紙相撲: 力士の位置を 2.5秒おきにしか送らない",
+      "file": "app/js/games/sumo.js",
+      "old": "const SEND_MS = 200;",
+      "new": "const SEND_MS = 2500;",
+      "expect": [
+        "sumo-lag"
+      ]
+    },
+    {
+      "name": "直し後: 紙相撲: 流し直しの間に土俵を押しても止まらない",
+      "file": "app/js/games/sumo.js",
+      "old": "  canvas.addEventListener('pointerdown', () => { replay = null; });",
+      "new": "",
+      "expect": [
+        "sumo-replay"
+      ]
+    },
+    {
+      "name": "直し後: 紙相撲: 流し直しが元と同じ速さで終わる",
+      "file": "app/js/games/sumo.js",
+      "old": "replay = { frames, t0: now, dur: REPLAY_SPAN * 2000 };",
+      "new": "replay = { frames, t0: now, dur: REPLAY_SPAN * 1000 };",
+      "expect": [
+        "sumo-replay"
+      ]
+    },
+    {
+      "name": "直し後: 紙相撲: 流し直しが次の回の数えの間も残る",
+      "file": "app/js/games/sumo.js",
+      "old": "if (k >= 1 || game.phase !== 'show') { replay = null; return; }",
+      "new": "if (k >= 2) { replay = null; return; }",
+      "expect": [
+        "sumo-replay"
+      ]
+    },
+    {
+      "name": "直し後: 紙相撲: ◀◀ の印を左上の隅に書く",
+      "file": "app/js/games/sumo.js",
+      "old": "g.fillText('◀◀', 66, 64);",
+      "new": "g.fillText('◀◀', 10, 22);",
+      "expect": [
+        "sumo-mark"
+      ]
+    },
+    {
+      "name": "直し後: 紙相撲: 名札を丸の中へ寄せない",
+      "file": "app/js/games/sumo.js",
+      "old": "const tx = R + Math.max(-side, Math.min(side, x - R));",
+      "new": "const tx = x;",
+      "expect": [
+        "sumo-mark"
+      ]
+    },
+    {
+      "name": "直し後: 紙相撲: ゲストの流し直しに、寄せ切るまでの続きを足さない",
+      "file": "app/js/games/sumo.js",
+      "old": "i <= (host ? 0 : 10)",
+      "new": "i <= 0",
+      "expect": [
+        "sumo-mark"
+      ]
+    },
+    {
+      "name": "エアホッケー: CPU の席の失点を数えない",
+      "file": "app/js/games/hockey.js",
+      "old": "          st.lost[c]++;\n          st.goalPuck[c] = i;",
+      "new": "          if (!bots.includes(c)) st.lost[c]++;\n          st.goalPuck[c] = i;",
+      "expect": [
+        "hk-cpu3"
+      ]
+    },
+    {
+      "name": "エアホッケー: 時間切れの同点でもそのまま終わる",
+      "file": "app/js/games/hockey.js",
+      "old": "  if (score.filter((x) => x === low).length > 1) return null;",
+      "new": "",
+      "expect": [
+        "hk-cpu3"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 流し直しの間に盤を押しても止まらない",
+      "file": "app/js/games/hockey.js",
+      "old": "  canvas.addEventListener('pointerdown', () => { replay = null; });",
+      "new": "",
+      "expect": [
+        "hk-replay"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 流し直しが元と同じ速さで終わる",
+      "file": "app/js/games/hockey.js",
+      "old": "dur: GOAL_PAUSE * 1000, dim: pucks === 1 };",
+      "new": "dur: REPLAY_SPAN * 1000, dim: pucks === 1 };",
+      "expect": [
+        "hk-replay"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 流し直しに、描いた位置でなく計算の位置を使う",
+      "file": "app/js/games/hockey.js",
+      "old": "(q ? [q.x + (q.ox ?? 0), q.y + (q.oy ?? 0)] : null)",
+      "new": "(q ? [q.x, q.y] : null)",
+      "expect": [
+        "hk-replay"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 遠く離れた位置が届いたら、寄せずに飛び移る",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (q) { next.ox = q.x + (q.ox ?? 0) - next.x; next.oy = q.y + (q.oy ?? 0) - next.y; }",
+      "new": "    if (q && Math.hypot(q.x + (q.ox ?? 0) - next.x, q.y + (q.oy ?? 0) - next.y) < 0.6) { next.ox = q.x + (q.ox ?? 0) - next.x; next.oy = q.y + (q.oy ?? 0) - next.y; }",
+      "expect": [
+        "hk-weight3"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 状態の欄で、色の名前と人の名前が行をまたぐ",
+      "file": "app/js/games/hockey.js",
+      "old": "<span class=\"nowrap\"><span style=\"color:${COLORS[p]}\">${PLAYERS[p]}</span>",
+      "new": "<span><span style=\"color:${COLORS[p]}\">${PLAYERS[p]}</span>",
+      "expect": [
+        "hk-mark"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 流し直しの ◀◀ を中央ぞろえのまま書く",
+      "file": "app/js/games/hockey.js",
+      "old": "    ctx.textAlign = 'left'; // 盤を描いたときの",
+      "new": "    // 盤を描いたときの",
+      "expect": [
+        "hk-mark"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー（4人）: 遠く離れた位置が届いたら、寄せずに飛び移る",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (q) { next.ox = q.x + (q.ox ?? 0) - next.x; next.oy = q.y + (q.oy ?? 0) - next.y; }",
+      "new": "    if (q && Math.hypot(q.x + (q.ox ?? 0) - next.x, q.y + (q.oy ?? 0) - next.y) < 0.6) { next.ox = q.x + (q.ox ?? 0) - next.x; next.oy = q.y + (q.oy ?? 0) - next.y; }",
+      "expect": [
+        "hk-weight4"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 描き替えのたびに 30ms かかる",
+      "file": "app/js/games/hockey.js",
+      "old": "  function frame(now) {",
+      "new": "  function frame(now) { for (const z = performance.now(); performance.now() - z < 30;);",
+      "expect": [
+        "hk-weight3"
+      ]
+    },
+    {
+      "name": "直し後: エアホッケー: 位置を 0.6秒おきにしか送らない",
+      "file": "app/js/games/hockey.js",
+      "old": "const SEND_MS = 200;",
+      "new": "const SEND_MS = 600;",
+      "expect": [
+        "hk-weight3"
+      ]
+    },
+    {
+      "name": "直し後: チキンレースの順番に走る: 見ている人の画面で、落ちきる前に次の番へ替わる（締め切りを延ばさない）",
+      "file": "app/js/games/chicken.js",
+      "old": "ms: GO + x.T + LATE_MS + 900, move: { t: 'close', c: s.cur } }",
+      "new": "ms: GO + x.T + 900, move: { t: 'close', c: s.cur } }",
+      "expect": [
+        "chicken-turn"
+      ]
+    },
+    {
+      "name": "すれ違った友だちの手を足し直さない",
+      "file": "app/js/main.js",
+      "old": "    S.moves.push(m);\n",
+      "new": "",
+      "expect": [
+        "mine-keep"
+      ]
+    }
+  ]
+}

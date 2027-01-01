@@ -348,7 +348,7 @@ function logText(s, nameP) {
   const l = s.last;
   if (!l) return '最初は全員、両手とも指1本。手番の人から順にタッチします';
   if (l.t === 'split') return `${nameP(l.p)}が分けた（左${l.before[0]}・右${l.before[1]} → 左${l.h[0]}・右${l.h[1]}）`;
-  const what = `${nameP(l.p)}が${nameP(l.to)}の${HAND_NAME[l.hand]}をタッチ（${l.before}＋${l.add}）`;
+  const what = `${nameP(l.p)}が\u200B${nameP(l.to)}の${HAND_NAME[l.hand]}をタッチ（${l.before}＋${l.add}）`;
   if (l.out) return `${what} → ${nameP(l.to)}は両手とも消えた！`;
   if (l.after === 0) return `${what} → 消えた！`;
   return `${what} → ${l.after}本`;

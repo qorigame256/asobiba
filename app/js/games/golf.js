@@ -254,7 +254,7 @@ function draw() {
   ctx.font = `bold ${Math.max(13, k * 0.042)}px "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif`;
   let line;
   if (me === null) line = `観戦中・${h + 1}ホール目「${c.name}」`;
-  else if (P.done) line = 'おしまい！ ほかの人を待っています';
+  else if (P.done) line = s.pl.every((X) => X.done) ? 'おしまい！' : 'おしまい！ ほかの人を待っています';
   else line = `${P.h + 1}/${s.holes}ホール「${c.name}」 パー${c.par} ・ ${P.n + 1}打目`;
   ctx.fillText(line, k / 2, k * 0.07);
   if (now() - ui.msgAt < MSG_MS && ui.msg) {
@@ -400,7 +400,7 @@ export default {
     return `${res.winners.map((p) => (p === me ? 'あなた' : pn(p))).join('・')}が同点で1位！（${top}打）`;
   },
   phaseText(s, me) {
-    if (me >= 0 && s.pl[me].done) return 'ほかの人が回り終わるのを待っています…';
+    if (me >= 0 && s.pl[me].done) return 'ほかの人が回り終わるのを<wbr>待っています…';
     return '少ない打数でカップに入れよう！';
   },
   sound() { return null; }, // 自分の音は打ち終わった画面で鳴らす。ほかの人の手は鳴らさない

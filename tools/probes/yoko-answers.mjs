@@ -1,9 +1,9 @@
 // 横向きのスマホで、答え合わせの場面に出る物（早押しの速さの線・みんなの答え など）が、画面の外に出たままにならないかを、早押し・クイズの遊びごとに測る（2027-01-01）。
 //   node tools/play-two.mjs nim --guests 0 --cpus 1 --no-start --script tools/probes/yoko-answers.mjs --timeout 300
-//     遊びを絞る: IDS="goji oxquiz suretsu?type=true"（? の後ろは詳細設定） ／ 絵を残す: PIC=<フォルダ>
+//     遊びを絞る: IDS="goji oxquiz suretsu?type=true"（? の後ろは詳細設定） ／ 大きさを絞る: SIZES="734x342" ／ 絵を残す: PIC=<フォルダ>
 // 石取りの部屋の盤に、CPU どうしで進めた局面を「答える場面 → 答え合わせ」の順で描く。答える場面では、問題と選択肢がいちばん多く見える所まで、人が手で送ったことにする。
 // 1行に、画面の大きさ・遊び・答え合わせのときの送り・速さの線の [上, 下]・画面の外に出た物（名前「字」上-下）を出す。px は画面の上から。
-const SIZES = [[734, 342], [844, 390]];
+const SIZES = (process.env.SIZES ?? '667x375 734x342 844x390').split(' ').map((v) => v.split('x').map(Number)); // 667x375: iPhone SE。幅がいちばん狭い
 const IDS = (process.env.IDS ?? 'goji oxquiz mannaka kage kanjiplus ooi eitango iroji karuta kirigami nazo hitogomi michi oto sakkaku tenkai atodashi flags suretsu suretsu?type=true kanji hiyoko nukekazu anzan nearpin tokei tenbin kakudo cup mizu todofuken katachi').split(' ');
 
 export default async function ({ host, sleep, readyAll }) {
