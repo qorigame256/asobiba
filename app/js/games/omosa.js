@@ -384,7 +384,7 @@ export default {
       }
       clock.append(row);
     }
-    // 待つ（詳細設定 wait）: 番の人だけに出す。相手の番と使い切ったあとも場所は空けておく（番が替わるたびに、盤が約50px上下に動いた。2027-01-02）
+    // 待つ（詳細設定 wait）: 番の人だけに出す。相手の番と使い切ったあとも、押せない薄い形で残す（番が替わるたびに、盤が約50px上下に動いた。2027-01-02）
     const seat = can ? s.turn : Number.isInteger(o.me) && o.me >= 0 && !over ? o.me : null;
     if (s.wait && seat !== null) {
       const w = document.createElement('button');

@@ -5611,7 +5611,8 @@ g.promo-flip { transform-box: fill-box; transform-origin: center; }
 .sio .sio-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 0; margin-bottom: 8px; }
 .sio .sio-bar:empty { display: none; }
 .sio .sio-bar .btn { padding-left: 11px; padding-right: 11px; } /* 3つのボタンを1段に（かなの幅が広い iPhone の字では、幅390でも2段に折れて場所を取った。2027-01-02） */
-.board .keep-room { visibility: hidden; } /* 自分の番だけのボタンの段: ほかの人の番の間は、見えない形で場所だけ取る（盤が上下に動かないように。2027-01-02） */
+.board .keep-room { opacity: .35; pointer-events: none; } /* 自分の番だけのボタンの段: ほかの人の番の間も、押せない薄い形で残す（盤が上下に動かないように。薄く見せるのは 2027-01-02 本人の選択） */
+.board span.keep-room { visibility: hidden; } /* 押し方の字（海戦ゲーム）は、ほかの人の番に読むと間違えるので、場所だけ取る */
 .seat-n { display: inline-block; white-space: nowrap; } /* 人ごとの点のひとまとまり（満ち潮の島・多数決の陣地の info）: 途中で折れない */
 .n2 { display: inline-block; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; } /* 2けたの幅をいつも取る数字 */
 .sio-eb { display: inline-block; min-width: 3.6em; } /* 「あと1回」と「使った」を同じ幅に（4人で、使うたびに折れる所が変わらないように） */

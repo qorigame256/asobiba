@@ -6,6 +6,7 @@
 //   speed・speed-beg … スピードで「どちらも出せません」の見出しが出ている間と、出たあとで、盤の上の端が同じ（speed-beg は初心者マークつき）
 //   again … 招待のリンクの「↻ もう一度」が、1つも届かなければ 10秒＋10秒で押し直せる・1つでも届いていれば30秒待つ（時計は代用品で、時間切れをここから起こす）
 //   review-shio・review-kabe … 終わったあとの「ふりかえり」で、盤の上に空きが残らない・終わりの画面へ戻っても同じ
+//   thin … 満ち潮の島・かべ置きレース・重さの手番で、相手の番の間、自分の番だけのボタンが同じ場所に薄く見えていて押せない・海戦ゲームの押し方の字は見えない
 //   billi … ビリヤードで、ファウルのあと自分の番が来ても、台の上の端が動かない（幅320）
 //   使い方: node tools/run-checks.mjs tools/probes/waku0102-k.mjs [名前 …]
 //     ほかの版を測る: APP=<app のフォルダ> ／ 絵を残す: SHOTS=<名前に付ける字>
@@ -222,8 +223,9 @@ async function review(ctx, id, sel) {
     await q(p, () => { window.__hold = true; });
     const mine = await waitFor(p, () => window.__o.canMove && !window.__G.result(window.__s), null, 15000);
     const held = await q(p, () => document.querySelectorAll('#board .keep-room').length);
+    const now = mine ? '' : await q(p, () => [document.querySelector('#status').innerText, document.querySelector('#room-bar').innerText, document.visibilityState, window.__G.turn(window.__s), window.__o.canMove].join(' ｜ ').replace(/\s+/g, ' ')); // 番が来ないときの手がかり（通信が切れていると打てない）
     await q(p, () => window.__o.onMove({ give: true }));
-    ok(`5 前提（${name}）: 何手か打って参りましたで終わり、「ふりかえり」が出る`, mine && n >= 6 && (await waitFor(p, () => [...document.querySelectorAll('#controls button')].some((b) => b.textContent.includes('ふりかえり')), null, 15000)), [n, mine, held]);
+    ok(`5 前提（${name}）: 何手か打って参りましたで終わり、「ふりかえり」が出る`, mine && n >= 6 && (await waitFor(p, () => [...document.querySelectorAll('#controls button')].some((b) => b.textContent.includes('ふりかえり')), null, 15000)), [n, mine, held, now]);
     await sleep(600); // 終わりの画面の出る動き
     const a = await look();
     await p.click('#controls button:has-text("ふりかえり")');
@@ -241,6 +243,43 @@ async function review(ctx, id, sel) {
       ok(`5 ${name}（${size}）: 終わりの画面へ戻っても、盤の上の空きは元のまま`, Math.abs(z[size].空き - a[size].空き) <= 1, v);
     }
   } finally { await p.context().close(); }
+}
+
+/* ---------- 相手の番の薄いボタン（2027-01-02 本人の選択） ---------- */
+// CPU を止めて相手の番のままにし、自分の番だけのボタンの段が、同じ場所に薄く見えていて、マウスでもキーボードでも押せないことを見る
+const THIN = { shio: ['満ち潮の島', '.sio-bar', 2, ['ebb=true']], kabe: ['かべ置きレース', '.kw-bar', 2, ['gate=true']], omosa: ['重さの手番', '.om-wait', 2, ['wait=true']], kaisen: ['海戦ゲーム', '#board .cc-log br + span', 3, ['players=3']] };
+async function thin(ctx) {
+  const { ok, sleep } = ctx;
+  await Promise.all(Object.entries(THIN).map(async ([id, [name, sel, seats, rules]]) => {
+    const p = await openRoom(ctx, { id, seats, rules });
+    const look = () => q(p, (sel) => {
+      const row = document.querySelector(sel);
+      if (!row) return null;
+      const r = row.getBoundingClientRect(), st = getComputedStyle(row), b = row.matches('button') ? [row] : [...row.querySelectorAll('button')];
+      return { 上と高さ: [Math.round(r.top + scrollY), Math.round(r.height)], 薄さ: Number(st.opacity), 見える: st.visibility === 'visible', 選んだ物: b.map((x) => x.className + x.getAttribute('aria-pressed')).join('｜'), 場所: b.map((x) => { const z = x.getBoundingClientRect(); return [z.left + z.width / 2, z.top + z.height / 2]; }), 選べる: b.filter((x) => { x.focus(); const on = document.activeElement === x; x.blur(); return on; }).length, 局面: JSON.stringify(window.__s) };
+    }, sel);
+    try {
+      await begin(p, id, { fast: 60, auto: false });
+      const put = (stop) => q(p, (stop) => { const s = window.__s, o = window.__o, G = window.__G; if (!o?.canMove) return; if (stop) G.cpuDelay = () => 1e8; o.onMove(G.cpu(s, o.me, { ...Object.fromEntries((G.settings ?? []).map((x) => [x.key, x.def])), ...(s.rules ?? {}), cpu: 'weak' })); }, stop);
+      const end = Date.now() + 20000, mineNow = () => q(p, (sel) => !!window.__o?.canMove && !!document.querySelector(sel), sel);
+      while (!(await mineNow()) && Date.now() < end) { await put(false); await sleep(150); } // 海戦ゲームは、船を置き終わるまで進める
+      ok(`6 前提（${name}）: 自分の番が来る`, await mineNow());
+      await sleep(900);
+      const mine = await look();
+      for (let i = 0; i < 12 && await q(p, () => window.__o.canMove); i++) { await put(true); await sleep(250); } // 続けて動ける遊び（重さの手番）では、相手の番になるまで打つ
+      ok(`6 前提（${name}）: 相手の番で止まる`, await q(p, () => !window.__o.canMove && !window.__G.result(window.__s)));
+      await sleep(900); // 手の動きが終わるまで
+      const a = await look();
+      ok(`6 ${name}: 相手の番も、段の場所と高さが自分の番と同じ`, !!mine && !!a && mine.上と高さ.every((v, i) => Math.abs(v - a.上と高さ[i]) <= 1), [mine?.上と高さ, a?.上と高さ]);
+      if (id === 'kaisen') { ok(`6 ${name}: 押し方の字は、自分の番だけ見える`, mine?.見える && a && !a.見える, [mine, a]); return; }
+      ok(`6 ${name}: 自分の番だけのボタンが、相手の番は薄く見える`, mine.薄さ === 1 && a.見える && a.薄さ === 0.35 && a.場所.length === mine.場所.length, [mine, a]);
+      for (const [x, y] of a.場所) await p.mouse.click(x, y);
+      await sleep(200);
+      const b = await look();
+      ok(`6 ${name}: 薄いボタンを押しても、選んだ物も局面も変わらない`, b.選んだ物 === a.選んだ物 && b.局面 === a.局面, [a.選んだ物, b.選んだ物]);
+      ok(`6 ${name}: 薄いボタンは、キーボードでも選べない（自分の番は選べる）`, a.選べる === 0 && mine.選べる > 0, [mine.選べる, a.選べる]);
+    } finally { await p.context().close(); }
+  }));
 }
 
 /* ---------- ビリヤードのファウルのあと ---------- */
@@ -284,7 +323,7 @@ async function billi(ctx) {
 const T = {
   'band-6': band6, 'band-5': band5, 'band-7': band7, 'said-notch': saidNotch, 'said-2': (ctx) => saidCut(ctx, 2), 'said-3': (ctx) => saidCut(ctx, 3),
   speed: (ctx) => speed(ctx, false), 'speed-beg': (ctx) => speed(ctx, true), again,
-  'review-shio': (ctx) => review(ctx, 'shio', '.sio-grid'), 'review-kabe': (ctx) => review(ctx, 'kabe', '.kw-frame'), billi,
+  'review-shio': (ctx) => review(ctx, 'shio', '.sio-grid'), 'review-kabe': (ctx) => review(ctx, 'kabe', '.kw-frame'), thin, billi,
 };
 export const checks = Object.fromEntries(Object.keys(T).map((n) => [n, { game: 'tictactoe', args: ['--guests', '0', ...APP], max: 120 }]));
 export default kit(T);

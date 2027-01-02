@@ -306,9 +306,9 @@ export default {
     const bar = document.createElement('div');
     bar.className = 'sio-bar';
     root.append(bar);
-    // 相手の番の間も、自分の画面では見えないボタンで場所を空けておく（番が替わるたびに、盤が約55px上下に動いた。2027-01-02）
+    // 相手の番の間も、自分の画面では押せない薄いボタンで残す（番が替わるたびに、盤が約55px上下に動いた。2027-01-02）
     if (can || (!over && Number.isInteger(o.me) && o.me >= 0)) {
-      if (!can) bar.classList.add('keep-room');
+      if (!can) { bar.classList.add('keep-room'); bar.inert = true; } // inert: キーボードでも押せないように
       [[PUT, '⚫ 石を置く'], [UP, '⛰️ 盛る'], [DIG, '⛏️ 掘る']].forEach(([a, label]) => {
         const b = document.createElement('button');
         b.type = 'button';

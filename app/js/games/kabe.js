@@ -423,11 +423,12 @@ export default {
     root.className = 'board kw';
     root.style.setProperty('--n', N);
 
-    // 動く／壁を置く の切り替え（自分の番だけ）。ほかの人の番の間も、自分の画面では見えないボタンで場所を空けておく（番が替わるたびに、盤が約58px上下に動いた。2027-01-02）
+    // 動く／壁を置く の切り替え（自分の番だけ）。ほかの人の番の間も、自分の画面では押せない薄いボタンで残す（番が替わるたびに、盤が約58px上下に動いた。2027-01-02）
     const seat = can ? p : Number.isInteger(o.me) && o.me >= 0 && !over ? o.me : null;
     if (seat !== null) {
       const bar = document.createElement('div');
       bar.className = 'kw-bar' + (can ? '' : ' keep-room');
+      bar.inert = !can; // キーボードでも押せないように
       const tab = (mode, text, disabled) => {
         const b = document.createElement('button');
         b.type = 'button';
