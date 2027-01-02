@@ -19,7 +19,7 @@
 //   隠している間は「石の数はひみつ（終わったら出ます）」と出す。ふりかえりの途中の局面は終わっていないので隠れたまま。CPU は変えない。
 //   人数・盤の大きさ・四隅封印・穴あき盤・角でもう1手と一緒に使える。
 
-import { CPU_SETTING, TAP_PEEK_SETTING, boardCpu, boardJudge, mulberry32, col, footMark } from './util.js';
+import { CPU_SETTING, TAP_PEEK_SETTING, boardCpu, boardJudge, mulberry32, col, footMark, noteLine } from './util.js';
 
 const N8 = 8; // 3〜4人はいつも 8×8
 const DIRS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
@@ -314,9 +314,9 @@ export default {
     const secret = '<span class="rv-score">石の数はひみつ（終わったら出ます）</span>';
     if (s.n > 2) {
       const c = count(s.board, s.n);
-      let html = hidden ? secret : '<span class="rv-score">' + c.map((v, p) => `<span class="rv-mini p${col(p)}"></span>${this.players[col(p)]} <span data-roll="rv${p}" data-v="${v}">${v}</span>`).join('　') + '</span>';
-      if (s.again && !over) html += `<br>${this.players[col(s.turn)]}は角を取ったので、もう1回！`;
-      if (!over && !legalMoves(s.board, s.turn, s.closed).length) html += `<br>${this.players[col(s.turn)]}ははさめる所がないので、石のとなりならどこにでも置けます`;
+      let html = hidden ? secret : '<span class="rv-score many">' + c.map((v, p) => `<span class="rv-mini p${col(p)}"></span>${this.players[col(p)]} <span data-roll="rv${p}" data-v="${v}">${v}</span>`).join('<i class="rv-gap"></i>') + '</span>';
+      const near = !over && !legalMoves(s.board, s.turn, s.closed).length; // はさめる所が無い: 石のとなりならどこにでも置ける
+      if (!over) html += noteLine(s.again ? `${this.players[col(s.turn)]}は角でもう1回！${near ? '石のとなりに置けます' : ''}` : near ? `${this.players[col(s.turn)]}ははさめないので、石のとなりに置けます` : '');
       return html;
     }
     // 黒・白の数は石の色で並べる（続けて遊ぶ間は白の席が先手になることがあり、席の番号の順のままでは黒白が逆に出た。2026-11-13 Codex の点検）
@@ -324,9 +324,9 @@ export default {
     count(s.board).forEach((v, p) => { byColor[col(p)] = v; });
     const [b, w] = byColor;
     let html = hidden ? secret : `<span class="rv-score"><span class="rv-mini p0"></span>黒 <span data-roll="rv0" data-v="${b}">${b}</span><span class="rv-dash">−</span><span data-roll="rv1" data-v="${w}">${w}</span> 白<span class="rv-mini p1"></span></span>`;
-    if (s.again && !over) html += `<br>${this.players[col(s.turn)]}は角を取ったので、もう1回！`;
-    if (s.missed != null && !over) html += `<br>${this.players[col(s.missed)]}は角を取りましたが、続けて置ける場所がないので${this.players[col(s.turn)]}の番です`;
-    if (s.passed !== null && !over) html += `<br>${this.players[col(s.passed)]}は置ける場所がないのでパスです`;
+    if (!over) html += noteLine(s.again ? `${this.players[col(s.turn)]}は角を取ったので、もう1回！`
+      : s.missed != null ? `${this.players[col(s.missed)]}は続けて置ける場所がないので${this.players[col(s.turn)]}の番です`
+        : s.passed !== null ? `${this.players[col(s.passed)]}は置ける場所がないのでパスです` : '');
     return html;
   },
 

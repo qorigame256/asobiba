@@ -13,7 +13,7 @@
 // 手: { p: -1, t: 'go' | 'open' | 'close' } / { p, t: 'in', r: 何回目, keys: [押したボタン 0〜3 …] }（1回に1人1度だけ）
 
 import { mulberry32, noHold } from './util.js';
-import { since, scoreChips, timeBar, cpuAt } from './party.js';
+import { since, scoreChips, timeBar, cpuAt, fitLand } from './party.js';
 import { play } from '../sound.js';
 
 const MAX = 30;
@@ -222,6 +222,8 @@ export default {
     card.className = 'kj-card';
     wrap.append(card);
     root.append(wrap);
+    // 横向きの低い画面では、4枚の板が光り始める前に全部見えるように、「よーい…」から板の場所を見せておく（2027-01-02。style.css の「見て押す遊び」）
+    if (!ended) fitLand(keyOf(s, s.phase === 'shown' ? 'fit:shown' : 'fit'), card, card);
 
     if (s.phase === 'ready') {
       const how = s.rules.reverse === 'all' ? '光る順番を覚えて、逆から押してください' : s.rules.reverse === 'mix' ? '光る順番を覚えてください（2回目・4回目…は逆から押します）' : '光る順番を覚えてください';

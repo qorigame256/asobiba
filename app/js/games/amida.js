@@ -20,7 +20,7 @@
 // 手: { p, t: 'line', r, c } / { p, t: 'hide', r, c } / { p: -1, t: 'reveal' | 'next' }
 
 import { mulberry32, shuffle, tapUp } from './util.js';
-import { scoreChips, leaders, winnersText, SEAT_COLORS } from './party.js';
+import { scoreChips, leaders, winnersText, SEAT_COLORS, fitLand } from './party.js';
 
 export const COLS = 5;
 export const ROWS = 12;
@@ -316,7 +316,7 @@ export default {
       }
     }
     const box = document.createElement('div');
-    box.className = 'am-board';
+    box.className = 'am-board land-fig';
     box.append(svg);
     root.append(box);
 
@@ -342,6 +342,7 @@ export default {
         : `${head}${nameP(this.turn(s))}が線を引いています（いまの道なら\u00a0${pt(now)}\u2060点）`;
     }
     root.append(msg);
+    fitLand(`amida:${s.seed}:${s.round}${shown ? ':shown' : ''}`, box, msg);
     if (!wait) return;
     traceTimer = setTimeout(() => {
       if (!svg.isConnected) return;

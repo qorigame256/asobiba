@@ -15,7 +15,7 @@
 //   cpu-face     … 結果の画面と待合室の成績表で、CPU の名前の前の 🤖 が顔の絵に替わっている
 // 壊す確認の計画は tools/break-plans/unverified-1222c-*.json（組ごとに5つ）。
 // エアホッケーの2つは、net.js と hockey.js を読み込むときに1行ずつ足した中身に差し替えて（page.route）読み直す（本体は変えない。足す行は unverified-1210.mjs の hk と同じ）。
-import { kit, q, waitFor, startGame, grabState } from '../probe-kit.mjs';
+import { kit, q, waitFor, startGame, grabState, armCpu, holdCpu, freeCpu } from '../probe-kit.mjs';
 
 const solo = ['--guests', '0', '--cpus', '1'], g1 = ['--guests', '1'], low = ['--size', '375x667'];
 export const checks = {
@@ -268,10 +268,12 @@ async function tokeiFinger(ctx) {
 async function sortHand(ctx, id, sel) {
   const { host, ok, sleep, shot } = ctx;
   await grabState(host, id);
+  await armCpu(host);
   await startGame(ctx);
   ok('前提: 手札が出る', await waitFor(host, (sel) => document.querySelectorAll(`${sel} > *`).length >= 5, sel, 20000));
   await sleep(3500); // 配る動きが終わるまで
   const cards = () => q(host, (sel) => [...document.querySelectorAll(`${sel} > *`)].map((e) => { const r = e.getBoundingClientRect(); return { k: e.dataset.fly, x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, h: r.height, sel: e.classList.contains('selected') }; }), sel);
+  await holdCpu(host); // つまんでいる途中にほかの人の手が届くと元の並びに戻る（2026-11-16 からの決まり）ので、並べ替えの間は CPU に待ってもらう
   await q(host, (sel) => document.querySelector(sel).scrollIntoView({ block: 'center' }), sel);
   await sleep(400);
   const f = await fingers(host);
@@ -296,6 +298,7 @@ async function sortHand(ctx, id, sel) {
   await sleep(500);
   const c = await cards();
   ok('3 縦になでても、並びは変わらず、選ばれもしない', has(c) && c.every((x) => !x.sel), { b: keys(b), c: keys(c) });
+  await freeCpu(host);
   // ほかの人の手で局面が進んでも残る（自分の番なら、待っていれば進まないので、その分は打つ）
   const m0 = await q(host, () => JSON.stringify(window.__s).length + ':' + (window.__s.plays ?? window.__s.step));
   const go = async () => {

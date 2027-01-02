@@ -22,7 +22,7 @@
 //   r が今の回と同じで、その人がまだ決めていないときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
 import { mulberry32, tapUp } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS, replaySteps, restartReplay, seen, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, SEAT_COLORS, replaySteps, restartReplay, seen, cpuAt, fitLand } from './party.js';
 import { play } from '../sound.js';
 
 // みんなの風船が一斉にふくらみ直す（2026-12-08 の UI・UX の27回目。本人がおすすめを選んだ。party-games.md）
@@ -236,7 +236,11 @@ export default {
       card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">押すたびに1点。割れたらその回は0点。風船はみんな同じ強さ・全${s.total}回${more}</div>`;
       return;
     }
-    if (s.phase === 'shown') { card.append(this.reveal(s, me, o, left > 0 ? rk : null, fsMs)); return; }
+    if (s.phase === 'shown') {
+      card.append(this.reveal(s, me, o, left > 0 ? rk : null, fsMs));
+      fitLand(`${rKey(s)}:shown`, card, card);
+      return;
+    }
 
     const key = rKey(s);
     const pop = s.pops[s.r];
@@ -255,7 +259,7 @@ export default {
     const loc = me !== null ? local.get(lk) : null;
     const done = () => loc.sent || s.stops[me] !== null;
     const stage = document.createElement('div');
-    stage.className = 'fs-stage';
+    stage.className = 'fs-stage land-fig';
     const count = document.createElement('div');
     count.className = 'fs-count';
     card.append(stage, count);
@@ -332,6 +336,7 @@ export default {
     row.append(pump, stop);
     wrap.append(row, note);
     paint();
+    fitLand(key, stage, note);
     if (loc && !done()) {
       // 時間が来たら、その時の回数で決める
       setTimeout(() => {

@@ -83,7 +83,7 @@ const armSet = (p) => q(p, () => {
 async function jump(ctx, s, p = ctx.host) {
   const k = (ctx.__k = (ctx.__k ?? 0) + 1);
   await q(p, ([s, k]) => { window.__free = true; try { window.__o.onMove({ t: '__set', s: { ...s, __k: k } }); } finally { window.__free = false; } }, [s, k]);
-  const got = await Promise.all(ctx.pages.map((x) => waitFor(x, (k) => window.__s.__k === k, k, 15000))); // 中継の混み具合で、数秒遅れて届くことがある
+  const got = await Promise.all(ctx.pages.map((x) => waitFor(x, (k) => window.__s?.__k === k, k, 15000))); // 中継の混み具合で、数秒遅れて届くことがある
   if (!got.every(Boolean)) ctx.ok('前提: 作った局面が全部の画面に届く', false, got);
 }
 // 待合室で CPU を1人足す（--cpus は、ゲストが入る前に、足りない分を補う CPU に足されるので、人2人 + CPU 1人にならないことがある）

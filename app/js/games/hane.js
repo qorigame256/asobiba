@@ -23,7 +23,7 @@
 // 手: { p: -1, t: 'serve' | 'drop', n } / { p, t: 'hit', n: 何本目の羽根か, ms: 羽根が出てから押すまで } / { p, t: 'miss', n }
 //   n が今の羽根と同じで、p がいま受ける人のときだけ受け付けるので、同じ手が2回届いても2回目は反則になる。
 
-import { since, scoreChips, SEAT_COLORS, cpuFrom } from './party.js';
+import { since, scoreChips, SEAT_COLORS, cpuFrom, fitLand, landCap } from './party.js';
 import { glyphs } from './util.js';
 
 export const INK_MAX = 5;
@@ -201,7 +201,7 @@ export default {
     const W = 360;
     const H = 330;
     const cv = document.createElement('canvas');
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = landCap(1, 1) < Infinity ? 2 : Math.min(2, window.devicePixelRatio || 1); // 横向きの低い画面では絵を大きく出すので、細かさ1倍の PC でもぼやけないように
     cv.width = W * dpr;
     cv.height = H * dpr;
     cv.className = 'hn-canvas';
@@ -209,6 +209,7 @@ export default {
     const msg = document.createElement('div');
     msg.className = 'kj-sub hn-msg';
     card.append(msg);
+    if (s.phase !== 'end') fitLand(`hane:${s.seed}:${s.ink.reduce((a, b) => a + b, 0)}`, cv, wrap); // 横向きの低い画面では、絵とボタンが全部見える所まで送る（だれかが落とすたびに1度だけ。打ち合っている間は動かさない。2027-01-02。style.css の「見て押す遊び」）
     const g = cv.getContext('2d');
     g.scale(dpr, dpr);
     // 席の位置: 自分（観戦なら席0）を下のまんなかに、ほかの人を上の弧に並べる

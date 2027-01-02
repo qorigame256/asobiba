@@ -28,7 +28,7 @@
 //   at の k と x は通算の数で送る（同じ手が2回届いても2回目は弾ける）。ms は問題が出てから解除までの時間で、まちがいの分は入れない。
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, timeUp, cutName, cpuAt, cpuFrom, fitInView, fitOnce } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, timeUp, cutName, cpuAt, cpuFrom, fitInView, fitOnce, renameEls } from './party.js';
 import { play } from '../sound.js';
 
 const READY_MS = 3000;
@@ -579,6 +579,7 @@ export default {
     const list = document.createElement('div');
     list.className = 'kjo-aims';
     const can = o.canMove && s.aim[me] === null;
+    const my = ui, names = []; // 途中で席の人が替わったら、名前の字だけを替える（押している途中のボタンは作り直さない。2027-01-02）
     let sent = false;
     s.scores.forEach((v, q) => {
       if (q === me) return;
@@ -586,6 +587,7 @@ export default {
       b.type = 'button';
       b.className = 'btn secondary' + (s.aim[me] === q ? ' picked' : '');
       b.innerHTML = `<b>${esc(o.names[q])}</b><small>${v}点</small>`;
+      names.push([q, b.firstChild]);
       b.disabled = !can;
       b.onclick = () => {
         if (!can || sent || since(key) >= AIM_MS) return;
@@ -598,7 +600,9 @@ export default {
     });
     const note = document.createElement('p');
     note.className = 'cc-log';
-    note.textContent = s.aim[me] === null ? '決めなければ、次の席の人をねらいます' : `${o.names[s.aim[me]]} をねらいます。みんなを待っています…`;
+    const noteText = () => (s.aim[me] === null ? '決めなければ、次の席の人をねらいます' : `${my.o.names[s.aim[me]]} をねらいます。みんなを待っています…`);
+    note.textContent = noteText();
+    my.sync = () => { renameEls(names, (q) => my.o.names[q]); if (s.aim[me] !== null) renameEls([[0, note]], noteText); };
     wrap.append(list, note);
     if (!can) return;
     fitOnce(key, card, list); // 低い画面でも、ねらう相手のボタンまで見えるように

@@ -26,7 +26,7 @@
 //   下げて陸に戻ったマスは、ただの陸（流された石は戻らない）。ありのときだけ局面に ebb: [席ごとの残りの回数]・low を持つ（なしなら今までと同じ局面）。
 //   last は { a: EBB, c: -1, q }。
 
-import { CPU_SETTING, TAP_PEEK_SETTING, mulberry32, col } from './util.js';
+import { CPU_SETTING, TAP_PEEK_SETTING, mulberry32, col, noteLine } from './util.js';
 
 const N = 7;
 const CELLS = N * N;
@@ -265,7 +265,8 @@ export default {
     const cnt = countOf(s);
     const R = roundsOf(s.n);
     const over = s.tide >= R;
-    let html = cnt.map((x, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="sio${p}" data-v="${s.pts[p]}">${s.pts[p]}</span>点</b><small>（石${x.k}）</small>`).join('　');
+    // seat-n・n2（style.css）: 人ごとの区切りの所でだけ折り返し、数が2けたになっても幅を変えない（途中で段が折れて盤が動かないように。2027-01-02）
+    let html = cnt.map((x, p) => `<span class="seat-n"><b class="pl p${col(p)}">${this.players[col(p)]} <span class="n2" data-roll="sio${p}" data-v="${s.pts[p]}">${s.pts[p]}</span>点</b><small>（石<span class="n2">${x.k}</span>）</small></span>`).join('　');
     // 潮の目盛り（2026-11-30 の UI・UX の15回目）: 「潮 3　あと4回上がる（高さ 8 以上なら最後まで残る）」の一行を、R 個の目盛りの帯にした。
     // 上がった目盛りは青、いま上がったばかりの1つは .now（render が水の満ちる動きを付ける）。右の端に「◯〜 残る」（この高さ以上のマスは最後まで沈まない）
     if (s.gave !== undefined) { /* 参りましたで終わった */ } else if (over) html += '<br>潮が満ちきった';
@@ -277,8 +278,7 @@ export default {
       html += `<br><span class="sio-tide" role="img" aria-label="潮 ${lv}　あと${R - s.tide}回上がる（高さ ${safe} 以上なら最後まで残る）">`
         + `<b aria-hidden="true">🌊 <span data-roll="sioT" data-v="${lv}">${lv}</span></b><span class="sio-seg" aria-hidden="true">${seg}<em>${safe}〜 残る</em></span></span>`;
     }
-    if (s.ebb && !over) html += `<br><small>引き潮: ${s.ebb.map((v, q) => `${this.players[col(q)]} ${v ? 'あと1回' : '使った'}`).join('　')}</small>`;
-    if (s.last?.a === EBB) html += `<br><small>${this.players[col(s.last.q)]}が潮を1段下げた</small>`;
+    if (s.ebb && !over) html += `<br><small>引き潮: ${s.ebb.map((v, q) => `${this.players[col(q)]} <span class="sio-eb">${v ? 'あと1回' : '使った'}</span>`).join('　')}</small>`;
     if (over) {
       const res = this.result(s);
       const w = res.winner;
@@ -286,8 +286,9 @@ export default {
         html += cnt.some((x, q) => q !== w && s.pts[q] === s.pts[w] && x.k === cnt[w].k) ? '<br><small>点と石の数が並んだので、石の高さの合計で決めた</small>' : '<br><small>点が並んだので、残った石の数で決めた</small>';
       }
     }
-    if (s.gain) html += `<br><small>潮が上がった: ${s.gain.map((g, q) => `${this.players[col(q)]} +${g}`).join('　')}</small>`;
-    if (s.washed?.length) html += `<br><small>${s.washed.length}個の石が流された</small>`;
+    // 潮の一言は1行にまとめる（前は潮が上がる手で1〜3行増え、13手で12回、盤が上下に動いた。2027-01-02）
+    const note = [s.last?.a === EBB ? this.players[col(s.last.q)] + (s.gain ? 'の引き潮' : 'が潮を1段下げた') : '', s.gain ? (s.last?.a === EBB ? '' : s.washed?.length ? '🌊 ' : '潮が上がった ') + s.gain.map((g, q) => `${this.players[col(q)]} +${g}`).join('\u2002') : '', s.washed?.length ? `${s.washed.length}個流された` : ''].filter(Boolean);
+    if (!over || note.length) html += noteLine(note.join('・'));
     return html;
   },
 
@@ -305,7 +306,9 @@ export default {
     const bar = document.createElement('div');
     bar.className = 'sio-bar';
     root.append(bar);
-    if (can) {
+    // 相手の番の間も、自分の画面では見えないボタンで場所を空けておく（番が替わるたびに、盤が約55px上下に動いた。2027-01-02）
+    if (can || (!over && Number.isInteger(o.me) && o.me >= 0)) {
+      if (!can) bar.classList.add('keep-room');
       [[PUT, '⚫ 石を置く'], [UP, '⛰️ 盛る'], [DIG, '⛏️ 掘る']].forEach(([a, label]) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -315,11 +318,12 @@ export default {
         b.onclick = () => { ui = { ...ui, act: a }; this.render(root, s, { ...o, fresh: false }); }; // 選んだだけなので、前の手の動きをくり返さない
         bar.append(b);
       });
-      if (canEbb(s)) { // 引き潮（詳細設定 ebb）: 押したらすぐ打つ（マスを選ばない手。重さの手番の「待つ」と同じ形）
+      if (s.ebb) { // 引き潮（詳細設定 ebb）: 押したらすぐ打つ（マスを選ばない手。重さの手番の「待つ」と同じ形）。使えないときも押せない形で残す
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn secondary';
         b.textContent = '🌊 引き潮（1回だけ）';
+        b.disabled = !can || !canEbb(s);
         b.onclick = () => o.onMove(EBB * CELLS);
         bar.append(b);
       }

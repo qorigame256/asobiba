@@ -1,0 +1,162 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-k.mjs",
+    "tools/probes/waku0102-d.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_ONLY": "said-2",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-k.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "順番の帯: 広い画面でも6人を2段にする",
+      "file": "app/css/style.css",
+      "old": "{ --per: 6; --arw: 122px; }",
+      "new": "{ --per: 3; --arw: 74px; }",
+      "expect": [
+        "band-6"
+      ]
+    },
+    {
+      "name": "順番の帯: 広い画面でも5人を2段にする",
+      "file": "app/css/style.css",
+      "old": "{ --per: 5; --arw: 98px; }",
+      "new": "{ --per: 3; --arw: 50px; }",
+      "expect": [
+        "band-5"
+      ]
+    },
+    {
+      "name": "順番の帯: 言葉の無い札の高さを取らない",
+      "file": "app/css/style.css",
+      "old": "min-height: calc(30px + 3.87rem);",
+      "new": "min-height: 0;",
+      "expect": [
+        "band-7"
+      ]
+    },
+    {
+      "name": "吹き出し: 2人の札を3枚分の幅のままにする",
+      "file": "app/css/style.css",
+      "old": ".turn-band.has-said:not(:has(> :nth-child(4))), ",
+      "new": "",
+      "expect": [
+        "said-2"
+      ]
+    },
+    {
+      "name": "吹き出し: 長い言葉の字を縮めない",
+      "file": "app/css/style.css",
+      "old": "clamp(.55rem, calc((clamp(68px",
+      "new": "clamp(.72rem, calc((clamp(68px",
+      "expect": [
+        "said-3"
+      ]
+    },
+    {
+      "name": "吹き出し: 字をいくらでも小さくする",
+      "file": "app/css/style.css",
+      "old": "clamp(.55rem, calc((clamp(68px",
+      "new": "clamp(.3rem, calc((clamp(68px",
+      "expect": [
+        "said-3"
+      ]
+    },
+    {
+      "name": "吹き出し: 札の左右の余白を詰めない",
+      "file": "app/css/style.css",
+      "old": ".turn-card { padding-inline: 4px; width",
+      "new": ".turn-card { width",
+      "expect": [
+        "said-3"
+      ]
+    },
+    {
+      "name": "スピード: 長い見出しを縮めない",
+      "file": "app/js/main.js",
+      "old": "(!game.realtime || BEG_GAMES.has(S.gameId))",
+      "new": "!game.realtime",
+      "expect": [
+        "speed",
+        "speed-beg"
+      ]
+    },
+    {
+      "name": "もう一度: 1つも届かなくても30秒待つ",
+      "file": "app/index.html",
+      "old": "!left ? 0 : left === files.length ? 10000 : 30000",
+      "new": "left ? 30000 : 0",
+      "expect": [
+        "again"
+      ]
+    },
+    {
+      "name": "もう一度: 1つ届いていても10秒で見切る",
+      "file": "app/index.html",
+      "old": "!left ? 0 : left === files.length ? 10000 : 30000",
+      "new": "left ? 10000 : 0",
+      "expect": [
+        "again"
+      ]
+    },
+    {
+      "name": "ふりかえり: 自分の番だけのボタンの場所を残す",
+      "file": "app/js/main.js",
+      "old": "for (const e of el('board').querySelectorAll('.keep-room')) e.remove();",
+      "new": "",
+      "expect": [
+        "review-shio",
+        "review-kabe"
+      ]
+    },
+    {
+      "name": "ビリヤード: 手玉を置くときも、ファウルのわけを並べる",
+      "file": "app/js/games/billiards.js",
+      "old": "ui.mine && s.hand && !wait ? (s.last?.foul ? 'ファウル！　' : '') + '手玉を好きな所に置ける' : lastTxt;",
+      "new": "(lastTxt ? lastTxt + '　' : '') + (ui.mine && s.hand && !wait ? '手玉を好きな所に置ける' : '');",
+      "expect": [
+        "billi"
+      ]
+    },
+    {
+      "name": "順番の帯: 広い画面でも7人を2段にする",
+      "file": "app/css/style.css",
+      "old": "{ --per: 7; --arw: 146px; }",
+      "new": "{ --per: 3; --arw: 74px; }",
+      "expect": [
+        "band-7"
+      ]
+    },
+    {
+      "name": "吹き出し: 切り欠きの分を、札の幅から引かない",
+      "file": "app/css/style.css",
+      "old": "- max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))",
+      "new": "- 32px",
+      "expect": [
+        "said-notch"
+      ]
+    }
+  ]
+}

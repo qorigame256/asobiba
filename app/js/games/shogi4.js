@@ -330,7 +330,7 @@ export function info(s) {
   if (s.last?.note) parts.push(`${s.ply}手目 ${s.last.note}`);
   if (s.result) parts.push(s.result.reason);
   else if (inCheck(s.board, s.alive, s.turn)) parts.push('<b class="sg-check-text">王手！（玉が取られそう）</b>');
-  return parts.join('　');
+  return parts.join('　') || '　'; // 1手目の前も1行空けておく（shogi.js の info と同じ）
 }
 
 /* ---------- 画面（3人将棋と同じ SVG の部品と見た目を使う。style.css の .sg3-…） ---------- */

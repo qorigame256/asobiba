@@ -44,7 +44,7 @@
 //     おまけ4点 つよいどうし 15・61・84、ふつうどうし 35・96・29（2番手に大きく寄る）／おまけ3点 つよいどうし 101・59・0、ふつうどうし 61・99・0（合わせて 162・158）。
 //   動かす手は CPU どうしで1局に 1.3〜1.9回使った。強さの順（2人・60局。強い方の勝ち・負け）: ふつう-よわい 54・4、つよい-ふつう 41・9（おまけ4点で測った）。
 
-import { CPU_SETTING, TAP_PEEK_SETTING, col, mulberry32, shuffle, judgeOf } from './util.js';
+import { CPU_SETTING, TAP_PEEK_SETTING, col, mulberry32, shuffle, judgeOf, noteLine } from './util.js';
 
 const ZONES = 5;
 const CAP = 5;
@@ -591,6 +591,7 @@ export default {
     if (r && s.n === 2 && !s.tog) return r.winner === null ? 0 : r.winner === 0 ? 100 : -100;
     return judge2(s);
   },
+  judgeLate(s) { return s.n === 2 && !s.tog && !s.big && shiftOpen(s); }, // 2人とも石を動かし終えたら数えられる（動かさずに終わることもある）
 
   init({ rules = {}, seed = 0 } = {}) {
     const n = [2, 3, 4].includes(rules.players) ? rules.players : 2;
@@ -618,24 +619,26 @@ export default {
     // 陣地が決まった手では、点の札が飛んで着くころまで前の数のまま待つ（main.js の rollNums）。参りましたの手では札が飛ばない
     const took = s.gave === undefined && (s.tog ? !!s.rev && s.pend.every((x) => x === null) && s.rev.picks.some((z) => doneAt(s, z)) : Number.isInteger(s.last) && doneAt(s, s.last));
     const wait = took ? ` data-roll-wait="${regroupAt(s) + TAG_MS}"` : '';
-    return sc.map((v, p) => `<b class="pl p${col(p)}">${this.players[col(p)]} <span data-roll="tsu${p}" data-v="${v}"${wait}>${v}</span>点</b>`
+    // seat-n・n2（style.css）と、使った人の「大きな石」「動かす」を見えない形で残すこと: 人ごとの段の折れ方を変えない（途中で段が減って盤が動かないように。2027-01-02）
+    const tag = (on, text, title) => `<small class="tsu-bonus"${on ? ` title="${title}"` : ' style="visibility:hidden"'}>${text}</small>`;
+    const open = !this.result(s);
+    return sc.map((v, p) => `<span class="seat-n"><b class="pl p${col(p)}">${this.players[col(p)]} <span class="n2" data-roll="tsu${p}" data-v="${v}"${wait}>${v}</span>点</b>`
       + (s.bonus[p] ? `<small class="tsu-bonus">おまけ${s.bonus[p]}</small>` : '')
-      + (bigLeft(s, p) && !this.result(s) ? '<small class="tsu-bonus" title="大きな石がまだある">大きな石</small>' : '')
-      + (shiftLeft(s, p) && !this.result(s) ? '<small class="tsu-bonus" title="石を動かす手がまだある">動かす</small>' : '')
-      + (s.tog && !this.result(s) ? `<small class="tsu-pick">${s.pend[p] !== null ? '✓' : '…'}</small>` : '')).join('　')
+      + (s.big && open ? tag(bigLeft(s, p), '大きな石', '大きな石がまだある') : '')
+      + (s.shift && open ? tag(shiftLeft(s, p), '動かす', '石を動かす手がまだある') : '')
+      + (s.tog && open ? `<small class="tsu-pick">${s.pend[p] !== null ? '✓' : '…'}</small>` : '') + '</span>').join('　')
       + (s.tog ? this.bounceText(s) : '')
-      + (s.mv && s.gave === undefined ? `<br><small>${this.players[col(s.mv.p)]}が ${s.pts[s.mv.f]}点の陣地から ${s.pts[s.mv.t]}点の陣地へ石を動かした</small>` : '');
+      + (s.shift && open ? noteLine(s.mv ? `${this.players[col(s.mv.p)]}が石を ${s.pts[s.mv.f]}点から ${s.pts[s.mv.t]}点の陣地へ動かした` : '') : '');
   },
 
   // 一斉に置く: 直前に開いた回で、空きより多く来て締め切った陣地（だれの石がはじかれたか）
   bounceText(s) {
-    if (!s.rev) return '';
     const out = [];
-    for (let i = 0; i < ZONES; i++) {
+    for (let i = 0; i < ZONES && s.rev; i++) {
       const who = s.rev.picks.map((z, p) => (z === i && !s.rev.got[p] ? p : -1)).filter((p) => p >= 0);
-      if (who.length) out.push(`${s.pts[i]}点の陣地に ${who.map((p) => this.players[col(p)]).join('・')} が重なって締め切り`);
+      if (who.length) out.push(`${s.pts[i]}点（${who.map((p) => this.players[col(p)]).join('・')}）`);
     }
-    return out.length ? `<br><small>${out.join('／')}</small>` : '';
+    return out.length || !this.result(s) ? noteLine(out.length ? `${out.length > 1 ? '' : '重なって'}締め切り: ${out.join('　')}` : '') : '';
   },
 
   render(root, s, o) {

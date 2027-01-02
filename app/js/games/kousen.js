@@ -125,6 +125,8 @@ export function gainOf(k, mir, pt) {
 
 const STEP = 55; // 光が1マス進む時間（ms）
 const FIRE_MS = 300; // 光る前の「ため」（render の FIRE）
+const SEN_MS = 400; // 光が着いてから「先」の印が滑り出すまで
+const SLIDE_MS = 650; // 「先」の印が滑る長さ
 let ui = { orient: 1 }; // orient: 置く鏡の向き（1 ／・2 ＼。端末ごとに覚える）
 
 const COUNT_GAP = 260; // 数え上げで人が替わる間
@@ -154,9 +156,9 @@ export default {
     });
   },
 
-  // 光った手のあとは、光が走って色が付き、「先」の印が滑り終わるまで待つ（400＋650＋少し。続けて同じ人の番なので、CPU がすぐ打つと光が途中で消えた。2026-12-25）
+  // 光った手のあとは、光が走って色が付き、「先」の印が滑り終わり、「もう1手！」が出て読めるまで待つ（続けて同じ人の番なので、CPU がすぐ打つと光が途中で消えた。2026-12-25）
   cpuDelay(s) {
-    return s.ply % 2 === 0 && s.lit > 0 ? FIRE_MS + (Math.max(s.beams[0].length, s.beams[1].length) + 1) * STEP + 1100 : undefined;
+    return s.ply % 2 === 0 && s.lit > 0 ? FIRE_MS + (Math.max(s.beams[0].length, s.beams[1].length) + 1) * STEP + SEN_MS + SLIDE_MS + 900 : undefined;
   },
 
   // 形勢: 色のマスの差と次に光る分を2手先まで読む
@@ -339,6 +341,15 @@ export default {
       sen.textContent = '先';
       sen.setAttribute('aria-hidden', 'true');
       lamps[senFrom].append(sen);
+      // 光ったあとは、いま打った人がまた打つ番（turnAt）。その人の出口の横（「先」の印の反対側）に「もう1手！」を出す（2027-01-02 本人の決定。重さの手番・点と線とそろえる）。
+      // 新しい手かどうかでなく局面で決める（途中から開いた画面・描き直した画面でも出るように）。光が走る画面では、「先」の印が滑り終わってから跳ねて出す
+      // （時刻で決めると、画面が一瞬止まったときに、滑る前に出た）
+      const again = document.createElement('span');
+      again.className = 'ksn-again' + (anim ? ' in' : '');
+      again.textContent = 'もう1手！';
+      again.setAttribute('data-noghost', '');
+      const showAgain = () => lamps[s.turn].append(again);
+      if (s.lit > 0 && s.ply % 2 === 0 && senFrom === firstNow) showAgain();
       if (senFrom !== firstNow) {
         // 光り終わったら次の回の先の人の出口へ滑らせる。測るのは描き直しが済んでから（render の途中で大きさを読まない。CLAUDE.md の「壊しやすい所」）
         setTimeout(() => {
@@ -346,9 +357,10 @@ export default {
           const a = sen.getBoundingClientRect();
           lamps[firstNow].append(sen);
           const b = sen.getBoundingClientRect();
-          sen.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: `translate(${(a.left - b.left) / 2}px, ${(a.top - b.top) / 2}px) scale(1.25)`, offset: 0.5 }, { transform: 'none' }],
-            { duration: 650, easing: 'cubic-bezier(.4, 0, .2, 1)' });
-        }, FIRE + (longest + 1) * STEP + 400);
+          const slide = sen.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: `translate(${(a.left - b.left) / 2}px, ${(a.top - b.top) / 2}px) scale(1.25)`, offset: 0.5 }, { transform: 'none' }],
+            { duration: SLIDE_MS, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+          slide.onfinish = showAgain;
+        }, FIRE + (longest + 1) * STEP + SEN_MS);
       }
     }
     // 決着のあとの盤の下の数（数え上げの間は0から増える）。決着の前も隠した入れ物を置く（最後の1手の2回押しで、ghostOne が決着した盤と子の数で並びを比べるため）

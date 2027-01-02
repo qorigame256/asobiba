@@ -542,7 +542,7 @@ function drawHead(fresh) {
   const info = document.createElement('p');
   info.className = 'cc-log bl-info';
   const lastTxt = wait ? '' : shotMsg(s);
-  info.textContent = over ? '' : (lastTxt ? lastTxt + '　' : '') + (ui.mine && s.hand && !wait ? '手玉を好きな所に置ける' : '');
+  info.textContent = over ? '' : ui.mine && s.hand && !wait ? (s.last?.foul ? 'ファウル！　' : '') + '手玉を好きな所に置ける' : lastTxt; // 自分が置く番は短く（わけも並べると幅320で2行になり、台が23px 下がった）
   chips.scrollLeft = ui.chips.scrollLeft;
   ui.chips.replaceWith(chips);
   ui.info.replaceWith(info);
@@ -770,7 +770,9 @@ export default {
     const me = meOf(o);
     const myTurn = me !== null && s.winner === null && s.turn === me && o.canMove;
     const key = `${s.seed}:${me}`;
-    const fresh = !(ui?.key === key && root.contains(ui.canvas));
+    const held = !!ui && root.contains(ui.canvas), fresh = !(ui?.key === key && held);
+    // 転がっている最中に空いた席へ入った画面は、作り直しても転がりの続きから見せる（切ると、玉が止まった所へ飛び、結果がほかの人より先に見える。2027-01-02）
+    const keep = fresh && held && ui.seed === s.seed && s.winner === null && !ui.anim?.send ? ui : null, cut = fresh && !keep;
     if (fresh) {
       root.innerHTML = '';
       root.className = 'board ac bl';
@@ -781,7 +783,7 @@ export default {
       wrap.append(canvas);
       const chips = document.createElement('div'), info = document.createElement('p'); // 中身は下の drawHead が入れる
       root.append(chips, info, wrap);
-      ui = { key, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: null, aim: null, place: null, msg: '', msgAt: -1e9, shown: s.shots };
+      ui = { key, seed: s.seed, canvas, ctx: canvas.getContext('2d'), chips, info, wrap, me, cur: { s, o }, scale: 300, anim: keep?.anim ?? null, aim: null, place: null, msg: keep?.msg ?? '', msgAt: keep?.msgAt ?? -1e9, lastMsgN: keep?.lastMsgN, seen: keep?.seen, shown: keep?.shown ?? s.shots };
     } else ui.cur = { s, o };
     ui.mine = myTurn;
     // ほかの人（CPU を含む）が打った手: 同じ打ち方で動きを再生してから、送られた位置に合わせる
@@ -791,7 +793,7 @@ export default {
       const over = s.winner !== null;
       ui.anim = null;
       ui.rep = null;
-      if (x && x.n === s.shots - 1 && !fresh && !(over && calm())) { // 動きを減らす設定では main.js が判子を待たせないので、決着の1打は止まった所から出す
+      if (x && x.n === s.shots - 1 && !cut && !(over && calm())) { // 動きを減らす設定では main.js が判子を待たせないので、決着の1打は止まった所から出す
         ui.anim = { frames: framesOf(x).concat([ballsOf(s).map((b) => [b.id, b.x, b.y])]), at: now(), send: null };
         play('smack');
       }

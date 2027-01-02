@@ -387,7 +387,7 @@ export default {
     }
 
     root.innerHTML = '';
-    root.className = 'board kj tg';
+    root.className = 'board kj tng'; // tg は的の早押しの入れ物の名前（重ねると、名前の札が的の早押しの形になる。2027-01-02）
     const wrap = document.createElement('div');
     wrap.className = 'kj-wrap';
     ui = { mount, wrap, chips };

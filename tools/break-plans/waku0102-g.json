@@ -1,0 +1,111 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-g.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_ONLY": "names",
+    "IDS": "oxquiz michi",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-g.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "速さの線: 4つの段に入り切らなくても、6つの段にしない（重ねて置く）",
+      "file": "app/js/games/party.js",
+      "old": "  if (full && pins.length > 4) spreadSix(axis, pins, W, PAD);",
+      "new": "  if (full && pins.length > 99) spreadSix(axis, pins, W, PAD);",
+      "expect": ["names"]
+    },
+    {
+      "name": "速さの線: 同じ段の2人を、左右へよけない",
+      "file": "app/js/games/party.js",
+      "old": "    if (over <= 0) return;\n    a.cx =",
+      "new": "    if (over <= 999) return;\n    a.cx =",
+      "expect": ["names"]
+    },
+    {
+      "name": "速さの線: ちょうど5人は4つの段のままにする（名前が重なる）",
+      "file": "app/js/games/party.js",
+      "old": "if (full && pins.length > 4) spreadSix",
+      "new": "if (full && pins.length > 5) spreadSix",
+      "expect": ["names"]
+    },
+    {
+      "name": "速さの線: いちばん外の下の段を、1つ内側の段と同じ所に置く",
+      "file": "app/css/style.css",
+      "old": ".sl-pin.down.far2 .sl-nm { top: 43px; }",
+      "new": ".sl-pin.down.far2 .sl-nm { top: 30px; }",
+      "expect": ["names"]
+    },
+    {
+      "name": "速さの線: 横向きで、いちばん外の上の段を詰めない（線の箱の上へはみ出す）",
+      "file": "app/css/style.css",
+      "old": "  .sl-axis.tall .sl-pin.up.far2 .sl-nm { bottom: 40px; }",
+      "new": "  .sl-axis.tall .sl-pin.up.far2 .sl-nm { bottom: 52px; }",
+      "expect": ["names-yoko"]
+    },
+    {
+      "name": "速さの線: 横向きでも、縦向きと同じ高さにする（下が画面からはみ出す）",
+      "file": "app/css/style.css",
+      "old": "  .sl-axis.tall { height: 92px; }",
+      "new": "  .sl-axis.tall { height: 118px; }",
+      "expect": ["every"]
+    },
+    {
+      "name": "エアホッケー: 流し直しで、四隅まで全部を暗くする",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (!g) { ctx.fillRect(0, 0, view.w, view.h); return; }",
+      "new": "    if (g || !g) { ctx.fillRect(0, 0, view.w, view.h); return; }",
+      "expect": ["replay"]
+    },
+    {
+      "name": "エアホッケー: ◀◀ の印を canvas の左上に置く（盤の外）",
+      "file": "app/js/games/hockey.js",
+      "old": "    const mx = 10 + (g ?",
+      "new": "    const mx = 10 + (g && !g ?",
+      "expect": ["replay"]
+    },
+    {
+      "name": "エアホッケー: 暗くする形を、盤より小さくする（縁のきわが明るいまま）",
+      "file": "app/js/games/hockey.js",
+      "old": "    const R = g.R * (1 + 0.015 / g.A);",
+      "new": "    const R = g.R * 0.9;",
+      "expect": ["replay"]
+    },
+    {
+      "name": "エアホッケー: パック2つでも暗くする",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (replay.dim) shade();",
+      "new": "    shade();",
+      "expect": ["replay"]
+    },
+    {
+      "name": "数字つなぎ: 入れ物の名前を、的の早押しと同じ tg に戻す",
+      "file": "app/js/games/tsunagi.js",
+      "old": "root.className = 'board kj tng';",
+      "new": "root.className = 'board kj tg';",
+      "expect": ["tsunagi"]
+    }
+  ]
+}

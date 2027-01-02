@@ -1,0 +1,26 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "copy": [
+    "app/js",
+    "tools/probes/waku0102-h-logic.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/waku0102-h-logic.mjs"
+  ],
+  "failPattern": "^NG  ([^、]+)",
+  "ranPattern": "^(OK|NG)  ",
+  "breaks": [
+    {
+      "name": "決めた人の丸を、右の端で止めない",
+      "file": "app/js/games/yaminabe-draw.js",
+      "old": "const ok = Math.min(SCENE_W - 10, cx + w / 2 - 1);",
+      "new": "const ok = cx + w / 2 - 1;",
+      "expect": [
+        "闇鍋の決めた人の丸が"
+      ]
+    }
+  ]
+}

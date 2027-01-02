@@ -1,0 +1,161 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-h.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "",
+    "H_OUT": "{copy}/h-out"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-h.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "1 転がっている最中に席へ入った画面で、転がりを切る",
+      "file": "app/js/games/billiards.js",
+      "old": "ui.seed === s.seed && s.winner === null && !ui.anim?.send ? ui : null",
+      "new": "ui.seed === s.seed && s.winner === null && !ui.anim?.send ? null : null",
+      "expect": [
+        "billi-sit9"
+      ]
+    },
+    {
+      "name": "2 転がりを引き継がない（エイトボール）",
+      "file": "app/js/games/billiards.js",
+      "old": "anim: keep?.anim ?? null",
+      "new": "anim: null",
+      "expect": [
+        "billi-sit8"
+      ]
+    },
+    {
+      "name": "3 席の人が替わっても、ねらう相手の名前を替えない",
+      "file": "app/js/games/kaijo.js",
+      "old": "my.sync = () => { renameEls(names, (q) => my.o.names[q]);",
+      "new": "my.sync = () => {",
+      "expect": [
+        "kaijo-sit"
+      ]
+    },
+    {
+      "name": "4 席の人が替わっても、下の一言の名前を替えない",
+      "file": "app/js/games/kaijo.js",
+      "old": "if (s.aim[me] !== null) renameEls([[0, note]], noteText); };",
+      "new": "};",
+      "expect": [
+        "kaijo-sit"
+      ]
+    },
+    {
+      "name": "5 横向きの QR を左に置かない",
+      "file": "app/css/style.css",
+      "old": ".qr-full > svg { position: absolute; left: var(--qr-l);",
+      "new": ".qr-full > svg { left: var(--qr-l);",
+      "expect": [
+        "qr-many"
+      ]
+    },
+    {
+      "name": "6 幅320で人の札を2列にしない",
+      "file": "app/css/style.css",
+      "old": ".qr-full > .qr-in .in-who { max-width: min(11em, calc(50% - 3px)); }",
+      "new": "",
+      "expect": [
+        "qr-many"
+      ]
+    },
+    {
+      "name": "7 人の札の入れ物の幅を決めない（1人のとき名前が切れる）",
+      "file": "app/css/style.css",
+      "old": ".qr-full > .qr-in { width: 100%; }",
+      "new": "",
+      "expect": [
+        "qr-many"
+      ]
+    },
+    {
+      "name": "8 闇鍋の10人で、「あーん」の相手の名前を切らない",
+      "file": "app/css/style.css",
+      "old": ".ynb-to-l .btn b { max-width: 100%; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+      "new": ".ynb-to-l .btn b { font-size: .84rem; white-space: nowrap; }",
+      "expect": [
+        "yami-ten"
+      ]
+    },
+    {
+      "name": "9 闇鍋の横向きで、ページを送らない",
+      "file": "app/js/games/yaminabe.js",
+      "old": "    if (me !== null) fitLand(`yaminabe:${s.seed}:${s.round}:${s.phase}`, wrap.querySelector('.ynb-stage'), wrap.lastElementChild);",
+      "new": "",
+      "expect": [
+        "yami-yoko"
+      ]
+    },
+    {
+      "name": "10 押している間に作り直されたボタンの、離した合図を受けない（闇鍋）",
+      "file": "app/js/games/util.js",
+      "old": "    for (const t of [b, window]) { t.addEventListener('pointerup', up); t.addEventListener('pointercancel', cancel); }",
+      "new": "    for (const t of [b]) { t.addEventListener('pointerup', up); t.addEventListener('pointercancel', cancel); }",
+      "expect": [
+        "press-yami"
+      ]
+    },
+    {
+      "name": "11 引いている間に描き直されると、台を作り直す（ビリヤード）",
+      "file": "app/js/games/billiards.js",
+      "old": "fresh = !(ui?.key === key && held);",
+      "new": "fresh = true;",
+      "expect": [
+        "press-billi"
+      ]
+    },
+    {
+      "name": "12 かべ置きの残りの門の印を、逆に出す",
+      "file": "app/js/games/kabe.js",
+      "old": "<span${s.gates[q] ? '' : ' style=\"visibility:hidden\"'}>",
+      "new": "<span${s.gates[q] ? ' style=\"visibility:hidden\"' : ''}>",
+      "expect": [
+        "kabe-ffw2",
+        "kabe-ffw4"
+      ]
+    },
+    {
+      "name": "13 形勢の帯の、先手と後手の名前を入れ替える",
+      "file": "app/js/main.js",
+      "old": "<div class=\"jb-lab\">${name(0)}<span class=\"jb-mid\">形勢: ${judgeWord(game, v)}</span>${name(1)}</div>",
+      "new": "<div class=\"jb-lab\">${name(1)}<span class=\"jb-mid\">形勢: ${judgeWord(game, v)}</span>${name(0)}</div>",
+      "expect": [
+        "shogi-ffw"
+      ]
+    },
+    {
+      "name": "14 ほかの人が決める・進むたびに盤を作り直す（爆弾解除）",
+      "file": "app/js/games/kaijo.js",
+      "old": "    if (ui?.mount === mount && root.contains(ui.wrap)) {\n      ui.chips.replaceWith(chips);",
+      "new": "    if (false) {\n      ui.chips.replaceWith(chips);",
+      "expect": [
+        "press-kaijo"
+      ]
+    }
+  ]
+}

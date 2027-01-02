@@ -423,7 +423,8 @@ function cpu3(s, p, rules) {
 
 function info3(s) {
   const l = s.last;
-  if (!l || l.placed || s.won !== null || s.gave !== undefined) return '';
+  if (!l || s.phase === 'place' || s.won !== null || s.gave !== undefined) return '';
+  if (l.placed) return '　'; // 1発目の前も1行空けておく（1発目で行が増え、海が約24px下がった。2027-01-02）
   const name = (q) => `<b class="pl p${q}">${game.players[q]}</b>`;
   const who = name(l.p);
   if (!l.hits.length) return `${who}の弾は ${np(s) > 3 ? 'どの海も' : 'どちらの海も'} はずれ`;
@@ -476,7 +477,8 @@ function render3(root, s, o) {
   status.className = 'cc-log';
   const left = (q) => fleetOf(sizeOf(s)).length - sunk3(s, q).length;
   status.innerHTML = '残りの船: ' + Array.from({ length: np(s) }, (_, q) => `<b class="pl p${q}">${q === me && !o.watching ? 'あなた' : esc(seatName(q, o))}</b> ${s.out[q] ? '脱落' : `${left(q)}隻`}${s.hitN ? `・ヒット ${s.hitN[q]}` : ''}`).join(' ／ ')
-    + (o.canMove ? (np(s) > 3 ? '<br>どれかの海のマスを押すと、残っている全員の海の同じマスに撃ちます' : '<br>どちらかの海のマスを押すと、残っている2人の海の同じマスに撃ちます') : '');
+    // ほかの人の番の間も、自分の画面では見えない字で場所を空けておく（番が替わるたびに、海が約46px上下に動いた。2027-01-02）
+    + (o.canMove || (me !== null && !over && !o.watching) ? `<br><span${o.canMove ? '' : ' class="keep-room"'}>マスを押すと、残っている${np(s) > 3 ? '全員' : '2人'}の海の同じマスに撃ちます</span>` : '');
   root.append(status);
   const n = np(s);
   if (n > 3) root.classList.add('ks4');
@@ -634,17 +636,19 @@ const game = {
   info(s) {
     if (np(s) > 2) return info3(s);
     const l = s.last;
-    if (!l || l.placed || s.won !== null || s.gave !== undefined) return '';
+    if (!l || s.phase === 'place' || s.won !== null || s.gave !== undefined) return '';
+    if (l.placed) return '　'; // 1発目の前も1行空けておく（info3 と同じ）
     const who = `<b class="pl p${l.p}">${game.players[l.p]}</b>`;
-    if (l.sonar !== undefined) return `${who}がソナーを使った: まだ撃っていないマスのうち、船のマスが<b>${l.n}つ</b>`;
+    // ソナー・もう一度は、幅320・字「大きい」でも1行に収まる長さで（2行に折れるたびに、海が約24px上下に動いた。2027-01-02）
+    if (l.sonar !== undefined) return `<small>${who}のソナー: 撃っていない船のマス <b>${l.n}つ</b></small>`;
     if (l.moved) return `${who}が船を1隻<b>動かした</b>（のこり ${s.shift[l.p]}回）`;
     if (l.salvo) {
       const n = l.salvo.length;
       const sunk = l.sunks.length ? `。${l.sunks.map((k) => shipName(fleetOf(sizeOf(s))[k])).join('と')}を沈めた！` : '';
       return `${who}のサルボ（${n}発）: ${l.hits ? `<b>命中 ${l.hits}</b>` : '命中 0'}・はずれ ${n - l.hits}${sunk}`;
     }
-    const more = s.again && l.hit ? '（もう一度撃てる）' : '';
-    if (l.sunk !== null) return `${who}が${shipName(fleetOf(sizeOf(s))[l.sunk])}を沈めた！${more}`;
+    const more = s.again && l.hit ? '（もう1回）' : '';
+    if (l.sunk !== null) return `<small>${who}が${shipName(fleetOf(sizeOf(s))[l.sunk])}を沈めた！${more}</small>`;
     return `${who}の弾は${l.hit ? '<b>命中！</b>' : 'はずれ'}${more}`;
   },
 

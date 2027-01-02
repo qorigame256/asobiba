@@ -1,0 +1,162 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-l.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-l.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "CPU の名前を、描き直しのたびに書き直す",
+      "file": "app/js/games/party.js",
+      "old": "    if (now === t || (t.includes('🤖') && el.querySelector('.robo') && now === t.replaceAll('🤖', ''))) return;",
+      "new": "    if (now === t) return;",
+      "expect": [
+        "press-kaijo",
+        "press-jinro"
+      ]
+    },
+    {
+      "name": "鬼ごっこ: 鬼2人の絵で、盤ごと右へはみ出す（入れ物とマスの両方を前の形に）",
+      "file": "app/css/style.css",
+      "old": ".on-wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }\n.on-info { text-align: center; font-size: .9rem; color: var(--muted); }\n.on-info b { color: var(--ink); font-size: 1.15rem; }\n.on-eye { color: var(--red-ink, #c0392b); font-weight: 800; }\n.on-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -1px; }\n.cc-opp.on-oni { border-color: #a83226; }\n.cc-opp.out { opacity: .5; }\n.on-grid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));",
+      "new": ".on-wrap { display: grid; gap: 8px; }\n.on-info { text-align: center; font-size: .9rem; color: var(--muted); }\n.on-info b { color: var(--ink); font-size: 1.15rem; }\n.on-eye { color: var(--red-ink, #c0392b); font-weight: 800; }\n.on-dot { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -1px; }\n.cc-opp.on-oni { border-color: #a83226; }\n.cc-opp.out { opacity: .5; }\n.on-grid { display: grid; grid-template-columns: repeat(9, 1fr);",
+      "expect": [
+        "oni-390",
+        "oni-320"
+      ]
+    },
+    {
+      "name": "鬼ごっこ: 上の一言が、1行になったり2行になったりする",
+      "file": "app/js/games/oni.js",
+      "old": "- s.caught.length}人<br>${shownNow",
+      "new": "- s.caught.length}人　${shownNow",
+      "expect": [
+        "oni-gothic"
+      ]
+    },
+    {
+      "name": "鬼ごっこ: 草むらの人の札の言葉が長い",
+      "file": "app/js/games/oni.js",
+      "old": "hid ? ' 草むら' : ' 逃げる'",
+      "new": "hid ? ' 🌿 草むらに隠れた' : ' 逃げる'",
+      "expect": [
+        "oni-390"
+      ]
+    },
+    {
+      "name": "鬼ごっこ: 上の札の幅が、言葉の長さで変わる",
+      "file": "app/css/style.css",
+      "old": ".board:is(.rc, .on) .cc-opp { flex: 0 0 84px;",
+      "new": ".board:is(.rc) .cc-opp { flex: 0 0 84px;",
+      "expect": [
+        "oni-gothic"
+      ]
+    },
+    {
+      "name": "横に向けても、その場では送らない",
+      "file": "app/js/games/party.js",
+      "old": "    if (!turned || !landFit?.[1].isConnected) return;",
+      "new": "    return;",
+      "expect": [
+        "turn-okane",
+        "turn-kioku",
+        "turn-eitango"
+      ]
+    },
+    {
+      "name": "縦に戻してから横に向けたとき、前に送った問題では送らない",
+      "file": "app/js/games/party.js",
+      "old": "    fitDone = null; // 前に横だったときに送った問題でも、縦から戻ったら送り直す",
+      "new": "",
+      "expect": [
+        "turn-okane"
+      ]
+    },
+    {
+      "name": "横向きで、描き直すたびに送る",
+      "file": "app/js/games/party.js",
+      "old": "  if (isLandLow()) fitOnce(key, top, bottom);",
+      "new": "  if (isLandLow()) { fitDone = null; fitOnce(key, top, bottom); }",
+      "expect": [
+        "turn-okane"
+      ]
+    },
+    {
+      "name": "花火の形の名前の字と余白が、前の大きさ",
+      "file": "app/css/style.css",
+      "old": "  .board button.hb-pick { gap: 2px; padding: 2px 0; font-size: .8rem; }",
+      "new": "  .board button.hb-pick { gap: 2px; padding-block: 2px; }",
+      "expect": [
+        "land-hanabi"
+      ]
+    },
+    {
+      "name": "マッチ棒の残り時間の帯が広く、お題の札が2段になる",
+      "file": "app/css/style.css",
+      "old": "  .mb .mb-type ~ div:has(> .pt-secs) { flex-basis: 110px; }",
+      "new": "",
+      "expect": [
+        "land-matchbo"
+      ]
+    },
+    {
+      "name": "たたいての結果の欄の高さの見込みが低い",
+      "file": "app/css/style.css",
+      "old": ":has(> .cc-opps > :nth-child(7)) { --res: 180px; }",
+      "new": ":has(> .cc-opps > :nth-child(7)) { --res: 165px; }",
+      "expect": [
+        "land-tataite"
+      ]
+    },
+    {
+      "name": "羽根つきの絵の点が、細かさ1倍の画面で少ない",
+      "file": "app/js/games/hane.js",
+      "old": "const dpr = landCap(1, 1) < Infinity ? 2 : Math.min(",
+      "new": "const dpr = Math.min(",
+      "expect": [
+        "land-hane"
+      ]
+    },
+    {
+      "name": "盤の上でページを送れない遊びで、横に向けても送らない",
+      "file": "app/js/games/party.js",
+      "old": "  landFit = [key, top, bottom]; // 問題の途中で横に向けたときに送り直す分（下の resize）\n",
+      "new": "",
+      "expect": [
+        "turn-fit"
+      ]
+    },
+    {
+      "name": "鬼ごっこの札の「CPU が代わりに」を、前の大きさに戻す（2行に割れる）",
+      "file": "app/css/style.css",
+      "old": ".board:is(.rc, .on) .cc-tag { padding: 0 2px; margin-inline: 0; font-size: .62rem; white-space: nowrap; }",
+      "new": "",
+      "expect": [
+        "oni-tag"
+      ]
+    }
+  ]
+}

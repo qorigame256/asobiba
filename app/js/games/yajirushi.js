@@ -243,7 +243,7 @@ export default {
       if (!Number.isFinite(was) || was === x) return x;
       return `<span class="kw-up" style="--from:${was};--to:${x};--ago:${ago}ms" aria-label="${x}"></span><b class="kw-plus${x < was ? ' kw-minus' : ''}" style="--ago:${ago}ms">${x > was ? '+' : '−'}${Math.abs(x - was)}</b>`;
     };
-    let html = [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b> ゴールまで あと${d(p)}回`).join('　');
+    let html = '<small>ゴールまで</small> ' + [0, 1].map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b> ${d(p)}回`).join('　'); // かべ置きレースと同じ書き方（人ごとに「ゴールまで あと」を書くと、幅320では数が変わるたびに2段に折れて盤が動いた。2027-01-02）
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
     else if (!over) html += `<br><small class="yj-left">あと${MAX_PLY - s.ply}手で引き分け</small>`;
     return html;

@@ -27,7 +27,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'pay', q, ms, c: [お金の種類ごとの枚数（MONEY の順）] }
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -390,8 +390,12 @@ export default {
         paint();
       });
     }
-    wrap.append(paid, payBtn, purse, tray, note);
+    const side = document.createElement('div');
+    side.className = 'ok-side';
+    side.append(payBtn, purse, tray, note);
+    wrap.append(paid, side);
     paint();
+    fitLand(s.phase === 'shown' ? `${key}:shown` : key, card, wrap);
   },
 
   review(s, me, o) {

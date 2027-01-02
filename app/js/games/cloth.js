@@ -517,7 +517,7 @@ export default {
     const me = meOf(o);
     const nameP = (p) => (p === me ? 'あなた' : o.names[p]);
     const res = this.result(s);
-    const key = `${s.seed}:${me}`;
+    const key = s.seed; // 自分の席は入れない: 動きの最中に空いた席へ入ったとき盤を作り直すと、動きが消えて、点と次の番がほかの人より先に見える（2027-01-02。輪投げと同じ）
     const fresh = !(ui?.key === key && root.contains(ui.canvas));
     if (fresh) {
       root.innerHTML = '';
@@ -534,6 +534,7 @@ export default {
       hook(canvas);
       loop(ui);
     } else {
+      if (ui.me !== me) Object.assign(ui, { me, drag: null, grab: null, boxW: -1 }); // boxW: 「観戦中です…」の行が消えて場所が空くので、次のこまで大きさを測り直す
       ui.cur = { s, o };
       ui.send = o.stream;
     }

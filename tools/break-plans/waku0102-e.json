@@ -1,0 +1,188 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-e.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "BEFORE_GIT": "{root}",
+    "TEMP": "{copy}",
+    "TMP": "{copy}"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-e.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "記憶リレー: ページを送らない",
+      "file": "app/js/games/kioku.js",
+      "old": "    if (!ended) fitLand(keyOf(s, s.phase === 'shown' ? 'fit:shown' : 'fit'), card, card);",
+      "new": "",
+      "env": {
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit-kioku"
+      ]
+    },
+    {
+      "name": "記憶リレー: 決着しても盤へ送る",
+      "file": "app/js/games/kioku.js",
+      "old": "    if (!ended) fitLand(keyOf(s, s.phase === 'shown' ? 'fit:shown' : 'fit'), card, card);",
+      "new": "    fitLand(keyOf(s, s.phase === 'shown' ? 'fit:shown' : 'fit'), card, card);",
+      "env": {
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit-kioku"
+      ]
+    },
+    {
+      "name": "記憶リレー: 板を画面の高さに合わせない",
+      "file": "app/css/style.css",
+      "old": "width: min(55vw, calc(var(--land) - 19px)); }",
+      "new": "width: 55vw; }",
+      "env": {
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit-kioku"
+      ]
+    },
+    {
+      "name": "記憶リレー: 板と字を左右に分けない",
+      "file": "app/css/style.css",
+      "old": "  .board.km > .kj-wrap > .kj-card > .km-pad { grid-column: 1; grid-row: 1 / -1;",
+      "new": "  .board.km > .kj-wrap > .kj-card > .km-pad {",
+      "env": {
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit-kioku"
+      ]
+    },
+    {
+      "name": "たたいてかぶって: 描き直しのたびに送る",
+      "file": "app/js/games/tataite.js",
+      "old": "fitLand(`tataite:${s.seed}:${s.r}",
+      "new": "fitLand(`tataite:${Math.random()}:${s.r}",
+      "expect": [
+        "send-tataite"
+      ]
+    },
+    {
+      "name": "たたいてかぶって: ボタンでなく札を渡す",
+      "file": "app/js/games/tataite.js",
+      "old": "wrap.querySelector('.tt-hands, .tt-pad') ?? card, wrap)",
+      "new": "card, wrap)",
+      "expect": [
+        "send-tataite"
+      ]
+    },
+    {
+      "name": "たたいてかぶって: 組が多くても結果の高さを空けない",
+      "file": "app/css/style.css",
+      "old": "{ --res: 180px; }",
+      "new": "{ --res: 56px; }",
+      "expect": [
+        "crowd-tataite"
+      ]
+    },
+    {
+      "name": "たたいてかぶって: 高さを取っておく柱を、ボタンの上にかぶせる",
+      "file": "app/css/style.css",
+      "old": "grid-column: 1; grid-row: 2 / -1; width: 0; height: var(--land); }",
+      "new": "grid-column: 1 / -1; grid-row: 2 / -1; width: 100%; height: var(--land); position: relative; z-index: 5; }",
+      "expect": [
+        "press"
+      ]
+    },
+    {
+      "name": "だるま: ページを送らない",
+      "file": "app/js/games/daruma.js",
+      "old": "    if (s.phase !== 'end') fitLand(rKey(s), lanes, wrap);",
+      "new": "    ",
+      "env": {
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit-daruma"
+      ]
+    },
+    {
+      "name": "だるま: コースを細くしない",
+      "file": "app/css/style.css",
+      "old": "  .board.dr .dr-lane { flex: 0 1 48px; min-height: 0;",
+      "new": "  .board.dr .dr-lane { flex: 0 0 48px;",
+      "expect": [
+        "crowd-daruma"
+      ]
+    },
+    {
+      "name": "だるま: 人の鬼の名前と目の間を空けない",
+      "file": "app/css/style.css",
+      "old": "  .board.dr .dr-oni.human { row-gap: 10px; }\n",
+      "new": "",
+      "expect": [
+        "crowd-daruma"
+      ]
+    },
+    {
+      "name": "羽根つき: 描き直しのたびに送る",
+      "file": "app/js/games/hane.js",
+      "old": "fitLand(`hane:${s.seed}:",
+      "new": "fitLand(`hane:${Math.random()}:",
+      "expect": [
+        "send-hane"
+      ]
+    },
+    {
+      "name": "羽根つき: 絵を画面の高さに合わせない",
+      "file": "app/css/style.css",
+      "old": "width: min(55vw, calc(var(--land) * 360 / 330)); margin: 0; }",
+      "new": "width: 55vw; margin: 0; }",
+      "env": {
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit-hane"
+      ]
+    },
+    {
+      "name": "縦向き・PC にも横向きの並べ方を効かせる",
+      "file": "app/css/style.css",
+      "old": "@media (orientation: landscape) and (max-height: 560px) {\n  .board:is(.km, .tt, .dr, .hn) {",
+      "new": "@media all {\n  .board:is(.km, .tt, .dr, .hn) {",
+      "expect": [
+        "same-kioku"
+      ]
+    },
+    {
+      "name": "本物の流れ: 記憶リレーで、ページを送らない",
+      "file": "app/js/games/kioku.js",
+      "old": "    if (!ended) fitLand(keyOf(s, s.phase === 'shown' ? 'fit:shown' : 'fit'), card, card);",
+      "new": "",
+      "expect": [
+        "real"
+      ]
+    }
+  ]
+}

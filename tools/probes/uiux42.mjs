@@ -543,7 +543,7 @@ async function und(ctx) {
   await host.click('.invite-pop .pop-foot button:has-text("閉じる")');
   const lobby = (p) => q(p, () => ({ card: document.querySelector('.lobby-game.und')?.innerText.replace(/\s+/g, ' ').trim() ?? null, seats: !!document.querySelector('.seat-dots, .lobby-rules, .lobby-total, #board .cpu, .face-new, .lobby-game .hf'), how: document.querySelector('#btn-howto').hidden, dock: document.querySelector('#dock').hidden ? null : [...document.querySelectorAll('#dock .btn')].map((b) => b.textContent + (b.disabled ? '×' : '')).join('・'), chips: [...document.querySelectorAll('.toggle-chip')].map((b) => b.textContent).join('・') }));
   const a = await lobby(host);
-  ok('5 作った人の待合室: 点線の札とゲームを選ぶ・抽選だけ', a.card === '🎲 次の遊び なにで遊ぶ？ 🔍 ゲームを選ぶ 🎰 抽選' && !a.seats && a.how && a.dock === '招待する・始める×' && a.chips === '🔄 だれでも変える', a);
+  ok('5 作った人の待合室: 点線の札とゲームを選ぶ・抽選だけ', a.card === '🎲 次の遊び なにで遊ぶ？ 🔍 ゲームを選ぶ 🎰 抽選' && !a.seats && a.how && a.dock === '招待する・始める×' && a.chips === '🔄 だれでも変える・🏅 順位で点', a);
   await shot(host, 'und-alone');
   // 友だちが招待から入る
   const p = await newPhone(ctx, 'みか');

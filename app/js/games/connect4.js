@@ -353,9 +353,10 @@ export default {
   info(s) {
     if (this.result(s)) return '';
     const no = s.prev?.[s.turn] ?? null;
-    const rest = no !== null && s.grid[no] === null && !openCols(s).includes(no) ? `${no + 1}列目（🚫）は前の番に置いたので、この番は置けません` : '';
-    if (!s.pop) return rest;
-    return (rest ? rest + '<br>' : '') + '盤の下の「抜く」で、一番下の自分のコマを抜けます';
+    const rest = no !== null && s.grid[no] === null && !openCols(s).includes(no) ? `🚫 ${no + 1}列目は前の番に置いたので置けません` : '';
+    const line = s.prev ? `<small>${rest || '　'}</small>` : ''; // 言うことが無くても1行空けておく（行が出たり消えたりするたびに、盤が約24px動いた。util.js の noteLine と同じ。2027-01-02）
+    if (!s.pop) return line;
+    return (line ? line + '<br>' : '') + '盤の下の「抜く」で、一番下の自分のコマを抜けます';
   },
 
   render(root, s, o) {

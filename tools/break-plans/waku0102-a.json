@@ -1,0 +1,210 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/unverified-1229b.mjs",
+    "tools/probes/unverified-0101-g4.mjs",
+    "tools/probes/waku0102-a.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": ""
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-a.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "1 まとめの札を、いつも今までの場所に置く",
+      "file": "app/js/main.js",
+      "old": "over = at.top < at.height;",
+      "new": "over = false;",
+      "expect": [
+        "sum-room",
+        "sum-look"
+      ]
+    },
+    {
+      "name": "1 まとめの札を、いつも重ねて出す",
+      "file": "app/js/main.js",
+      "old": "over = at.top < at.height;",
+      "new": "over = true;",
+      "expect": [
+        "sum-look"
+      ]
+    },
+    {
+      "name": "1 重ねた札をホームの画面の中に置く",
+      "file": "app/js/main.js",
+      "old": "  sumSpot(box); // 置いてから決めると、上の端から下りてくる\n  document.body.append(box);\n",
+      "new": "  sumSpot(box);\n",
+      "expect": [
+        "sum-room"
+      ]
+    },
+    {
+      "name": "1 重ねた札が、残る帯に乗る",
+      "file": "app/js/main.js",
+      "old": "`${c.contains('stuck') ? Math.round(find.getBoundingClientRect().height - fold) : 0}px`",
+      "new": "'0px'",
+      "expect": [
+        "sum-room",
+        "sum-look",
+        "sum-wide"
+      ]
+    },
+    {
+      "name": "1 検索の欄に入っても、重ねた札が残る",
+      "file": "app/js/main.js",
+      "old": "el('game-search').addEventListener('focus', () => { document.querySelector('.room-sum.over')?.remove(); ",
+      "new": "el('game-search').addEventListener('focus', () => { ",
+      "expect": [
+        "sum-look"
+      ]
+    },
+    {
+      "name": "1 多く送っても、重ねた札が残る",
+      "file": "app/js/main.js",
+      "old": "<= SUM_GO_PX) return; box.remove();",
+      "new": "<= SUM_GO_PX) return;",
+      "expect": [
+        "sum-look"
+      ]
+    },
+    {
+      "name": "1 少し送っただけで、重ねた札が消える",
+      "file": "app/js/main.js",
+      "old": "const SUM_GO_PX = 120;",
+      "new": "const SUM_GO_PX = 20;",
+      "expect": [
+        "sum-look"
+      ]
+    },
+    {
+      "name": "1 戻った直後の帯を、貼り付いていないと見る",
+      "file": "app/js/main.js",
+      "old": "box.top - sink <=",
+      "new": "box.top <=",
+      "expect": [
+        "sum-room"
+      ]
+    },
+    {
+      "name": "1 部屋に入っても、まとめの札が残る",
+      "file": "app/js/main.js",
+      "old": "document.querySelector('.room-sum')?.remove(); // 部屋を出たときのまとめの札（2026-12-02）",
+      "new": "",
+      "expect": [
+        "sum-look"
+      ]
+    },
+    {
+      "name": "1 背の低い画面でも、結果のあとの札を待たせない",
+      "file": "app/js/main.js",
+      "old": "if (topPop() || sumLow())",
+      "new": "if (topPop())",
+      "expect": [
+        "sum-wide"
+      ]
+    },
+    {
+      "name": "1 重ねた札の上に、切り欠きの分を空けない",
+      "file": "app/css/style.css",
+      "old": "top: calc(8px + env(safe-area-inset-top) + var(--band, 0px));",
+      "new": "top: calc(8px + var(--band, 0px));",
+      "expect": [
+        "sum-wide"
+      ]
+    },
+    {
+      "name": "2 順位で点の札を、盤のゲームだけに出す",
+      "file": "app/js/main.js",
+      "old": "  return [...list, pts];\n}",
+      "new": "  return game.multi ? list : [...list, pts];\n}",
+      "expect": [
+        "pts-lobby",
+        "pts-all"
+      ]
+    },
+    {
+      "name": "2 遊びを決めていない部屋に出さない",
+      "file": "app/js/main.js",
+      "old": "if (S.und) return [...list, pts];",
+      "new": "if (S.und) return list;",
+      "expect": [
+        "pts-lobby"
+      ]
+    },
+    {
+      "name": "3 お知らせが出ても、札が上がらない",
+      "file": "app/js/main.js",
+      "old": "  new ResizeObserver(() => liftGets()).observe(el('toast'));\n",
+      "new": "",
+      "expect": [
+        "gets-say"
+      ]
+    },
+    {
+      "name": "3 札が、下の段の高さを数えない",
+      "file": "app/css/style.css",
+      "old": "bottom: max(80px + var(--foot), (max(24px, var(--dock-h, 0px) + 8px) + var(--foot))",
+      "new": "bottom: max(80px + var(--foot), (24px + var(--foot))",
+      "expect": [
+        "gets-say"
+      ]
+    },
+    {
+      "name": "3 「大きい」のお知らせの下の空きを数えない",
+      "file": "app/css/style.css",
+      "old": ".big-text .get-pop { --tz: 1.15; }",
+      "new": "",
+      "expect": [
+        "gets-say"
+      ]
+    },
+    {
+      "name": "4 文の幅を決めず、名前の長さで段が分かれる",
+      "file": "app/css/style.css",
+      "old": "flex: 1 1 9em; min-width: 0; max-width: max-content;",
+      "new": "",
+      "expect": [
+        "undo-row"
+      ]
+    },
+    {
+      "name": "4 「いいよ」「だめ」を1つの組にしない",
+      "file": "app/css/style.css",
+      "old": ".undo-yn { flex: none; display: flex;",
+      "new": ".undo-yn { flex: none; display: contents;",
+      "expect": [
+        "undo-row"
+      ]
+    },
+    {
+      "name": "5 友だちの画面で、選び方の札が左へ寄る",
+      "file": "app/css/style.css",
+      "old": ".lobby-rules .want-btn { flex: none;",
+      "new": ".lobby-rules .want-btn { margin-left: auto; flex: none;",
+      "expect": [
+        "rule-side"
+      ]
+    }
+  ]
+}

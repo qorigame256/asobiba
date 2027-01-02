@@ -1,0 +1,27 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": ["app/js", "tools/probes/waku0102-g-logic.mjs"],
+  "cwd": "copy",
+  "test": ["node", "tools/probes/waku0102-g-logic.mjs"],
+  "failPattern": "^NG  (.+)$",
+  "ranPattern": "^(OK|NG)  ",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "数字つなぎの入れ物の名前を、的の早押しと同じ tg に戻す",
+      "file": "app/js/games/tsunagi.js",
+      "old": "root.className = 'board kj tng';",
+      "new": "root.className = 'board kj tng tg';",
+      "expect": ["入れ物の名前が、ほかのゲームと重ならない（わざと共通のものと、前からの6つを除く）"]
+    },
+    {
+      "name": "前から重なっていた名前を、片方だけ替えて一覧に残す",
+      "file": "app/js/games/hanabi.js",
+      "old": "root.className = 'board hb';",
+      "new": "root.className = 'board hnb';",
+      "expect": ["前から重なっている名前の一覧が、いまも合っている（片方を替えたら、一覧からも消す）"]
+    }
+  ]
+}

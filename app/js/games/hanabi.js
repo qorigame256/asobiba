@@ -18,7 +18,7 @@
 // 手: { p, t: 'pick', r: 何回目, k: 形の番号 } / { p: -1, t: 'launch' | 'done' | 'next' }
 
 import { mulberry32, shuffle, tapUp } from './util.js';
-import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt } from './party.js';
+import { scoreChips, since, leaders, winnersText, timeBar, SEAT_COLORS, cpuAt, fitLand } from './party.js';
 import { play } from '../sound.js';
 
 export const SHAPES = [
@@ -358,7 +358,7 @@ export default {
 
     // 夜空
     const stage = document.createElement('div');
-    stage.className = 'hb-stage';
+    stage.className = 'hb-stage land-fig';
     const cv = document.createElement('canvas');
     stage.append(cv);
     wrap.append(stage);
@@ -422,6 +422,7 @@ export default {
       note.textContent = `👑 いちばん高かったのは ${w === me ? 'あなた' : o.names[w]} の「${SHAPES[s.last.picks[w]][1]}」（${meters(s.last.heights[w])}m）`;
     }
     wrap.append(note);
+    if (s.phase !== 'end') fitLand(`hanabi:${s.seed}:${s.round}:${s.phase}`, stage, note);
   },
 };
 

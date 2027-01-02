@@ -473,7 +473,7 @@ async function steadyOogiri(ctx) {
 /* ---------- 残り時間の帯の終わり ---------- */
 // いまの帯の様子。数字（::after）の四角と、ほかの字の四角のかさなりも返す
 const BAR = (at) => {
-  const bar = document.querySelector(`${at ?? '#board'} .pt-timebar`);
+  const bar = [...document.querySelectorAll(`${at ?? '#board'} .pt-timebar`)].find((e) => e.firstElementChild); // 中身の無いものは、方眼紙レースが始まる前に場所だけ取っている帯
   if (!bar) return null;
   const fill = bar.firstElementChild, c = getComputedStyle(bar, '::after'), m = getComputedStyle(fill).transform, v = { at: Date.now(), w: parseFloat(fill.style.width), hurry: bar.classList.contains('hurry'), sec: bar.dataset.sec, num: c.content, sy: m === 'none' ? 1 : new DOMMatrixReadOnly(m).m22, secs: bar.nextElementSibling?.classList.contains('pt-secs') ? bar.nextElementSibling.textContent : null, on: null };
   if (v.sec) {

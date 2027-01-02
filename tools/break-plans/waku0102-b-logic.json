@@ -1,0 +1,127 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app/js/main.js",
+    "app/index.html",
+    "tools/probes/waku0102-b-logic.mjs"
+  ],
+  "cwd": "copy",
+  "test": [
+    "node",
+    "tools/probes/waku0102-b-logic.mjs"
+  ],
+  "failPattern": "AssertionError \\[ERR_ASSERTION\\]: (.*)",
+  "timeoutSec": 60,
+  "breaks": [
+    {
+      "name": "部品が無くても取り直さない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "  if (typeof mqtt === 'undefined') {\n    fetchPart(",
+      "new": "  if (false) {\n    fetchPart(",
+      "expect": [
+        "部品が無いまま部屋に入ったら、つなぐ前に取り直す"
+      ]
+    },
+    {
+      "name": "住所だけを写す（integrity などを落とす）",
+      "file": "app/js/main.js",
+      "old": ".attributes) s.setAttribute(name, name === 'src' &&",
+      "new": ".attributes) if (name === 'src') s.setAttribute(name, name === 'src' &&",
+      "expect": [
+        "取り直す script は、index.html の印（住所・版・integrity など）を全部写す"
+      ]
+    },
+    {
+      "name": "部品の住所を main.js にも書く",
+      "file": "app/js/main.js",
+      "old": "let partEl = null;",
+      "new": "const PART = 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'; let partEl = null;",
+      "expect": [
+        "部品の住所と版は index.html にだけ書く（main.js に写さない）"
+      ]
+    },
+    {
+      "name": "届いた物の中身を見ない",
+      "file": "app/js/main.js",
+      "old": "  s.onload = s.onerror = () => { s.wait = false; end(); };\n",
+      "new": "  s.onload = () => { s.wait = false; clearTimeout(late); done(true); };\n  s.onerror = () => { s.wait = false; end(); };\n",
+      "expect": [
+        "届いた物が部品でなければ、取り直し続けずに知らせる"
+      ]
+    },
+    {
+      "name": "返事を1分待つ",
+      "file": "app/js/main.js",
+      "old": "setTimeout(end, CONN_RETRY_MS);",
+      "new": "setTimeout(end, 60000);",
+      "expect": [
+        "返事を待つのは10秒"
+      ]
+    },
+    {
+      "name": "失敗を知らせたあとも時計を止めない",
+      "file": "app/js/main.js",
+      "old": "const end = () => { clearTimeout(late); const ok",
+      "new": "const end = () => { const ok",
+      "expect": [
+        "知らせたあとで時計が鳴っても、もう描き直さない"
+      ]
+    },
+    {
+      "name": "押し直したあとも、前の分の失敗で知らせる",
+      "file": "app/js/main.js",
+      "old": "if (ok || s === partEl) done(ok);",
+      "new": "done(ok);",
+      "expect": [
+        "押し直したあとで前の分が失敗しても、いまの分を待つ"
+      ]
+    },
+    {
+      "name": "前に頼んだ分が届いても使わない",
+      "file": "app/js/main.js",
+      "old": "if (ok || s === partEl) done(ok);",
+      "new": "if (s === partEl) done(ok);",
+      "expect": [
+        "前に頼んだ分が届いたら、それでつなぐ"
+      ]
+    },
+    {
+      "name": "もうつないだかを見ない",
+      "file": "app/js/main.js",
+      "old": "if (S !== session || S.net) return; // 待つ間に部屋を出た・もうつないだ",
+      "new": "if (S !== session) return;",
+      "expect": [
+        "あとの分も届いたとき、二重につながない"
+      ]
+    },
+    {
+      "name": "待つ間に別の部屋へ移ったかを見ない",
+      "file": "app/js/main.js",
+      "old": "if (S !== session || S.net) return; // 待つ間に部屋を出た・もうつないだ",
+      "new": "if (!S || S.net) return;",
+      "expect": [
+        "前の部屋の分が届いても、その部屋へはつながない"
+      ]
+    },
+    {
+      "name": "止まったままの前の分と、同じ住所で頼む",
+      "file": "app/js/main.js",
+      "old": "name === 'src' && partEl?.wait ?",
+      "new": "false ?",
+      "expect": [
+        "前の分が返事の無いまま止まっていれば、住所の後ろに数を付けて別に頼む"
+      ]
+    },
+    {
+      "name": "終わった分のあとでも、住所を変える",
+      "file": "app/js/main.js",
+      "old": "s.onload = s.onerror = () => { s.wait = false; end(); };",
+      "new": "s.onload = s.onerror = () => { end(); };",
+      "expect": [
+        "前の分が終わっていれば、同じ住所で取り直す"
+      ]
+    }
+  ]
+}

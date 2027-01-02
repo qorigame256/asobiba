@@ -1,0 +1,206 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-i.mjs",
+    "tools/probes/waku0102-d.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_ONLY": "gap-env",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "GAPS": "colors:10:match=3+deal=5,daifugo:6:match=3,poker:6:hands=5,hitai:4:rounds=5"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-i.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "早送り: 終わっても、伸びた分だけ送らない",
+      "file": "app/js/main.js",
+      "old": "  if (!busy && !resultUp && Math.abs(d) > 1) window.scrollBy(",
+      "new": "  if (false) window.scrollBy(",
+      "expect": [
+        "ffw-kabe"
+      ]
+    },
+    {
+      "name": "早送り: 自分で動かしている間・遊び方を見ている間も送る",
+      "file": "app/js/main.js",
+      "old": "  if (!busy && !resultUp && Math.abs(d) > 1) window.scrollBy(",
+      "new": "  if (!resultUp && Math.abs(d) > 1) window.scrollBy(",
+      "expect": [
+        "ffw-kabe"
+      ]
+    },
+    {
+      "name": "席: 入れたあとも「聞いています…」を残す",
+      "file": "app/js/main.js",
+      "old": "if (x.dataset.t === SIT_ASK) x.remove();",
+      "new": "if (false) x.remove();",
+      "expect": [
+        "sit"
+      ]
+    },
+    {
+      "name": "合間のボタン: ポーカーで盤の上に差し込む（札が下がる）",
+      "file": "app/js/games/poker.js",
+      "old": "        root.append(gapRow(",
+      "new": "        root.prepend(gapRow(",
+      "expect": [
+        "gap-still"
+      ]
+    },
+    {
+      "name": "合間のボタン: ひたいカードで盤の上に差し込む（札が下がる）",
+      "file": "app/js/games/hitai.js",
+      "old": "      root.append(gapRow(",
+      "new": "      root.prepend(gapRow(",
+      "expect": [
+        "gap-still"
+      ]
+    },
+    {
+      "name": "合間のボタン: 下へ送ると付いてこない",
+      "file": "app/css/style.css",
+      "old": ".gap-row { position: sticky;",
+      "new": ".gap-row { position: static;",
+      "expect": [
+        "gap-env"
+      ]
+    },
+    {
+      "name": "合間のボタン: ポーカーで押したあと、行を消す",
+      "file": "app/js/games/poker.js",
+      "old": "h.ok?.[me] ? 'OK ✓' : ''));",
+      "new": "h.ok?.[me] ? '' : ''));",
+      "expect": [
+        "gap-two"
+      ]
+    },
+    {
+      "name": "つなぎ直し: 画面に戻っても何もしない",
+      "file": "app/js/main.js",
+      "old": "  if (!S?.net) { wakeConn(); return; }",
+      "new": "  if (!S?.net) return;",
+      "expect": [
+        "wake"
+      ]
+    },
+    {
+      "name": "つなぎ直し: 電波が戻っても何もしない",
+      "file": "app/js/main.js",
+      "old": "window.addEventListener('online', wakeConn);",
+      "new": "",
+      "expect": [
+        "wake"
+      ]
+    },
+    {
+      "name": "つなぎ直し: 裏にいる間も取りに行く",
+      "file": "app/js/main.js",
+      "old": " || S.lockWait || isHidden()) return;\n  if (S.conn === 'error') retryConn();",
+      "new": " || S.lockWait) return;\n  if (S.conn === 'error') retryConn();",
+      "expect": [
+        "wake"
+      ]
+    },
+    {
+      "name": "形勢の帯: 数えられるようになるまで場所を取らない",
+      "file": "app/js/games/tasuu.js",
+      "old": "  judgeLate(s) { return s.n === 2",
+      "new": "  judgeLate(s) { return false && s.n === 2",
+      "expect": [
+        "judge"
+      ]
+    },
+    {
+      "name": "合間のボタン: 画面の下の端に付かない",
+      "file": "app/css/style.css",
+      "old": " bottom: calc(8px + var(--ad-h, 0px) + env(safe-area-inset-bottom)); z-index: 3; align-self: center;",
+      "new": " z-index: 3; align-self: center;",
+      "expect": [
+        "gap-poker"
+      ]
+    },
+    {
+      "name": "合間のボタン: ポーカー・ひたいカードで、まん中に置く（残りの秒数が隠れる）",
+      "file": "app/css/style.css",
+      "old": ".pk > .gap-row { align-self: flex-end; }",
+      "new": "",
+      "expect": [
+        "gap-poker"
+      ]
+    },
+    {
+      "name": "合間のボタン: ひたいカードで、まん中に置く（場の点が隠れる）",
+      "file": "app/css/style.css",
+      "old": ".pk > .gap-row { align-self: flex-end; }",
+      "new": "",
+      "expect": [
+        "gap-hitai"
+      ]
+    },
+    {
+      "name": "合間のボタン: 押したあとの「OK ✓」を、画面の端に残さない",
+      "file": "app/css/style.css",
+      "old": ".pk > .gap-row:not(:has(.btn), :empty) { position: sticky;",
+      "new": ".pk > .gap-row:not(:has(.btn), :empty) { position: static;",
+      "expect": [
+        "gap-two"
+      ]
+    },
+    {
+      "name": "合間のボタン: ポーカーで、ボタンに残りの秒数を出さない",
+      "file": "app/js/games/poker.js",
+      "old": "        b.dataset.left = left;",
+      "new": "",
+      "expect": [
+        "gap-poker"
+      ]
+    },
+    {
+      "name": "合間のボタン: 横にしたスマホで、ポーカーのボタンを幅広のままにする（役の名前が隠れる）",
+      "file": "app/css/style.css",
+      "old": "@media (max-width: 480px), (orientation: landscape) and (max-height: 560px) { .pk-to { display: none; } }",
+      "new": "@media (max-width: 480px) { .pk-to { display: none; } }",
+      "expect": [
+        "gap-poker"
+      ]
+    },
+    {
+      "name": "早送り: 途中で決着しても、伸びた分だけ送る（見出しが隠れる）",
+      "file": "app/js/main.js",
+      "old": "  if (!busy && !resultUp && Math.abs(d) > 1) window.scrollBy(",
+      "new": "  if (!busy && Math.abs(d) > 1) window.scrollBy(",
+      "expect": [
+        "ffw-end"
+      ]
+    },
+    {
+      "name": "早送り: CPU の顔の絵が入る前に、送る量を測る",
+      "file": "app/js/main.js",
+      "old": "  queueMicrotask(() => { // CPU の顔の絵は描き直しのすぐあとに入り（faceText）、順番の帯の段が増えることがあるので、入ってから測る\n    const d = at() - was;\n    if (!busy && !resultUp && Math.abs(d) > 1) window.scrollBy({ top: d, behavior: 'instant' });\n  });",
+      "new": "  const d = at() - was;\n  if (!busy && !resultUp && Math.abs(d) > 1) window.scrollBy({ top: d, behavior: 'instant' });",
+      "expect": [
+        "ffw-kabe"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,288 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-c.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "2",
+    "CHECK_ONLY": "ksn-room",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "ROWS_TURNS": "1",
+    "ROWS_GAP": "60",
+    "SIM_GAMES": "1"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-c.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 600,
+  "breaks": [
+    {
+      "name": "鏡1 「もう1手！」を光る前から出す",
+      "file": "app/js/games/kousen.js",
+      "old": "if (s.lit > 0 && s.ply % 2 === 0 && senFrom === firstNow) showAgain();",
+      "new": "if (s.lit > 0 && s.ply % 2 === 0) showAgain();",
+      "expect": [
+        "ksn-room"
+      ]
+    },
+    {
+      "name": "鏡2 新しい手のときだけ出す（描き直し・開き直しで消える）",
+      "file": "app/js/games/kousen.js",
+      "old": "if (s.lit > 0 && s.ply % 2 === 0 && senFrom === firstNow) showAgain();",
+      "new": "if (o.fresh && s.lit > 0 && s.ply % 2 === 0 && senFrom === firstNow) showAgain();",
+      "expect": [
+        "ksn-room"
+      ]
+    },
+    {
+      "name": "鏡3 描き直しでも跳ねさせる",
+      "file": "app/js/games/kousen.js",
+      "old": "again.className = 'ksn-again' + (anim ? ' in' : '');",
+      "new": "again.className = 'ksn-again in';",
+      "expect": [
+        "ksn-room"
+      ]
+    },
+    {
+      "name": "鏡4 相手の出口の横に出す",
+      "file": "app/js/games/kousen.js",
+      "old": "const showAgain = () => lamps[s.turn].append(again);",
+      "new": "const showAgain = () => lamps[1 - s.turn].append(again);",
+      "expect": [
+        "ksn-room"
+      ]
+    },
+    {
+      "name": "鏡5 光っていない番でも出す",
+      "file": "app/js/games/kousen.js",
+      "old": "if (s.lit > 0 && s.ply % 2 === 0 && senFrom === firstNow) showAgain();",
+      "new": "if (senFrom === firstNow) showAgain();",
+      "expect": [
+        "ksn-room"
+      ]
+    },
+    {
+      "name": "鏡6 字が出口の段を押し広げる",
+      "file": "app/css/style.css",
+      "old": ".ksn .ksn-again { position: absolute; left: calc(100% + 5px); top: 2px;",
+      "new": ".ksn .ksn-again { position: relative; margin-bottom: -30px; top: 2px;",
+      "expect": [
+        "ksn-fit"
+      ]
+    },
+    {
+      "name": "鏡7 字を「先」の印の側に出す",
+      "file": "app/css/style.css",
+      "old": ".ksn .ksn-again { position: absolute; left: calc(100% + 5px);",
+      "new": ".ksn .ksn-again { position: absolute; right: calc(100% + 5px);",
+      "expect": [
+        "ksn-fit"
+      ]
+    },
+    {
+      "name": "鏡8 決着した手でも出す",
+      "file": "app/js/games/kousen.js",
+      "old": "    if (!over) {\n      const sen = document.createElement('span');",
+      "new": "    if (s.won) { const z = document.createElement('span'); z.className = 'ksn-again'; lamps[0].append(z); }\n    if (!over) {\n      const sen = document.createElement('span');",
+      "expect": [
+        "ksn-local"
+      ]
+    },
+    {
+      "name": "行1 満ち潮の一言の行を、書くことがあるときだけにする",
+      "file": "app/js/games/shio.js",
+      "old": "if (!over || note.length) html += noteLine(note.join('・'));",
+      "new": "if (note.length) html += noteLine(note.join('・'));",
+      "expect": [
+        "rows-shio"
+      ]
+    },
+    {
+      "name": "行2 満ち潮のボタンの段を、自分の番だけにする",
+      "file": "app/js/games/shio.js",
+      "old": "if (can || (!over && Number.isInteger(o.me) && o.me >= 0)) {",
+      "new": "if (can) {",
+      "expect": [
+        "rows-shio"
+      ]
+    },
+    {
+      "name": "行3 リバーシ（3〜4人）の一言の行を、書くことがあるときだけにする",
+      "file": "app/js/games/reversi.js",
+      "old": "      if (!over) html += noteLine(s.again ?",
+      "new": "      if (!over && (near || s.again)) html += noteLine(s.again ?",
+      "expect": [
+        "rows-reversi"
+      ]
+    },
+    {
+      "name": "行4 リバーシ（2人）の一言の行を、書くことがあるときだけにする",
+      "file": "app/js/games/reversi.js",
+      "old": "    if (!over) html += noteLine(s.again ? `${this.players[col(s.turn)]}は角を取った",
+      "new": "    if (!over && (s.again || s.missed != null || s.passed !== null)) html += noteLine(s.again ? `${this.players[col(s.turn)]}は角を取った",
+      "expect": [
+        "rows-reversi"
+      ]
+    },
+    {
+      "name": "行5 多数決の「石を動かす」の行を、動かした手だけにする",
+      "file": "app/js/games/tasuu.js",
+      "old": "(s.shift && open ? noteLine(",
+      "new": "(s.shift && s.mv && open ? noteLine(",
+      "expect": [
+        "rows-tasuu"
+      ]
+    },
+    {
+      "name": "行6 重さの手番の「負担」「待つ」の行を、書くことがあるときだけにする",
+      "file": "app/js/games/omosa.js",
+      "old": "else if ((s.wait || s.burden) && !s.won && s.gave === undefined)",
+      "new": "else if ((s.last?.wait || (s.burden && s.last && s.last.cap !== null)) && !s.won && s.gave === undefined)",
+      "expect": [
+        "rows-omosa"
+      ]
+    },
+    {
+      "name": "行7 重さの手番の「待つ」のボタンを、自分の番だけにする",
+      "file": "app/js/games/omosa.js",
+      "old": "if (s.wait && seat !== null) {",
+      "new": "if (s.wait && can) {",
+      "expect": [
+        "rows-omosa"
+      ]
+    },
+    {
+      "name": "行8 三すくみの「伏せ駒」の行を、ぶつかった手だけにする",
+      "file": "app/js/games/sukumi.js",
+      "old": "} else if (s.fuse && !s.won && s.gave === undefined) html += noteLine('');",
+      "new": "}",
+      "expect": [
+        "rows-sukumi"
+      ]
+    },
+    {
+      "name": "行9 マンカラの一言の行を、書くことがあるときだけにする",
+      "file": "app/js/games/mancala.js",
+      "old": "    const who = l &&",
+      "new": "    if (!l?.extra && !l?.capture) return '';\n    const who = l &&",
+      "expect": [
+        "rows-sukumi"
+      ]
+    },
+    {
+      "name": "行10 かべ置きレースのボタンの段を、自分の番だけにする",
+      "file": "app/js/games/kabe.js",
+      "old": "if (seat !== null) {",
+      "new": "if (can) {",
+      "expect": [
+        "rows-kabe"
+      ]
+    },
+    {
+      "name": "幅1 2けたの数の幅を取らない",
+      "file": "app/css/style.css",
+      "old": ".n2 { display: inline-block; min-width: 2ch;",
+      "new": ".n2 { display: inline-block; min-width: 0;",
+      "expect": [
+        "sim-a"
+      ]
+    },
+    {
+      "name": "幅2 重さの手番の取った駒を、幅320でも1段にする",
+      "file": "app/css/style.css",
+      "old": "@media (max-width: 359px) { .om-br { display: block;",
+      "new": "@media (max-width: 1px) { .om-br { display: block;",
+      "expect": [
+        "sim-a"
+      ]
+    },
+    {
+      "name": "幅3 リバーシ（4人）の石の数の段を、縮まない形に戻す",
+      "file": "app/js/games/reversi.js",
+      "old": "'<span class=\"rv-score many\">'",
+      "new": "'<span class=\"rv-score\">'",
+      "expect": [
+        "sim-b"
+      ]
+    },
+    {
+      "name": "幅4 多数決の「動かす」を使ったら消す",
+      "file": "app/js/games/tasuu.js",
+      "old": "' style=\"visibility:hidden\"'}>${text}</small>`;",
+      "new": "' style=\"display:none\"'}>${text}</small>`;",
+      "expect": [
+        "sim-b"
+      ]
+    },
+    {
+      "name": "幅5 四目並べの「置けない列」の行を、あるときだけにする",
+      "file": "app/js/games/connect4.js",
+      "old": "const line = s.prev ?",
+      "new": "const line = rest ?",
+      "expect": [
+        "sim-c"
+      ]
+    },
+    {
+      "name": "行11 海戦の1発目の前の行を空けない",
+      "file": "app/js/games/kaisen.js",
+      "old": "return '　'; // 1発目の前も1行空けておく（info3 と同じ）",
+      "new": "return ''; // 1発目の前も1行空けておく（info3 と同じ）",
+      "expect": [
+        "rows-kabe"
+      ]
+    },
+    {
+      "name": "行12 鬼ごっこの見出しを長いままにする",
+      "file": "app/js/games/oni.js",
+      "old": "・逃げる番`;",
+      "new": "・逃げる人が動いています`;",
+      "expect": [
+        "rows-oni"
+      ]
+    },
+    {
+      "name": "行13 レースの帯の場所を、始まる前に空けない",
+      "file": "app/js/games/race.js",
+      "old": "else if (s.phase === 'ready') { // 始まる前も",
+      "new": "else if (s.phase === 'none') { // 始まる前も",
+      "expect": [
+        "rows-oni"
+      ]
+    },
+    {
+      "name": "幅6 多数決の選んだ印の幅をそろえない",
+      "file": "app/css/style.css",
+      "old": ".tsu-pick { display: inline-block; min-width: 1.3em;",
+      "new": ".tsu-pick { display: inline; min-width: 0;",
+      "expect": [
+        "sim-b"
+      ]
+    },
+    {
+      "name": "幅7 灯りの引っ越しの一言を長いままにする",
+      "file": "app/js/games/akari.js",
+      "old": "]}が引っ越した　`",
+      "new": "]}が灯りを引っ越した　`",
+      "expect": [
+        "sim-c"
+      ]
+    }
+  ]
+}

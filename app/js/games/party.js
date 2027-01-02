@@ -178,7 +178,12 @@ export function setAway(chip, o, p) {
 
 // 対局中に盤を作り直さないゲームで、名前の字だけを今の名前に替える（「この人を隠す」・席の交代）。list = [席, 要素] の並び
 export function renameEls(list, nameP) {
-  list?.forEach(([p, el]) => { const t = nameP(p); if (el.textContent !== t) el.textContent = t; });
+  list?.forEach(([p, el]) => {
+    const t = nameP(p), now = el.textContent;
+    // CPU の名前は、出たあとに頭の 🤖 が顔の絵に替わっている（main.js の faceText）。そのまま比べると毎回「違う」と見て書き直し、PC のマウスで押している間に字が作り直されて、押したのが消えた（2027-01-02）
+    if (now === t || (t.includes('🤖') && el.querySelector('.robo') && now === t.replaceAll('🤖', ''))) return;
+    el.textContent = t;
+  });
 }
 
 function tag(cls, text) {
@@ -289,7 +294,7 @@ export function fitLate(again = false) {
 // （2027-01-01。戻さないと、「◯◯の勝ち！」の見出しと待合室の頭が画面の上に隠れた）。決着では、ここで送っていないページは動かさず、横向きの低い画面はいちばん上へ。ほかの画面（iPhone SE・背の低い PC の窓 など）は、見出しが画面の上に隠れたときだけ、見出しの所まで（いつも頭まで戻すと盤の下が隠れる）。
 // busy: 決着の前から遊び方やメニューを見ていた（決着の盤は低くなるので、描き直したあとで見ると、前の対局で開いたままの下のメニューが画面に入ってきて「見ている」になる）
 export function fitBack(lobby = false, busy = reading()) {
-  waiting = held = lastFit = null;
+  waiting = held = lastFit = landFit = null;
   if (lobby) fitDone = null; // 対局の途中で見に行った待合室から戻ったら、もう一度送る
   else if (!pageSent || busy) return;
   const guide = !document.getElementById('howto').hidden; // 「？遊び方」を開いたまま下へ送って遊んでいた人は、頭まで戻すと、遊び方が画面をうめて見出しが見えない
@@ -304,12 +309,26 @@ const isLandLow = () => typeof window !== 'undefined' && window.innerWidth > win
 // 鍵（1問・1回）ごとに1度だけ、押す物（bottom）が見える所までページを送る（描き直すたびに送ると、自分で動かした画面が引き戻される）
 let fitDone = null; // 送り終えた鍵。描いてすぐ盤が作り直されると、先に描いた盤は画面から外れていて測れないので、測れたときに「済み」にする
 export function fitOnce(key, top, bottom) {
+  landFit = [key, top, bottom]; // 問題の途中で横に向けたときに送り直す分（下の resize）
   if (fitDone !== key) fitInView(top, bottom, () => fitDone !== key && !!(fitDone = key), key);
   else lastFit = [top, bottom];
 }
 // 同じことを、横向きの低い画面でだけする（2027-01-01。縦向きでは前から送っていない遊びで使う）
+// 縦のときは覚えるだけにして、対局の途中で横に向けたときに、その場で1度送る（2027-01-02。次の描き直しまで待つと、押そうとしたときに動く）
+let landFit = null;
 export function fitLand(key, top, bottom) {
+  landFit = [key, top, bottom];
   if (isLandLow()) fitOnce(key, top, bottom);
+}
+if (typeof window !== 'undefined') {
+  let was = isLandLow();
+  window.addEventListener?.('resize', () => {
+    const turned = !was && isLandLow();
+    was = isLandLow();
+    if (!turned || !landFit?.[1].isConnected) return;
+    fitDone = null; // 前に横だったときに送った問題でも、縦から戻ったら送り直す
+    fitOnce(...landFit);
+  });
 }
 // 選択肢の早押しの、横向きの低い画面での並べ方と送り（2027-01-01。並べ方は style.css の「選択肢の早押し」= .land-pick）。盤を作るたびに呼ぶ。
 // 送るのは、まだ答えていない人（todo）の問題が出たときと、答え合わせ（shown）になったときの1回ずつ。問題の札の上から、盤のいちばん下まで
@@ -403,17 +422,44 @@ export const secText = (ms) => (ms / 1000).toFixed(2) + '秒';
 // 左から順に、いつもの段 → 反対側 → 外側の段の順で空いている所を探し、どこも空いていなければいちばん重なりの少ない段に置く。線の端からはみ出す名前は内側へ寄せる
 function spreadNames(axis) {
   const W = axis.clientWidth, PAD = 28, ends = [-Infinity, -Infinity, -Infinity, -Infinity]; // 上・下・上の外・下の外の、置いた名前の右端
-  [...axis.querySelectorAll('.sl-pin')].forEach((pin, i) => {
+  const pins = [...axis.querySelectorAll('.sl-pin')];
+  let full = false;
+  pins.forEach((pin, i) => {
     const nm = pin.querySelector('.sl-nm'), half = nm.offsetWidth / 2, x = (parseFloat(pin.style.left) / 100) * W;
     const cx = Math.min(Math.max(x, half - PAD), W + PAD - half);
     if (cx !== x) nm.style.marginLeft = `${cx - x}px`;
     const side = i % 2, order = [side, 1 - side, side + 2, 3 - side];
-    const k = order.find((r) => ends[r] + 4 <= cx - half) ?? order.reduce((a, b) => (ends[b] < ends[a] ? b : a));
+    const k = order.find((r) => ends[r] + 4 <= cx - half) ?? (full = true, order.reduce((a, b) => (ends[b] < ends[a] ? b : a)));
     ends[k] = Math.max(ends[k], cx + half);
     pin.classList.toggle('up', k % 2 === 0);
     pin.classList.toggle('down', k % 2 === 1);
     pin.classList.toggle('far', k > 1);
     if (k === 3) axis.classList.add('deep');
+  });
+  if (full && pins.length > 4) spreadSix(axis, pins, W, PAD);
+}
+// 5人以上で、4つの段に入り切らないときは6つの段にする（2027-01-02。重ねて置くと読めないため）。
+// 速い順に 上・下・上の外・下の外・そのまた外 と1人ずつ配り、7人目からはまた上の段から。同じ段に来るのは多くて2人（部屋は10人まで）なので、左右へよければ全員が同じ速さでも入る。1人の幅は段の半分まで。
+// 横向きの低い画面では、8人までは4つの段に2人ずつ（下に「正解しなかった人」の段も出るので、6つにすると画面からはみ出す）
+function spreadSix(axis, pins, W, PAD) {
+  const R = isLandLow() && pins.length < 9 ? 4 : 6;
+  axis.classList.toggle('tall', R === 6);
+  const names = pins.map((pin) => pin.querySelector('.sl-nm')), lo = -PAD, hi = W + PAD;
+  for (const nm of names) nm.style.maxWidth = `${Math.floor((hi - lo - 4) / 2)}px`;
+  const at = names.map((nm, i) => { const half = nm.offsetWidth / 2, x = (parseFloat(pins[i].style.left) / 100) * W; return { x, half, cx: Math.min(Math.max(x, lo + half), hi - half) }; });
+  at.slice(R).forEach((b, i) => { // 同じ段の2人（左 a・右 b）。重なる分を半分ずつよけ、線の端からはみ出すなら内側へ
+    const a = at[i], over = a.cx + a.half + 4 - (b.cx - b.half);
+    if (over <= 0) return;
+    a.cx = Math.min(Math.max(a.cx - over / 2, lo + a.half), hi - b.half * 2 - 4 - a.half);
+    b.cx = a.cx + a.half + 4 + b.half;
+  });
+  pins.forEach((pin, i) => {
+    const r = i % R;
+    names[i].style.marginLeft = `${at[i].cx - at[i].x}px`;
+    pin.classList.toggle('up', r % 2 === 0);
+    pin.classList.toggle('down', r % 2 === 1);
+    pin.classList.toggle('far', r === 2 || r === 3);
+    pin.classList.toggle('far2', r > 3);
   });
 }
 export function speedLine(o, solved, key) {

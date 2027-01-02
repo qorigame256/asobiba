@@ -62,9 +62,11 @@ async function hkGive(ctx, page, s, i = 0) {
 }
 // 席 s の画面で、届いた位置に直したところを作る: 計算の位置はゴールの線の near 手前から速さ v でゴールへ。描く位置はそこから back 手前（打った人のいるほう）。
 // ゴールまでに描いた位置の、線からの残り（left）・1コマで動いた一番長い長さ（jump。描き替えが 25ms より空いたコマは除く）と、流し直しの終わりの残り（end）を返す（台の幅を 1 とする）
-const shoot = (p, s, near, v, back) => q(p, async ([s, near, v, back]) => {
+// left = 時間切れまでの残り（秒）。置くのと同じ命令の中で決める（別の命令にすると、その間のコマで時間が切れ、置く前に終わることがあった。2027-01-02）
+const shoot = (p, s, near, v, back, left = null) => q(p, async ([s, near, v, back, left]) => {
   const h = globalThis.__hk, { st, T } = h, sg = s ? -1 : 1, line = s ? 0 : T.h, lost = st.lost[s], L = [], R = [];
   Object.assign(st.pucks[0], { x: T.w / 2 + 0.12, y: line - sg * near, vx: 0, vy: sg * v, ox: 0, oy: -sg * back });
+  if (left !== null) st.played = 60 - left;
   const t0 = performance.now();
   await new Promise((done) => {
     let was = t0;
@@ -78,7 +80,7 @@ const shoot = (p, s, near, v, back) => q(p, async ([s, near, v, back]) => {
     requestAnimationFrame(f);
   });
   return { ゴールした: h.st.lost[s] === lost + 1, コマ: L.length, 残り: L.at(-1)?.[1], 一番長い1コマ: Math.max(0, ...L.slice(1).filter((x) => x[0] < 25).map((x) => L[L.indexOf(x) - 1][1] - x[1])), 流し直しのコマ: R.length, 流し直しの終わり: R.at(-1) ?? null };
-}, [s, near, v, back]);
+}, [s, near, v, back, left]);
 async function hkFast(ctx) {
   const { pages, ok, sleep, shot } = ctx, dv = await hkGo(ctx), out = [];
   // [場面, ゴールまで, 速さ, 描く位置の遅れ, 描いた残りの上限（失点の1コマ前。速めて寄せるのは1コマ 0.18 まで）]。2つ目は追いつく時間が無いほど近く（0.03秒）、3つ目は届いたときにはもう入っている
@@ -122,8 +124,7 @@ async function hkTime(ctx) {
   ok('前提: ゲストの陣地にパックがある', await hkGive(ctx, g, s));
   for (const p of pages) await q(p, (s) => { const { st } = globalThis.__hk; st.lost[s] = 3; st.lost[1 - s] = 4; }, s);
   await sleep(900);
-  await q(g, () => { globalThis.__hk.st.played = 60 - 0.05; });
-  const w = round(await shoot(g, s, 0.01, 3, 0.87));
+  const w = round(await shoot(g, s, 0.01, 3, 0.87, 0.05));
   await sleep(1200);
   const end = await hkEnd(ctx);
   ok('1 時間切れの間ぎわの失点も数えて、同点の延長に入る（全部の画面で同じ）', same(end) && end[0].失点.join() === '4,4' && end[0].時間切れ && end[0].順 === null, { w, end });

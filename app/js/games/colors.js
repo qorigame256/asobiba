@@ -64,7 +64,7 @@
 
 
 import { mulberry32, shuffle } from './util.js';
-import { fanHand, peekBox } from './cards.js';
+import { fanHand, peekBox, gapRow } from './cards.js';
 
 const COLORS = ['r', 'y', 'g', 'b'];
 const COLOR_NAME = { r: '赤', y: '黄', g: '緑', b: '青' };
@@ -286,8 +286,8 @@ function nextHand(s0, p) {
   return s;
 }
 
-// 点数で勝負: 回の結果（上がった人・ほかの人の残りの札と点・合計点・「次の回へ」）
-function gapEl(s, o, nameP) {
+// 点数で勝負: 回の結果（上がった人・ほかの人の残りの札と点・合計点）
+function gapEl(s, nameP) {
   const M = s.match;
   const g = M.gap;
   const box = document.createElement('div');
@@ -325,20 +325,21 @@ function gapEl(s, o, nameP) {
     total.append(one);
   }
   box.append(total);
-  if (!M.final && o.canMove) {
-    const b = document.createElement('button');
+  return box;
+}
+// 「次の回へ」（押せない人には、待っていると出す）。盤のいちばん上に置く（cards.js の gapRow）
+function gapNext(s, o) {
+  const b = document.createElement(o.canMove ? 'button' : 'p');
+  if (o.canMove) {
     b.type = 'button';
     b.className = 'btn primary';
-    b.textContent = `次の回へ（第${M.no + 1}回）`;
+    b.textContent = `次の回へ（第${s.match.no + 1}回）`;
     b.onclick = () => o.onMove({ t: 'next' });
-    box.append(b);
-  } else if (!M.final) {
-    const w = document.createElement('p');
-    w.className = 'cc-log';
-    w.textContent = '「次の回へ」が押されるのを待っています';
-    box.append(w);
+  } else {
+    b.className = 'cc-log';
+    b.textContent = '「次の回へ」が押されるのを待っています';
   }
-  return box;
+  return gapRow(b);
 }
 
 export default {
@@ -446,7 +447,8 @@ export default {
   // あなたの番までに起きたこと（2026-11-11。room.md「UI・UX の4回目」）: 順番の帯の札の下に出す短い言葉（名前は付けない）
   said(a, b, m) {
     const L = b.last;
-    if (m.t === 'next' || !L || L.p !== m.p) return null;
+    if (m.t === 'next') return false;
+    if (!L || L.p !== m.p) return null;
     if (L.t === 'draw') return L.got ? `${L.got}枚引いた` : '引けなかった';
     if (L.t === 'pass') return '出さずに次へ';
     if (L.t === 'take') return `${L.got}枚引いて休み`;
@@ -702,6 +704,7 @@ export default {
     root.innerHTML = '';
     root.className = 'board cc';
     const M = s.match; // 点数で勝負（詳細設定）
+    if (M?.gap && !M.final) root.append(gapNext(s, o));
     if (M) {
       const head = document.createElement('p');
       head.className = 'cc-match';
@@ -747,7 +750,7 @@ export default {
     }
     root.append(opps);
 
-    if (M?.gap) { root.append(gapEl(s, o, nameP)); return; } // 点数で勝負: 回の結果
+    if (M?.gap) { root.append(gapEl(s, nameP)); return; } // 点数で勝負: 回の結果
 
     // 場（山札・捨て札・いまの色と回る向き）
     const table = document.createElement('div');

@@ -81,7 +81,7 @@ function waits(name, id, over, games, need, min = 3) {
   }
   ok(name, seen >= min && !short.length && !long.length, { seen, short: short.slice(0, 3), long: long.slice(0, 3) });
 }
-waits('光線の鏡: 光った手のあとは「先」の印が滑り終わるまで', 'kousen', {}, 3, (s) => (s.ply % 2 === 0 && s.lit ? 300 + (Math.max(...s.beams.map((b) => b.length)) + 1) * 55 + 1050 : 0));
+waits('光線の鏡: 光った手のあとは「先」の印が滑り終わり、「もう1手！」が0.6秒は見えるまで', 'kousen', {}, 3, (s) => (s.ply % 2 === 0 && s.lit ? 300 + (Math.max(...s.beams.map((b) => b.length)) + 1) * 55 + 1050 + 600 : 0));
 const sow = (s) => { const n = s.last?.sown?.length ?? 0; return n * Math.min(150, 2400 / Math.max(1, n)); };
 waits('マンカラ: 石をまき終わるまで', 'mancala', {}, 3, (s) => sow(s) && sow(s) + 250);
 waits('マンカラ: 4人でも', 'mancala', { players: 4 }, 2, (s) => sow(s) && sow(s) + 250);

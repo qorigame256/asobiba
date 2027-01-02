@@ -196,11 +196,10 @@ const game = {
 
   info(s) {
     const l = s.last;
-    if (!l || s.over || s.gave !== undefined) return ''; // gave: 参りましたで終わった（util.js の withGiveUp）
-    const name = game.players[l.p];
-    if (l.extra) return `<b class="pl p${l.p}">${name}</b>はゴールで止まったので、もう1回！`;
-    if (l.capture) return `<b class="pl p${l.p}">${name}</b>が向かいの石をとった` + (s.hide ? '' : `（${l.capture.got}個）`);
-    return '';
+    if (s.over || s.gave !== undefined) return ''; // gave: 参りましたで終わった（util.js の withGiveUp）
+    const who = l && `<b class="pl p${l.p}">${game.players[l.p]}</b>`;
+    // 言うことが無くても1行空けておく（前は27手で10回、盤が約24px上下に動いた。util.js の noteLine と同じ。2027-01-02）
+    return `<small>${l?.extra ? `${who}はゴールで止まったので、もう1回！` : l?.capture ? `${who}が向かいの石をとった` + (s.hide ? '' : `（${l.capture.got}個）`) : '　'}</small>`;
   },
 
   render(root, s, o) {

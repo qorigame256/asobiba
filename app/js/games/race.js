@@ -316,7 +316,7 @@ export default {
       dot.className = 'on-dot';
       dot.style.background = SEAT_COLORS[p];
       const sp = Math.max(Math.abs(car.vx), Math.abs(car.vy));
-      const st = car.fin ? ' 🏁 ゴール' : car.rest ? ' 💥 休み' : car.bump ? ' 💢 ぶつかった' : s.phase === 'open' && s.picks[p] ? ' ✔ 決めた' : ` 速さ ${sp}`;
+      const st = car.fin ? ' 🏁 ゴール' : car.rest ? ' 💥 休み' : car.bump ? ' 💢 衝突' : s.phase === 'open' && s.picks[p] ? ' ✔ 決めた' : ` 速さ ${sp}`;
       ex.append(dot, document.createTextNode(st));
       ch.append(nm, ex);
       if (o.away?.[p]) ch.insertAdjacentHTML('beforeend', '<span class="cc-tag away">応答なし</span>');
@@ -326,6 +326,12 @@ export default {
     wrap.append(chips);
     const key = `race:${s.seed}:${s.k}`;
     if (s.phase === 'open') { since(key); wrap.append(timeBar(key, limitOf(s))); }
+    else if (s.phase === 'ready') { // 始まる前も帯の場所を空けておく（1手目で帯が出て、コースが約26px下がった。2027-01-02）
+      const e = document.createElement('div');
+      e.className = 'pt-timebar';
+      e.style.visibility = 'hidden';
+      wrap.append(e);
+    }
     // 盤（SVG）
     const NS = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(NS, 'svg');

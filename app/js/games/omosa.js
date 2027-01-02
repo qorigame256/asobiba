@@ -32,7 +32,7 @@
 //   平均の手数は つよいどうしで 52手 → 17手に縮む。つよいどうしは時計が1つ先に進んだ側が 60局全部負けるほど、始めの1手の差が効く。
 //   取られた人の時計を「1だけ」「重さの半分（切り上げ・切り捨て）」進める形も測ったが、どれも 1番手と2番手のどちらかへ 7対3 ほど偏った。
 
-import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged } from './util.js';
+import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged, noteLine } from './util.js';
 
 const N = 6;
 const CELLS = N * N;
@@ -279,11 +279,11 @@ export default {
 
   info(s) {
     const tk = (p) => (s.taken[p].length ? s.taken[p].map((k) => KIND[k]).join('') : 'なし');
-    let html = `取った駒　<b>1番手 ${tk(0)}</b>　−　<b class="om-red">2番手 ${tk(1)}</b>`;
+    let html = `<small>取った駒</small> <b>1番手 ${tk(0)}</b><i class="om-br"> − </i><b class="om-red">2番手 ${tk(1)}</b>`; // om-br: 1段に入りきらない幅320・字「大きい」では、始めから1人1段にする（style.css。取るうちに折れて盤が動かないように。2027-01-02）
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
     else if (s.won?.stuck) html += `<br>${this.players[1 - s.won.winner]}は動かせる駒が無くなった`;
-    else if (s.last?.wait && !s.won && s.gave === undefined) html += `<br>${s.mv === 0 ? '1番手' : '2番手'}は待った（時計 +1）`;
-    else if (s.burden && s.last?.cap !== null && s.last?.cap !== undefined && s.last.cap !== KING && !s.won) html += `<br>${s.mv === 0 ? '2番手' : '1番手'}は${KIND[s.last.cap]}を取られて時計 +${WEIGHT[s.last.cap]}`;
+    else if ((s.wait || s.burden) && !s.won && s.gave === undefined) html += noteLine(s.last?.wait ? `${s.mv === 0 ? '1番手' : '2番手'}は待った（時計 +1）`
+      : s.burden && s.last && s.last.cap !== null ? `${s.mv === 0 ? '2番手' : '1番手'}は${KIND[s.last.cap]}を取られて時計 +${WEIGHT[s.last.cap]}` : '');
     return html;
   },
 
@@ -384,12 +384,14 @@ export default {
       }
       clock.append(row);
     }
-    // 待つ（詳細設定 wait）: 番の人だけに出す
-    if (canWait(s, s.turn) && can) {
+    // 待つ（詳細設定 wait）: 番の人だけに出す。相手の番と使い切ったあとも場所は空けておく（番が替わるたびに、盤が約50px上下に動いた。2027-01-02）
+    const seat = can ? s.turn : Number.isInteger(o.me) && o.me >= 0 && !over ? o.me : null;
+    if (s.wait && seat !== null) {
       const w = document.createElement('button');
       w.type = 'button';
-      w.className = 'btn secondary om-wait';
-      w.textContent = `⏳ 待つ（時計 +1・あと${s.wait[s.turn]}回）`;
+      w.className = 'btn secondary om-wait' + (can ? '' : ' keep-room');
+      w.disabled = !can || !canWait(s, s.turn);
+      w.textContent = `⏳ 待つ（時計 +1・あと${s.wait[seat]}回）`;
       w.onclick = () => { ui = { ...ui, from: null }; o.onMove(WAIT); };
       clock.append(w);
     }

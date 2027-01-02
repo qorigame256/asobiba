@@ -269,7 +269,8 @@ async function ptsSevens(ctx) {
   await host.click('.toggle-chip >> text=順位で点');
   ok('1 マルバツの待合室で付けると、ゲストにも「🏅 順位で点」の札が出る', await waitFor(pages[1], () => [...document.querySelectorAll('.toggle-chip.on')].some((b) => b.textContent.includes('順位で点')), null, 6000));
   await change(ctx, 'sevens');
-  const offered = await q(host, () => [...document.querySelectorAll('.toggle-chip')].map((b) => b.textContent)); // 札のゲームの待合室には「順位で点」の札が出ない（main.js の roomToggles。付けた設定は残る）
+  const offered = await all(ctx, () => [...document.querySelectorAll('.toggle-chip')].map((b) => b.className + b.textContent));
+  ok('1 七並べの待合室にも、付けたままの「🏅 順位で点」の札が両方に出る', offered.every((L) => L.includes('toggle-chip on🏅 順位で点')), offered);
   await host.click('[data-keep="cpu-plus"]'); // CPU をもう1体（4人にする）
   await sleep(500);
   // 短く済むよう、4〜10 をはじめから場に出しておく（残りは1人6枚ほど）

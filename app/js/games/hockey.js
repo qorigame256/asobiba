@@ -1012,7 +1012,8 @@ function mount(root, opts) {
 
   // 制限時間（2026-10-22。27回目の案）: 打ち合っている時間（ゴールのあとの止まっている間は数えない）を st.played に足し、
   // limit 秒になったら時間切れ。同点なら止めずに続け、次の1点で決まる（3人は失点のいちばん少ない人が1人に決まるまで）。
-  // オンラインは各端末が自分で数え、最初に時間切れになった端末が知らせる（毎回の位置の知らせにも tu を付け、落ちても追いつく）
+  // オンラインは各端末が自分で数え、最初に時間切れになった端末が知らせる（毎回の位置の知らせにも tu を付け、落ちても追いつく）。
+  // パックを1刻み（STEP）動かすたびに呼ぶ。1コマの分をパックより先にまとめて足すと、時間切れのコマの中で、切れる前に入ったパックが点にならなかった（コマが長いほど落としやすい。2027-01-02）
   function tickClock(dt) {
     if (!limit || st.over || st.timeUp || st.pause > 0) return;
     const before = Math.ceil(limit - st.played);
@@ -1024,11 +1025,15 @@ function mount(root, opts) {
   }
   function setTimeUp() {
     if (!limit || st.timeUp || st.over) return;
+    const was = replay;
+    // もう入っていて、描いたパックが口へ着くのを待っている分（q.goal）は、先に点にする（時計が先に切れたほかの端末の知らせが、待っている間に届いたとき。2027-01-02）
+    if (online) { const dv = driven(); st.pucks.forEach((q, i) => { if (q.goal !== undefined && dv.includes(q.goal)) conceded(q.goal, i, dv); }); }
     st.timeUp = true;
     st.played = limit;
     st.score = scoreOf(n, st.lost);
     st.over = overTime(n, st.score);
     if (st.over) {
+      replay = was; // すぐ上の失点の流し直しは、決着では流さない（いつもの決着と同じ）
       playing = false;
       finish();
     } else {
@@ -1069,7 +1074,6 @@ function mount(root, opts) {
   }
 
   function localTick(dt) {
-    if (playing) tickClock(dt);
     tickBanner(dt);
     const bots = cpuSeats();
     runCpus(dt, bots);
@@ -1084,6 +1088,7 @@ function mount(root, opts) {
         const c = T.step(st.pucks[k], st.mallets, h, ev);
         if (c !== null) localGoal(c, k);
       }
+      if (playing) tickClock(h);
     }
     bumpSound(ev);
   }
@@ -1475,6 +1480,19 @@ function mount(root, opts) {
     st.pucks[i] = next;
   }
 
+  // この端末が動かしている席 c が、パック i を入れられた（オンライン）
+  function conceded(c, i, dv) {
+    st.lost[c]++;
+    st.goalPuck[c] = i;
+    serveAt(c, i);
+    net.owners[i] = c;
+    bumpVer(i);
+    net.handed[i] = -1;
+    net.pred[i] = null;
+    opts.send({ k: 'goal', ep: net.ep, v: net.ver.slice(), l: st.lost.slice(), gi: st.goalPuck.slice(), c: dv }, true);
+    afterGoal(c);
+  }
+
   function onlineTick(dt, now) {
     const dv = driven();
     const fade = Math.exp(-dt / OFFSET_T);
@@ -1494,7 +1512,6 @@ function mount(root, opts) {
       if (quiet !== net.quietShown) { net.quietShown = quiet; showStatus(); }
     }
     checkStart();
-    if (net.started) tickClock(dt);
     if (net.started && dv.length && !st.over) settleOwners(dv);
     tickBanner(dt);
     const bots = cpuSeats();
@@ -1523,18 +1540,7 @@ function mount(root, opts) {
           q.wait = (q.wait ?? 0) + h;
           if (q.wait < GOAL_WAIT) { q.goal = c; q.vx = 0; q.vy = 0; continue; }
         }
-        if (c !== null) { // この端末が動かしている陣地のゴールに入った（＝決められた）
-          st.lost[c]++;
-          st.goalPuck[c] = i;
-          serveAt(c, i);
-          net.owners[i] = c;
-          bumpVer(i);
-          net.handed[i] = -1;
-          net.pred[i] = null;
-          opts.send({ k: 'goal', ep: net.ep, v: net.ver.slice(), l: st.lost.slice(), gi: st.goalPuck.slice(), c: dv }, true);
-          afterGoal(c);
-          continue;
-        }
+        if (c !== null) { conceded(c, i, dv); continue; } // この端末が動かしている陣地のゴールに入った（＝決められた）
         const z = T.zone(q);
         if (z !== net.owners[i]) {
           net.owners[i] = z;
@@ -1542,6 +1548,7 @@ function mount(root, opts) {
           if (!dv.includes(z)) { net.handed[i] = z; net.pred[i] = null; sendState(now, true, dv); } // 先取りのまま打ち返したときも、もう自分は持っていない
         }
       }
+      tickClock(h);
     }
     bumpSound(ev);
     const holding = net.owners.some((o, i) => dv.includes(o) || unheard(i));
@@ -1610,6 +1617,22 @@ function mount(root, opts) {
     replay = { frames, t0: now, dur: GOAL_PAUSE * 1000, dim: pucks === 1 };
   }
   canvas.addEventListener('pointerdown', () => { replay = null; });
+  // 盤を暗くする。3人・4人の盤は canvas の四隅が透けているので、盤の形（縁の外側まで）と、縁の外へはみ出して光っているゴールにだけ重ねる（全部を塗ると灰色の四角に見えた。2027-01-02）。
+  // 塗り方を source-atop にすれば1行で済むが、描く時間が2倍以上になった
+  function shade() {
+    const g = T.geo;
+    ctx.fillStyle = 'rgba(0, 0, 0, .3)';
+    if (!g) { ctx.fillRect(0, 0, view.w, view.h); return; }
+    const path = (pts) => pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](...toScreen(x, y)));
+    const R = g.R * (1 + 0.015 / g.A);
+    ctx.beginPath();
+    path(Array.from({ length: 2 * g.n }, (_, k) => dir(90 - (g.step * 3) / 4 + (g.step / 2) * k)).map((v) => [v.x * R, v.y * R]));
+    if (st.flash) { // 盤の形と同じ向きに回す（逆に回すと、重なった所が抜ける）
+      const u = seatDir(st.flash.c, g);
+      path([[0, -1], [0.035, -1], [0.035, 1], [0, 1]].map(([r, k]) => [u.x * (g.A + r) - u.y * k * (T.goal / 2), u.y * (g.A + r) + u.x * k * (T.goal / 2)]));
+    }
+    ctx.fill();
+  }
   function drawReplay(now) {
     if (!replay) return;
     const k = Math.max(0, (now - replay.t0) / replay.dur); // now はその描き替えの始めの時刻で、ゴール（t0）より少し前のことがある
@@ -1619,7 +1642,7 @@ function mount(root, opts) {
     const i0 = Math.floor(at);
     const f = at - i0;
     ctx.save();
-    if (replay.dim) { ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(0, 0, view.w, view.h); }
+    if (replay.dim) shade();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (let j = 0; j < F[0].p.length; j++) {
@@ -1651,9 +1674,11 @@ function mount(root, opts) {
     ctx.shadowColor = 'rgba(0, 0, 0, .6)';
     ctx.shadowBlur = 3;
     ctx.textAlign = 'left'; // 盤を描いたときの中央ぞろえのままだと、印の左半分が盤の外へ切れた（2027-01-01）
-    const my = Math.max(20, view.s * 0.07);
-    if (!replay.dim) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, .6)'; ctx.strokeText('◀◀', 10, my); } // 暗くしないとき（パック2つ）は、明るい地に白い印が見えないので縁を付ける（2027-01-01）
-    ctx.fillText('◀◀', 10, my);
+    const g = T.geo; // 3人・4人の盤は、上の辺の左の角を四角い盤の左上と見る（canvas の左上は盤の外。盤は席の数だけ回しても同じ形。2027-01-02）
+    const mx = 10 + (g ? view.w / 2 - g.A * Math.tan((g.step * Math.PI) / 720) * view.s : 0);
+    const my = Math.max(20, view.s * 0.07) + (g ? view.h / 2 - (g.A - 0.02) * view.s : 0);
+    if (!replay.dim) { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, .6)'; ctx.strokeText('◀◀', mx, my); } // 暗くしないとき（パック2つ）は、明るい地に白い印が見えないので縁を付ける（2027-01-01）
+    ctx.fillText('◀◀', mx, my);
     ctx.restore();
   }
   // 画面が隠れて描き替えが止まっても（ほかのアプリへ切り替えたときなど）、オンラインでは位置のやり取りを続ける

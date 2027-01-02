@@ -1,0 +1,96 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-d.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_ONLY": "view",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-d.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "番の無い場面で帯を消す（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "  const t = res ? -1 : game.turn(st) ?? -1;\n",
+      "new": "  const t = res ? -1 : game.turn(st);\n  if (!res && t === null) return null;\n",
+      "expect": [
+        "view"
+      ]
+    },
+    {
+      "name": "長い見出しを2行のまま出す（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "let html = w > 13 ? ",
+      "new": "let html = w > 1300 ? ",
+      "expect": [
+        "gap-party"
+      ]
+    },
+    {
+      "name": "だれも打っていない間は、吹き出しの分の高さを取らない（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "  return out; // まだ何も無くても",
+      "new": "  return Object.keys(out).length ? out : null; // まだ何も無くても",
+      "expect": [
+        "said"
+      ]
+    },
+    {
+      "name": "吹き出しの言葉で札の高さが変わる",
+      "file": "app/css/style.css",
+      "old": "min-width: 0; max-width: none; min-height: calc(30px + 3.87rem); justify-content: center; }",
+      "new": "min-width: 0; max-width: none; justify-content: center; }",
+      "expect": [
+        "said"
+      ]
+    },
+    {
+      "name": "吹き出しの言葉で札の幅が変わる",
+      "file": "app/css/style.css",
+      "old": ".turn-band.has-said .turn-card { padding-inline: 4px; width: clamp(68px, calc((100% - var(--arw)) / var(--per)), 120px); min-width: 0;",
+      "new": ".turn-band.has-said .turn-card { padding-inline: 4px; min-width: 0;",
+      "expect": [
+        "said"
+      ]
+    },
+    {
+      "name": "初心者マークの一言を、自分の番だけ出す（直す前の形）",
+      "file": "app/js/main.js",
+      "old": "BEG_GAMES.has(S.gameId) && !res && (opts.canMove || (Number.isInteger(me2) && me2 >= 0))) {",
+      "new": "BEG_GAMES.has(S.gameId) && !res && opts.canMove) {",
+      "expect": [
+        "beg"
+      ]
+    },
+    {
+      "name": "最後の回の下線の分だけ行が高くなる（直す前の形）",
+      "file": "app/css/style.css",
+      "old": ".final-q.new { display: inline-block; margin-bottom: -3px;",
+      "new": ".final-q.new { display: inline-block;",
+      "expect": [
+        "final"
+      ]
+    }
+  ]
+}

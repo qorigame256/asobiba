@@ -237,7 +237,9 @@ export function drawPot(g, { t, ms, seats, view, lid, drawn, drops }) {
   seats.forEach((s, i) => {
     const at = placeOf(i, n, view);
     const [cx, w] = label(g, s.name, at.x, at.y, s.color, { max: 66, off: s.off, ring: s.me });
-    if (s.ok) { ell(g, cx + w / 2 - 1, at.y - 9, 8, 8); P(g, '#2f8a4a', 1.5, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx + w / 2 - 5, at.y - 9); g.lineTo(cx + w / 2 - 2, at.y - 6); g.lineTo(cx + w / 2 + 3, at.y - 12); g.stroke(); }
+    if (!s.ok) return;
+    const ok = Math.min(SCENE_W - 10, cx + w / 2 - 1); // 右の端の席の丸が、絵の外で切れないように（2027-01-02）
+    ell(g, ok, at.y - 9, 8, 8); P(g, '#2f8a4a', 1.5, '#fff'); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(ok - 4, at.y - 9); g.lineTo(ok - 1, at.y - 6); g.lineTo(ok + 4, at.y - 12); g.stroke();
   });
   seats.forEach((s, i) => { // この回の点（名前の札の下。手前の自分だけは札の上）
     if (!s.sub) return;

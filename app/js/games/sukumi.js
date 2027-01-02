@@ -27,7 +27,7 @@
 //     （灯りの陣取りの隠し灯りと同じ。観戦の人が口で教えられないように。2026-11-30 本人の決定。前はここに「全部見える」と書いてあり、作りと食い違っていた）。
 //     観戦の人が「👀 見る画面」で選んだ人の手元を見ているときは、その人から見た形（main.js の watchSeat）。
 
-import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged, col, mulberry32, shuffle, negamax } from './util.js';
+import { CPU_SETTING, PEEK_SETTING, peekMark, boardCpu, boardJudge, grabbable, justDragged, col, mulberry32, shuffle, negamax, noteLine } from './util.js';
 
 const N = 6;
 const CELLS = N * N;
@@ -342,8 +342,8 @@ export default {
       const p = 1 - s.turn; // 仕掛けた人
       const A = `${this.players[col(p)]}の${HAND[fg.a]}`;
       const B = `${this.players[col(1 - p)]}の${HAND[fg.t]}`;
-      html += `<br>${fg.r === 'win' ? `${A}が伏せた${B}を取った` : fg.r === 'lose' ? `${A}が仕掛けて、伏せていた${B}に取られた` : `${A}と伏せていた${B}はあいこ（動かない）`}`;
-    }
+      html += noteLine(fg.r === 'win' ? `${A}が伏せた${B}を取った` : fg.r === 'lose' ? `${A}が、伏せた${B}に取られた` : `${A}と伏せた${B}はあいこで動かない`);
+    } else if (s.fuse && !s.won && s.gave === undefined) html += noteLine('');
     if (s.won?.long) html += `<br>${MAX_PLY}手になったので引き分け`;
     else if (s.won?.stuck) html += `<br>${this.players[col(1 - s.won.winner)]}は動かせる駒が無くなった`;
     return html;

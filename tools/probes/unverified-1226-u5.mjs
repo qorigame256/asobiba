@@ -559,6 +559,7 @@ async function adToast(ctx, late = false) {
   await sleep(300);
   // 3枚: 「📣 せかす」（続けて押せない間は、押せるようになるまで待つので先に）・通信の棒・詳細設定の「おまかせ」
   const three = async () => {
+    await waitFor(host, () => !!document.querySelector('#room-bar .pres-sig'), null, 20000); // 通信の棒は、最初の合図が戻ってから出る（出る前に押すと、お知らせが2枚しか出ない）
     await host.click('#dock button:has-text("せかす")', { timeout: 25000 });
     const hit = await q(host, () => { const L = [document.querySelector('#room-bar .sig, #room-bar [class*=sig]'), [...document.querySelectorAll('#board button')].find((b) => /ルールを抽選|おまかせ/.test(b.textContent + b.title + (b.getAttribute('aria-label') ?? '')))]; L.forEach((b) => b?.click()); return L.map((b) => b && (b.className + '「' + b.textContent.trim().slice(0, 12) + '」')); });
     await sleep(350);

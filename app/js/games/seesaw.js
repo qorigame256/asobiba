@@ -185,7 +185,7 @@ export default {
     const over = s.phase !== 'play'; // この回戦は終わった（落ちたか、全部のった）
     const fallen = over && s.last?.fell;
     root.innerHTML = '';
-    root.className = 'board ss';
+    root.className = 'board ssw';
 
     const chips = document.createElement('div');
     chips.className = 'cc-opps';

@@ -201,7 +201,7 @@ const potShot = (r) => shootAt(r, [0.3, 0.4], [0.07, 0.07], 0.2);
   for (let t = 17; t < ms - 40; t += 17) { frame(); if (info() || !/^ぼくの番 ・ ねらうのは 1番$/.test(headText()?.t ?? '') || turnChip() !== 0) early.push([t, info(), headText()?.t, turnChip()]); }
   advance(120, F); const after = [info(), headText()?.t, turnChip()];
   ok('次の番: 転がっている間は「手玉を好きな所に置ける」を出さず、台の字も名前の札も打った人のまま', put && r.s.hand && ms > 1000 && !early.length, [put, ms, early[0]]);
-  ok('次の番: 止まったら、反則の一言と「手玉を好きな所に置ける」が出て、札と台の字が自分の番になる', /^ファウル: どの玉にも当たらなかった　手玉を好きな所に置ける$/.test(after[0]) && after[1] === 'ねらうのは 1番' && after[2] === 1, after);
+  ok('次の番: 止まったら、反則の一言と「手玉を好きな所に置ける」が出て、札と台の字が自分の番になる', /^ファウル！　手玉を好きな所に置ける$/.test(after[0]) && after[1] === 'ねらうのは 1番' && after[2] === 1, after);
   ok('次の番: 「あなたのターン」を遅らせる長さは、転がりの残りと同じ（止まったら0）', Math.abs(lag - ms) < 40 && r.g.turnLag() === 0, [lag, ms, r.g.turnLag?.()]);
 }
 

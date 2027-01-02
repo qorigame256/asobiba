@@ -367,7 +367,7 @@ export default {
       // 使えるのは、まだ使っていず、手持ちの灯りが残り、移せる灯り（隠し灯りでない）を置いてある人（render の canMv と同じ。前は手持ちが無い人も「使える」と出た。
       // 2026-12-01 の Codex の点検のあと本人が推奨を承認。だれも使えなければ「🚚 引っ越し」の部分を出さない）
       const can = s.mv.map((u, p) => (!u && left(p) > 0 && s.order.some((c) => s.lamps[c] === p && !(s.hide && s.hide[p] === c)) ? p : -1)).filter((p) => p >= 0);
-      const note = (s.moved ? `${this.players[col(s.lamps[s.moved.to])]}が灯りを引っ越した　` : '')
+      const note = (s.moved ? `${this.players[col(s.lamps[s.moved.to])]}が引っ越した　` : '')
         + (can.length ? `🚚 ${s.moved ? 'あと' : '引っ越し'} ` + can.map((p) => `<b class="pl p${col(p)}">${this.players[col(p)]}</b>`).join('・') + (s.moved ? '' : ' が使える') : ''); // 2つ並ぶときは短く（4人・字「大きい」・幅360で、行の幅が残り2px。かなの幅が広い iPhone の字では折れる）
       html += '<br><small>' + (note || '　') + '</small>'; // 書くことが無くても1行空けておく（前は1手目で行が増え、みんなが使うと消えて、盤が約24pxずつ動いた。2027-01-01）
     }

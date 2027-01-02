@@ -1,0 +1,108 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app",
+  "tools/play-common.mjs",
+  "tools/play-two.mjs",
+  "tools/serve.js",
+  "tools/probe-kit.mjs",
+  "tools/run-checks.mjs",
+  "tools/probes/home-fail.mjs",
+  "tools/probes/waku0102-b.mjs"
+ ],
+ "cwd": "copy",
+ "env": {
+  "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+  "JOBS": "1",
+  "CHECK_TIMES": "{root}/tools/out/check-times.json",
+  "CHECK_RECORD": "0"
+ },
+ "test": [
+  "node",
+  "tools/run-checks.mjs",
+  "tools/probes/waku0102-b.mjs"
+ ],
+ "failPattern": "^(?:NG|上限)  (\\S+)",
+ "ranPattern": "^(OK|NG|上限)  ",
+ "stopEarly": true,
+ "timeoutSec": 600,
+ "breaks": [
+  {
+   "name": "部品が無くても取り直さない（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  if (typeof mqtt === 'undefined') {\n    fetchPart(",
+   "new": "  if (false) {\n    fetchPart(",
+   "expect": [
+    "make",
+    "back",
+    "app"
+   ]
+  },
+  {
+   "name": "取り直しの返事を待ち続ける",
+   "file": "app/js/main.js",
+   "old": "const late = setTimeout(end, CONN_RETRY_MS);",
+   "new": "const late = 0;",
+   "expect": [
+    "slow"
+   ]
+  },
+  {
+   "name": "招待の道で、main.js が読めなかったときに取り直さない（直す前の形）",
+   "file": "app/index.html",
+   "old": "E.fail(e.target.type === 'module');",
+   "new": "E.fail();",
+   "expect": [
+    "old"
+   ]
+  },
+  {
+   "name": "招待の道の知らせの字を薄いままにする（直す前の形）",
+   "file": "app/index.html",
+   "old": "    .early-bar.failed span { color: var(--ink); }",
+   "new": "    .early-home .early-bar span { color: var(--ink); }",
+   "expect": [
+    "look"
+   ]
+  },
+  {
+   "name": "打った名前を残さずに読み込み直す",
+   "file": "app/index.html",
+   "old": "              if (clean(input.value)) store('bg-name', clean(input.value)); // 待っている間に打ち直した分も残す\n",
+   "new": "",
+   "expect": [
+    "link",
+    "cut"
+   ]
+  },
+  {
+   "name": "通信の部品が届かないことを、招待の道で知らせない",
+   "file": "app/index.html",
+   "old": "if (e.target && e.target.tagName === 'SCRIPT') E.fail(",
+   "new": "if (e.target && e.target.type === 'module') E.fail(",
+   "expect": [
+    "link"
+   ]
+  },
+  {
+   "name": "招待の道で、読み終わるのを待たずに知らせる",
+   "file": "app/index.html",
+   "old": "window.addEventListener('load', function () { E.css.then(function () { setTimeout(function () { E.fail(true); }, 0); }); });",
+   "new": "E.css.then(function () { E.fail(true); });",
+   "expect": [
+    "calm"
+   ]
+  },
+  {
+   "name": "ホームで、動き出せた画面にも知らせる",
+   "file": "app/index.html",
+   "old": "if (E.taken === false || !document.querySelector('.sky-tint')) E.fail(true);",
+   "new": "E.taken = false; E.fail(true);",
+   "expect": [
+    "calm"
+   ]
+  }
+ ]
+}

@@ -423,10 +423,11 @@ export default {
     root.className = 'board kw';
     root.style.setProperty('--n', N);
 
-    // 動く／壁を置く の切り替え（自分の番だけ）
-    if (can) {
+    // 動く／壁を置く の切り替え（自分の番だけ）。ほかの人の番の間も、自分の画面では見えないボタンで場所を空けておく（番が替わるたびに、盤が約58px上下に動いた。2027-01-02）
+    const seat = can ? p : Number.isInteger(o.me) && o.me >= 0 && !over ? o.me : null;
+    if (seat !== null) {
       const bar = document.createElement('div');
-      bar.className = 'kw-bar';
+      bar.className = 'kw-bar' + (can ? '' : ' keep-room');
       const tab = (mode, text, disabled) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -437,8 +438,8 @@ export default {
         b.onclick = () => { ui = { ...ui, mode, ghost: null }; draw(); };
         return b;
       };
-      bar.append(tab('move', '● 動く'), tab('wall', s.gates ? `🧱 壁（${s.left[p]}）` : `🧱 壁を置く（のこり ${s.left[p]}）`, !(s.left[p] > 0)));
-      if (s.gates) bar.append(tab('gate', '🚪 門', !(s.gates[p] > 0)) /* 使ったあとも字を変えない（長くするとボタンが2段になり、盤が下へずれる） */);
+      bar.append(tab('move', '● 動く'), tab('wall', s.gates ? `🧱 壁（${s.left[seat]}）` : `🧱 壁を置く（のこり ${s.left[seat]}）`, !(s.left[seat] > 0)));
+      if (s.gates) bar.append(tab('gate', '🚪 門', !(s.gates[seat] > 0)) /* 使ったあとも字を変えない（長くするとボタンが2段になり、盤が下へずれる） */);
       root.append(bar);
     }
 

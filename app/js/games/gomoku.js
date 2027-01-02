@@ -370,7 +370,7 @@ export default {
 
   info(s) {
     if (!s.capture) return '';
-    let html = `取った組　${s.caps.map((k, p) => `<b>${this.players[col(p)]} ${k}</b>`).join('　−　')}（${CAP_GOAL}組で勝ち）`;
+    let html = `取った組　${s.caps.map((k, p) => `<b>${this.players[col(p)]} ${k}</b>`).join(' − ')}（${CAP_GOAL}組で勝ち）`;
     if (s.won?.byCap) html += `<br>${this.players[col(s.won.winner)]}が${CAP_GOAL}組取った`;
     return html;
   },

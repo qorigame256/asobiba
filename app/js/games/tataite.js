@@ -24,7 +24,7 @@
 // 手: { p: -1, t: 'next' | 'reveal' | 'close' } / { p, t: 'hand', r, h: 'g' | 'c' | 'p' } / { p, t: 'act', r, a: 'hit' | 'cover', ms }
 
 import { mulberry32, shuffle, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, secText, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, secText, cpuAt, fitLand } from './party.js';
 
 const ROUNDS = [[5, '5回'], [10, '10回'], [15, '15回']];
 const roundsOf = (r) => (ROUNDS.some(([v]) => v === r.rounds) ? r.rounds : 10);
@@ -264,7 +264,10 @@ export default {
     const card = document.createElement('div');
     card.className = 'kj-card';
     wrap.append(card);
+    // 横向きの低い画面では、手・ボタン・結果が全部見える所まで送る（2027-01-02。style.css の「見て押す遊び」。組に入っている人は札の枠が無いので、札でなくボタンを渡す）
+    const fit = () => fitLand(`tataite:${s.seed}:${s.r}${s.phase === 'shown' ? ':shown' : ''}`, wrap.querySelector('.tt-hands, .tt-pad') ?? card, wrap);
     if (s.phase === 'ready') {
+      fit();
       card.innerHTML = `<div class="kj-word small">よーい…</div><div class="kj-sub">勝ったら 🔨 たたく、負けたら ⛑️ かぶる。あいこは押さない・全${s.rounds}回</div>`;
       return;
     }
@@ -306,6 +309,7 @@ export default {
         note.textContent = s.hands[me] !== null ? '出す手を決めました。手が出たらすぐ押そう！' : '出す手を選んでください（選ばないとおまかせ）';
       }
       wrap.append(note);
+      fit();
       return;
     }
     // 手が出たあと（act と shown）
@@ -391,6 +395,7 @@ export default {
       }
     } else if (me === null) note.textContent = '観戦中';
     wrap.append(note);
+    fit();
   },
 
   review(s, me, o) {

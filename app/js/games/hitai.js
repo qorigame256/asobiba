@@ -17,7 +17,7 @@
 // 手: { p, t: 'bet' | 'fold' | 'swap' | 'next', r: 何回目か } / { p, t: 'force', r, q: 取り替えさせる相手 }。r が今の回と違う手は反則（同じ「次へ」が2回届いても1回だけ進む）。
 
 import { mulberry32, shuffle, tapUp } from './util.js';
-import { rankOf, makeDeck, cardEl, backEl, cardLabel } from './cards.js';
+import { rankOf, makeDeck, cardEl, backEl, cardLabel, gapRow } from './cards.js';
 
 const START = 20;
 const ANTE = 1;
@@ -498,16 +498,13 @@ export default {
         actions.append(force);
       }
       root.append(actions);
-    } else if (o.canMove && shown) {
-      const actions = document.createElement('div');
-      actions.className = 'cc-actions';
+    } else if (shown && (o.canMove || o.behind)) { // 手札の下に足し、画面の下の端に付く（cards.js の gapRow）
       const next = document.createElement('button');
       next.type = 'button';
       next.className = 'btn primary';
       next.textContent = '次の回へ';
       tapUp(next, () => o.onMove({ t: 'next', r: s.round })); // 押している間に描き直されても効くように
-      actions.append(next);
-      root.append(actions);
+      root.append(gapRow(o.canMove ? next : ''));
     }
 
     const help = document.createElement('details');

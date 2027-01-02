@@ -600,7 +600,7 @@ export default {
     if (s.last?.note) parts.push(`${s.ply}手目 ${s.last.note}`);
     if (s.result) parts.push(s.result.reason);
     else if (s.last?.check) parts.push('<b class="sg-check-text">王手！</b>');
-    return parts.join('　');
+    return parts.join('　') || '　'; // 1手目の前も1行空けておく（1手目で行が増え、盤が下がった。2027-01-02）
   },
 
   render(root, s, o) {

@@ -1,0 +1,79 @@
+{
+ "root": "../..",
+ "mode": "copy",
+ "reuse": true,
+ "copy": [
+  "app/js",
+  "app/index.html",
+  "tools/probes/waku0102-d-logic.mjs",
+  "tools/probes/tenken1224-i-dom.mjs",
+  "tools/probes/fake-dom.mjs"
+ ],
+ "cwd": "copy",
+ "test": [
+  "node",
+  "tools/probes/waku0102-d-logic.mjs"
+ ],
+ "failPattern": "^NG  (.*?)(?:  [\\[{\"].*)?$",
+ "ranPattern": "^(OK|NG)  ",
+ "timeoutSec": 120,
+ "breaks": [
+  {
+   "name": "番の無い場面で帯を消す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  const t = res ? -1 : game.turn(st) ?? -1;\n",
+   "new": "  const t = res ? -1 : game.turn(st);\n  if (!res && t === null) return null;\n",
+   "expect": [
+    "シーソーにのせる（games=3）: 番の無い場面でも帯が残り、だれも光らない"
+   ]
+  },
+  {
+   "name": "同時に動く遊びにも帯を出す",
+   "file": "app/js/main.js",
+   "old": "  if (game.realtime || !game.turn) return null;\n",
+   "new": "  if (!game.turn) return null;\n",
+   "expect": [
+    "ニアピンクイズ（{}）: 同時に動く遊びには、今までどおり帯を出さない",
+    "消しゴム落とし（{}）: 同時に動く遊びには、今までどおり帯を出さない",
+    "ヒット＆ブロー（{\"mode\":\"race\"}）: 同時に動く遊びには、今までどおり帯を出さない"
+   ]
+  },
+  {
+   "name": "引き分けでも帯を出す",
+   "file": "app/js/main.js",
+   "old": "  if (crowned && !crowned.size) return null; //",
+   "new": "  //",
+   "expect": [
+    "決着: 引き分けでは帯を出さない"
+   ]
+  },
+  {
+   "name": "だれも打っていない間は、吹き出しの分の高さを取らない（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "  return out; // まだ何も無くても",
+   "new": "  return Object.keys(out).length ? out : null; // まだ何も無くても",
+   "expect": [
+    "いろあわせ: だれも打っていないうちから、吹き出しの分の高さを取る"
+   ]
+  },
+  {
+   "name": "次の回を配っても、前の回の言葉を残す",
+   "file": "app/js/main.js",
+   "old": "    if (t === false) out = {}; //",
+   "new": "    if (t === false) ; //",
+   "expect": [
+    "いろあわせ: 回の合間までは前の人の言葉を残し、次の回を配ったら消す",
+    "大富豪: 回の合間までは前の人の言葉を残し、次の回を配ったら消す"
+   ]
+  },
+  {
+   "name": "長い見出しを2行のまま出す（直す前の形）",
+   "file": "app/js/main.js",
+   "old": "let html = w > 13 ? ",
+   "new": "let html = w > 1300 ? ",
+   "expect": [
+    "番のある遊びの見出しは、名前が10字でも幅320の2行（いちばん小さい字）に入る"
+   ]
+  }
+ ]
+}

@@ -22,7 +22,7 @@
 //   全員が同時に押すので、この間だけホストが手を足し直す（concurrent。main.js の rebase）。
 
 import { mulberry32, shuffle, tapUp } from './util.js';
-import { SUITS, JOKER, suitOf, rankOf, makeDeck, cardEl, backEl, turnUp, fanHand, dragSort, ownOrder, setOwnOrder, peekBox } from './cards.js';
+import { SUITS, JOKER, suitOf, rankOf, makeDeck, cardEl, backEl, turnUp, fanHand, dragSort, ownOrder, setOwnOrder, peekBox, gapRow } from './cards.js';
 import { since } from './party.js';
 
 const START_CHIPS = 1000;
@@ -775,30 +775,32 @@ export default {
     }
 
     if (h.phase === 'end' && !s.over) {
-      // 全員の OK か10秒で次の勝負へ。残りの秒数は各自の画面に出てからの時間（ホストの時計と少しずれる）
+      // 全員の OK か10秒で次の勝負へ。残りの秒数は各自の画面に出てからの時間（ホストの時計と少しずれる）。ボタンと字は手札の下に足し、ボタンは画面の下の端に付く（cards.js の gapRow）
       const key = `pk:${s.seed}:${s.handNo}`;
       const alive = range(s.n).filter((p) => isAlive(s, p));
       const okN = alive.filter((p) => h.ok?.[p]).length;
       const note = document.createElement('p');
       note.className = 'pk-hint';
+      const b = document.createElement('button');
       const tick = () => {
         if (!note.isConnected && note.dataset.on) return;
         note.dataset.on = '1';
-        note.textContent = `OK ${okN}/${alive.length}人・全員そろうか、あと${Math.max(0, Math.ceil((NEXT_MS - since(key)) / 1000))}秒で次の勝負へ`;
+        const left = Math.max(0, Math.ceil((NEXT_MS - since(key)) / 1000));
+        note.textContent = `OK ${okN}/${alive.length}人・全員そろうか、あと${left}秒で次の勝負へ`;
+        b.dataset.left = left; // 低い画面では上の字が画面の外なので、ボタンにも秒数を出す（style.css の ::after）
         setTimeout(tick, 250);
       };
       tick();
       root.append(note);
-      if (o.canMove) {
-        const actions = document.createElement('div');
-        actions.className = 'cc-actions';
-        const b = document.createElement('button');
+      if (me !== null && isAlive(s, me) && !o.watching) {
         b.type = 'button';
         b.className = 'btn primary';
-        b.textContent = 'OK（次の勝負へ）';
+        const to = document.createElement('span'); // 幅の狭い画面では出さない（style.css）
+        to.className = 'pk-to';
+        to.textContent = '（次の勝負へ）';
+        b.append('OK', to);
         tapUp(b, () => o.onMove({ t: 'next' })); // 押している間にほかの人が OK すると作り直される
-        actions.append(b);
-        root.append(actions);
+        root.append(gapRow(o.canMove ? b : h.ok?.[me] ? 'OK ✓' : ''));
       }
     }
 

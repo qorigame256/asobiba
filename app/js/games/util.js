@@ -353,6 +353,10 @@ export function footMark(cell, f) {
   cell.append(b);
 }
 
+// 状態の欄（info）の、言うことがあるときだけの1行。無いときも1行空けておく（行が増えたり減ったりするたびに、盤が上下に動くため。2027-01-02）。
+// 1行に収まる長さで書く（幅320・字「大きい」で、かな20文字ほど）
+export const noteLine = (t) => `<br><small>${t || '　'}</small>`;
+
 // 人の名前など、外から来た文字を HTML に埋め込むときに使う
 export const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

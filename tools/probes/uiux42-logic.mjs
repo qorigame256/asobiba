@@ -144,6 +144,7 @@ assert.equal(look(0, 0, null, true, true), '', '古い画面: アプリ版では
   assert.deepEqual(now(), { asks: 8, shown: '帯', say: '読み込んでいます…', reloads: 1, saved: 'あと' }, 'もう一度: 画面の本体が取れたら、待つ間に打ち直した名前を残して読み込み直す');
   E.show();
   w.button.onclick();
+  assert.equal(w.timers.at(-1).ms, 10000, 'もう一度: 取り直しが1つも届かないうちは、10秒で見切る（画面の本体を見る10秒と足して20秒で押し直せる）');
   E.taken = true;
   await answer([8, 'ok'], [9, 'ok']);
   w.timers.findLast((x) => x.ms === 0)?.go();

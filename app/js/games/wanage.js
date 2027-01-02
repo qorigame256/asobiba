@@ -476,8 +476,9 @@ export default {
     const myTurn = me !== null && o.canMove && this.canAct(s, me);
     const left = me !== null ? roundsOf(s.rules) - thrownBy(s, me) : 0;
     const line = s.phase === 'end' ? '' : `${tossMsg(s, nameP)}${s.last ? '　' : ''}${me !== null ? `のこり ${left} 本` : ''}`;
-    const key = `${s.seed}:${me}`;
-    const fresh = !(ui?.key === key && root.contains(ui.canvas));
+    // 鍵に自分の席を入れない: 輪が飛んでいる最中に空いた席へ入ったとき盤を作り直すと、輪が消えて、点と次の番がほかの人より先に見える（2027-01-02。点の字が飛んでいる途中の覚えも ui が持つので、作り直して写すより残す）
+    const key = s.seed;
+    const fresh = !(ui?.key === key && root.contains(ui.canvas)) || (ui.me !== me && !!ui.anim?.send); // 自分の投げた輪が飛んでいる間に席が替わったら、その輪は残さない
     if (fresh) {
       root.innerHTML = '';
       root.className = 'board ac wn';
@@ -497,6 +498,7 @@ export default {
       hook(canvas);
       loop(ui);
     } else {
+      if (ui.me !== me) Object.assign(ui, { me, drag: null, boxW: -1 }); // boxW: 「観戦中です…」の行が消えて場所が空くので、次のこまで大きさを測り直す
       ui.cur = { s, o };
       ui.line = line;
     }

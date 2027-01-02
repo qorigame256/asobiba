@@ -1,0 +1,133 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-j.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{copy}/no-times.json",
+    "CHECK_RECORD": "0",
+    "CHECK_ONLY": "",
+    "J_OUT": "{copy}/j-out"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-j.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 260,
+  "breaks": [
+    {
+      "name": "1 輪投げの盤を作り直す鍵に、自分の席を戻す",
+      "file": "app/js/games/wanage.js",
+      "old": "    const key = s.seed;\n",
+      "new": "    const key = `${s.seed}:${me}`;\n",
+      "expect": [
+        "wanage-sit"
+      ]
+    },
+    {
+      "name": "2 輪投げで席に入っても、盤の覚えている席を替えない",
+      "file": "app/js/games/wanage.js",
+      "old": "if (ui.me !== me) Object.assign(ui, { me, drag: null, boxW: -1 });",
+      "new": "",
+      "expect": [
+        "wanage-sit"
+      ]
+    },
+    {
+      "name": "3 クロス引きの鍵に、自分の席を戻す",
+      "file": "app/js/games/cloth.js",
+      "old": "const key = s.seed; //",
+      "new": "const key = `${s.seed}:${me}`; //",
+      "expect": [
+        "cloth-sit"
+      ]
+    },
+    {
+      "name": "4 砂山崩しの鍵に、自分の席を戻す",
+      "file": "app/js/games/sunayama.js",
+      "old": "const key = s.seed; //",
+      "new": "const key = `${s.seed}:${me}`; //",
+      "expect": [
+        "suna-sit"
+      ]
+    },
+    {
+      "name": "5 シーソーの幅を、戦争と同じ名前で書く",
+      "file": "app/css/style.css",
+      "old": ".board.ssw { width: min(100%, 560px); }",
+      "new": ".board.ss, .board.ssw { width: min(100%, 560px); }",
+      "expect": [
+        "ss-size"
+      ]
+    },
+    {
+      "name": "6 オンラインの時計を、パックより先にまとめて進める",
+      "file": "app/js/games/hockey.js",
+      "old": "    if (net.started && dv.length",
+      "new": "    if (net.started) tickClock(dt);\n    if (net.started && dv.length",
+      "expect": [
+        "hk-slow"
+      ]
+    },
+    {
+      "name": "7 口へ着くのを待っている失点を、時間切れの前に点にしない",
+      "file": "app/js/games/hockey.js",
+      "old": "if (q.goal !== undefined && dv.includes(q.goal)) conceded(q.goal, i, dv);",
+      "new": "",
+      "expect": [
+        "hk-late"
+      ]
+    },
+    {
+      "name": "8 CPU 戦の時計を、パックより先にまとめて進める",
+      "file": "app/js/games/hockey.js",
+      "old": "  function localTick(dt) {\n",
+      "new": "  function localTick(dt) {\n    if (playing) tickClock(dt);\n",
+      "expect": [
+        "hk-cpu"
+      ]
+    },
+    {
+      "name": "9 時間切れの決着で、いまの失点の流し直しを残す",
+      "file": "app/js/games/hockey.js",
+      "old": "      replay = was; //",
+      "new": "      //",
+      "expect": [
+        "hk-late-win"
+      ]
+    },
+    {
+      "name": "2 輪投げで席に入ったとき、盤の大きさを測り直さない",
+      "file": "app/js/games/wanage.js",
+      "old": "{ me, drag: null, boxW: -1 }",
+      "new": "{ me, drag: null }",
+      "expect": [
+        "wanage-sit"
+      ]
+    },
+    {
+      "name": "2 クロス引きで席に入ったとき、盤の大きさを測り直さない",
+      "file": "app/js/games/cloth.js",
+      "old": "grab: null, boxW: -1 }",
+      "new": "grab: null }",
+      "expect": [
+        "cloth-sit"
+      ]
+    }
+  ]
+}

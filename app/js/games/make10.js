@@ -17,7 +17,7 @@
 
 import { mulberry32, shuffle, esc, keyForGame } from './util.js';
 import { MAKE10 } from './make10-data.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, replaySteps, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, untilOver, secText, replaySteps, cpuAt, landPick } from './party.js';
 
 const ROUNDS = [[5, '5問'], [10, '10問'], [15, '15問']];
 const READY_MS = 3000;
@@ -469,6 +469,7 @@ export default {
     wrap.append(note);
     root.append(wrap);
     this.note(s, me);
+    landPick(key, wrap, s.phase === 'open', s.phase === 'shown');
   },
 
   // 答えの例を、札が2枚ずつ合わさる動きで見せる（2026-11-26 の UI・UX の13回目。本人が全部採用。puzzle-games.md）。

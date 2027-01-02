@@ -38,7 +38,7 @@
     .early-bar i::before { content: ""; display: block; height: 100%; width: var(--w, 4%); border-radius: 99px; background: var(--accent); transition: width .3s; }
     .early-bar span { color: var(--muted); }
     .early-bar .btn { justify-self: start; padding: 4px 14px; }
-    .early-home .early-bar span { color: var(--ink); }
+    .early-bar.failed span { color: var(--ink); } /* 「読み込めませんでした」。--muted では、地との明るさの差が 4.5 に届かない色の組がある（いつもの色で 4.29） */
   </style>
   <script>
     (function () {
@@ -55,7 +55,7 @@
       } catch (e) { E = null; }
       var home = !E;
       if (home) E = window.earlyHome = { home: true }; else window.earlyAsk = E;
-      // 読み込めなかった印（mix = 届いたのに動き出さなかった。公開をまたいで、控えの古いファイルと新しいファイルが混ざったとき など）。下の台本より先に来ることがあるので、出すのは E.show に任せる
+      // 読み込めなかった印（mix = main.js が動き出さなかった。公開をまたいで、控えの古いファイルと新しいファイルが混ざったとき など）。下の台本より先に来ることがあるので、出すのは E.show に任せる
       E.fail = function (mix) { if (E.taken || E.bad) return; E.bad = mix ? 'mix' : 'net'; E.go = false; if (E.show) E.show(); };
       if (home) { document.write('<script src="js/skin-early.js"><\/script><link rel="stylesheet" href="css/style.css" onerror="earlyHome.fail()">'); return; }
       document.documentElement.classList.add('early');
@@ -71,6 +71,7 @@
       });
     })();
   </script>
+  <!-- 届かなかったときは、main.js の fetchPart がこの印を写して取り直す -->
   <script defer src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
@@ -147,6 +148,7 @@
       E.show = function () {
         clearInterval(E.timer);
         check();
+        bar.className = 'room-peek early-bar failed';
         say('読み込めませんでした');
         var line = bar.lastChild, b = button('↻ もう一度', 'secondary', 'button');
         b.onclick = function () {
@@ -165,14 +167,14 @@
           bar.replaceChild(line, b);
           if (E.bad !== 'mix') { again(); return; }
           // 控え（10分）の古いファイルをまた使わないよう、今の公開分と違うものだけを取り直してから読み込み直す（no-cache = 1つずつ問い合わせ、同じなら中身は届かない）。
-          // 約200ファイルなので、済んだ分だけ帯を伸ばして見せる。30秒のあいだ1つも済まなければ、そこまでにして読み込み直す
+          // 約200ファイルなので、済んだ分だけ帯を伸ばして見せる。最初の1つが10秒たっても済まないか、そのあと30秒のあいだ次が済まなければ、そこまでにして読み込み直す
           var files = performance.getEntriesByType('resource').map(function (x) { return x.name; }).filter(function (u) { return u.indexOf(location.origin + '/') === 0 && /\.(js|css)(\?|$)/.test(u); });
           var left = files.length, wait = 0;
           var step = function () {
-            if (over) return; // 30秒で打ち切ったあとに届いた分
+            if (over) return; // 打ち切ったあとに届いた分
             bar.style.setProperty('--w', Math.max(4, 100 - left / files.length * 100) + '%');
             clearTimeout(wait);
-            wait = setTimeout(again, left ? 30000 : 0);
+            wait = setTimeout(again, !left ? 0 : left === files.length ? 10000 : 30000);
           };
           step();
           files.forEach(function (u) {
@@ -195,7 +197,8 @@
         E.show();
         return;
       }
-      window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') E.fail(); }, true);
+      // main.js（type="module"）かその部品が読めなかったときは、無くなったファイルを控えの古い main.js が読もうとしたのかもしれないので、ホームと同じく取り直してから読み込み直す（true。2027-01-02）
+      window.addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') E.fail(e.target.type === 'module'); }, true);
       // 全部届いたのに main.js が引き継がなかった（書き出しの食い違い・読み込みの途中の例外）。引き継ぎは style.css が済んだ直後なので、そのあとで見る
       window.addEventListener('load', function () { E.css.then(function () { setTimeout(function () { E.fail(true); }, 0); }); });
       E.timer = setInterval(function () { bar.style.setProperty('--w', Math.max(4, Math.min(97, Math.round(performance.getEntriesByType('resource').length / FILES * 100))) + '%'); }, 200);

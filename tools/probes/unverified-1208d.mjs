@@ -415,7 +415,7 @@ async function sukumiFuse({ host, guests, shot, sleep, ok }) {
   ok('3 ゲストの画面: 守った自分の駒（青）は自分の手から、取った赤の手に化ける', same(info.guest.def, [gName, hName]), info);
   ok('3 両方の画面で「ポン！」のぶつかりが出る', bangOf(sh) && bangOf(sg), info);
   ok('3 取られたあと: 赤の駒は5つ。(1,gc) の青の駒は両方の画面で開いたまま（「？」でなく H の手）', own(h2, true).length === 5 && at(h2, N + gc)?.t === hName && !at(h2, N + gc)?.hid && at(g2, N + gc)?.t === hName, { h2: at(h2, N + gc), g2: at(g2, N + gc) });
-  ok('3 両方の状態の欄に「仕掛けて、伏せていた…に取られた」', /仕掛けて、伏せていた.*に取られた/.test(stat) && /仕掛けて、伏せていた.*に取られた/.test(statG), info);
+  ok('3 両方の状態の欄に「◯が、伏せた◯に取られた」', /が、伏せた.*に取られた/.test(stat) && /が、伏せた.*に取られた/.test(statG), info);
   ok('3 ほかの伏せた駒は開かない（ホストの画面で青の「？」が5つ、ゲストの画面で赤の「？」が5つ）', own(h2, false).filter((x) => x.hid).length === 5 && own(g2, true).filter((x) => x.hid).length === 5, { h2, g2 });
   return info;
 }

@@ -44,7 +44,7 @@
 //     対局をまたぐ順位の引き継ぎ（carry）は合計点の順（同じ点なら最後の回の順位で決める）。1回のときは match を持たず、今までと全く同じ局面。
 
 import { mulberry32, shuffle, tapUp } from './util.js';
-import { JOKER, SUITS, SUIT_MARK, suitOf, rankOf, rankLabel, makeDeck, cardEl, cardLabel, fanHand, dragSort, ownOrder, setOwnOrder, peekBox } from './cards.js';
+import { JOKER, SUITS, SUIT_MARK, suitOf, rankOf, rankLabel, makeDeck, cardEl, cardLabel, fanHand, dragSort, ownOrder, setOwnOrder, peekBox, gapRow } from './cards.js';
 
 const power = (c) => {
   if (c === JOKER) return 16;
@@ -519,7 +519,8 @@ export default {
   reach(s) { return s.phase === 'play' ? s.hands.map((h, p) => (h.length === 1 && isActive(s, p) ? 'あと1枚' : null)) : null; },
   said(a, b, m) {
     const L = b.last;
-    if (m.t === 'next' || !L || L.p !== m.p || JSON.stringify(L) === JSON.stringify(a.last)) return null;
+    if (m.t === 'next') return false;
+    if (!L || L.p !== m.p || JSON.stringify(L) === JSON.stringify(a.last)) return null;
     let t;
     if (L.t === 'give' || L.t === 'seven') t = `${L.n}枚渡した`;
     else if (L.t === 'ten') t = `${L.n}枚捨てた`;
@@ -756,6 +757,14 @@ export default {
     root.innerHTML = '';
     root.className = 'board df';
     const M = s.match; // 何回か勝負（詳細設定）
+    if (s.phase === 'gap' && me !== null && (o.canMove || o.behind)) { // 回の間の「次の回へ」は、盤のいちばん上（cards.js の gapRow）
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn primary';
+      b.textContent = M.no + 1 === M.of ? '最後の回へ' : '次の回へ';
+      b.onclick = () => o.onMove({ t: 'next' });
+      root.append(gapRow(o.canMove ? b : ''));
+    }
     if (M) {
       const head = document.createElement('p');
       head.className = 'cc-match';
@@ -866,7 +875,7 @@ export default {
       });
       if (!M) root.append(list);
       else {
-        // 何回か勝負: その回の順位と点・合計点（回の間は「次の回へ」も）
+        // 何回か勝負: その回の順位と点・合計点
         const box = document.createElement('div');
         box.className = 'cc-gap df-gap';
         const title = document.createElement('p');
@@ -883,14 +892,6 @@ export default {
           total.append(li);
         }
         box.append(title, list, sub, total);
-        if (s.phase === 'gap' && me !== null && o.canMove) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'btn primary';
-          b.textContent = M.no + 1 === M.of ? '最後の回へ' : '次の回へ';
-          b.onclick = () => o.onMove({ t: 'next' });
-          box.append(b);
-        }
         root.append(box);
       }
     }

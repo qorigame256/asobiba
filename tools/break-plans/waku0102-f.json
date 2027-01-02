@@ -1,0 +1,340 @@
+{
+  "root": "../..",
+  "mode": "copy",
+  "reuse": true,
+  "copy": [
+    "app",
+    "tools/play-common.mjs",
+    "tools/play-two.mjs",
+    "tools/serve.js",
+    "tools/probe-kit.mjs",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-f.mjs"
+  ],
+  "cwd": "copy",
+  "env": {
+    "HEADLESS_SHOT_MODULES": "{root}/../Claudeの使い道/tools/screen-check/node_modules",
+    "JOBS": "1",
+    "CHECK_TIMES": "{root}/tools/out/check-times.json",
+    "CHECK_RECORD": "0",
+    "BEFORE_GIT": "{root}",
+    "TEMP": "{copy}",
+    "TMP": "{copy}"
+  },
+  "test": [
+    "node",
+    "tools/run-checks.mjs",
+    "tools/probes/waku0102-f.mjs"
+  ],
+  "failPattern": "^(?:NG|上限)  (\\S+)",
+  "ranPattern": "^(OK|NG|上限)  ",
+  "stopEarly": true,
+  "timeoutSec": 300,
+  "breaks": [
+    {
+      "name": "風船: 絵を左に置かない",
+      "file": "app/js/games/fusen.js",
+      "old": "stage.className = 'fs-stage land-fig';",
+      "new": "stage.className = 'fs-stage';",
+      "env": {
+        "IDS": "fusen",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "風船: 答え合わせでページを送らない",
+      "file": "app/js/games/fusen.js",
+      "old": "      fitLand(`${rKey(s)}:shown`, card, card);\n",
+      "new": "",
+      "env": {
+        "IDS": "fusen",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "風船: 描き直すたびにページを送る",
+      "file": "app/js/games/fusen.js",
+      "old": "    fitLand(key, stage, note);\n",
+      "new": "    fitLand(key + ':' + Math.random(), stage, note);\n",
+      "env": {
+        "IDS": "fusen",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "風船: 10人の答え合わせで風船を小さくしない",
+      "file": "app/css/style.css",
+      "old": "  .fs-all:has(> :nth-child(6)) .fs-svg.small { width: 50px; }\n",
+      "new": "",
+      "env": {
+        "IDS": "fusen",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "風船: 10文字の名前の分の幅を取らない",
+      "file": "app/css/style.css",
+      "old": "  .fs-one { width: min(116px, (100% - 16px) / 5); line-height: 1.35; }\n",
+      "new": "",
+      "env": {
+        "IDS": "fusen",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "あみだくじ: 絵の高さの割合をまちがえる",
+      "file": "app/css/style.css",
+      "old": "  .am-board { --tall: 1.144; }\n",
+      "new": "  .am-board { --tall: .9; }\n",
+      "env": {
+        "IDS": "amida",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "あみだくじ: ページを送らない",
+      "file": "app/js/games/amida.js",
+      "old": "    fitLand(`amida:${s.seed}:${s.round}${shown ? ':shown' : ''}`, box, msg);\n",
+      "new": "",
+      "env": {
+        "IDS": "amida",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "あみだくじ: 押す所が1段ずれる",
+      "file": "app/js/games/amida.js",
+      "old": "y: Y(r) - 17, width: 88",
+      "new": "y: Y(r) + 19, width: 88",
+      "env": {
+        "IDS": "amida",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "press"
+      ]
+    },
+    {
+      "name": "花火: 絵を左に置かない",
+      "file": "app/js/games/hanabi.js",
+      "old": "stage.className = 'hb-stage land-fig';",
+      "new": "stage.className = 'hb-stage';",
+      "env": {
+        "IDS": "hanabi",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "花火: 形のボタンを詰めない",
+      "file": "app/css/style.css",
+      "old": "  .board button.hb-pick { gap: 2px; padding: 2px 0; font-size: .8rem; }",
+      "new": "  .board button.hb-pick { gap: 4px; }",
+      "env": {
+        "IDS": "hanabi",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "風船: 名前の字を画面の幅に合わせて小さくしない",
+      "file": "app/css/style.css",
+      "old": "font-size: min(.71rem, 1.68vw);",
+      "new": "font-size: .71rem;",
+      "env": {
+        "IDS": "fusen",
+        "SIZES": "568x320"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "花火: ページを送らない",
+      "file": "app/js/games/hanabi.js",
+      "old": "    if (s.phase !== 'end') fitLand(`hanabi:${s.seed}:${s.round}:${s.phase}`, stage, note);\n",
+      "new": "",
+      "env": {
+        "IDS": "hanabi",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "real-hanabi"
+      ]
+    },
+    {
+      "name": "お金: 押すお金を右の列にまとめない",
+      "file": "app/css/style.css",
+      "old": "  .kj-wrap > .ok-side { grid-column: 2; grid-row: 2 / -1; display: flex;",
+      "new": "  .kj-wrap > .ok-side { grid-column: 1; display: flex;",
+      "env": {
+        "IDS": "okane",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "お金: 左の列を広くしない",
+      "file": "app/css/style.css",
+      "old": "grid-template-columns: minmax(0, 14fr) minmax(0, 13fr);",
+      "new": "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);",
+      "env": {
+        "IDS": "okane",
+        "SIZES": "667x375"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "お金: まとまりの入れ物が、縦向きでも場所を取る",
+      "file": "app/css/style.css",
+      "old": ".ok-side { display: contents; }",
+      "new": ".ok-side { display: block; }",
+      "env": {
+        "IDS": "okane",
+        "SIZES": "390x844"
+      },
+      "expect": [
+        "same"
+      ]
+    },
+    {
+      "name": "10を作れ: 横に並べない",
+      "file": "app/js/games/make10.js",
+      "old": "    landPick(key, wrap, s.phase === 'open', s.phase === 'shown');\n",
+      "new": "",
+      "env": {
+        "IDS": "make10",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "10を作れ: 正解した人の式を1列のままにする",
+      "file": "app/css/style.css",
+      "old": "  .land-pick .mk-who { display: grid; grid-template-columns: 1fr 1fr;",
+      "new": "  .land-pick .mk-who { display: grid; grid-template-columns: 1fr;",
+      "env": {
+        "IDS": "make10",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "10を作れ: パスのボタンを低くする",
+      "file": "app/css/style.css",
+      "old": "  .board .mk-pad button.btn.kj-pass { min-height: 38px; }\n",
+      "new": "  .board .mk-pad button.btn.kj-pass { min-height: 20px; padding-block: 0; }\n",
+      "env": {
+        "IDS": "make10",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "マッチ棒: 式の板を画面の高さに合わせない",
+      "file": "app/css/style.css",
+      "old": "  .kj-wrap > .mb-board { width: min(100%, 560px, (100dvh - 110px - var(--mb-more, 0px) - var(--ad-h, 0px)) / .41); }",
+      "new": "  .kj-wrap > .mb-board { width: min(100%, 560px); }",
+      "env": {
+        "IDS": "matchbo",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "crowd"
+      ]
+    },
+    {
+      "name": "マッチ棒: 答え合わせでページを送らない",
+      "file": "app/js/games/matchbo.js",
+      "old": "fitLand(s.phase === 'shown' ? `${key}:shown` : key, card, wrap);",
+      "new": "if (s.phase !== 'shown') fitLand(key, card, wrap);",
+      "env": {
+        "IDS": "matchbo",
+        "SIZES": "734x342"
+      },
+      "expect": [
+        "fit"
+      ]
+    },
+    {
+      "name": "本物の流れ: 風船で、ページを送らない",
+      "file": "app/js/games/fusen.js",
+      "old": "    fitLand(key, stage, note);",
+      "new": "",
+      "expect": [
+        "real-fusen"
+      ]
+    },
+    {
+      "name": "本物の流れ: あみだくじで、ページを送らない",
+      "file": "app/js/games/amida.js",
+      "old": "    fitLand(`amida:${s.seed}:${s.round}${shown ? ':shown' : ''}`, box, msg);",
+      "new": "",
+      "expect": [
+        "real-amida"
+      ]
+    },
+    {
+      "name": "本物の流れ: お金ぴったり払いで、ページを送らない",
+      "file": "app/js/games/okane.js",
+      "old": "    fitLand(s.phase === 'shown' ? `${key}:shown` : key, card, wrap);",
+      "new": "",
+      "expect": [
+        "real-okane"
+      ]
+    },
+    {
+      "name": "本物の流れ: マッチ棒パズルで、ページを送らない",
+      "file": "app/js/games/matchbo.js",
+      "old": "    fitLand(s.phase === 'shown' ? `${key}:shown` : key, card, wrap);",
+      "new": "",
+      "expect": [
+        "real-matchbo"
+      ]
+    },
+    {
+      "name": "本物の流れ: 10を作れで、ページを送らない",
+      "file": "app/js/games/make10.js",
+      "old": "    landPick(key, wrap, s.phase === 'open', s.phase === 'shown');",
+      "new": "    wrap.classList.add('land-pick');",
+      "expect": [
+        "real-make10"
+      ]
+    }
+  ]
+}

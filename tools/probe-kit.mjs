@@ -68,6 +68,21 @@ export const grabState = (p, id) => q(p, async (id) => {
   g.__grab = true;
 }, id);
 
+// 部屋を作った人の画面の CPU の予約（main.js の scheduleCpu の fire）を、止めたり流したりできるようにする。始める前に armCpu、場面を作る間だけ holdCpu、済んだら freeCpu（溜めた分をまとめて打つ。返すのはその数）。
+// 手札の並べ替えのように、途中でほかの人の手が届くと元へ戻る決まりの動きを、PC の混み具合に左右されずに見たいとき
+export const armCpu = (host) => q(host, () => {
+  if (window.__cpuGo) return;
+  const st = window.setTimeout;
+  window.__cpuHold = false; window.__cpuHeld = [];
+  window.setTimeout = function (fn, ms, ...a) {
+    if (typeof fn !== 'function' || !/cpuKeys\[p\]/.test(Function.prototype.toString.call(fn))) return st.call(window, fn, ms, ...a);
+    return st.call(window, () => { if (window.__cpuHold) window.__cpuHeld.push(fn); else fn(); }, ms);
+  };
+  window.__cpuGo = () => { const fs = window.__cpuHeld.splice(0); window.__cpuHold = false; for (const f of fs) f(); return fs.length; };
+});
+export const holdCpu = (host) => q(host, () => { window.__cpuHold = true; });
+export const freeCpu = (host) => q(host, () => window.__cpuGo());
+
 // 決着の判子（main.js の .end-stamp）が出たら、字を window.__stamp、時刻を window.__stampAt に書き留める。始める前に入れる
 export const armStamp = (p) => q(p, () => {
   window.__stamp = null;

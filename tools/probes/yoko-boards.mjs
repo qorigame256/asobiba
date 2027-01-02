@@ -31,8 +31,8 @@ const measure = (p) => q(p, async () => {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const box = (e) => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), t: Math.round(b.top), r: Math.round(b.right), b: Math.round(b.bottom) }; };
   const B = document.querySelector('#board'), b = box(B);
-  // 盤の中で、枠から 2px を超えて外に出ている物（見えていて大きさのある物だけ。点と線の押せる広さ .dt-line と、海戦の一瞬の絵 .ks-fx・多数決の陣地の飛び散る石 .tsu-burst は除く）
-  const out = [...B.querySelectorAll('*')].filter((e) => { const x = e.getBoundingClientRect(), st = getComputedStyle(e); return x.width > 1 && x.height > 1 && st.visibility !== 'hidden' && st.opacity !== '0' && !e.closest('defs') && !e.matches('.dt-line, .ks-fx, .tsu-burst') && (x.right > b.r + 2 || x.left < b.l - 2 || x.bottom > b.b + 2 || x.top < b.t - 2); })
+  // 盤の中で、枠から 2px を超えて外に出ている物（見えていて大きさのある物だけ。点と線の押せる広さ .dt-line と、海戦の一瞬の絵 .ks-fx・多数決の陣地の飛び散る石 .tsu-burst・取れた瞬間に0.7秒だけふくらむ陣地は除く）
+  const out = [...B.querySelectorAll('*')].filter((e) => { const x = e.getBoundingClientRect(), st = getComputedStyle(e); return x.width > 1 && x.height > 1 && st.visibility !== 'hidden' && st.opacity !== '0' && !e.closest('defs, .tsu-zone.just, .tsu-zone.bounce') && !e.matches('.dt-line, .ks-fx, .tsu-burst') && (x.right > b.r + 2 || x.left < b.l - 2 || x.bottom > b.b + 2 || x.top < b.t - 2); })
     .slice(0, 5).map((e) => ({ c: String(e.className.baseVal ?? e.className).slice(0, 40), t: e.textContent.trim().slice(0, 12), ...box(e) }));
   const right = ['.play-top', '#status', '#controls', '#dock'].map((s) => [s, document.querySelector(s)]).filter(([, e]) => e && e.offsetParent !== null && e.getBoundingClientRect().height > 1).map(([s, e]) => [s, box(e)]);
   const small = Math.min(...[...B.querySelectorAll('button')].map((e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height)).filter((x) => x > 1));

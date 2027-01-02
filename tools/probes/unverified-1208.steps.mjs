@@ -355,7 +355,7 @@ async function shioToEbb() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ply = () => Number(document.querySelector('#board')?.dataset.sioPly);
   if (!(await window.__shioWait(sleep))) return 'waiting';
-  const ebbBtn = () => [...document.querySelectorAll('#board .sio-bar button')].find((b) => b.textContent.includes('引き潮'));
+  const ebbBtn = () => [...document.querySelectorAll('#board .sio-bar button')].find((b) => b.textContent.includes('引き潮') && !b.disabled); // 使えない間も、押せない形で出ている（2027-01-02）
   const p0 = ply();
   if (ebbBtn() && p0 % 2 === 0) {
     ebbBtn().click();

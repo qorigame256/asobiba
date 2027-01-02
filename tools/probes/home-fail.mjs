@@ -15,7 +15,7 @@ const { ownerKey, storeKey } = ownerMark();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 公開サイトと同じ控え（届いたものは10分・404 は覚えない）を付けて返すサーバー。route を使うとブラウザの控えが切れるため。
 //   swap(道, 何回目に頼まれたか) が返した物を、本物の代わりに送る: 字・404・'cut'（半分まで送って切る）・null＝本物。約束を返せば、済むまで待たせる。sent = [道, 中身まで送ったか]
-async function site(base, swap = () => null) {
+export async function site(base, swap = () => null) {
   const times = {}, sent = [];
   const s = http.createServer(async (req, res) => {
     const at = new URL(req.url, base).pathname;
@@ -54,7 +54,7 @@ const HOME = (owner) => !!document.querySelector('main') && !document.querySelec
   && (localStorage.getItem(owner) ? document.querySelectorAll('#game-list .tile').length > 100 : document.querySelector('#home-lead').textContent === '部屋は持ち主が作ります。');
 const home = (p, ms = 10000) => waitFor(p, HOME, storeKey, ms);
 const words = (p) => q(p, () => (document.querySelector('.early-pop') ?? document.body).innerText.replace(/\s+/g, ' ').slice(0, 120));
-const cutIn = (text, at, put) => { if (text.split(at).length !== 2) throw new Error(`1か所でない: ${at}`); return text.replace(at, () => put); };
+export const cutIn = (text, at, put) => { if (text.split(at).length !== 2) throw new Error(`1か所でない: ${at}`); return text.replace(at, () => put); };
 const mainJs = async (base) => (await fetch(new URL('js/main.js', base))).text();
 
 // 前の版のファイルが控えに残っていて、新しい版と混ざった

@@ -27,7 +27,7 @@
 // 手: { p: -1, t: 'next' | 'close' } / { p, t: 'done', q, ms, mv: [抜いた場所, 置いた場所] }（取る問題は置いた場所が -1、足す問題は抜いた場所が -1）
 
 import { mulberry32, esc } from './util.js';
-import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt } from './party.js';
+import { since, scoreChips, leaders, winnersText, timeBar, afterBar, afterMs, afterOver, secText, cpuAt, fitLand } from './party.js';
 import { pointsOf } from './make10.js';
 import { play } from '../sound.js';
 
@@ -488,6 +488,7 @@ export default {
     undo.onclick = (e) => { if (e.detail === 0) back(); }; // キーボードで押したとき
     wrap.append(board, undo, note);
     paint();
+    fitLand(s.phase === 'shown' ? `${key}:shown` : key, card, wrap);
   },
 
   review(s, me, o) {

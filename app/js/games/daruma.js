@@ -24,7 +24,7 @@
 //    人が交代でのときは { p: 鬼の席 か -1, t: 'turn', k: 何回目か } も
 
 import { mulberry32, keyForGame } from './util.js';
-import { since, scoreChips, cpuAt, renameEls } from './party.js';
+import { since, scoreChips, cpuAt, renameEls, fitLand } from './party.js';
 import { play } from '../sound.js';
 
 const SPEED = 10; // 1秒押して進む長さ
@@ -289,6 +289,7 @@ export default {
       runners[p] = man;
     }
     wrap.append(lanes);
+    if (s.phase !== 'end') fitLand(rKey(s), lanes, wrap); // 横向きの低い画面では、コース・鬼・ボタンが全部見える所まで送る（1回ごとに1度だけ。2027-01-02。style.css の「見て押す遊び」）
 
     const note = document.createElement('p');
     note.className = 'cc-log';

@@ -691,7 +691,8 @@ async function gets(ctx) {
   const rec = await recOf(p);
   ok('1 決着のあとに札が出る', came && !!v, { came, secs, v });
   const card = (re) => v?.cards.find((x) => re.test(x.t)) ?? { t: '', cls: '' };
-  ok('2 自己ベスト・CPU 図鑑・新しい色の3枚が並ぶ', v?.cards.length === 3 && /新記録.*記憶リレー/.test(card(/自己ベスト/).t) && /1\/16/.test(card(/CPU 図鑑/).t) && /ぶどう/.test(card(/新しい色/).t), v?.cards);
+  const rest = v?.cards.filter((x) => !/メダル/.test(x.t)); // 2026-12-29 のメダルの棚から、はじめて勝つとメダルの札も並ぶ
+  ok('2 自己ベスト・CPU 図鑑・新しい色の3枚が並ぶ', rest?.length === 3 && /新記録.*記憶リレー/.test(card(/自己ベスト/).t) && /1\/16/.test(card(/CPU 図鑑/).t) && /ぶどう/.test(card(/新しい色/).t), v?.cards);
   ok('3 札がめくれ、開き、判子が付く', /stamped/.test(card(/自己ベスト/).cls) && /flipped/.test(card(/CPU 図鑑/).cls) && /opened/.test(card(/新しい色/).cls), v?.cards);
   ok('4 札が画面からはみ出さない', v && v.box[0] >= 0 && v.box[2] <= v.W && v.box[1] >= 0 && v.box[3] <= v.H, v?.box);
   await waitFor(p, () => !document.querySelector('.get-pop'), null, 9000);

@@ -267,7 +267,7 @@ export default {
     return onis.includes(me) ? `${res.left}人に逃げ切られた…逃げる側の勝ち` : `${res.left}人が逃げ切った！逃げる側の勝ち！${me >= 0 ? '🎉' : ''}`;
   },
   phaseText(s, me, pn) {
-    if (s.phase === 'run') return `${s.k}手目 / ${TURNS}・逃げる人が動いています`;
+    if (s.phase === 'run') return `${s.k}手目 / ${TURNS}・逃げる番`; // 幅320・字「大きい」でも1行に収まる長さで（2行に折れるたびに、盤が約14px上下に動いた。2027-01-02）
     return `${s.k}手目 / ${TURNS}`;
   },
   sound(a, b, m, me) {
@@ -376,14 +376,14 @@ export default {
       nm.textContent = p === me && !o.watching ? 'あなた' : o.names[p];
       const tag = document.createElement('div');
       tag.className = 'pt-extra';
-      if (isOni(s, p)) tag.textContent = '👹 鬼' + (s.oni2 !== undefined && s.phase === 'chase' && !this.canAct(s, p) ? ' ✔ 決めた' : '');
+      if (isOni(s, p)) tag.textContent = '👹 鬼' + (s.oni2 !== undefined && s.phase === 'chase' && !this.canAct(s, p) ? ' ✔' : '');
       else {
         const dot = document.createElement('span');
         dot.className = 'on-dot';
         dot.style.background = SEAT_COLORS[p];
         // 草むら: 最後の見える手に見えなかった人に印（だれでも分かること）
         const hid = s.grass && s.alive[p] && s.seen.k > 0 && seenK(s, p) < s.seen.k;
-        tag.append(dot, document.createTextNode(!s.alive[p] ? ' つかまった' : s.phase === 'run' && s.moved[p] ? ' ✔ 動いた' : hid ? ' 🌿 草むらに隠れた' : ' 逃げる'));
+        tag.append(dot, document.createTextNode(!s.alive[p] ? ' 捕まった' : s.phase === 'run' && s.moved[p] ? ' ✔動いた' : hid ? ' 草むら' : ' 逃げる'));
       }
       c.append(nm, tag);
       if (o.away?.[p]) c.insertAdjacentHTML('beforeend', '<span class="cc-tag away">応答なし</span>');
@@ -397,7 +397,7 @@ export default {
     const nextSeen = Math.ceil(s.k / ev) * ev;
     const shownNow = s.phase === 'chase' && s.k % ev === 0;
     info.innerHTML = s.phase === 'end' ? `${Math.min(s.k, TURNS)}手で終わり`
-      : `<b>${s.k}</b>手目 / ${TURNS}　鬼の勝ちまで ${need(s) - s.caught.length}人　${shownNow ? `<span class="on-eye">👀 いま鬼に見えている！${s.grass ? '（草むらの中は見えない）' : ''}</span>` : `鬼に見えるのは ${nextSeen}手目`}`;
+      : `<b>${s.k}</b>手目 / ${TURNS}　鬼の勝ちまで ${need(s) - s.caught.length}人<br>${shownNow ? `<span class="on-eye">👀 いま見えている！${s.grass ? '（草むらは除く）' : ''}</span>` : `鬼に見えるのは ${nextSeen}手目`}`;
     wrap.append(info);
     // 盤
     const mine = this.canAct(s, me) && o.canMove && !o.watching;

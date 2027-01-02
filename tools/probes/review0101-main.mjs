@@ -496,6 +496,7 @@ async function homeSum(ctx) {
   };
   const at = () => q(p, () => ({ 札の上: Math.round(document.querySelector('#game-hits .tile[data-id="nim"]').getBoundingClientRect().top), まとめ: !!document.querySelector('.room-sum') }));
   await leave();
+  await q(p, () => scrollTo(0, 0)); await sleep(300); // 下へ送った所へ戻ると、さがす欄は 🔍 を押すまで隠れている
   for (const w of 'いとりしかんくる') { // 石取りが、画面2つ分より下に出る字
     await p.fill('#game-search', w); await sleep(350);
     if (await q(p, () => { const e = document.querySelector('#game-hits .tile[data-id="nim"]'); return !!e && e.getBoundingClientRect().top + scrollY > 1100; })) { out.字 = w; break; }

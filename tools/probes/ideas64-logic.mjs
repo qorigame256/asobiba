@@ -260,7 +260,9 @@ export function auto(g, n, seed, rules, see = () => {}) {
   assert.ok(!('gates' in G.init()), 'かべ置き: なしでは今までと同じ局面');
   // CPU どうしが最後まで終わり、門を使う。どの局面でも全員に道が残る
   let used = 0;
-  for (const players of [2, 3, 4]) for (const cpu of ['weak', 'normal']) for (let i = 0; i < 3; i++) {
+  const games = [2, 3, 4].flatMap((players) => ['weak', 'normal'].flatMap((cpu) => [0, 1, 2].map((i) => [players, cpu, i])));
+  for (let n = 0; n < games.length || (used <= 5 && n < 60); n++) { // 門をあまり使わない回が続くことがある（18局で4枚だった）ので、足りなければ対局を足す
+    const [players, cpu, i] = games[n] ?? [4, 'normal', n];
     const rules = { players, size: 7, gate: true, cpu };
     let x = G.init({ rules, seed: i });
     const ms = [];
